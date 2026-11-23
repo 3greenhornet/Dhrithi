@@ -612,10 +612,18 @@
     root.style.setProperty('--dash-bg-brightness', brightnessVal);
     root.style.setProperty('--dash-bg-blur', blurVal);
     root.style.setProperty('--dash-bg-opacity', opacityVal);
+    
+    // Dynamic glassmorphism opacity for dashboard cards
+    const isDark = !document.body.classList.contains('theme-light');
+    const cardAlpha = isDark ? (0.60 + (opacityVal * 0.25)) : (0.70 + (opacityVal * 0.20));
+    const cardGlass = isDark ? `rgba(32, 37, 59, ${cardAlpha})` : `rgba(255, 255, 255, ${cardAlpha})`;
+    root.style.setProperty('--card-bg-glass', cardGlass);
+
     if (document.body) {
       document.body.style.setProperty('--dash-bg-brightness', brightnessVal);
       document.body.style.setProperty('--dash-bg-blur', blurVal);
       document.body.style.setProperty('--dash-bg-opacity', opacityVal);
+      document.body.style.setProperty('--card-bg-glass', cardGlass);
     }
 
     // Direct inline style application for zero-lag instant visual feedback
@@ -1867,10 +1875,11 @@
           <div class="set-meta-row">
             <span class="set-count-pill">${set.images.length} artwork${set.images.length === 1 ? '' : 's'}</span>
           </div>
-          <div class="art-set-actions">
-            <button type="button" class="btn-sec btn-sm btn-open-set">Open Set</button>
+          <div class="art-set-actions" style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="btn-sec btn-sm btn-add-to-set" title="Add photos to this collection">＋ Add Photos</button>
+            <button type="button" class="btn-sec btn-sm btn-open-set" title="View, delete or choose photos inside">Manage Photos</button>
             <button type="button" class="btn-primary btn-sm btn-use-set">${isActive ? 'In Use' : 'Use Set'}</button>
-            ${!set.isDefault ? `<button type="button" class="btn-sec btn-sm btn-del-set" title="Delete set">Delete Set</button>` : ''}
+            ${!set.isDefault ? `<button type="button" class="btn-sec btn-sm btn-del-set" style="color: var(--accent-rose);" title="Delete set">Delete Set</button>` : ''}
           </div>
         </div>
       `;
@@ -1878,6 +1887,14 @@
       card.querySelector('.art-stack-container').addEventListener('click', () => openSetInspector(set.id));
       card.querySelector('.btn-open-set').addEventListener('click', () => openSetInspector(set.id));
       card.querySelector('.btn-use-set').addEventListener('click', () => activateSet(set.id));
+      const addBtn = card.querySelector('.btn-add-to-set');
+      if (addBtn) {
+        addBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.inspectedSetId = set.id;
+          promptAddPhotosToCurrentSet();
+        });
+      }
       const delBtn = card.querySelector('.btn-del-set');
       if (delBtn) {
         delBtn.addEventListener('click', (e) => {
@@ -1917,21 +1934,39 @@
     if (!DOM.setInspectorGrid) return;
     DOM.setInspectorGrid.innerHTML = '';
 
-    if (set.images.length === 0) {
-      DOM.setInspectorGrid.innerHTML = `
-        <div class="gallery-empty-state" style="grid-column: 1 / -1; padding: 48px 24px; text-align: center;">
-          <div style="font-size: 32px; margin-bottom: 12px; opacity: 0.7;">🖼️</div>
-          <div class="arvo-bold" style="font-size: 15px; color: var(--text-main); margin-bottom: 6px;">This collection is currently empty</div>
-          <p style="margin-bottom: 18px; color: var(--text-muted); font-size: 13px;">Add photos to this set to use them as your live wallpaper pool.</p>
-          <button type="button" class="btn-primary btn-sm btn-empty-add-photos" style="padding: 8px 18px;">＋ Add Photos to Collection</button>
+    // Always provide an inline "＋ Add Photos" card at the beginning of the collection
+    const addCard = document.createElement('div');
+    addCard.className = 'set-img-card set-add-photo-card';
+    addCard.setAttribute('role', 'button');
+    addCard.setAttribute('tabindex', '0');
+    addCard.title = `Add new photos directly to ${set.name}`;
+    addCard.innerHTML = `
+      <div class="set-add-photo-inner">
+        <div class="set-add-photo-icon-wrap">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
         </div>
+        <div class="set-add-photo-label arvo-bold">Add Photos</div>
+        <div class="set-add-photo-sub">Upload into collection</div>
+      </div>
+    `;
+    addCard.addEventListener('click', () => {
+      promptAddPhotosToCurrentSet();
+    });
+    DOM.setInspectorGrid.appendChild(addCard);
+
+    if (set.images.length === 0) {
+      const emptyNotice = document.createElement('div');
+      emptyNotice.className = 'gallery-empty-state';
+      emptyNotice.style.cssText = 'grid-column: 2 / -1; padding: 48px 24px; text-align: center;';
+      emptyNotice.innerHTML = `
+        <div style="font-size: 32px; margin-bottom: 12px; opacity: 0.7;">🖼️</div>
+        <div class="arvo-bold" style="font-size: 15px; color: var(--text-main); margin-bottom: 6px;">This collection has no artworks yet</div>
+        <p style="margin-bottom: 18px; color: var(--text-muted); font-size: 13px;">Click "Add Photos" above or on the card to upload your images.</p>
       `;
-      const emptyBtn = DOM.setInspectorGrid.querySelector('.btn-empty-add-photos');
-      if (emptyBtn) {
-        emptyBtn.addEventListener('click', () => {
-          promptAddPhotosToCurrentSet();
-        });
-      }
+      DOM.setInspectorGrid.appendChild(emptyNotice);
       return;
     }
 
@@ -1941,17 +1976,33 @@
       card.className = `set-img-card ${isActive ? 'active' : ''}`;
 
       card.innerHTML = `
-        <img class="set-img-thumb" src="${img.url}" alt="${img.title}" loading="lazy">
+        <div class="set-img-thumb-wrap">
+          <img class="set-img-thumb" src="${img.url}" alt="${img.title}" loading="lazy">
+          <div class="set-img-overlay-top">
+            ${isActive ? '<span class="set-img-badge active">Active Wallpaper</span>' : '<span></span>'}
+            <button type="button" class="set-img-quick-del-btn" title="Delete image from collection" aria-label="Delete image">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
         <div class="set-img-body">
           <div class="set-img-title" title="${img.title}">${img.title}</div>
           <div class="set-img-actions">
-            <button type="button" class="btn-sec btn-sm btn-use-img" title="Use as active wallpaper">${isActive ? 'Active' : 'Use Art'}</button>
-            <button type="button" class="btn-sec btn-sm btn-del-img" style="color: var(--accent-rose);" title="Delete picture from collection">Delete</button>
+            <button type="button" class="btn-sec btn-sm btn-use-img ${isActive ? 'btn-active-art' : ''}" title="Use as active wallpaper">
+              ${isActive ? '✓ In Use' : 'Use Art'}
+            </button>
+            <button type="button" class="btn-sec btn-sm btn-del-img btn-danger-soft" title="Delete picture from collection">
+              Delete
+            </button>
           </div>
         </div>
       `;
 
-      card.querySelector('.btn-use-img').addEventListener('click', () => {
+      card.querySelector('.btn-use-img').addEventListener('click', (e) => {
+        e.stopPropagation();
         state.activeSetId = set.id;
         setActiveArtwork(img);
         renderSetInspectorGrid(set);
@@ -1959,10 +2010,21 @@
         DhritiToast.success(`Wallpaper set to "${img.title}".`);
       });
 
-      card.querySelector('.btn-del-img').addEventListener('click', (e) => {
-        e.stopPropagation();
-        deleteImageFromSet(set.id, img.id);
-      });
+      const quickDel = card.querySelector('.set-img-quick-del-btn');
+      if (quickDel) {
+        quickDel.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteImageFromSet(set.id, img.id);
+        });
+      }
+
+      const delBtn = card.querySelector('.btn-del-img');
+      if (delBtn) {
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteImageFromSet(set.id, img.id);
+        });
+      }
 
       DOM.setInspectorGrid.appendChild(card);
     });
@@ -3582,32 +3644,51 @@
     }
   }
 
-  // --- Vidura Surfacing & Recall-Before-Reveal Protocol ---
+  // --- Vidura Surfacing & Bookmark Recall ---
   let currentRecallItem = null;
 
-  async function loadDailySurfacingCard() {
+  async function loadDailySurfacingCard(excludeId = null) {
     try {
-      const resp = await fetch('/api/vidura/surface');
+      const url = excludeId ? `/api/vidura/surface?exclude_id=${encodeURIComponent(excludeId)}` : '/api/vidura/surface';
+      const resp = await fetch(url);
       if (!resp.ok) return;
       const data = await resp.json();
       if (!data.ok || !data.card) {
         const promptEl = document.getElementById('vidura-prompt-text');
-        if (promptEl) promptEl.textContent = 'All saved items reviewed! No pending decay items for today.';
+        if (promptEl) promptEl.textContent = 'All saved bookmarks and study assets are up to date! Check back tomorrow.';
         return;
       }
       currentRecallItem = data.card;
+
+      const sourcePill = document.getElementById('vidura-source-pill');
+      if (sourcePill) sourcePill.textContent = data.card.source_label || (data.card.source === 'chrome_bookmarks' ? 'Browser Bookmark' : 'Watch Later');
+
       const domainEl = document.getElementById('vidura-domain-pill');
-      if (domainEl) domainEl.textContent = `Domain: ${data.card.domain || 'general'}`;
-      const effortEl = document.getElementById('vidura-effort-pill');
-      if (effortEl) effortEl.textContent = `Effort: ${data.card.effort || '30min'}`;
+      if (domainEl) domainEl.textContent = `Domain: ${(data.card.domain || 'general').toUpperCase()}`;
+
+      const badgeEl = document.getElementById('vidura-item-source-badge');
+      if (badgeEl) badgeEl.textContent = data.card.source === 'chrome_bookmarks' ? 'Curated Bookmark' : 'Study Resource';
+
+      const ageEl = document.getElementById('vidura-item-age');
+      if (ageEl) ageEl.textContent = data.card.days_ago > 0 ? `Saved ${data.card.days_ago} days ago` : 'Saved recently';
+
       const promptEl = document.getElementById('vidura-prompt-text');
-      if (promptEl) {
-        promptEl.textContent = `"${data.card.title}" — ${data.card.prompt}`;
+      if (promptEl) promptEl.textContent = data.card.title;
+
+      const urlPreview = document.getElementById('vidura-item-url-preview');
+      if (urlPreview) urlPreview.textContent = data.card.url || '';
+
+      const linkEl = document.getElementById('vidura-revealed-link');
+      if (linkEl && data.card.url) {
+        linkEl.href = data.card.url;
+        linkEl.style.display = 'inline-flex';
       }
-      const maskedView = document.getElementById('vidura-recall-masked-view');
-      const revealedView = document.getElementById('vidura-recall-revealed-view');
-      if (maskedView) maskedView.style.display = 'block';
-      if (revealedView) revealedView.style.display = 'none';
+
+      const btnMark = document.getElementById('btn-vidura-mark-reviewed');
+      if (btnMark) {
+        btnMark.textContent = 'Mark Reviewed ✓';
+        btnMark.disabled = false;
+      }
     } catch (e) {
       console.warn('Vidura surfacing load notice:', e);
     }
@@ -3726,29 +3807,50 @@
   }
 
   function wireViduraControls() {
-    const btnUnlock = document.getElementById('btn-vidura-unlock');
+    const btnNext = document.getElementById('btn-vidura-next');
+    if (btnNext) {
+      btnNext.addEventListener('click', () => {
+        const currentId = currentRecallItem ? currentRecallItem.item_id : null;
+        loadDailySurfacingCard(currentId);
+        DhritiToast.info('Rotated to next saved study bookmark.');
+      });
+    }
+
+    const btnMarkReviewed = document.getElementById('btn-vidura-mark-reviewed');
+    if (btnMarkReviewed) {
+      btnMarkReviewed.addEventListener('click', async () => {
+        if (!currentRecallItem) return;
+        btnMarkReviewed.textContent = 'Reviewed ✓';
+        btnMarkReviewed.disabled = true;
+        try {
+          await fetch('/api/vidura/recall', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item_id: currentRecallItem.item_id, answer: 'reviewed' })
+          });
+          DhritiToast.success('Saved resource marked as reviewed in Vidura ledger.');
+        } catch (e) {}
+      });
+    }
+
+    const btnSaveNote = document.getElementById('btn-vidura-save-note');
     const input = document.getElementById('vidura-recall-input');
-    if (btnUnlock && input) {
-      btnUnlock.addEventListener('click', () => {
-        submitViduraRecall(input.value);
-      });
+    if (btnSaveNote && input) {
+      const doSave = async () => {
+        if (!currentRecallItem || !input.value.trim()) return;
+        try {
+          await fetch('/api/vidura/recall', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item_id: currentRecallItem.item_id, answer: input.value.trim() })
+          });
+          DhritiToast.success('Reflection logged to Vidura spaced review ledger.');
+          input.value = '';
+        } catch (e) {}
+      };
+      btnSaveNote.addEventListener('click', doSave);
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') submitViduraRecall(input.value);
-      });
-    }
-
-    const btnForgot = document.getElementById('btn-vidura-forgot');
-    if (btnForgot) {
-      btnForgot.addEventListener('click', () => {
-        submitViduraRecall('forgot');
-      });
-    }
-
-    const btnSkip = document.getElementById('btn-vidura-skip');
-    if (btnSkip) {
-      btnSkip.addEventListener('click', () => {
-        const card = document.getElementById('card-vidura-recall');
-        if (card) card.style.opacity = '0.4';
+        if (e.key === 'Enter') doSave();
       });
     }
 
