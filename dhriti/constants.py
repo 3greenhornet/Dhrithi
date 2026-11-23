@@ -298,7 +298,7 @@ DEFAULT_CONFIG = {
         "debt": {"ceiling": 10.0, "accrual_per_event": 1.0,
                  "daily_decay": 0.5},
         "taper_schmitt": {"down_days": 3, "up_immediate": True},
-        "length_limit_chars": 300,
+        "length_limit_chars": 0,  # 0 = disabled; never collapse responses by length
         "pivot_budget": {"full_lock": 0, "reduced_lock": 1,
                          "checkpoint": None, "advisory": None},
     },

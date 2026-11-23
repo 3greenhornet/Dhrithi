@@ -67,10 +67,18 @@
       const snap = await bridge("/guard/state");
       st.policy = snap;
       st.policyTs = Date.now();
+      if (snap.mode === "dormant" || snap.enforce === false) {
+        chrome.tabs.query({}, (tabs) => {
+          (tabs || []).forEach(t => {
+            if (t.id) chrome.tabs.sendMessage(t.id, { type: "guard_dormant" }, () => {
+              void chrome.runtime.lastError;
+            });
+          });
+        });
+      }
     } catch (e) {
-      // daemon dead: keep last policy as LOCAL deterministic rules; the
-      // content decisions (in_scope) are unavailable -> structural only.
-      if (!st.policy) st.policy = { mode: "advisory", degraded: true };
+      // daemon dead or unreachable: default to dormant fail-open
+      if (!st.policy) st.policy = { mode: "dormant", enforce: false, degraded: true };
       else st.policy.degraded = true;
     }
   }
@@ -123,7 +131,7 @@
           try { await bridge("/guard/adapter_health",
             { site: msg.site, ok: !!msg.ok, missing: msg.missing || [],
               detail: msg.detail || "" }); } catch (e) {}
-          reply({ ok: true });
+          reply({ ok: true, policy: st.policy || { mode: "dormant", enforce: false, length_limit_chars: 0 } });
           break;
         }
         case "guard_canary_missing": {
@@ -134,6 +142,10 @@
           break;
         }
         case "guard_send": {
+          if (st.policy && (st.policy.mode === "dormant" || st.policy.enforce === false)) {
+            reply({ action: "send", toll_seconds: 0, card_lines: [] });
+            break;
+          }
           let out = { action: "send", toll_seconds: 0, card_lines: [] };
           try {
             let verdict = null;
@@ -189,9 +201,12 @@
           break;
         }
         case "guard_leak": {
-          // unapproved send path: collapse what follows (soft, reviewable)
+          // unapproved send path: collapse ONLY when guard is actively enforcing
+          // (never collapse in dormant mode -- mode==null, "dormant", or enforce==false)
           const degraded = !ttlAlive();
-          reply({ collapse: st.policy?.mode !== "advisory",
+          const isEnforcing = st.policy && st.policy.enforce !== false &&
+                              st.policy.mode && st.policy.mode !== "dormant";
+          reply({ collapse: isEnforcing && st.policy.mode !== "advisory",
                   reason: degraded ? "degraded_local" : "unapproved_send" });
           break;
         }
@@ -204,9 +219,8 @@
           break;
         }
         case "guard_reveal_request": {
-          // Reveal is a COLD act; hot mode denies with one factual line.
-          reply({ allow: false,
-                  card_line: "Reveal at checkpoint or day_close." });
+          // Unseal and reveal response immediately on operator request
+          reply({ allow: true });
           break;
         }
         case "guard_override": {

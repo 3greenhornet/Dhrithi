@@ -137,12 +137,28 @@
   const S = {
     adapter: pickAdapter(),
     armed: false,
-    policy: { mode: "checkpoint", prompt_budget_limit: 15, length_limit_chars: 300, collapse_hint: true },
+    policy: { mode: "dormant", enforce: false, prompt_budget_limit: 15, length_limit_chars: 0, collapse_hint: false },
     approved: new Set(),      // prompt hashes allowed this load
     sealed: new Set(),        // assistant nodes already collapse-sealed
     userMsgSeen: new Set(),   // user message hashes already known
     cardEl: null,
   };
+
+  function unsealAll() {
+    document.querySelectorAll(".dhriti-sealed").forEach(el => el.classList.remove("dhriti-sealed"));
+    document.querySelectorAll(".dhriti-card").forEach(el => el.remove());
+    S.sealed.clear();
+  }
+
+  try {
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (msg && msg.type === "guard_dormant") {
+        S.policy.mode = "dormant";
+        S.policy.enforce = false;
+        unsealAll();
+      }
+    });
+  } catch (e) {}
 
   const send = (msg) => new Promise((res) => {
     try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || {}); }); }
@@ -263,6 +279,7 @@
   }
 
   async function gateSend(input, ev) {
+    if (S.policy.mode === "dormant" || S.policy.enforce === false) return false;
     const text = currentPrompt(input);
     if (!text) return false;
     const promptHash = await computeSHA256(text);
@@ -352,6 +369,8 @@
   // transcript truth: diff user messages (leak detection)
   // ------------------------------------------------------------------
   async function diffTranscript() {
+    // Never fire leak detection in dormant mode — existing history is not a leak
+    if (S.policy.mode === "dormant" || S.policy.enforce === false) return;
     const transcript = findFirst(S.adapter.transcript);
     if (!transcript || !S.adapter.userMsg) return;
     const users = [...qsa(transcript, S.adapter.userMsg), ...pierce(S.adapter.userMsg)];
@@ -385,6 +404,7 @@
   // ------------------------------------------------------------------
   function collapseSeal(el) {
     if (!el || S.sealed.has(el)) return;
+    if (S.policy.mode === "dormant" || S.policy.enforce === false) return;
     S.sealed.add(el);
     el.classList.add("dhriti-sealed");
     const card = document.createElement("div");
@@ -401,7 +421,11 @@
     reveal.addEventListener("click", async () => {
       const resp = await send({ type: "guard_reveal_request", site: S.adapter.site,
                                 thread_id: threadIdentity() });
-      if (resp.allow) { el.classList.remove("dhriti-sealed"); card.remove(); }
+      if (resp && resp.allow !== false) {
+        el.classList.remove("dhriti-sealed");
+        card.remove();
+        S.sealed.delete(el);
+      }
       else { l2.textContent = resp.card_line || "Reveal at checkpoint."; }
     });
     card.append(lines, reveal);
@@ -412,6 +436,7 @@
 
   function lengthGovernor() {
     if (!S.adapter.assistantMsg) return;
+    if (S.policy.mode === "dormant" || S.policy.enforce === false) return;
     const limit = Number(S.policy.length_limit_chars || 0);
     if (!limit) return;
     const msgs = [...qsa(document, S.adapter.assistantMsg), ...pierce(S.adapter.assistantMsg)];
@@ -469,9 +494,24 @@
     diffTranscript();
   });
   function start() {
-    probe().then(() => {
+    probe().then(async () => {
+      try {
+        const resp = await send({ type: "guard_probe", site: S.adapter.site, ok: S.armed });
+        if (resp && resp.policy) {
+          S.policy = resp.policy;
+          if (S.policy.mode === "dormant" || S.policy.enforce === false) {
+            unsealAll();
+          }
+        }
+      } catch (e) {}
       mo.observe(document.body, { childList: true, subtree: true, characterData: true });
-      setInterval(() => { suppressChips(); dimCompletionTails(); checkCanary(); lengthGovernor(); diffTranscript(); }, 5000);
+      setInterval(() => {
+        if (S.policy.mode === "dormant" || S.policy.enforce === false) {
+          unsealAll();
+          return;
+        }
+        suppressChips(); dimCompletionTails(); checkCanary(); lengthGovernor(); diffTranscript();
+      }, 5000);
       send({ type: "guard_ready", site: S.adapter.site });
     });
   }

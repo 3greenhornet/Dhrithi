@@ -64,35 +64,73 @@ class ViduraSurfaceService:
         self,
         domain: Optional[str] = None,
         effort: Optional[str] = None,
-        max_duration_s: Optional[int] = None
+        max_duration_s: Optional[int] = None,
+        exclude_id: Optional[str] = None
     ) -> Optional[Dict[str, Any]]:
-        """Rank and return the top decay candidate for evening recall."""
-        today_prefix = self.clock.now_utc().strftime("%Y-%m-%d")
+        """Rank and return the top decay candidate for recall, prioritizing bookmarks and study resources.
+        
+        Uses vidura_surfacing_event to track recently seen items and avoid looping.
+        Excludes any item surfaced in the last 2 hours so shuffle always moves forward.
+        """
         with self.corpus._get_conn() as conn:
-            query = """
-                SELECT * FROM content_item
-                WHERE (facet_intent IN ('stage', 'audience') OR facet_intent IS NULL)
-                  AND (status = 'unopened' OR status IS NULL)
-                  AND (last_surfaced_at IS NULL OR substr(last_surfaced_at, 1, 10) < ?)
-            """
-            params: List[Any] = [today_prefix]
+            # Collect recently surfaced IDs (last 2 hours) to avoid shuffle loops
+            two_hours_ago = self.clock.now_utc().strftime("%Y-%m-%dT%H:%M:%SZ")
+            recent_rows = conn.execute(
+                """SELECT DISTINCT item_id FROM vidura_surfacing_event
+                   WHERE surfaced_at >= datetime('now', '-2 hours')"""
+            ).fetchall()
+            excluded_ids = {r["item_id"] for r in recent_rows}
+            if exclude_id:
+                excluded_ids.add(exclude_id)
 
-            if domain:
-                query += " AND facet_domain = ?"
-                params.append(domain)
-            if effort:
-                query += " AND facet_effort = ?"
-                params.append(effort)
-            if max_duration_s is not None:
-                query += " AND duration_s <= ?"
-                params.append(max_duration_s)
+            def _build_query(excluded: set) -> tuple:
+                q = """
+                    SELECT * FROM content_item
+                    WHERE (facet_intent IN ('stage', 'reference', 'instrument') OR source = 'chrome_bookmarks' OR facet_intent IS NULL)
+                      AND (status = 'unopened' OR status IS NULL)
+                """
+                p: List[Any] = []
 
-            # Oldest saved first (anti-recency ranking)
-            query += " ORDER BY saved_at ASC LIMIT 1"
+                if excluded:
+                    placeholders = ",".join("?" * len(excluded))
+                    q += f" AND id NOT IN ({placeholders})"
+                    p.extend(sorted(excluded))
 
-            row = conn.execute(query, params).fetchone()
+                if domain:
+                    q += " AND facet_domain = ?"
+                    p.append(domain)
+                if effort:
+                    q += " AND facet_effort = ?"
+                    p.append(effort)
+                if max_duration_s is not None:
+                    q += " AND duration_s <= ?"
+                    p.append(max_duration_s)
+
+                q += """
+                    ORDER BY
+                        CASE
+                            WHEN source = 'chrome_bookmarks' AND facet_domain IN ('cs', 'math', 'systems', 'engineering', 'career', 'manga') THEN 0
+                            WHEN source = 'chrome_bookmarks' THEN 1
+                            WHEN facet_intent = 'stage' THEN 2
+                            WHEN facet_intent = 'reference' THEN 3
+                            ELSE 4
+                        END,
+                        saved_at ASC
+                    LIMIT 1
+                """
+                return q, p
+
+            # First try with full exclusion list
+            q, p = _build_query(excluded_ids)
+            row = conn.execute(q, p).fetchone()
+
+            if not row and excluded_ids:
+                # All bookmarks/stage items seen recently — reset exclusions (cycle complete)
+                q, p = _build_query(set())
+                row = conn.execute(q, p).fetchone()
+
             if not row:
-                # Fallback: any item not surfaced today
+                # Absolute fallback: any item at all
                 row = conn.execute(
                     "SELECT * FROM content_item ORDER BY saved_at ASC LIMIT 1"
                 ).fetchone()
@@ -100,10 +138,18 @@ class ViduraSurfaceService:
             if not row:
                 return None
 
-            return dict(row)
+            # Record this surfacing so next shuffle skips it
+            item_dict = dict(row)
+            now_iso = self.clock.now_utc().strftime("%Y-%m-%dT%H:%M:%SZ")
+            conn.execute(
+                "INSERT INTO vidura_surfacing_event(item_id, surfaced_at) VALUES (?, ?)",
+                (item_dict["id"], now_iso)
+            )
+
+            return item_dict
 
     def prepare_recall_card(self, item: Dict[str, Any]) -> Dict[str, Any]:
-        """Generate the masked recall-before-reveal card."""
+        """Generate the clean study recall card with immediate URL access."""
         saved_iso = item.get("saved_at") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         try:
             saved_dt = parse_iso(saved_iso)
@@ -111,16 +157,22 @@ class ViduraSurfaceService:
         except Exception:
             days_ago = 1
 
+        source = item.get("source") or "bookmarks"
+        source_label = "Browser Bookmark" if source == "chrome_bookmarks" else "Watch Later Queue"
+
         return {
             "item_id": item["id"],
             "title": item["title"],
+            "url": item.get("url") or "",
+            "source": source,
+            "source_label": source_label,
             "domain": item.get("facet_domain") or "general",
             "effort": item.get("facet_effort") or "30min",
-            "form": item.get("facet_form") or "video",
+            "form": item.get("facet_form") or "bookmark",
             "duration_s": item.get("duration_s") or 0,
             "days_ago": days_ago,
-            "prompt": f"You saved this {days_ago} days ago. Before revealing the link, what was your intention or context?",
-            "revealed": False
+            "prompt": f"Saved {days_ago} days ago in your {source_label}. Review key concepts or open original resource below.",
+            "revealed": True
         }
 
     def submit_recall_response(self, item_id: str, answer_text: str) -> Dict[str, Any]:
