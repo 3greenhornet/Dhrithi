@@ -79,6 +79,7 @@ class GuardRoutes:
             _send(503, {"error": "guard not configured "
                                  "(guard_ctx missing)"})
             return True
+        ctx.handler = handler
         status, payload = fn(ctx, body or {})
         # repo's helper is _send(status, payload); _send_json is the
         # kit-standalone fallback -- dispatch works in both worlds.
@@ -95,6 +96,15 @@ class GuardRoutes:
 @GuardRoutes.route("GET", "/guard/state")
 def guard_state(ctx, body):
     st = ctx.state
+    handler = getattr(ctx, "handler", None)
+    policy_snap = None
+    if handler and hasattr(handler, "state"):
+        try:
+            policy_snap = handler.state.snapshot().get("policy")
+        except Exception:
+            pass
+    enforce = bool(policy_snap and policy_snap.get("enforce"))
+
     import datetime
     cg.decay_debt(st, datetime.date.today())
     anchors = []
@@ -107,8 +117,14 @@ def guard_state(ctx, body):
                 anchors.append(active["task_description"])
         except Exception:
             pass
-    return 200, {"snapshot": cg.snapshot_for_digest(st, _now()),
-                 "mode": st.mode.value,
+
+    current_mode = st.mode.value if enforce else "dormant"
+    snap = cg.snapshot_for_digest(st, _now())
+    snap["enforce"] = enforce
+    snap["mode"] = current_mode
+    return 200, {"snapshot": snap,
+                 "mode": current_mode,
+                 "enforce": enforce,
                  "sidecar_armed": st.sidecar_armed,
                  "anchors": anchors}
 
@@ -118,6 +134,23 @@ def guard_send_event(ctx, body):
     """The extension's send gate asks THIS before letting a prompt leave.
     body: {site, thread_id, prompt_hash, in_scope|null, sidecar_verdict|null,
            kind: 'send'|'enter_press'}"""
+    handler = getattr(ctx, "handler", None)
+    policy_snap = None
+    if handler and hasattr(handler, "state"):
+        try:
+            policy_snap = handler.state.snapshot().get("policy")
+        except Exception:
+            pass
+    enforce = bool(policy_snap and policy_snap.get("enforce"))
+
+    if not enforce:
+        # Dhriti is dormant (no active sealed contract today): fail-open!
+        return 200, {"action": "send",
+                     "toll_seconds": 0,
+                     "collapse_response": False,
+                     "reason": "dormant",
+                     "card_lines": []}
+
     st = ctx.state
     now = _now()
     decision = cg.decide(

@@ -2643,6 +2643,51 @@
       DOM.btnEnterWorkspace.addEventListener('click', flipToDashboard);
     }
 
+    const btnStopDaemon = document.getElementById('btn-stop-daemon');
+    if (btnStopDaemon) {
+      btnStopDaemon.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const ok = window.confirm(
+          "Stop Dhriti daemon & all background services?\n\nThis will immediately kill the background server (port 7311) and classifier sidecar (port 8765), freeing your system completely."
+        );
+        if (!ok) return;
+
+        btnStopDaemon.disabled = true;
+        btnStopDaemon.innerHTML = `<span>Stopping...</span>`;
+
+        try {
+          await fetch('/api/daemon/stop', { method: 'POST' });
+        } catch (_) {}
+
+        const banner = document.createElement('div');
+        banner.style.cssText = `
+          position: fixed; inset: 0; background: rgba(15, 23, 42, 0.94);
+          backdrop-filter: blur(14px); z-index: 999999;
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; text-align: center; padding: 24px;
+        `;
+        banner.innerHTML = `
+          <div style="background: rgba(30, 41, 59, 0.98); border: 1px solid rgba(239, 68, 68, 0.45); border-radius: 16px; padding: 40px 48px; max-width: 480px; box-shadow: 0 25px 60px rgba(0,0,0,0.7);">
+            <div style="width: 58px; height: 58px; border-radius: 50%; background: rgba(239, 68, 68, 0.15); display: flex; align-items: center; justify-content: center; margin: 0 auto 18px; color: #ef4444;">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                <line x1="12" y1="2" x2="12" y2="12"></line>
+              </svg>
+            </div>
+            <h2 style="font-size: 22px; font-weight: 700; color: #f8fafc; margin: 0 0 12px;">Dhriti Daemon Terminated</h2>
+            <p style="font-size: 14px; color: #94a3b8; line-height: 1.6; margin: 0 0 24px;">
+              The background daemon (port 7311) and classifier sidecar (port 8765) have been cleanly stopped.<br><br>
+              All ports are freed and your system is completely untouched. You can close this tab or window.
+            </p>
+            <button onclick="window.close()" style="background: #ef4444; color: #ffffff; border: none; padding: 11px 26px; border-radius: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer;">
+              Close Window
+            </button>
+          </div>
+        `;
+        document.body.appendChild(banner);
+      });
+    }
+
     if (DOM.btnReturnArt) {
       DOM.btnReturnArt.addEventListener('click', returnToArt);
     }

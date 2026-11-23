@@ -4328,3 +4328,38 @@ body.mode-picture .floating-command-hud {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   padding-top: 14px;
 }
+
+/* Daemon Kill / Stop Button */
+.btn-stop-daemon {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  backdrop-filter: blur(8px);
+  user-select: none;
+}
+
+.btn-stop-daemon:hover {
+  background: rgba(239, 68, 68, 0.85);
+  border-color: #ef4444;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.45);
+  transform: translateY(-1px);
+}
+
+.btn-stop-daemon:active {
+  transform: translateY(0);
+}
+
+.btn-stop-daemon svg {
+  stroke: currentColor;
+  flex-shrink: 0;
+}

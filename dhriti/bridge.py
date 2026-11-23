@@ -102,6 +102,50 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _handle_shutdown(self):
+        """Cleanly terminates the daemon and sidecar processes upon operator request."""
+        accept = self.headers.get("Accept", "")
+        if "text/html" in accept and self.command == "GET":
+            html = (
+                "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Dhriti Stopped</title>"
+                "<style>body{background:#0f172a;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;"
+                "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;}"
+                ".box{background:#1e293b;padding:36px;border-radius:16px;border:1px solid #334155;"
+                "text-align:center;max-width:440px;box-shadow:0 20px 40px rgba(0,0,0,0.5);}"
+                "h2{color:#ef4444;margin-top:0;font-size:22px;}p{color:#94a3b8;line-height:1.6;font-size:14px;}"
+                "</style></head><body><div class='box'><h2>Dhriti Daemon Terminated</h2>"
+                "<p>The daemon and all background processes have been shut down.<br><br>"
+                "Ports 7311 and 8765 are freed. Your system is untouched.<br><br>You can safely close this window.</p>"
+                "</div></body></html>"
+            ).encode("utf-8")
+            self._send_bytes(200, html, "text/html")
+        else:
+            self._send(200, {
+                "ok": True,
+                "message": "Dhriti daemon and background services are shutting down..."
+            })
+        try:
+            self.wfile.flush()
+        except Exception:
+            pass
+
+        import threading, os, time, sys, subprocess
+        def _terminate_all():
+            time.sleep(0.4)
+            if sys.platform == "win32":
+                try:
+                    subprocess.run(
+                        ["powershell", "-NoProfile", "-Command",
+                         "Get-WmiObject Win32_Process | Where-Object { $_.CommandLine -like '*dhriti.cli sidecar*' -or $_.CommandLine -like '*dhriti.app*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                        timeout=3
+                    )
+                except Exception:
+                    pass
+            os._exit(0)
+
+        threading.Thread(target=_terminate_all, daemon=True).start()
+
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
@@ -113,7 +157,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/physics_chimes.js", "/dashboard/physics_chimes.js",
             "/audio_synth.js", "/dashboard/audio_synth.js",
             "/popup.css", "/popup.js", "/popup.html", "/extension",
-            "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete"
+            "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
+            "/api/daemon/stop", "/api/system/shutdown"
         )
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
@@ -284,13 +329,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(500, {"error": str(e)})
             return
         elif path == "/api/vidura/surface":
+            qs = parse_qs(urlparse(self.path).query)
+            exclude_id = qs.get("exclude_id", [None])[0]
             try:
                 from .constants import DB_VIDURA_PATH
                 from .vidura_corpus import ViduraCorpus
                 from .vidura_surface import ViduraSurfaceService
                 corpus = ViduraCorpus(DB_VIDURA_PATH)
                 svc = ViduraSurfaceService(corpus)
-                item = svc.suggest_daily_item()
+                item = svc.suggest_daily_item(exclude_id=exclude_id)
                 if not item:
                     self._send(200, {"ok": True, "card": None, "message": "no items to surface"})
                 else:
@@ -524,6 +571,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, feed_data)
             except Exception as e:
                 self._send(500, {"error": str(e)})
+            return
+        elif path in ("/api/daemon/stop", "/api/system/shutdown"):
+            self._handle_shutdown()
             return
         elif GuardRoutes.dispatch(self, "GET", path, None):
             return
@@ -961,6 +1011,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(500, {"error": str(e)})
             return
 
+        elif path in ("/api/daemon/stop", "/api/system/shutdown"):
+            self._handle_shutdown()
+            return
         elif GuardRoutes.dispatch(self, "POST", path, payload):
             return
         else:
