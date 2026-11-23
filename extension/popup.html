@@ -11,7 +11,7 @@
     <!-- Header: Bridge Status & Mode -->
     <header class="header">
       <div class="brand">
-        <div id="bridge-dot" class="brand-dot" title="127.0.0.1:7311"></div>
+        <div id="bridge-dot" class="brand-dot offline" title="127.0.0.1:7311"></div>
         <div>
           <span class="brand-title">Dhriti</span>
           <span class="brand-meta" id="bridge-meta">127.0.0.1:7311</span>
@@ -19,9 +19,31 @@
       </div>
       <div class="badges">
         <span class="badge badge-open" id="day-badge">DAY: OPEN</span>
-        <span class="badge badge-mode" id="guard-badge">CHECKPOINT</span>
+        <span class="badge badge-mode" id="guard-badge">DORMANT</span>
       </div>
     </header>
+
+    <!-- Master Protection Switch Banner -->
+    <div class="master-bar" id="master-bar">
+      <div class="master-info">
+        <span class="master-title" id="master-title">Dhriti Guard</span>
+        <span class="master-sub" id="master-sub">ACTIVE</span>
+      </div>
+      <label class="toggle-switch" title="Toggle Dhriti ON / OFF">
+        <input type="checkbox" id="master-toggle" checked>
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+
+    <!-- Quick Emergency Controls -->
+    <div class="quick-controls-row">
+      <button class="btn btn-warning-sm" id="btn-unseal-chats" title="Instantly unlock all AI chat tabs">
+        <span>🔓 Free All AI Chats</span>
+      </button>
+      <button class="btn btn-danger-sm" id="btn-kill-daemon" title="Stop the background Python daemon">
+        <span>⏹ Kill Daemon</span>
+      </button>
+    </div>
 
     <!-- 1. Current Session State & Countdown Timer -->
     <section class="card session-card">

@@ -25,7 +25,7 @@
       duration_minutes: 50
     },
     guard: {
-      mode: "checkpoint",
+      mode: "dormant",
       budget_used: 0,
       budget_limit: 15,
       burst_active_until: 0,
@@ -41,6 +41,12 @@
     meta: document.getElementById("bridge-meta"),
     dayBadge: document.getElementById("day-badge"),
     guardBadge: document.getElementById("guard-badge"),
+    masterBar: document.getElementById("master-bar"),
+    masterTitle: document.getElementById("master-title"),
+    masterSub: document.getElementById("master-sub"),
+    masterToggle: document.getElementById("master-toggle"),
+    btnUnseal: document.getElementById("btn-unseal-chats"),
+    btnKillDaemon: document.getElementById("btn-kill-daemon"),
     sessionState: document.getElementById("session-state"),
     sessionText: document.getElementById("session-state-text"),
     windowBounds: document.getElementById("window-bounds"),
@@ -127,10 +133,16 @@
       el.meta.textContent = "127.0.0.1:7311";
     } else {
       el.dot.className = "brand-dot offline";
-      el.meta.textContent = "127.0.0.1:7311 [LOCAL]";
+      el.meta.textContent = "127.0.0.1:7311 [OFFLINE]";
+      state.guard.mode = "dormant";
     }
     el.dayBadge.textContent = `DAY: ${state.day.state.toUpperCase()}`;
     el.guardBadge.textContent = state.guard.mode.toUpperCase();
+    if (state.guard.mode === "dormant") {
+      el.guardBadge.style.background = "rgba(100, 116, 139, 0.2)";
+      el.guardBadge.style.color = "#94a3b8";
+      el.guardBadge.style.borderColor = "rgba(100, 116, 139, 0.3)";
+    }
   }
 
   function renderSession() {
@@ -328,6 +340,78 @@
     if (e.key === "Enter") handleDrawerSubmit();
     if (e.key === "Escape") closeDrawer();
   });
+
+  // Master Toggle & Emergency Controls
+  function updateMasterToggleUI(paused) {
+    if (el.masterToggle) el.masterToggle.checked = !paused;
+    if (el.masterBar) {
+      if (paused) {
+        el.masterBar.classList.add("paused");
+        if (el.masterSub) el.masterSub.textContent = "PAUSED (UNLOCKED)";
+      } else {
+        el.masterBar.classList.remove("paused");
+        if (el.masterSub) el.masterSub.textContent = "ACTIVE";
+      }
+    }
+  }
+
+  // Load initial pause state
+  if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+    chrome.runtime.sendMessage({ type: "GET_PAUSE_STATE" }, (res) => {
+      if (res && res.paused !== undefined) {
+        updateMasterToggleUI(res.paused);
+      }
+    });
+  }
+
+  if (el.masterToggle) {
+    el.masterToggle.addEventListener("change", () => {
+      const paused = !el.masterToggle.checked;
+      updateMasterToggleUI(paused);
+      if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: "TOGGLE_PAUSE" }, (res) => {
+          showToast(res?.paused ? "Dhriti PAUSED: All sites unlocked" : "Dhriti ACTIVE");
+          renderStatus();
+        });
+      }
+    });
+  }
+
+  if (el.btnUnseal) {
+    el.btnUnseal.addEventListener("click", () => {
+      if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: "UNSEAL_ALL" }, () => {
+          showToast("✓ All AI chat tabs unlocked!");
+        });
+      } else {
+        showToast("✓ Unseal signal sent");
+      }
+    });
+  }
+
+  if (el.btnKillDaemon) {
+    el.btnKillDaemon.addEventListener("click", async () => {
+      const ok = confirm("Stop Dhriti daemon? This shuts down 127.0.0.1:7311 and frees your system.");
+      if (!ok) return;
+      el.btnKillDaemon.disabled = true;
+      el.btnKillDaemon.textContent = "Stopping...";
+      if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: "KILL_DAEMON" }, (res) => {
+          showToast("Daemon stopped. Ports freed.");
+          state.connected = false;
+          state.guard.mode = "dormant";
+          renderStatus();
+          el.btnKillDaemon.disabled = false;
+          el.btnKillDaemon.textContent = "⏹ Kill Daemon";
+        });
+      } else {
+        await directFetch("/api/daemon/stop", "POST");
+        showToast("Daemon stopped.");
+        state.connected = false;
+        renderStatus();
+      }
+    });
+  }
 
   // Ticking Loops
   syncState();

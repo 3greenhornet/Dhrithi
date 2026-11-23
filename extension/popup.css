@@ -149,3 +149,47 @@ body {
   color: var(--text-muted); text-align: center;
 }
 
+/* Master Toggle Bar */
+.master-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  background: rgba(99, 102, 241, 0.1); border: 1px solid rgba(99, 102, 241, 0.3);
+  border-radius: var(--radius); padding: 8px 12px;
+  transition: all 0.2s ease;
+}
+.master-bar.paused {
+  background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.35);
+}
+.master-info { display: flex; flex-direction: column; gap: 2px; }
+.master-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.master-sub { font-size: 10px; font-family: var(--font-mono); color: var(--green); font-weight: 600; }
+.master-bar.paused .master-sub { color: #f87171; }
+
+/* Toggle Switch */
+.toggle-switch {
+  position: relative; display: inline-block; width: 40px; height: 22px; cursor: pointer; flex-shrink: 0;
+}
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-slider {
+  position: absolute; cursor: pointer; inset: 0;
+  background-color: #334155; transition: .25s cubic-bezier(0.16, 1, 0.3, 1); border-radius: 22px;
+}
+.toggle-slider:before {
+  position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px;
+  background-color: white; transition: .25s cubic-bezier(0.16, 1, 0.3, 1); border-radius: 50%;
+}
+.toggle-switch input:checked + .toggle-slider { background-color: var(--accent); }
+.toggle-switch input:checked + .toggle-slider:before { transform: translateX(18px); }
+
+/* Quick Rescue Controls */
+.quick-controls-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn-warning-sm {
+  background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.3); color: #fbbf24;
+  justify-content: center;
+}
+.btn-warning-sm:hover { background: rgba(245, 158, 11, 0.25); border-color: #f59e0b; color: #fff; }
+.btn-danger-sm {
+  background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.3); color: #fca5a5;
+  justify-content: center;
+}
+.btn-danger-sm:hover { background: rgba(239, 68, 68, 0.35); border-color: #ef4444; color: #fff; }
+

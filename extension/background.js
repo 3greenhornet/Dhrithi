@@ -40,6 +40,12 @@ async function getEffectiveToken() {
 }
 
 async function fetchPolicy() {
+  try {
+    const { dhriti_paused } = await chrome.storage.local.get("dhriti_paused");
+    if (dhriti_paused) {
+      return { enforce: false, reason: "paused by operator", mode: "dormant" };
+    }
+  } catch (_) {}
   const cfg = self.DHRITI_CONFIG;
   const token = await getEffectiveToken();
   try {
@@ -243,6 +249,57 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ enforce: !!(cached && cached.enforce) });
     });
     return true; // async response
+  }
+  if (msg && msg.type === "TOGGLE_PAUSE") {
+    (async () => {
+      const stored = await chrome.storage.local.get("dhriti_paused");
+      const next = !stored.dhriti_paused;
+      await chrome.storage.local.set({ dhriti_paused: next });
+      if (next) {
+        try {
+          const rules = await chrome.declarativeNetRequest.getDynamicRules();
+          const ruleIds = rules.map(r => r.id);
+          if (ruleIds.length) await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ruleIds });
+        } catch (_) {}
+        chrome.tabs.query({}, (tabs) => {
+          (tabs || []).forEach(t => {
+            if (t.id) chrome.tabs.sendMessage(t.id, { type: "guard_dormant" }, () => void chrome.runtime.lastError);
+          });
+        });
+      } else {
+        fetchPolicy().then(applyPolicy).catch(() => {});
+      }
+      sendResponse({ paused: next });
+    })();
+    return true;
+  }
+  if (msg && msg.type === "GET_PAUSE_STATE") {
+    chrome.storage.local.get("dhriti_paused").then((res) => {
+      sendResponse({ paused: !!(res && res.dhriti_paused) });
+    });
+    return true;
+  }
+  if (msg && msg.type === "UNSEAL_ALL") {
+    chrome.tabs.query({}, (tabs) => {
+      (tabs || []).forEach(t => {
+        if (t.id) chrome.tabs.sendMessage(t.id, { type: "guard_dormant" }, () => void chrome.runtime.lastError);
+      });
+    });
+    sendResponse({ ok: true });
+    return false;
+  }
+  if (msg && msg.type === "KILL_DAEMON") {
+    (async () => {
+      const cfg = self.DHRITI_CONFIG || {};
+      const url = (cfg.bridgeUrl || "http://127.0.0.1:7311") + "/api/daemon/stop";
+      try {
+        await fetch(url, { method: "POST" });
+        sendResponse({ ok: true });
+      } catch (e) {
+        sendResponse({ ok: false, error: e.message });
+      }
+    })();
+    return true;
   }
   if (msg && (msg.type === "surface_suppressed"
     || msg.type === "surface_rule_stale")) {
