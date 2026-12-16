@@ -279,12 +279,15 @@ class ViduraCorpus:
             if isinstance(tags, list):
                 topics.extend([t for t in tags[:3] if isinstance(t, str)])
 
+            # The channel is how people remember videos ("that Striver one"),
+            # so it goes into the searchable description.
+            searchable = (f"channel: {uploader}. " if uploader else "") + (desc or "")
             self.add_item(
                 url=url,
                 title=title,
                 kind="video",
                 source=source,
-                description=desc[:500] if desc else "",
+                description=searchable[:500],
                 duration_s=duration,
                 external_id=v_id,
                 topic_labels=topics if topics else None
@@ -292,6 +295,134 @@ class ViduraCorpus:
             count += 1
 
         return count
+
+    def backfill_from_playlist_json(self, json_data_or_path: Any, source: Optional[str] = None) -> Dict[str, int]:
+        """Repair items imported before channels were kept: fill an empty
+        description with the channel name, and, when `source` is given,
+        relabel items whose current source is the generic Watch Later
+        default. Only touches rows matched by YouTube video id."""
+        data = json_data_or_path
+        if isinstance(data, (str, Path)):
+            with open(str(data), "r", encoding="utf-8") as f:
+                data = json.load(f)
+        entries = (data or {}).get("entries", []) if isinstance(data, dict) else (data or [])
+        filled = relabelled = 0
+        with self._get_conn() as conn:
+            for e in entries:
+                if not isinstance(e, dict) or not e.get("id"):
+                    continue
+                ch = e.get("uploader") or e.get("channel") or ""
+                if ch:
+                    cur = conn.execute(
+                        "UPDATE content_item SET description=? WHERE external_id=? AND coalesce(description,'')=''",
+                        (f"channel: {ch}.", e["id"]))
+                    filled += cur.rowcount
+                if source:
+                    cur = conn.execute(
+                        "UPDATE content_item SET source=? WHERE external_id=? AND source='youtube_watch_later' AND ?!='youtube_watch_later'",
+                        (source, e["id"], source))
+                    relabelled += cur.rowcount
+        return {"channels_filled": filled, "relabelled": relabelled}
+
+    # ---- library browsing (dashboard Vidura page) -------------------------
+    STATUSES = ("unopened", "in_progress", "completed", "archived")
+    FACET_COLS = {"domain": "facet_domain", "intent": "facet_intent",
+                  "form": "facet_form", "effort": "facet_effort"}
+
+    def browse(self, q: str = "", filters: Optional[Dict[str, str]] = None,
+               sort: str = "recent", limit: int = 40, offset: int = 0) -> Dict[str, Any]:
+        """Filtered, paged listing. `filters` keys: domain, intent, form,
+        effort, status, source. Items carry `domain_by` ('operator' when
+        you labelled it yourself, else the rule that guessed it)."""
+        filters = filters or {}
+        with self._get_conn() as conn:
+            have = {r["name"] for r in conn.execute("PRAGMA table_info(content_item)")}
+        filters = {k: v for k, v in filters.items() if self.FACET_COLS.get(k, k) in have}
+        where, params = [], []
+        tokens = ["".join(ch for ch in t if ch.isalnum()) for t in (q or "").split()]
+        tokens = [t for t in tokens if t]
+        join = ""
+        if tokens:
+            join = "JOIN content_fts f ON c.rowid = f.rowid"
+            where.append("content_fts MATCH ?")
+            params.append(" ".join(t + "*" for t in tokens))
+        for key, col in self.FACET_COLS.items():
+            if filters.get(key):
+                where.append(f"c.{col} = ?")
+                params.append(filters[key])
+        for key in ("status", "source"):
+            if filters.get(key):
+                where.append(f"c.{key} = ?")
+                params.append(filters[key])
+        where_sql = ("WHERE " + " AND ".join(where)) if where else ""
+        order = {
+            "recent": "c.saved_at DESC",
+            "oldest": "c.saved_at ASC",
+            "short": "CASE WHEN c.duration_s > 0 THEN c.duration_s ELSE 1e9 END ASC",
+            "long": "c.duration_s DESC",
+            "relevance": "bm25(content_fts)" if tokens else "c.saved_at DESC",
+        }.get(sort, "c.saved_at DESC")
+        limit = max(1, min(int(limit), 200))
+        offset = max(0, int(offset))
+        with self._get_conn() as conn:
+            has_facet_table = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='item_facet'").fetchone()
+            by_sql = ("(SELECT assigned_by FROM item_facet x WHERE x.item_id=c.id AND x.facet_type='domain')"
+                      if has_facet_table else "NULL")
+            total = conn.execute(f"SELECT count(*) FROM content_item c {join} {where_sql}", params).fetchone()[0]
+            rows = conn.execute(
+                f"SELECT c.*, {by_sql} AS domain_by FROM content_item c {join} {where_sql} "
+                f"ORDER BY {order} LIMIT ? OFFSET ?", params + [limit, offset]).fetchall()
+        return {"items": [dict(r) for r in rows], "total": total, "limit": limit, "offset": offset}
+
+    def set_status(self, item_id: str, status: str) -> None:
+        if status not in self.STATUSES:
+            raise ValueError(f"status must be one of {', '.join(self.STATUSES)}")
+        with self._get_conn() as conn:
+            cur = conn.execute("UPDATE content_item SET status=? WHERE id=?", (status, item_id))
+            if cur.rowcount == 0:
+                raise KeyError(item_id)
+
+    def set_facet(self, item_id: str, facet: str, value: str) -> None:
+        """Operator label. Stored with assigned_by='operator' so the
+        rule classifier never overwrites it, and so labels can later
+        serve as training data."""
+        col = self.FACET_COLS.get(facet)
+        value = "".join(ch for ch in (value or "").strip().lower() if ch.isalnum() or ch in "-_ ")[:40].strip()
+        if not col or not value:
+            raise ValueError("facet must be domain|intent|form|effort and value non-empty")
+        with self._get_conn() as conn:
+            have = {r["name"] for r in conn.execute("PRAGMA table_info(content_item)")}
+            for c in self.FACET_COLS.values():
+                if c not in have:
+                    conn.execute(f"ALTER TABLE content_item ADD COLUMN {c} TEXT")
+            cur = conn.execute(f"UPDATE content_item SET {col}=? WHERE id=?", (value, item_id))
+            if cur.rowcount == 0:
+                raise KeyError(item_id)
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS item_facet (item_id TEXT NOT NULL, facet_type TEXT NOT NULL,"
+                " facet_value TEXT NOT NULL, assigned_by TEXT DEFAULT 'rule', confidence REAL DEFAULT 1.0,"
+                " PRIMARY KEY(item_id, facet_type))")
+            conn.execute(
+                "INSERT OR REPLACE INTO item_facet (item_id, facet_type, facet_value, assigned_by, confidence)"
+                " VALUES (?, ?, ?, 'operator', 1.0)", (item_id, facet, value))
+
+    def counts(self) -> Dict[str, Dict[str, int]]:
+        out: Dict[str, Dict[str, int]] = {}
+        with self._get_conn() as conn:
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(content_item)")}
+            for key in ("status", "source", *self.FACET_COLS.keys()):
+                col = self.FACET_COLS.get(key, key)
+                if col not in cols:
+                    continue
+                out[key] = {(r[0] or "unlabelled"): r[1] for r in conn.execute(
+                    f"SELECT {col}, count(*) FROM content_item GROUP BY {col} ORDER BY count(*) DESC")}
+            try:
+                out["labelled_by_you"] = {"domain": conn.execute(
+                    "SELECT count(*) FROM item_facet WHERE facet_type='domain' AND assigned_by='operator'").fetchone()[0]}
+            except Exception:
+                out["labelled_by_you"] = {"domain": 0}
+        return out
 
     def stats(self) -> Dict[str, Any]:
         with self._get_conn() as conn:

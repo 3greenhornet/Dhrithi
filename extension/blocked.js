@@ -8,6 +8,47 @@
 // button, not a form (L-1), a plain number, not a nudge (L-2/L-7).
 
 (function () {
+  // Beta explain panel: which check stopped this, why, when; one report action.
+  const NAMES = { adult_intent: "Adult search intent", page_check: "Page check after you land", image_blur: "Explicit image blur",
+    block_list: "Your block list (sites)", image_search_block: "Google Images block", site_blocking: "Site blocking (today's plan)" };
+  function explain(q, what, r) {
+    const ex = document.getElementById("explain");
+    const parts = r.split(" · ");
+    const check = (parts[0] || "site blocking (today's plan)").replace(/\s*\(switch:[^)]*\)/, "");
+    const why = parts.slice(1).join(" · ") || (what ? "this site is on today's blocked list" : "");
+    const f = q.get("f") || (r.indexOf("block list") >= 0 ? "block_list" : r.indexOf("Images") >= 0 ? "image_search_block" : "site_blocking");
+    document.getElementById("ex-title").textContent = "Blocked: " + (what || q.get("u") || "this page");
+    const whatEl = document.getElementById("ex-what");
+    const typed = q.get("q");
+    whatEl.textContent = typed ? "your search (hidden; select the dots to read it) " : (what || "a listed site");
+    if (typed) {
+      const hid = document.createElement("span");
+      hid.textContent = "••••••"; hid.className = "secret"; hid.title = "select to read";
+      hid.addEventListener("click", () => { hid.textContent = hid.textContent === typed ? "••••••" : typed; });
+      whatEl.append(hid);
+    }
+    document.getElementById("ex-check").textContent = check + " — switch: " + (NAMES[f] || f);
+    document.getElementById("ex-why").textContent = why || "no detail recorded";
+    const at = Number(q.get("at")) || Date.now();
+    document.getElementById("ex-when").textContent = new Date(at).toLocaleString();
+    const src = q.get("src") || "";
+    const text = document.getElementById("ex-text"), send = document.getElementById("ex-send"), out = document.getElementById("ex-result");
+    text.addEventListener("input", () => { send.disabled = text.value.trim().length < 10; });
+    send.addEventListener("click", () => {
+      send.disabled = true;
+      chrome.runtime.sendMessage({ type: "WALL_REPORT", why: text.value.trim().slice(0, 600), f, r, cid: q.get("cid") || "", src, q: typed || "" }, (res) => {
+        if (!res || !res.ok) { out.textContent = "Not saved: Dhriti's background program did not answer. Use Connect / repair in the popup."; send.disabled = false; return; }
+        out.textContent = res.taught
+          ? "Saved. The model learned this search is fine; the same search will pass from now on. The page stays blocked here."
+          : src === "list"
+            ? "Saved as a note. Words from your block list are changed only in blocklist.txt, not from here."
+            : "Saved as a note for review on the tester page.";
+        text.disabled = true;
+      });
+    });
+    ex.hidden = false;
+  }
+
   chrome.storage.local.get("cachedPolicy", (stored) => {
     const policy = stored.cachedPolicy || {};
     const line = document.getElementById("line");
@@ -43,6 +84,17 @@
           .join(", ");
       contacts.hidden = false;
     }
+
+    // Beta tester kit (OD-4): name the rule and the host. A fact, not a
+    // link: the switch lives in the extension popup and on the tester page.
+    try {
+      const q = new URLSearchParams(location.search);
+      const u = q.get("u") || "", r = q.get("r") || "";
+      let what = u;
+      try { what = new URL(u).hostname.replace(/^www\./, ""); } catch (_) {}
+      if (u === "list") what = "";
+      explain(q, what, r);
+    } catch (_) { /* no original URL: stay silent */ }
 
     // reveal on the dot click; clicking again hides it again
     const dot = document.getElementById("reveal-dot");

@@ -71,3 +71,17 @@ main {
   max-width: 30rem;
   margin: 0;
 }
+
+/* Beta explain panel (L-1 beta amendment): readable, plain, no colour alarms. */
+#explain { max-width: 40rem; width: 100%; text-align: left; border: 1px solid #e4e4e0; border-radius: 10px;
+  padding: 1.2rem 1.4rem; background: #fff; }
+#explain h1 { font-size: 1.15rem; margin: 0 0 .8rem; font-weight: 600; }
+#explain dl { display: grid; grid-template-columns: 5rem 1fr; gap: .45rem .8rem; margin: 0 0 1rem; font-size: .92rem; }
+#explain dt { color: #888; }
+#explain dd { margin: 0; color: #222; word-break: break-word; }
+#explain .secret { cursor: pointer; border-bottom: 1px dotted #999; margin-left: .3rem; }
+#ex-report { border-top: 1px solid #eee; padding-top: .8rem; display: grid; gap: .45rem; font-size: .88rem; color: #555; }
+#ex-report textarea { font: inherit; padding: .45rem; border: 1px solid #ccc; border-radius: 6px; resize: vertical; color: #111; background: #fff; }
+#ex-report button { justify-self: start; font: inherit; padding: .35rem .9rem; border: 1px solid #bbb; border-radius: 6px; background: #f4f4f2; color: #222; cursor: pointer; }
+#ex-report button:disabled { opacity: .5; cursor: default; }
+#explain .small { font-size: .8rem; color: #888; margin: .6rem 0 0; }

@@ -33,6 +33,16 @@ overdue commitments, or daemon health alerts.
 *Tests:* `tests/test_design_laws.py` — the wall page carries no links,
 no buttons, no forms; no surface text contains engagement phrases.
 
+
+**Beta amendment (2026-12-16, operator request).** While Dhriti is in
+beta testing the wall carries an explain panel (`data-beta="explain"`):
+what was blocked, which check and switch, the check's stated reason, and
+when. It holds exactly one action, "report wrong block", which needs a
+typed reason, never unblocks the page, and only unlearns model calls
+(words from the operator's block list change only in the list file).
+The panel states facts; L-2/L-7 phrase rules still apply. Remove the
+panel and this amendment when the beta ends.
+
 ## L-2. Honest metrics (was Shame-safety, D-052)
 
 Pattern P-10 is the affective engine the build exists to disarm: "the

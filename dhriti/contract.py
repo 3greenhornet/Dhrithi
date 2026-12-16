@@ -81,12 +81,21 @@ def validate(payload: dict) -> None:
     at least one target with an evidence class.
     """
     problems = []
-    for field in REQUIRED_DAILY_FIELDS:
+    # OD-5 (docs/OPERATOR_OVERHAUL.md): a "quick" day plan from the
+    # dashboard holds only what the operator typed: the line and the
+    # targets. Identity and the main-belief group become optional, but
+    # if any of them is given the D-030 group is still all-or-nothing.
+    quick = payload.get("form") == "quick"
+    belief_given = _present(payload.get("main_belief")) or any(
+        _present(payload.get(f)) for f in MAIN_BELIEF_FIELDS)
+    required = ["contract_line"] if quick else REQUIRED_DAILY_FIELDS
+    for field in required:
         if not _present(payload.get(field)):
             problems.append(f"missing field: {field}")
 
     belief = payload.get("main_belief")
-    if not isinstance(belief, dict) or not _present(belief.get("label")):
+    if (not quick or belief_given) and (
+            not isinstance(belief, dict) or not _present(belief.get("label"))):
         problems.append(
             "main_belief must be an object with a non-empty 'label' "
             "(e.g. {\"label\": \"compiler practice\"})")
@@ -94,7 +103,9 @@ def validate(payload: dict) -> None:
     # D-030 group (v0.6.0 restoration, Part 1 §5): required as a unit.
     missing_belief = [f for f in MAIN_BELIEF_FIELDS
                       if not _present(payload.get(f))]
-    if missing_belief:
+    if quick and not belief_given:
+        pass
+    elif missing_belief:
         problems.append(
             "main-belief group incomplete (D-030), missing: "
             + ", ".join(missing_belief))

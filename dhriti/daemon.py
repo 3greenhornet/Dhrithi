@@ -236,7 +236,8 @@ class Daemon:
             state=self._bridge_state,
             ledger=self.ledger,
             on_event=on_event,
-            guard_ctx=guard_ctx)
+            guard_ctx=guard_ctx,
+            home=self.home)
 
     def _current_extension_policy(self) -> Optional[dict]:
         """What the bridge serves at /policy right now. Dormant unless a

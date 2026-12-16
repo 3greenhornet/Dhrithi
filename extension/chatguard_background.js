@@ -123,6 +123,8 @@
   // message router
   // ------------------------------------------------------------------
   chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+    // answer only guard_* messages; anything else belongs to other listeners
+    if (!msg || typeof msg.type !== "string" || !msg.type.startsWith("guard_")) return false;
     (async () => {
       switch (msg.type) {
         case "guard_ready":

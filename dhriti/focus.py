@@ -1,0 +1,389 @@
+"""Today's focus and the one relevance judge every surface uses.
+
+Focus goals are plain text the operator adds at any moment (tester page,
+popup, the on-page focus bar, or the "add as goal" button on a prompt).
+They are a testing-stage instrument: adding is instant, removing is
+instant, every change is in the ledger. A sealed day plan, when present,
+is added to the anchors.
+
+judge(text, kind) answers "does this serve today's focus?":
+1. local embedding similarity to every goal (sidecar, bge-base);
+2. in the unsure band, optionally an LLM (Groq / OpenRouter / OpenAI key
+   from an env file the operator named) asked with the goals; cached;
+3. the operator's own corrections ("this is on focus") win next time.
+
+Trackers turn verdicts into behaviour per surface, never on one sample:
+- chat: streak of off-focus replies (prompt + the AI's answer) per thread;
+- search: off-focus searches within 20 minutes;
+- youtube: off-focus watch minutes today since the last grant.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import threading
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from .semantic import SidecarClient, SidecarUnavailable, dot, normalize
+
+ON, OFF = 0.58, 0.48          # bge-base, evaluated 2026-12-09 on on/off-plan prompts
+DEFAULT_LIMITS = {"chat_in_a_row": 3, "search_in_a_row": 2, "youtube_minutes": 3, "grant_minutes": 10, "grants_per_day": 2}
+DEFAULT_ENV_FILE = r"C:\claude.env\intel-ice-workspace\repointel-ai-2\.env"
+_lock = threading.Lock()
+_vec_cache: Dict[str, list] = {}
+_llm_cache: Dict[str, dict] = {}
+_state: Dict[str, dict] = {}   # per-day trackers (in memory; ledger keeps the history)
+
+
+def _today() -> str:
+    import datetime as _dt
+    return _dt.date.today().isoformat()
+
+
+# ------------------------------------------------------------------ store
+class FocusStore:
+    def __init__(self, home: Path):
+        self.path = Path(home) / "focus.json"
+
+    def _load(self) -> dict:
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _save(self, d: dict) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, indent=2), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def day(self, date: Optional[str] = None) -> dict:
+        d = self._load()
+        date = date or _today()
+        if date == _today() and date not in d.get("days", {}):
+            d = self._carry_forward(date) or d
+        day = d.get("days", {}).get(date) or {"goals": [], "grants": []}
+        return {"date": date, "goals": day.get("goals", []), "grants": day.get("grants", []),
+                "playlists": d.get("playlists", []), "limits": {**DEFAULT_LIMITS, **d.get("limits", {})},
+                "corrections": d.get("corrections", []), "llm": d.get("llm", {"env_file": DEFAULT_ENV_FILE})}
+
+    def _carry_forward(self, date: str):
+        """A new day starts with the most recent day's goals (source "carried"),
+        so checks never go idle at midnight. Removing them all keeps today empty."""
+        with _lock:
+            d = self._load()
+            days = d.setdefault("days", {})
+            if date in days:
+                return d
+            prev = sorted(k for k in days if k < date and days[k].get("goals"))
+            if not prev:
+                return None
+            days[date] = {"goals": [{**g, "id": uuid.uuid4().hex[:8], "source": "carried",
+                                     "added_at": time.strftime("%H:%M")} for g in days[prev[-1]]["goals"]],
+                          "grants": []}
+            self._save(d)
+            return d
+
+    def _mutate(self, fn) -> dict:
+        with _lock:
+            d = self._load()
+            d.setdefault("days", {})
+            fn(d)
+            self._save(d)
+        return self.day()
+
+    def add_goal(self, text: str, source: str = "unknown") -> dict:
+        text = " ".join(str(text or "").split())[:200]
+        if len(text) < 2:
+            raise ValueError("goal text is empty")
+        def fn(d):
+            day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            if not any(g["text"].lower() == text.lower() for g in day["goals"]):
+                day["goals"].append({"id": uuid.uuid4().hex[:8], "text": text, "source": source,
+                                     "added_at": time.strftime("%H:%M")})
+        return self._mutate(fn)
+
+    def remove_goal(self, goal_id: str) -> dict:
+        def fn(d):
+            day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            day["goals"] = [g for g in day["goals"] if g["id"] != goal_id]
+        return self._mutate(fn)
+
+    def carry_yesterday(self) -> dict:
+        import datetime as _dt
+        y = (_dt.date.today() - _dt.timedelta(days=1)).isoformat()
+        prev = self._load().get("days", {}).get(y, {}).get("goals", [])
+        for g in prev:
+            self.add_goal(g["text"], source="carried")
+        return self.day()
+
+    def add_playlist(self, list_id: str, title: str = "") -> dict:
+        list_id = str(list_id or "").strip()[:64]
+        if not list_id:
+            raise ValueError("playlist id is empty")
+        def fn(d):
+            pl = d.setdefault("playlists", [])
+            if not any(p["id"] == list_id for p in pl):
+                pl.append({"id": list_id, "title": str(title)[:200]})
+        return self._mutate(fn)
+
+    def grant(self, surface: str, minutes: int) -> dict:
+        cap = int(self.day()["limits"].get("grants_per_day", 2))
+        used = sum(1 for g in self.day()["grants"] if g.get("surface") == surface)
+        if used >= cap:
+            raise ValueError(f"no more minutes today: {used} of {cap} already used on {surface}")
+        def fn(d):
+            day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            day.setdefault("grants", []).append({"surface": surface, "minutes": int(minutes), "at": time.time()})
+        return self._mutate(fn)
+
+    def set_limits(self, limits: dict) -> dict:
+        def fn(d):
+            cur = d.setdefault("limits", {})
+            for k in DEFAULT_LIMITS:
+                if k in limits:
+                    cur[k] = max(1, min(240, int(limits[k])))
+        return self._mutate(fn)
+
+    def set_llm(self, env_file: str) -> dict:
+        return self._mutate(lambda d: d.__setitem__("llm", {"env_file": str(env_file).strip()}))
+
+    def correct(self, text_hash: str, on_focus: bool) -> dict:
+        def fn(d):
+            c = d.setdefault("corrections", [])
+            c[:] = [x for x in c if x["h"] != text_hash][-499:]
+            c.append({"h": text_hash, "on": bool(on_focus)})
+        return self._mutate(fn)
+
+
+# -------------------------------------------------------------------- llm
+def _env_keys(env_file: str) -> Dict[str, str]:
+    keys = {}
+    try:
+        for line in Path(env_file).read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                keys[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    for k in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY"):
+        if os.environ.get(k):
+            keys[k] = os.environ[k]
+    return keys
+
+
+_ctx = None
+
+
+def _ssl_ctx():
+    """HTTPS context that survives a malformed certificate in the Windows
+    store (it breaks ssl.create_default_context on this machine): certifi
+    if installed, else Windows roots loaded one at a time."""
+    global _ctx
+    if _ctx is not None:
+        return _ctx
+    import ssl
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname, ctx.verify_mode = True, ssl.CERT_REQUIRED
+    try:
+        import certifi
+        ctx.load_verify_locations(certifi.where())
+    except Exception:
+        for store in ("ROOT", "CA"):
+            try:
+                for cert, enc, trust in ssl.enum_certificates(store):
+                    if enc == "x509_asn":
+                        try:
+                            ctx.load_verify_locations(cadata=cert)
+                        except Exception:
+                            pass
+            except Exception:
+                pass
+    _ctx = ctx
+    return ctx
+
+
+PROVIDERS = [
+    ("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-20b"),
+    ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions", "meta-llama/llama-3.1-8b-instruct"),
+    ("OPENAI_API_KEY", "https://api.openai.com/v1/chat/completions", "gpt-4o-mini"),
+]
+
+
+def llm_status(env_file: str) -> dict:
+    keys = _env_keys(env_file)
+    for k, url, model in PROVIDERS:
+        if keys.get(k):
+            return {"available": True, "provider": k.split("_")[0].lower(), "model": model}
+    return {"available": False, "provider": None, "model": None}
+
+
+def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: float = 4.0) -> Optional[dict]:
+    keys = _env_keys(env_file)
+    prompt = (
+        "You check whether someone's current activity serves their goals for today.\n"
+        f"Goals today:\n- " + "\n- ".join(goals) + "\n\n"
+        f"Activity ({kind}):\n{text[:1800]}\n\n"
+        "Count it as relevant if it directly works on a goal OR is a needed side-question for one "
+        "(a concept, error, tool or prerequisite of a goal). Entertainment, trivia, shopping, gossip, "
+        "nostalgia and unrelated curiosity are not relevant.\n"
+        'Reply with JSON only: {"relevant": true|false, "why": "<= 12 words"}')
+    for k, url, model in PROVIDERS:
+        if not keys.get(k):
+            continue
+        payload = {"model": model, "temperature": 0, "max_tokens": 400,
+                   "messages": [{"role": "user", "content": prompt}]}
+        if "gpt-oss" in model:
+            payload["reasoning_effort"] = "low"
+        body = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(url, data=body, method="POST", headers={
+            "Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as r:
+                out = json.loads(r.read())["choices"][0]["message"]["content"]
+            s, e = out.find("{"), out.rfind("}")
+            d = json.loads(out[s:e + 1])
+            return {"relevant": bool(d.get("relevant")), "why": str(d.get("why", ""))[:120],
+                    "provider": k.split("_")[0].lower()}
+        except Exception:
+            continue
+    return None
+
+
+# ------------------------------------------------------------------ judge
+class FocusJudge:
+    def __init__(self, home: Path, db=None, client: Optional[SidecarClient] = None, ledger=None, llm_enabled: bool = True):
+        self.home = Path(home)
+        self.store = FocusStore(self.home)
+        self.db, self.ledger = db, ledger
+        self.client = client or SidecarClient(self.home, timeout=8)
+        self.llm_enabled = llm_enabled
+
+    def anchors(self) -> List[str]:
+        day = self.store.day()
+        out = [g["text"] for g in day["goals"]]
+        if self.db is not None:
+            try:
+                from .chat_watch import ChatWatch
+                row = self.db.query_one("SELECT 1 FROM contract WHERE kind='daily' AND scope_date=? AND state='SEALED'", (_today(),))
+                if row:
+                    out += [a for a in ChatWatch(self.db, self.client)._plan_anchors(_today()) if a and a.strip()]
+            except Exception:
+                pass
+        return [a for a in dict.fromkeys(out) if a.strip()]
+
+    def _vecs(self, texts: List[str]) -> List[list]:
+        miss = [t for t in texts if t not in _vec_cache]
+        if miss:
+            for t, v in zip(miss, self.client.embed(miss, kind="plain")):
+                _vec_cache[t] = normalize(v)
+            if len(_vec_cache) > 4000:
+                _vec_cache.clear()
+        return [_vec_cache[t] for t in texts]
+
+    def judge(self, text: str, kind: str, record: bool = True, extra: Optional[dict] = None) -> dict:
+        text = " ".join(str(text or "").split())[:3000]
+        goals = self.anchors()
+        h = hashlib.sha256(text.lower().encode()).hexdigest()
+        base = {"kind": kind, "text_sha256": h, "goals": len(goals)}
+        if not text:
+            raise ValueError("empty text")
+        if not goals:
+            res = {**base, "verdict": "no_focus", "score": None, "by": "none", "why": "no focus goals set today"}
+            return self._out(res, record, extra)
+        corr = next((c for c in self.store.day()["corrections"] if c["h"] == h), None)
+        vecs = self._vecs([text] + goals)
+        sims = [dot(vecs[0], g) for g in vecs[1:]]
+        best = max(range(len(sims)), key=lambda i: sims[i])
+        score = sims[best]
+        res = {**base, "score": round(score, 3), "closest_goal": goals[best]}
+        if corr:
+            res.update(verdict="on" if corr["on"] else "off", by="your correction", why="you marked this before")
+        elif score >= ON:
+            res.update(verdict="on", by="model", why=f"close to: {goals[best]}")
+        elif score <= OFF - 0.06 or not self.llm_enabled:
+            res.update(verdict="off" if score <= OFF else "unsure", by="model", why="far from every goal")
+        else:
+            ck = hashlib.sha256((h + "|" + "|".join(goals)).encode()).hexdigest()
+            ans = _llm_cache.get(ck)
+            if ans is None:
+                ans = ask_llm(self.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), goals, text, kind)
+                if ans is not None:
+                    _llm_cache[ck] = ans
+            if ans is None:
+                res.update(verdict="off" if score <= OFF else "unsure", by="model", why="LLM unavailable")
+            else:
+                res.update(verdict="on" if ans["relevant"] else "off", by="llm:" + ans["provider"], why=ans["why"])
+        return self._out(res, record, extra)
+
+    def _out(self, res: dict, record: bool, extra: Optional[dict]) -> dict:
+        res = {**res, **(extra or {})}
+        if record and self.ledger is not None:
+            try:
+                obs = {k: v for k, v in res.items() if k not in ("closest_goal", "why", "title")}
+                if res.get("kind") == "youtube" and extra and extra.get("title"):
+                    obs["title"] = extra["title"][:200]
+                self.ledger.record("focus_judgement", source_adapter="extension", observed=obs, action_taken="measured")
+            except Exception:
+                pass
+        return res
+
+    # ------------------------------------------------------------ trackers
+    def track(self, surface: str, res: dict, key: str = "", seconds: int = 0) -> dict:
+        """Update the per-surface tracker and say what the surface should do."""
+        lim = self.store.day()["limits"]
+        now = time.time()
+        st = _state.setdefault(_today(), {"chat": {}, "search": [], "youtube": {"off_s": 0, "on_s": 0, "unsure_s": 0}})
+        grants = [g for g in self.store.day()["grants"] if g["surface"] == surface and now - g["at"] < g["minutes"] * 60]
+        granted = bool(grants)
+        act, detail = "none", {}
+        v = res.get("verdict")
+        if surface == "chat":
+            th = st["chat"].setdefault(key, {"off_in_a_row": 0, "turns": 0, "off": 0})
+            th["turns"] += 1
+            if v == "off":
+                th["off_in_a_row"] += 1; th["off"] += 1
+            elif v == "on":
+                th["off_in_a_row"] = 0
+            detail = dict(th)
+            if th["off_in_a_row"] >= lim["chat_in_a_row"] and not granted:
+                act = "remind"
+        elif surface == "search":
+            st["search"] = [x for x in st["search"] if now - x[0] < 1200]
+            st["search"].append((now, v))
+            recent_off = 0
+            for _, vv in reversed(st["search"]):
+                if vv == "off":
+                    recent_off += 1
+                elif vv == "on":
+                    break
+            detail = {"off_in_a_row": recent_off}
+            if recent_off >= lim["search_in_a_row"] and not granted:
+                act = "remind"
+        elif surface == "youtube":
+            yt = st["youtube"]
+            bucket = {"off": "off_s", "on": "on_s"}.get(v, "unsure_s")
+            yt[bucket] += max(0, min(120, int(seconds)))
+            since = yt.setdefault("off_since_grant", 0)
+            yt["off_since_grant"] = since + (int(seconds) if v == "off" else 0)
+            if granted:
+                yt["off_since_grant"] = 0
+            detail = {"off_min": round(yt["off_s"] / 60, 1), "on_min": round(yt["on_s"] / 60, 1),
+                      "unsure_min": round(yt["unsure_s"] / 60, 1),
+                      "off_since_grant_min": round(yt["off_since_grant"] / 60, 1), "limit_min": lim["youtube_minutes"]}
+            if yt["off_since_grant"] >= lim["youtube_minutes"] * 60 and not granted:
+                act = "remind"
+        return {"action": act, "granted": granted, "limits": lim, "tracker": detail}
+
+    def summary(self) -> dict:
+        st = _state.get(_today(), {})
+        chat = st.get("chat", {})
+        return {"youtube": st.get("youtube", {}),
+                "chat_threads": len(chat), "chat_off_replies": sum(t["off"] for t in chat.values()),
+                "searches_20min": len(st.get("search", []))}

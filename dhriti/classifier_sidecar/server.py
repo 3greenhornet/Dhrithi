@@ -58,6 +58,20 @@ class SidecarHandler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
+        if self.path == "/embed":
+            return self._embed()
+        if self.path == "/image_check":
+            if not self._authed():
+                return self._send(401, {"error": "token rejected"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                from dhriti.classifier_sidecar import image_axis
+                urls = [str(u) for u in (body.get("urls") or []) if isinstance(u, str)]
+                return self._send(200, image_axis.score_urls(urls))
+            except ImportError as e:
+                return self._send(503, {"ok": False, "error": f"image model unavailable: {e}"})
+            except Exception as e:
+                return self._send(500, {"ok": False, "error": f"{type(e).__name__}: {e}"})
         if self.path != "/verdict":
             return self._send(404, {"error": "not found"})
         if not self._authed():
@@ -107,6 +121,23 @@ class SidecarHandler(BaseHTTPRequestHandler):
             if verdict.escalate:
                 _state["escalations"] += 1
         return self._send(200, verdict.to_dict())
+
+    def _embed(self):
+        """POST /embed {"texts": [...]} -> {"vectors": [[...]], "backend": ...}.
+        Used by the daemon for Vidura search and the chat watcher. Text is
+        embedded and dropped; nothing is stored here."""
+        if not self._authed():
+            return self._send(401, {"error": "token rejected"})
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+        except Exception:
+            return self._send(400, {"error": "bad json"})
+        texts = body.get("texts") or []
+        if not isinstance(texts, list) or not texts or len(texts) > 512:
+            return self._send(400, {"error": "texts must be a list of 1..512 strings"})
+        kind = body.get("kind") if body.get("kind") in ("query", "passage", "plain") else "plain"
+        vecs = embedding_axis.embed_many([str(t) for t in texts], kind=kind)
+        return self._send(200, {"vectors": vecs, **embedding_axis.backend_info()})
 
     def log_message(self, fmt, *args):  # quiet: no prompt text in logs
         pass

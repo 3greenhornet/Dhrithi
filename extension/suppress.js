@@ -126,10 +126,17 @@
     return isAIMode() ? base.concat(AIMODE_RULES) : base;
   }
 
+  // Beta tester switch (surface_suppression): "hide" acts, "outline"
+  // only marks what would be hidden (watch mode).
+  const D = self.__dhriti;
+  let mode = "hide";
+
   function cssFor(rules) {
     const parts = [];
     for (const rule of rules) {
-      parts.push(`${rule.css} { display: none !important; }`);
+      parts.push(mode === "outline"
+        ? `${rule.css} { ${D ? D.WATCH_OUTLINE : "outline:2px dashed #e6a23c !important;"} }`
+        : `${rule.css} { display: none !important; }`);
     }
     // YouTube: also kill autoplay by hiding the toggle is not enough —
     // best-effort click is handled in applyRules, CSS here only hides
@@ -140,6 +147,14 @@
   function report(ruleId) {
     if (fired.has(ruleId)) return;
     fired.add(ruleId);
+    if (mode === "outline") {
+      // watch mode: nothing was removed, so nothing goes on the ledger
+      if (D) {
+        D.watch("surface_suppression", "would hide parts of this page (outlined)");
+        D.watch("surface_suppression", "would hide: " + ruleId, { tag: false });
+      }
+      return;
+    }
     try {
       chrome.runtime.sendMessage({
         type: "surface_suppressed",
@@ -206,7 +221,7 @@
     }
     // YouTube autoplay: click the toggle off once per page load when
     // present. Best effort; no retry loop, no commentary.
-    if (host.endsWith("youtube.com")) {
+    if (mode === "hide" && host.endsWith("youtube.com")) {
       const toggle = document.querySelector(".ytp-autonav-toggle-button");
       if (toggle && toggle.getAttribute("aria-checked") === "true") {
         toggle.click();
@@ -217,6 +232,7 @@
 
   function start() {
     applyRules();
+    if (observer) return;
     // SPA route changes (YouTube/X/ChatGPT never reload the page).
     observer = new MutationObserver(() => {
       // debounce via microtask-free throttle
@@ -232,31 +248,49 @@
     });
   }
 
-  // Only act while the wall is up. Ask the worker; if no answer (worker
-  // asleep), assume dormant — the worker will re-trigger on next alarm
-  // by messaging us (see background.js).
-  chrome.runtime.sendMessage({ type: "is_enforcing" }, (resp) => {
-    const enforcing = !chrome.runtime.lastError && resp && resp.enforce;
-    if (!enforcing) return;
+  function stop() {
+    if (observer) { observer.disconnect(); observer = null; }
+    if (styleEl) styleEl.textContent = "";
+    fired.clear();
+  }
+
+  function startWhenReady() {
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", start);
+      document.addEventListener("DOMContentLoaded", start, { once: true });
     } else {
       start();
     }
-    window.addEventListener("popstate", applyRules);
-  });
+  }
+
+  // off: nothing · watch: outline what would be hidden (any time) ·
+  // on: hide while the wall is up (as designed) · always: hide now.
+  async function decide() {
+    const lvl = D ? await D.level("surface_suppression") : "on";
+    if (lvl === "off") { stop(); return; }
+    if (lvl === "watch" || lvl === "always") {
+      const next = lvl === "watch" ? "outline" : "hide";
+      if (next !== mode) { stop(); mode = next; }
+      startWhenReady();
+      return;
+    }
+    // Ask the worker; if no answer (worker asleep), assume dormant.
+    chrome.runtime.sendMessage({ type: "is_enforcing" }, (resp) => {
+      const enforcing = !chrome.runtime.lastError && resp && resp.enforce;
+      if (!enforcing) { stop(); return; }
+      if (mode !== "hide") { stop(); mode = "hide"; }
+      startWhenReady();
+    });
+  }
+
+  decide();
+  window.addEventListener("popstate", applyRules);
+  if (D) D.onChange(() => decide());
 
   // The worker pings content scripts when the policy flips (arming or
   // release) so suppression follows the window without a reload.
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg && msg.type === "enforcement_changed") {
-      if (msg.enforce) {
-        start();
-      } else if (observer) {
-        observer.disconnect();
-        if (styleEl) styleEl.textContent = "";
-        fired.clear();
-      }
+      decide();
       sendResponse({ ok: true });
     }
     return false;

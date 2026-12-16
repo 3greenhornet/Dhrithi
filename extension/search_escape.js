@@ -18,6 +18,11 @@
 
   if (!query || query.trim().length < 2) return;
 
+  // Beta tester switch (search_escape)
+  const D = self.__dhriti;
+  const level = D ? await D.level("search_escape") : "on";
+  if (level === "off") return;
+
   // Let background service worker perform the search over bridge
   try {
     chrome.runtime.sendMessage({ type: "vidura_search", query: query.trim() }, response => {
@@ -25,18 +30,8 @@
         showEscapeBanner(response.items, query.trim());
         return;
       }
-      // If not in saved library, check semantic alignment with active targets (L-4r / L-9r)
-      chrome.runtime.sendMessage({ type: "check_query", query: query.trim(), url: url }, checkResp => {
-        if (checkResp && checkResp.allowed === false) {
-          const targetStr = (checkResp.targets && checkResp.targets.length > 0) ? checkResp.targets[0] : "";
-          const interstitialUrl = chrome.runtime.getURL("interstitial.html") +
-            "?query=" + encodeURIComponent(query.trim()) +
-            "&target=" + encodeURIComponent(targetStr) +
-            "&score=" + encodeURIComponent(checkResp.score || 0) +
-            "&orig_url=" + encodeURIComponent(window.location.href);
-          window.location.href = interstitialUrl;
-        }
-      });
+      // Off-focus decisions belong to the search-drift check (focus_search),
+      // which judges against today's focus goals with the local model.
     });
   } catch (e) {
     // Isolated extension context

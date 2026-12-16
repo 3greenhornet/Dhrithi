@@ -49,6 +49,9 @@ def ensure_token(home: Path) -> str:
     return token
 
 
+BridgeHandlerStaticTypes = {'.js','.css','.woff2','.woff','.ttf','.otf','.png','.jpg','.jpeg','.webp','.gif','.svg','.ico','.json'}
+
+
 class BridgeState:
     """Shared, lock-guarded state the daemon publishes."""
 
@@ -80,6 +83,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
     token: str = ""
     on_event = None      # callable(ledger, payload dict) -> None
     ledger = None
+    home = None          # Dhriti home (tester kit settings/notes live here)
     _last_reject_logged = 0.0   # rate-limit token-rejection events
 
     def log_message(self, fmt, *args):  # silence; the ledger is the log
@@ -146,6 +150,227 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
         threading.Thread(target=_terminate_all, daemon=True).start()
 
+    _STATIC_TYPES = {
+        ".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+        ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf",
+        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+        ".gif": "image/gif", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".json": "application/json",
+    }
+
+    @staticmethod
+    def _dashboard_static(path: str):
+        """The file under dashboard/ that `path` names, if it is a static
+        asset (fonts, scripts, styles, images); else None. Paths that
+        escape the folder resolve to None."""
+        ext = Path(path).suffix.lower()
+        if ext not in BridgeHandlerStaticTypes:
+            return None
+        rel = path[len("/dashboard/"):] if path.startswith("/dashboard/") else path.lstrip("/")
+        root = (Path(__file__).parent.parent / "dashboard").resolve()
+        try:
+            f = (root / rel).resolve()
+            f.relative_to(root)
+        except (ValueError, OSError):
+            return None
+        return f if f.is_file() else None
+
+    def _main_db(self):
+        from .constants import DB_PATH
+        from .db import Database
+        return self.ledger.db if self.ledger and hasattr(self.ledger, "db") else Database(DB_PATH)
+
+    def _semantic_get(self, path):
+        from .constants import DB_VIDURA_PATH
+        from .semantic import SidecarClient, SidecarUnavailable
+        from . import vidura_semantic as vs
+        qs = parse_qs(urlparse(self.path).query)
+        client = SidecarClient(self.home or Path.home() / ".dhriti")
+        try:
+            if path == "/api/vidura/semantic/status":
+                st = vs.status(DB_VIDURA_PATH)
+                if not st["running"] and st["indexed"] < st["library"] and not vs._status.get("auto_tried"):
+                    vs._status["auto_tried"] = True     # resume an interrupted build once per daemon run
+                    st = vs.start_background_index(DB_VIDURA_PATH, SidecarClient(self.home or Path.home() / ".dhriti", timeout=300))
+                return self._send(200, {"ok": True, **st})
+            if path == "/api/vidura/semantic/search":
+                q = qs.get("q", [""])[0].strip()
+                if not q:
+                    return self._send(400, {"error": "q required"})
+                items = vs.search(DB_VIDURA_PATH, client, q, k=int(qs.get("k", ["30"])[0]),
+                                  include_done=qs.get("all", ["1"])[0] == "1")
+                return self._send(200, {"ok": True, "items": items, "total": len(items)})
+            if path == "/api/vidura/for_plan":
+                import datetime as _dt
+                from .day_plan import DayPlanService
+                today = _dt.date.today().isoformat()
+                db = self._main_db()
+                row = db.query_one("SELECT payload_json FROM contract WHERE kind='daily' AND scope_date=? AND state='SEALED'", (today,))
+                if not row:
+                    return self._send(200, {"ok": True, "sealed": False, "groups": []})
+                pl = json.loads(row["payload_json"])
+                ts = [t["label"] for t in DayPlanService(db).merged_targets(today, pl.get("targets", []))
+                      if t.get("status") == "open" and not t.get("url")]
+                return self._send(200, {"ok": True, "sealed": True, "groups": vs.for_plan(DB_VIDURA_PATH, client, ts)})
+            if path == "/api/vidura/suggest":
+                ids = [i for i in qs.get("ids", [""])[0].split(",") if i][:100]
+                return self._send(200, {"ok": True, "suggestions": vs.suggest_domains(DB_VIDURA_PATH, client, ids)})
+        except SidecarUnavailable as e:
+            return self._send(503, {"error": str(e), "hint": "start the sidecar (python -m dhriti.cli sidecar) and build the index on the Vidura page"})
+        except Exception as e:
+            return self._send(500, {"error": str(e)})
+        return self._send(404, {"error": "unknown endpoint"})
+
+    def _intent_route(self, method, path, payload):
+        import datetime as _dt
+        from .intent import IntentService, classify_library
+        from .semantic import SidecarClient, SidecarUnavailable
+        home = self.home or Path.home() / ".dhriti"
+        today = _dt.date.today().isoformat()
+        try:
+            svc = IntentService(self._main_db(), SidecarClient(home, timeout=8), ledger=self.ledger, home=home)
+            if path == "/api/intent/blocklist_sites":
+                from . import blocklist
+                bl = blocklist.load(home)   # domains go to the extension only; never rendered in any page
+                return self._send(200, {"ok": True, "sites": bl["sites"], "distraction_sites": bl["distraction_sites"], "counts": blocklist.counts(home)})
+            if path == "/api/intent/images":
+                import json as _j, urllib.request as _u
+                urls = [str(x) if len(str(x)) < 150_000 else "" for x in (payload.get("urls") or [])][:24]   # keep positions: results are matched by index
+                tok = (home / "bridge_token").read_text(encoding="utf-8").strip()
+                req = _u.Request("http://127.0.0.1:8765/image_check", data=_j.dumps({"urls": urls}).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "X-Dhriti-Token": tok})
+                try:
+                    with _u.urlopen(req, timeout=60) as r:
+                        d = _j.loads(r.read())
+                except Exception as e:
+                    return self._send(503, {"ok": False, "error": f"image model not reachable: {e}"})
+                hits = [x for x in d.get("results", []) if (x.get("score") or 0) >= d.get("blur_at", 0.75)]
+                if hits and self.ledger is not None:   # counts and host only, never the image URLs
+                    try:
+                        self.ledger.record("image_check", source_adapter="extension",
+                                           observed={"host": str(payload.get("host", ""))[:80], "checked": len(urls),
+                                                     "explicit": len(hits), "max": max(x["score"] for x in hits)},
+                                           action_taken=str(payload.get("level", ""))[:10])
+                    except Exception:
+                        pass
+                return self._send(200, d)
+            if path == "/api/intent/check":
+                return self._send(200, {"ok": True, **svc.check_query(str(payload.get("query", "")), str(payload.get("engine", ""))[:40])})
+            if path == "/api/intent/label":
+                svc.label(str(payload.get("check_id", "")), str(payload.get("label", "")))
+                return self._send(200, {"ok": True})
+            if path == "/api/youtube/hop":
+                from .tester import TesterStore
+                return self._send(200, {"ok": True, "limit": TesterStore(home).load().get("youtube_offplan_limit", 3),
+                                        **svc.youtube_hop(str(payload.get("video_id", "")), str(payload.get("title", ""))[:300],
+                                                          str(payload.get("via", ""))[:20], int(payload.get("chain") or 0), today)})
+            if path == "/api/youtube/today":
+                from .tester import TesterStore
+                return self._send(200, {"ok": True, **svc.youtube_today(today),
+                                        "limit": TesterStore(home).load().get("youtube_offplan_limit", 3)})
+            if path == "/api/vidura/semantic/classify":
+                from .constants import DB_VIDURA_PATH
+                return self._send(200, {"ok": True, **classify_library(DB_VIDURA_PATH, SidecarClient(home, timeout=120))})
+        except SidecarUnavailable as e:
+            return self._send(503, {"error": str(e)})
+        except KeyError as e:
+            return self._send(404, {"error": str(e)})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+        return self._send(404, {"error": "unknown endpoint"})
+
+    def _focus_route(self, method, path, payload):
+        from .focus import FocusJudge, llm_status
+        from .semantic import SidecarUnavailable
+        from .tester import TesterStore
+        home = self.home or Path.home() / ".dhriti"
+        payload = payload or {}
+        try:
+            lv = TesterStore(home).load()["features"]
+            judge = FocusJudge(home, db=self._main_db(), ledger=self.ledger, llm_enabled=lv.get("llm_judge", "on") == "on")
+            st = judge.store
+            src = str(payload.get("source") or "unknown")[:20]
+            def day():
+                d = st.day()
+                return {"ok": True, **d, "anchors": judge.anchors(), "llm_status": llm_status(d["llm"].get("env_file", "")),
+                        "llm_enabled": judge.llm_enabled, "today": judge.summary()}
+            def log(what, obs):
+                if self.ledger is not None:
+                    try: self.ledger.record("focus_" + what, source_adapter=src, observed=obs, action_taken=what)
+                    except Exception: pass
+            if (method == "GET" and path == "/api/focus") or path == "/api/focus/get":
+                return self._send(200, day())
+            if path == "/api/focus/add":
+                st.add_goal(payload.get("text", ""), src); log("goal_added", {"chars": len(str(payload.get("text", "")))})
+                return self._send(200, day())
+            if path == "/api/focus/remove":
+                st.remove_goal(str(payload.get("id", ""))); log("goal_removed", {"id": str(payload.get("id", ""))})
+                return self._send(200, day())
+            if path == "/api/focus/carry":
+                st.carry_yesterday(); return self._send(200, day())
+            if path == "/api/focus/playlist":
+                st.add_playlist(payload.get("list_id", ""), payload.get("title", "")); return self._send(200, day())
+            if path == "/api/focus/grant":
+                m = max(1, min(60, int(payload.get("minutes") or 10)))
+                st.grant(str(payload.get("surface", ""))[:20], m); log("grant", {"surface": payload.get("surface"), "minutes": m})
+                return self._send(200, day())
+            if path == "/api/focus/limits":
+                st.set_limits(payload.get("limits") or {}); return self._send(200, day())
+            if path == "/api/focus/llm":
+                st.set_llm(payload.get("env_file", "")); return self._send(200, day())
+            if path == "/api/focus/correct":
+                st.correct(str(payload.get("text_sha256", ""))[:64], bool(payload.get("on_focus")))
+                log("correction", {"on_focus": bool(payload.get("on_focus"))})
+                return self._send(200, {"ok": True})
+            if path in ("/api/focus/judge", "/api/focus/test"):
+                surface = str(payload.get("surface", ""))[:20]
+                text = str(payload.get("text", ""))
+                pl = str(payload.get("list_id", ""))
+                if surface == "youtube" and pl and any(p["id"] == pl for p in st.day()["playlists"]):
+                    res = {"verdict": "on", "by": "your playlist", "why": "video is in a focus playlist", "score": None, "kind": "youtube",
+                           "text_sha256": "", "goals": len(st.day()["goals"])}
+                else:
+                    res = judge.judge(text, str(payload.get("kind", surface or "text"))[:20], record=path.endswith("judge"),
+                                      extra={"title": str(payload.get("title", ""))[:200]} if payload.get("title") else None)
+                out = {"ok": True, **res}
+                if path.endswith("judge") and surface in ("chat", "search", "youtube"):
+                    out.update(judge.track(surface, res, key=str(payload.get("key", ""))[:200], seconds=int(payload.get("seconds") or 0)))
+                return self._send(200, out)
+        except SidecarUnavailable as e:
+            return self._send(503, {"error": "local model not running: " + str(e)})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+        return self._send(404, {"error": "unknown endpoint"})
+
+    def _chat_route(self, method, path, payload):
+        import datetime as _dt
+        from .chat_watch import ChatWatch
+        from .semantic import SidecarClient, SidecarUnavailable
+        today = _dt.date.today().isoformat()
+        try:
+            cw = ChatWatch(self._main_db(), SidecarClient(self.home or Path.home() / ".dhriti", timeout=8), ledger=self.ledger)
+            if method == "GET" and path == "/api/chat/today":
+                return self._send(200, {"ok": True, **cw.today(today), "thresholds": cw.thresholds()})
+            if method == "POST" and path == "/api/chat/check":
+                res = cw.check(str(payload.get("prompt", ""))[:8000], str(payload.get("host", ""))[:100],
+                               str(payload.get("thread", ""))[:200], today)
+                return self._send(200, {"ok": True, **res})
+            if method == "POST" and path == "/api/chat/label":
+                cw.label(str(payload.get("check_id", "")), str(payload.get("label", "")))
+                return self._send(200, {"ok": True})
+        except SidecarUnavailable as e:
+            return self._send(503, {"error": str(e)})
+        except KeyError as e:
+            return self._send(404, {"error": str(e)})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+        return self._send(404, {"error": "unknown endpoint"})
+
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
@@ -160,14 +385,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
+        if self._dashboard_static(path) is not None:
+            return True   # the dashboard's own scripts, styles, fonts, images
+        if path.startswith("/api/chat/") or path.startswith("/api/intent/") or path.startswith("/api/youtube/") or path.startswith("/api/focus"):
+            return True   # chat watcher: loopback-only, called by the extension's service worker
+        if path in ("/tester", "/tester/", "/tester.js", "/tester.css") or path.startswith("/api/tester/"):
+            return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
                 or path.startswith("/api/vidura/") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
-                or path in ("/targets", "/ritual/state", "/ritual/seal", "/targets/claim", "/targets/verify_recall",
+                or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/lockdown/engage", "/api/task/poison",
                             "/break-glass/emergency", "/parking/timeline", "/parking/delete", "/guard/park", "/guard/state",
-                            "/life/declare", "/life/list", "/life/log", "/decompression/status", "/decompression/action")):
+                            "/life/declare", "/life/list", "/life/log", "/decompression/status", "/decompression/action",
+                            "/topic/day", "/history")):
             return True
         # A bad token means either a stale extension config or a local
         # process probing the bridge (plan D-025: every client connection
@@ -188,6 +420,109 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 telemetry_quality="OK")
         return False
 
+    # ------------------------------------------------------ beta tester kit
+    def _tester_store(self):
+        from .tester import TesterStore
+        from .constants import DEFAULT_HOME
+        return TesterStore(self.home or DEFAULT_HOME, ledger=self.ledger)
+
+    def _tester_get(self, path: str, dashboard_dir: Path):
+        from . import tester as T
+        statics = {"/tester": ("tester.html", "text/html; charset=utf-8"),
+                   "/tester/": ("tester.html", "text/html; charset=utf-8"),
+                   "/tester.js": ("tester.js", "application/javascript; charset=utf-8"),
+                   "/tester.css": ("tester.css", "text/css; charset=utf-8")}
+        if path in statics:
+            name, ctype = statics[path]
+            f = dashboard_dir / name
+            if f.exists():
+                self._send_bytes(200, f.read_bytes(), ctype)
+            else:
+                self._send(404, {"error": f"{name} missing"})
+            return
+        store = self._tester_store()
+        query = parse_qs(urlparse(self.path).query)
+        if path == "/api/tester/state":
+            self._send(200, store.state())
+        elif path == "/api/tester/notes":
+            self._send(200, {"ok": True, "notes": store.notes()})
+        elif path == "/api/tester/notes.md":
+            include = query.get("all", ["0"])[0] == "1"
+            body = store.export_markdown(include_closed=include).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/markdown; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="dhriti-tester-notes.md"')
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        elif path == "/api/tester/watch":
+            self._send(200, {"ok": True, "rows": store.watch_log()})
+        elif path == "/api/tester/images_policy":
+            self._send(200, T.images_policy_status())
+        else:
+            self._send(404, {"error": "unknown tester endpoint"})
+
+    def _tester_post(self, path: str, payload: dict):
+        from . import tester as T
+        store = self._tester_store()
+        source = str(payload.get("source") or "unknown")[:20]
+        try:
+            if path == "/api/tester/challenge":
+                from .tester import new_challenge, LOCKED_OFF
+                fid = payload.get("id", "")
+                self._send(200, new_challenge(fid) if fid in LOCKED_OFF else {"ok": False, "error": "no lock on this switch"})
+            elif path == "/api/tester/feature":
+                from .tester import LOCKED_OFF, check_challenge
+                fid, lvl = payload.get("id", ""), payload.get("level", "")
+                cur = store.load()["features"].get(fid)
+                if fid in LOCKED_OFF and lvl != "on" and cur == "on" and not check_challenge(payload.get("challenge_id"), fid, payload.get("typed")):
+                    self._send(403, {"ok": False, "error": "locked: turning this off needs the typing challenge on the tester page"})
+                else:
+                    self._send(200, store.set_level(fid, lvl, source))
+            elif path == "/api/tester/master":
+                self._send(200, store.set_master(payload.get("master", ""), source))
+            elif path == "/api/tester/blocklist":
+                self._send(200, store.set_blocklist(payload.get("categories"),
+                                                    payload.get("domains"),
+                                                    payload.get("never"), source))
+            elif path == "/api/tester/extra":
+                self._send(200, store.set_extra(payload.get("bad_topics"), payload.get("youtube_offplan_limit"), source))
+            elif path == "/api/tester/reset":
+                self._send(200, store.reset(payload.get("id") or None, source))
+            elif path == "/api/tester/ext_version":
+                # fingerprint of the extension folder: the extension reloads itself when it changes,
+                # so the operator never has to visit brave://extensions after an update
+                import hashlib as _h
+                ext = Path(__file__).resolve().parent.parent / "extension"
+                hh = _h.sha256()
+                for f in sorted(ext.glob("*")):
+                    if f.is_file() and f.suffix in (".js", ".html", ".css", ".json"):
+                        st = f.stat(); hh.update(f"{f.name}:{st.st_size}:{int(st.st_mtime)}".encode())
+                self._send(200, {"ok": True, "version": hh.hexdigest()[:16]})
+            elif path == "/api/tester/notes":
+                self._send(200, {"ok": True, "note": store.add_note(
+                    payload.get("text", ""), payload.get("kind", "bug"),
+                    payload.get("feature", ""), payload.get("url", ""),
+                    payload.get("context") if isinstance(payload.get("context"), dict) else None,
+                    source)})
+            elif path == "/api/tester/notes/update":
+                self._send(200, store.update_note(payload.get("id", ""), payload.get("status", "")))
+            elif path == "/api/tester/watch":
+                rows = payload.get("rows") if isinstance(payload.get("rows"), list) else [payload]
+                saved = [store.add_watch(r.get("feature", ""), r.get("what", ""), r.get("url", ""))
+                         for r in rows[:100] if isinstance(r, dict)]
+                self._send(200, {"ok": True, "saved": len(saved)})
+            elif path == "/api/tester/ext_status":
+                self._send(200, {"ok": True, "status": store.set_extension_status(payload)})
+            elif path == "/api/tester/images_policy":
+                self._send(200, T.launch_images_policy(payload.get("action", ""),
+                                                       payload.get("level", "Images")))
+            else:
+                self._send(404, {"error": "unknown tester endpoint"})
+        except T.TesterError as exc:
+            self._send(400, {"ok": False, "error": str(exc)})
+
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/healthz":
@@ -197,6 +532,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
         dashboard_dir = Path(__file__).parent.parent / "dashboard"
         extension_dir = Path(__file__).parent.parent / "extension"
 
+        static_file = self._dashboard_static(path)
+        if static_file is not None and not path.startswith(("/tester", "/api/")):
+            self._send_bytes(200, static_file.read_bytes(),
+                             self._STATIC_TYPES.get(static_file.suffix.lower(), "application/octet-stream"))
+            return
         if path in ("/", "/dashboard", "/dashboard/"):
             index_file = dashboard_dir / "index.html"
             if index_file.exists():
@@ -290,6 +630,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(200, {"images": images})
             return
 
+        if path in ("/tester", "/tester/", "/tester.js", "/tester.css") or path.startswith("/api/tester/"):
+            self._tester_get(path, dashboard_dir)
+            return
+
         if not self._authorized():
             self._send(401, {"error": "bad or missing X-Dhriti-Token"})
             return
@@ -325,6 +669,35 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 corpus = ViduraCorpus(DB_VIDURA_PATH)
                 results = corpus.search(q, limit=limit)
                 self._send(200, {"ok": True, "query": q, "items": results, "count": len(results)})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+        elif path in ("/api/vidura/semantic/status", "/api/vidura/semantic/search", "/api/vidura/for_plan", "/api/vidura/suggest"):
+            self._semantic_get(path)
+            return
+        elif path.startswith("/api/chat/"):
+            self._chat_route("GET", path, None)
+            return
+        elif path == "/api/youtube/today":
+            self._intent_route("GET", path, {})
+            return
+        elif path == "/api/focus":
+            self._focus_route("GET", path, {})
+            return
+        elif path in ("/api/vidura/browse", "/api/vidura/counts"):
+            qs = parse_qs(urlparse(self.path).query)
+            try:
+                from .constants import DB_VIDURA_PATH
+                from .vidura_corpus import ViduraCorpus
+                corpus = ViduraCorpus(DB_VIDURA_PATH)
+                if path.endswith("/counts"):
+                    self._send(200, {"ok": True, "counts": corpus.counts()})
+                    return
+                one = lambda k, d="": qs.get(k, [d])[0]
+                filters = {k: one(k) for k in ("domain", "intent", "form", "effort", "status", "source") if one(k)}
+                res = corpus.browse(q=one("q"), filters=filters, sort=one("sort", "recent"),
+                                    limit=int(one("limit", "40") or 40), offset=int(one("offset", "0") or 0))
+                self._send(200, {"ok": True, **res})
             except Exception as e:
                 self._send(500, {"error": str(e)})
             return
@@ -389,6 +762,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     payload = json.loads(row["payload_json"])
                     contract_line = payload.get("contract_line", "")
                     contract_targets = payload.get("targets", [])
+                    try:
+                        from .day_plan import DayPlanService
+                        contract_targets = [t for t in DayPlanService(db).merged_targets(today, contract_targets)
+                                            if t.get("status") != "dropped"]
+                    except Exception:
+                        pass
 
                     # Enrich with claims from event audit trail
                     try:
@@ -461,27 +840,38 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     (yesterday,)
                 )
                 yest_payload = json.loads(row_yest["payload_json"]) if row_yest else None
+                from .day_plan import DayPlanService
+                plan = DayPlanService(db)
+                if yest_payload:
+                    yest_payload["targets"] = plan.merged_targets(yesterday, yest_payload.get("targets", []))
+                # Your own words from your most recent full contract, offered
+                # for reuse; never text you did not type (OD-5).
+                last_full = db.query_one(
+                    "SELECT payload_json FROM contract WHERE kind='daily' AND state='SEALED' "
+                    "ORDER BY scope_date DESC LIMIT 1")
+                reusable = {}
+                if last_full:
+                    lp = json.loads(last_full["payload_json"])
+                    for k in ("identity_statement", "main_belief", "main_belief_metric",
+                              "main_belief_current_state", "substitute_activities", "substitute_budget",
+                              "expected_obstacle", "if_then_response", "return_condition"):
+                        if lp.get(k):
+                            reusable[k] = lp[k]
+                base = {"ok": True, "date": today, "local_date": today, "yesterday": yest_payload,
+                        "kind_suggestions": plan.kind_history(), "reusable": reusable}
                 if row_today:
                     payload = json.loads(row_today["payload_json"])
-                    self._send(200, {
-                        "ok": True,
-                        "date": today,
-                        "local_date": today,
+                    base.update({
                         "sealed": True,
                         "contract_line": payload.get("contract_line", ""),
-                        "targets": payload.get("targets", []),
-                        "yesterday": yest_payload
+                        "form": payload.get("form", "full"),
+                        "sealed_targets": payload.get("targets", []),
+                        "targets": plan.merged_targets(today, payload.get("targets", [])),
+                        "if_then": {k: payload.get(k) for k in ("expected_obstacle", "if_then_response", "return_condition") if payload.get(k)},
                     })
                 else:
-                    self._send(200, {
-                        "ok": True,
-                        "date": today,
-                        "local_date": today,
-                        "sealed": False,
-                        "contract_line": "",
-                        "targets": [],
-                        "yesterday": yest_payload
-                    })
+                    base.update({"sealed": False, "contract_line": "", "targets": []})
+                self._send(200, base)
             except Exception as e:
                 self._send(500, {"error": str(e)})
             return
@@ -597,6 +987,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             except Exception:
                 self._send(400, {"error": "invalid JSON"})
                 return
+        if path.startswith("/api/tester/"):
+            self._tester_post(path, payload)
+            return
 
         if path == "/ritual/seal":
             try:
@@ -615,31 +1008,47 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
                 raw_targets = payload.get("targets", [])
                 if not raw_targets:
-                    raw_targets = [{"label": contract_line, "kind": "learning", "evidence": {"class": "learning"}}]
+                    raw_targets = [{"label": contract_line, "kind": "", "evidence": {"class": "manual"}}]
                 
                 targets = []
                 for i, t in enumerate(raw_targets):
                     target_dict = {}
                     if isinstance(t, str):
-                        target_dict = {"label": t, "kind": "learning", "evidence": {"class": "learning"}}
+                        target_dict = {"label": t, "kind": "", "evidence": {"class": "manual"}}
                     elif isinstance(t, dict):
                         target_dict = dict(t)
                         if "evidence" not in target_dict:
-                            target_dict["evidence"] = {"class": "learning"}
-                    target_dict.setdefault("id", f"t-{i+1}")
+                            target_dict["evidence"] = {"class": "manual"}
+                    if not str(target_dict.get("label", "")).strip():
+                        continue
+                    target_dict.setdefault("id", f"t-{len(targets)+1}")
                     targets.append(target_dict)
+                if not targets:
+                    targets = [{"id": "t-1", "label": contract_line, "kind": "", "evidence": {"class": "manual"}}]
 
-                full_payload = {
-                    "identity_statement": payload.get("identity_statement", "I am a sovereign engineer focused on learning and shipping."),
-                    "contract_line": contract_line,
-                    "targets": targets,
-                    "profile": payload.get("profile", "study"),
-                    "main_belief": {"label": payload.get("main_belief_label", "Consistent deliberate study clears assessments.")},
-                    "main_belief_metric": payload.get("main_belief_metric", "DSA problems solved & interview readiness"),
-                    "main_belief_current_state": payload.get("main_belief_current_state", "Active preparation"),
-                    "substitute_activities": payload.get("substitute_activities") if isinstance(payload.get("substitute_activities"), list) and payload.get("substitute_activities") else ["Passive browsing"],
-                    "substitute_budget": str(payload.get("substitute_budget") or "0 hours per week")
-                }
+                # Only what the operator typed (OD-5). Without the belief
+                # group this is a "quick" plan; the validator accepts that.
+                full_payload = {"contract_line": contract_line, "targets": targets,
+                                "profile": payload.get("profile") or "study"}
+                for k in ("identity_statement", "main_belief_metric", "main_belief_current_state",
+                          "substitute_budget", "expected_obstacle", "if_then_response",
+                          "return_condition", "budgets", "notes"):
+                    v = payload.get(k)
+                    if isinstance(v, str):
+                        v = v.strip()
+                    if v:
+                        full_payload[k] = v
+                if (payload.get("main_belief_label") or "").strip():
+                    full_payload["main_belief"] = {"label": payload["main_belief_label"].strip()}
+                elif isinstance(payload.get("main_belief"), dict) and payload["main_belief"].get("label"):
+                    full_payload["main_belief"] = payload["main_belief"]
+                subs = payload.get("substitute_activities")
+                if isinstance(subs, str):
+                    subs = [x.strip() for x in subs.split(",") if x.strip()]
+                if subs:
+                    full_payload["substitute_activities"] = subs
+                if not (full_payload.get("identity_statement") and full_payload.get("main_belief")):
+                    full_payload["form"] = "quick"
 
                 sealed = contracts.seal(today, full_payload)
                 try:
@@ -649,7 +1058,76 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     pass
                 if self.ledger:
                     self.ledger.record("contract_sealed", observed={"date": today, "targets": len(targets)}, action_taken="contract sealed via UI ritual")
-                self._send(200, {"ok": True, "sealed": True, "date": today, "targets": targets, "contract_line": contract_line})
+                self._send(200, {"ok": True, "sealed": True, "date": today, "targets": targets,
+                                 "contract_line": contract_line, "form": full_payload.get("form", "full")})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+
+        elif path == "/api/vidura/semantic/index":
+            from .constants import DB_VIDURA_PATH
+            from .semantic import SidecarClient
+            from . import vidura_semantic as vs
+            self._send(200, {"ok": True, **vs.start_background_index(DB_VIDURA_PATH, SidecarClient(self.home or Path.home() / ".dhriti", timeout=300))})
+            return
+        elif path.startswith("/api/chat/"):
+            self._chat_route("POST", path, payload)
+            return
+        elif path.startswith("/api/focus/"):
+            self._focus_route("POST", path, payload)
+            return
+        elif path.startswith("/api/intent/") or path.startswith("/api/youtube/") or path == "/api/vidura/semantic/classify":
+            self._intent_route("POST", path, payload)
+            return
+        elif path in ("/ritual/target/add", "/ritual/target/drop", "/ritual/target/done"):
+            try:
+                from .constants import DB_PATH
+                from .db import Database
+                from .day_plan import DayPlanService, DayPlanError
+                import datetime as _dt
+                today = _dt.date.today().isoformat()
+                db = self.ledger.db if self.ledger and hasattr(self.ledger, "db") else Database(DB_PATH)
+                plan = DayPlanService(db, ledger=self.ledger)
+                if not db.query_one("SELECT id FROM contract WHERE kind='daily' AND scope_date=? AND state='SEALED'", (today,)):
+                    self._send(409, {"error": "no plan sealed today yet: seal one first"})
+                    return
+                if path.endswith("/add"):
+                    t = plan.add_target(today, payload.get("label", ""), kind=payload.get("kind", ""),
+                                        url=payload.get("url", ""), minutes=payload.get("minutes"),
+                                        source=payload.get("source", ""))
+                    self._send(200, {"ok": True, "target": t})
+                elif path.endswith("/drop"):
+                    plan.drop_target(today, str(payload.get("target_id", "")), payload.get("reason", ""))
+                    self._send(200, {"ok": True})
+                else:
+                    plan.set_done(today, str(payload.get("target_id", "")), bool(payload.get("done", True)))
+                    self._send(200, {"ok": True})
+            except DayPlanError as e:
+                self._send(400, {"error": str(e)})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+
+        elif path == "/api/vidura/item":
+            try:
+                from .constants import DB_VIDURA_PATH
+                from .vidura_corpus import ViduraCorpus
+                corpus = ViduraCorpus(DB_VIDURA_PATH)
+                item_id = str(payload.get("item_id", ""))
+                if payload.get("status"):
+                    corpus.set_status(item_id, payload["status"])
+                for facet in ("domain", "intent", "form", "effort"):
+                    if payload.get(facet):
+                        corpus.set_facet(item_id, facet, payload[facet])
+                if self.ledger:
+                    self.ledger.record("vidura_item_updated", source_adapter="dashboard",
+                                       observed={"item_id": item_id, **{k: payload[k] for k in ("status", "domain", "intent", "form", "effort") if payload.get(k)}},
+                                       action_taken="operator edit")
+                self._send(200, {"ok": True})
+            except KeyError:
+                self._send(404, {"error": "no such item"})
+            except ValueError as e:
+                self._send(400, {"error": str(e)})
             except Exception as e:
                 self._send(500, {"error": str(e)})
             return
@@ -1023,7 +1501,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
 class BridgeServer:
     def __init__(self, host: str, port: int, token: str,
                  state: BridgeState, ledger=None, on_event=None,
-                 guard_ctx=None):
+                 guard_ctx=None, home=None):
+        from .constants import DEFAULT_HOME
+        self.home = Path(home) if home else DEFAULT_HOME
         self.host = host
         self.port = int(port)
         self.token = token
@@ -1046,6 +1526,7 @@ class BridgeServer:
             "on_event": staticmethod(self.on_event),
             "ledger": self.ledger,
             "guard_ctx": self.guard_ctx,
+            "home": self.home,
         })
         self._httpd = ThreadingHTTPServer((self.host, self.port), handler)
         # port 0 = ephemeral: record what the OS actually assigned so

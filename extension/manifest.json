@@ -8,7 +8,9 @@
     "declarativeNetRequest",
     "tabs",
     "alarms",
-    "webRequest"
+    "webRequest",
+    "scripting",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "http://127.0.0.1/*",
@@ -39,6 +41,8 @@
         "<all_urls>"
       ],
       "js": [
+        "features.js",
+        "focus_bar.js",
         "checklist_overlay.js"
       ],
       "run_at": "document_idle",
@@ -51,6 +55,7 @@
         "*://*.youtube.com/results*"
       ],
       "js": [
+        "features.js",
         "search_escape.js"
       ],
       "run_at": "document_idle",
@@ -69,6 +74,7 @@
         "*://gemini.google.com/*"
       ],
       "js": [
+        "features.js",
         "suppress.js"
       ],
       "run_at": "document_idle"
@@ -82,6 +88,7 @@
         "*://claude.ai/*"
       ],
       "js": [
+        "features.js",
         "chatguard_content.js"
       ],
       "run_at": "document_idle",
@@ -97,21 +104,80 @@
         "*://*.gstatic.com/*"
       ],
       "js": [
+        "features.js",
+        "images_exile.js",
         "images-wall.js"
       ],
       "run_at": "document_start",
       "all_frames": true
+    },
+    {
+      "matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "tester_relay.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "*://www.youtube.com/*",
+        "*://m.youtube.com/*"
+      ],
+      "js": [
+        "features.js",
+        "youtube_chain.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "features.js",
+        "page_check.js",
+        "image_blur.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "*://*.google.com/*",
+        "*://*.google.co.in/*",
+        "*://*.google.co.uk/*"
+      ],
+      "js": [
+        "features.js",
+        "google_ai_watch.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "web_accessible_resources": [
     {
       "resources": [
-        "blocked.html"
+        "blocked.html",
+        "blocked.js",
+        "blocked.css"
       ],
       "matches": [
         "<all_urls>"
       ]
     }
   ],
-  "icons": {}
+  "icons": {},
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "Open Dhriti (switches and quick note)"
+    }
+  }
 }

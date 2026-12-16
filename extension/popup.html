@@ -35,15 +35,78 @@
       </label>
     </div>
 
-    <!-- Quick Emergency Controls -->
-    <div class="quick-controls-row">
-      <button class="btn btn-warning-sm" id="btn-unseal-chats" title="Instantly unlock all AI chat tabs">
-        <span>🔓 Free All AI Chats</span>
-      </button>
-      <button class="btn btn-danger-sm" id="btn-kill-daemon" title="Stop the background Python daemon">
-        <span>⏹ Kill Daemon</span>
-      </button>
-    </div>
+    <!-- Connection: auto-starts Dhriti through the native launcher -->
+    <section class="card conn-card" id="conn-card">
+      <div class="conn-row"><span id="conn-text">Checking connection…</span>
+        <button type="button" class="btn btn-sm" id="conn-btn">Connect / repair</button></div>
+    </section>
+
+    <!-- Today's plan (real data from the daemon) -->
+    <section class="card today-card">
+      <div class="tester-head">
+        <span class="tester-title" id="today-title">Today</span>
+        <button type="button" class="tester-link" id="today-open">Dashboard ↗</button>
+      </div>
+      <div class="today-line" id="today-line"></div>
+      <ul class="today-list" id="today-list"></ul>
+      <div class="today-line">Focus goals (every check measures against these):</div>
+      <ul class="today-list" id="focus-list"></ul>
+      <input type="text" id="focus-input" class="focus-input" maxlength="200" placeholder="Add a focus goal, Enter">
+      <div class="today-line" id="focus-flash"></div>
+    </section>
+
+    <!-- Private windows + your blocklist -->
+    <section class="card guardset-card">
+      <div class="tester-head">
+        <span class="tester-title">Protection</span>
+        <span class="chat-level" id="priv-status">…</span>
+      </div>
+      <div class="guardset-row">
+        <button type="button" class="btn btn-sm" id="preset-strict" title="Site blocking: always · adult searches: on · Google Images: on · search escape: on">Strict now</button>
+        <button type="button" class="btn btn-sm" id="preset-watch" title="Everything back to watch (logs what it would do)">Watch only</button>
+        <button type="button" class="btn btn-sm" id="block-this" title="Add this tab's site to your blocklist">Block this site</button>
+      </div>
+      <button type="button" class="btn img-toggle" id="img-toggle">Image search block: …</button>
+      <div class="today-line" id="guardset-flash" role="status" aria-live="polite"></div>
+      <div class="intent-last" id="intent-last"></div>
+      <div class="today-line" id="yt-today"></div>
+    </section>
+
+    <!-- Chat watcher: counts from the ledger, nothing invented -->
+    <section class="card chat-card">
+      <div class="tester-head">
+        <span class="tester-title">AI-chat watcher</span>
+        <span class="chat-level" id="chat-level"></span>
+      </div>
+      <div class="chat-stats" id="chat-stats">…</div>
+    </section>
+
+    <!-- Beta tester kit: switches for this page, quick note, tester page -->
+    <section class="card tester-card" id="tester-card">
+      <div class="tester-head">
+        <span class="tester-title">Beta switches</span>
+        <button type="button" class="tester-link" id="tester-open">Tester page ↗</button>
+      </div>
+      <div class="tester-context" id="tester-context"></div>
+      <div id="tester-switches-here"></div>
+      <details class="tester-all">
+        <summary>All switches</summary>
+        <div id="tester-switches-all"></div>
+      </details>
+      <div class="tester-note">
+        <textarea id="tester-note-text" rows="2" placeholder="Note about this page or a feature (Ctrl+Enter saves)"></textarea>
+        <div class="tester-note-row">
+          <select id="tester-note-kind" aria-label="Note kind">
+            <option value="bug">bug</option><option value="annoying">annoying</option>
+            <option value="idea">idea</option><option value="works">works</option>
+            <option value="question">question</option>
+          </select>
+          <select id="tester-note-feature" aria-label="Feature"></select>
+          <button type="button" class="btn tester-save" id="tester-note-save">Save note</button>
+        </div>
+        <div class="tester-flash" id="tester-note-flash" role="status" aria-live="polite"></div>
+      </div>
+    </section>
 
     <!-- 1. Current Session State & Countdown Timer -->
     <section class="card session-card">
@@ -103,44 +166,23 @@
       </button>
     </nav>
 
-    <!-- 3. Guard Status Indicators (ChatGuard) -->
-    <section class="card guard-card">
-      <div class="guard-header">
-        <span class="guard-title">Guard Governors (ChatGuard)</span>
-        <span class="guard-sidecar" id="sidecar-status">Sidecar: OFFLINE</span>
-      </div>
+    <footer class="popup-foot">
+      <button class="btn btn-danger-sm" id="btn-kill-daemon" title="Stop the background Python daemon">⏹ Stop daemon</button>
+    </footer>
 
-      <div class="guard-grid">
-        <!-- Prompt Budget Indicator -->
-        <div class="guard-cell">
-          <div class="cell-head">
-            <span>Pass Budget</span>
-            <span id="budget-ratio">15 / 15</span>
-          </div>
-          <div class="cell-val" id="budget-val">15 rem</div>
-          <div class="mini-bar-track">
-            <div class="mini-bar-fill bar-blue" id="budget-bar"></div>
-          </div>
-        </div>
-
-        <!-- Burst Cooldown Indicator -->
-        <div class="guard-cell">
-          <div class="cell-head">
-            <span>Burst Cooldown</span>
-            <span id="burst-count">0 in 10m</span>
-          </div>
-          <div class="cell-val tag-idle" id="burst-status">● Idle (0s)</div>
-          <div class="mini-bar-track">
-            <div class="mini-bar-fill bar-green" id="burst-bar"></div>
-          </div>
-        </div>
-      </div>
-    </section>
+    <!-- legacy ids popup.js still writes to (old budget guard, removed) -->
+    <div hidden>
+      <button id="btn-unseal-chats"></button>
+      <span id="sidecar-status"></span><span id="budget-ratio"></span><span id="budget-val"></span><div id="budget-bar"></div>
+      <span id="burst-count"></span><span id="burst-status"></span><div id="burst-bar"></div>
+    </div>
 
     <!-- Transient Feedback Toast -->
     <div class="toast" id="toast"></div>
   </div>
   <script src="popup.js"></script>
+  <script src="popup_tester.js"></script>
+  <script src="popup_today.js"></script>
 </body>
 </html>
 

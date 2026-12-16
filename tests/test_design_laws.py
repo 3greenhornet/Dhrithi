@@ -76,6 +76,10 @@ class TestShameSafetyExtension(unittest.TestCase):
         buttons = _re.findall(r"<button\b[^>]*>", html)
         permitted = [b for b in buttons
                      if 'id="reveal-dot"' in b]
+        # L-1 beta amendment: at most one report button inside the explain panel
+        beta = [b for b in buttons if 'data-beta="explain"' in b]
+        self.assertLessEqual(len(beta), 1, f"explain panel may hold one button: {beta}")
+        permitted += beta
         self.assertLessEqual(len(buttons), len(permitted) + 0,
                             f"unexpected buttons: {buttons}")
         self.assertNotIn("<form", html)    # no forms

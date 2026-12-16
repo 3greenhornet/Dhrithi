@@ -28,9 +28,15 @@ def _load_backend() -> bool:
     global _backend, _backend_name
     # 1. FastEmbed (production ONNX CPU, sub-15ms, quantized)
     try:
+        import os
         from fastembed import TextEmbedding
-        _backend = TextEmbedding()
-        _backend_name = "fastembed:bge-small-en-v1.5"
+        # Chosen by evaluation on the operator's kind of text (plan targets
+        # vs saved titles, on/off-plan chat prompts), 2026-12-09:
+        # bge-base separated on/off-plan prompts best (+0.17 vs +0.10 for
+        # bge-small). Override with DHRITI_EMBED_MODEL.
+        name = os.environ.get("DHRITI_EMBED_MODEL", "BAAI/bge-base-en-v1.5")
+        _backend = TextEmbedding(name)
+        _backend_name = "fastembed:" + name.split("/")[-1]
         return True
     except Exception:
         pass
@@ -82,6 +88,25 @@ def embed(text: str) -> Optional[list[float]]:
         except Exception:
             pass
     return _hashing_embed(text)
+
+
+def embed_many(texts: list, kind: str = "plain") -> list:
+    """Batch embedding (one model call). kind: 'query' (a search or a
+    prompt looked up against stored items), 'passage' (stored items), or
+    'plain' (symmetric comparison, e.g. prompt vs plan)."""
+    if _backend is None:
+        _load_backend()
+    texts = [str(t or " ")[:2000] for t in texts]
+    if _backend is not None:
+        try:
+            if "fastembed" in _backend_name:
+                fn = {"query": getattr(_backend, "query_embed", None),
+                      "passage": getattr(_backend, "passage_embed", None)}.get(kind) or _backend.embed
+                return [[float(x) for x in v] for v in fn(texts, batch_size=32)]
+            return [[float(x) for x in v] for v in _backend.encode(texts, normalize_embeddings=True)]
+        except Exception:
+            pass
+    return [_hashing_embed(t) for t in texts]
 
 
 def cosine(a: Optional[list[float]], b: Optional[list[float]]) -> Optional[float]:

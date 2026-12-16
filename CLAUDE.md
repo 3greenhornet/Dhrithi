@@ -1,0 +1,83 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Dhriti is a local-first commitment-enforcement tool (v0.7.0 + "Guard Kit v1.1"). It has a Python core (`dhriti/`) that runs a daemon and a loopback HTTP bridge, an MV3 Chrome extension (`extension/`) that does the actual blocking, a static dashboard (`dashboard/`) served by the bridge, and an optional ML classifier sidecar. Decisions are tracked as `D-0xx` IDs (`D_DECISIONS.md`, `docs/DECISIONS_PROPOSED.md`, `source-material/DHRITI_DECISION_REGISTER.csv`), and code comments and tests cite them often.
+
+## Commands
+
+The tests use `unittest`, not pytest. Run from the repo root; there is no install step for the core.
+
+```bash
+python -m unittest discover -s tests                 # full suite (~450 tests, ~4 min)
+python -m unittest discover -s tests -p "test_ledger.py"   # one module
+python -m unittest discover -s tests -p "test_ledger.py" -k TestName   # filter
+python scripts/lint_surfaces.py                      # design-law lint on shipped surfaces (CI runs it)
+python examples/demo/run_demo.py --home <tmpdir>     # simulated full day (also the golden-day test)
+python -m dhriti.cli <cmd> [--home <dir>]            # CLI; DHRITI_HOME overrides ~/.dhriti
+python -m dhriti.app                                 # desktop app: starts daemon + sidecar, opens Chromium --app window
+python -m dhriti.cli tester [status|set <feature> <level>|pause|resume|note "..."|export]   # beta switches + notes
+```
+
+**Beta tester kit** (`dhriti/tester.py`): every enforcing feature has a level `off|watch|on|always`, stored in `<home>/tester.json`. It is served at `http://127.0.0.1:7311/tester` (`dashboard/tester.*`, `/api/tester/*`, loopback-only and token-exempt). The extension reads the levels through `extension/features.js`, which loads first in every content script, and through `background.js` (`getTester`/`levelOf`). To add a feature: register it in `FEATURES` and copy its default into `features.js`, `background.js` `TESTER_DEFAULTS` and `popup_tester.js`; `tests/test_tester_kit.py` checks that the copies match. Then gate the script with `await self.__dhriti.level("<id>")`, with watch drawing an outline or a notice instead of acting.
+
+- `python -m unittest tests.test_ledger` does **not** work. Test modules import siblings (`from test_plumbing import DhritiTestCase`), so use `discover -s tests -p ...`.
+- Some test modules (`test_capability`, `test_fsrs6_scheduler`, `test_vision_axis`, `test_vidura_watcher`, and others) `import pytest`, so they error unless the dev extras are installed: `pip install -e .[dev]`. The guard/sidecar stack needs `.[guard]` or `requirements.txt`. The sidecar downloads a fastembed model on first use.
+- On Windows, `pip install tzdata` so `Asia/Kolkata` resolves. Without it the core falls back to a fixed offset.
+- `scripts/dev.sh {test|demo|cli|smoke}` and `scripts/pre-commit` (suite + surface lint) are bash helpers.
+- CI (`.github/workflows/tests.yml`) runs the suite and `lint_surfaces.py` on 3 OSes × Python 3.11/3.12 with no install step.
+- Ports: bridge/daemon `7311` (`DHRITI_PORT`), classifier sidecar `8765` (`DHRITI_SIDECAR_PORT`). `Kill-Dhriti.bat` kills every process whose command line contains "dhriti".
+
+## Architecture
+
+**Core rule: zero dependencies.** `pyproject.toml` declares `dependencies = []`, and the enforcement path (CLI, daemon, ledger, state machine, bridge) must stay pure stdlib. Optional packages (fastembed, sqlite-vec, numpy, pillow, watchdog, yt-dlp) are only imported lazily inside the sidecar, vision, or mirror code and must degrade gracefully. D-014 says no AI in the enforcement path: the sidecar is a separate process that can only escalate.
+
+**Context wiring (`dhriti/cli.py`).** Every CLI command has the form `cmd_x(args, ctx)`. `Context` builds one bundle per command: home, config (`constants.load_config`), `Database` (SQLite at `<home>/dhriti.sqlite3`), `Clock`, `Ledger`, and every service (`ContractService`, `DayService`, `SessionService`, `EvidenceService`, `BreakGlassService`, `AftermathService`, `ViduraService`, `PolicyEngine`, …). Services take `(db, [config], clock, [ledger])` through their constructors. New features should follow the same pattern: a service class plus a `cmd_` function plus a subparser in `build_parser()`.
+
+**Time is injected.** Use `timeutil.Clock`, never `datetime.now()`: `RealClock` in production, `SimulatedClock` in tests. `tests/test_plumbing.py` provides `DhritiTestCase` and `make_config()`, with a fixed clock at Monday 2026-11-02 10:00 Asia/Kolkata (exactly the window start) and a temp home. New tests should subclass it.
+
+**Lifecycle.** `models.py` and `state_machine.py` are the only authorities on state transitions. Sessions go `DRAFT → SEALED → ARMING → ACTIVE`, or `ARMING_FAILED` if any required adapter fails to arm. A session ends in exactly one way: success, incomplete, or break-glass. When the daemon boots, it moves leftover ARMING/ACTIVE sessions to INTERRUPTED and past-window OPEN days to RECOVERED. Contracts are sealed "cold" (before the day window) and are immutable once sealed.
+
+**Ledger (`ledger.py`).** The event log is append-only SQLite with a SHA-256 hash chain and periodic anchors; `dhriti verify` checks it. Raw chat or prompt text must never enter the chain (D-075). It lives only in the sidecar TTL/content store, and the ledger keeps hashes, verdicts, and counts. Schema changes go through `migrations.py`, which is lazy, additive, and backs up first.
+
+**Adapters (`dhriti/adapters/`).** `base.py` defines `probe → arm → status`. Enforcement adapters: `extension_bridge` (E1, live) and `hosts_file` (E2). Observation adapter: `activitywatch`. External blockers use the audit-gated `ExternalCommandAdapter` placeholder.
+
+**Bridge (`bridge.py` + `bridge_additions.py`).** Any file under `dashboard/` with a static extension (js, css, fonts, images) is served token-free via `_dashboard_static`; add new dashboard assets as files, not routes. This is a stdlib `http.server` on 127.0.0.1 that checks the `X-Dhriti-Token` header (token at `<home>/bridge_token`). It serves the extension's policy and events, the `dashboard/` static files, and many `/api/*` routes. Routes are dispatched by long `if path == ...` chains in `do_GET`/`do_POST`, and the auth-exempt list is near the top of the handler. Guard routes (`/guard/*`) are in `GuardRoutes` in `bridge_additions.py`. The extension stays fail-safe: a fresh policy with a dead daemon keeps enforcing, an expired policy unlocks, and no policy means dormant.
+
+**Classifier sidecar (`dhriti/classifier_sidecar/`).** A separate loopback process (`dhriti sidecar`). It fuses an embedding axis (fastembed/BGE, dual-anchor margin), a function axis (dialogue acts mapped to P-codes), and `springboard_math`. It feeds ChatGuard (`extension/chatguard_*.js`) on AI-chat sites.
+
+**Day plan.** `/ritual/seal` stores only what the operator typed (`form: "quick"` when the belief group is absent). Changes after the seal go through `dhriti/day_plan.py` (add instant, drop needs a reason, done is a manual mark) and never rewrite the sealed row. The dashboard drawer is `dashboard/plan.js`; the Vidura page is `dashboard/vidura_library.js`; type roles live in `dashboard/workbench.css`.
+
+**Model checks (sidecar embeddings, `bge-base`).** The daemon reaches the sidecar's `/embed` through `dhriti/semantic.py` (`SidecarClient`; treat `SidecarUnavailable` as "no signal"). `vidura_semantic.py` is the library meaning index (`item_vec` in vidura.sqlite3) with search, plan picks and label suggestions. `chat_watch.py` measures AI-chat prompts (extension `chatguard_content.js`, never blocks). `intent.py` handles the search-intent check (background.js `searchQueryOf`), the YouTube chain (`extension/youtube_chain.js`) and the library categories. Thresholds were evaluated on sample text and are noted in code; operator labels override seeds. The image-search hard block is a set of DNR rules (ids 9000+) in background.js `applyImageRules`. When editing JS regexes through Bash heredocs, backslashes can be lost: use the Edit tool or `String.raw`.
+
+**Today's focus (`dhriti/focus.py`).** Focus goals live in `<home>/focus.json` (instant add/remove, `/api/focus/*`, loopback-only). `FocusJudge.judge()` is the one relevance check for chat replies, searches and YouTube watch time: local embeddings first, an LLM (Groq `openai/gpt-oss-20b`, then OpenRouter, then OpenAI, keys read from the env file named on the tester page) only in the unsure band, operator corrections first of all. `track()` turns verdicts into actions only after several in a row (chat, search) or minutes (YouTube); the extension shows prompts through `focus_bar.js` (`window.__dhritiFocus.prompt`). Python's default SSL context fails on this machine (bad cert in the Windows store); `focus._ssl_ctx()` works around it.
+
+**Page and image checks.** `extension/page_check.js` sends a page's title/description/headings/alt text to `/api/intent/check`; `extension/image_blur.js` sends in-view image URLs to `/api/intent/images`, which proxies to the sidecar's `/image_check` (`classifier_sidecar/image_axis.py`, zero-shot CLIP via fastembed, blur at 0.75; results are matched by index, so never drop entries from the list). Bad sites are remembered as DNR redirects (ids 9100+, `applyBadSiteRules`); `wallTab()` walls with `location.replace` so Back skips the bad page. Turning `image_search_block` off needs the typing challenge (`tester.new_challenge`, `/api/tester/challenge`); the extension refuses it.
+
+**Block list.** The operator's one list is `<home>/blocklist.txt` (`dhriti/blocklist.py`, sections sites / distraction_sites / words / risky / ideas), outside the repo. Words block as whole words after `intent.clean_query` undoes disguises; risky words send the query to the online model (`intent.ask_safety_llm`); ideas join the explicit seeds; sites become DNR rules 9500+ (`applyListRules`, feature `block_list`). Never render its entries on any page, reason string or ledger row: counts only.
+
+**Auto-connect.** `dhriti/native_host.py` is a native messaging host (`com.dhriti.host`, registered under HKCU for Brave/Chrome/Edge by `python -m dhriti.native_host --install`, which finds the unpacked extension's ID in the browser profiles). The extension's `ensureConnected()` (background.js) calls it at browser start, every minute and from the popup's Connect / repair button: it starts the daemon and sidecar (breaking away from the browser's job object) and stores the bridge token. Re-run `--install` if the extension is loaded from a different folder (its ID changes).
+
+**Other subsystems.** Vidura and the mirror cover spaced review and saved-content resurfacing (`vidura*.py`, `mirror/`). `review.py` holds the parking lot and the cold-review questions. `aftermath.py` writes MD/HTML reports to `<home>/reports/`. `analysis/` contains offline sequence and process mining. `formal/DhritiLifecycle.tla` is a TLA+ model, and its counterexamples are replayed in `tests/test_counterexamples.py`.
+
+## Current direction: read before UI or enforcement work
+
+`docs/OPERATOR_OVERHAUL.md` is the active spec for usability and enforcement. It defines per-feature levels (off/watch/nudge/enforce), persisted settings, the Control Center, the safety invariants (kill switch, chat sites never redirected, coverage in private windows), and the phased build order with acceptance checks. Its decisions OD-1…OD-6 deliberately revise some laws below (L-1, L-3), so update the laws and their tests in the same change that implements those decisions.
+
+## Design laws are enforced by tests
+
+`docs/DESIGN_LAWS.md` (L-1 … L-13) is checked by `tests/test_design_laws.py` and `scripts/lint_surfaces.py`. The ones most likely to break a change:
+- **L-1 Wall Principle.** The block page (`extension/blocked.html`/`.js`) has no links, forms, or buttons, apart from the single `id="reveal-dot"` button. It contains no explanatory or coaching copy.
+- **L-2/L-7.** No praise, shame, or softening phrases anywhere user-facing (for example "great job", "don't worry", "keep going"). The full lists are in `lint_surfaces.py`. Output states facts only.
+- **L-3.** No hot config reload. Config changes take effect at the next daemon start, and drift on disk is recorded.
+- **L-12.** Never fabricate operator data or metrics. Show absence rather than synthetic numbers.
+- Version pin: `extension/manifest.json` `"version"` must equal `dhriti.__version__`.
+
+## Repo hygiene notes
+
+- The untracked nested directories (`dhriti/dhriti/`, `tests/tests/`, `docs/docs/`, `extension/extension/`, etc.) are stray duplicate copies of the tracked trees. Edit the top-level tracked paths, not these.
+- The large JSON files at the root (`liked_videos.json`, `watch_later.json`, `bookmarks_corpus.json`), `www.youtube.com_cookies.txt`, and `dhrithi-repomix.md` are personal data or generated dumps, not source. Don't read them wholesale and don't commit changes to them.
+- Known baseline failure: `test_v070_part4.TestArchive.test_quarter_document_generated` has a mis-encoded em-dash in its expected string.
+- The README's test counts and status lines are out of date. `CHANGELOG.md` and `START_HERE.md` hold the per-version history.

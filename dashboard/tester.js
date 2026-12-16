@@ -1,0 +1,491 @@
+/* Dhriti tester page: switches, blocklist, policy layer, watch log, notes.
+ * Talks only to the local bridge (/api/tester/*). All user text is
+ * rendered with textContent, never innerHTML. */
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  let STATE = null;
+  let selectedKind = "bug";
+  let toastTimer = null;
+  const OFF_TEXT = "Does nothing.";
+
+  // ------------------------------------------------------------ helpers
+  async function api(path, body) {
+    const opts = body === undefined ? {} : {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: "tester_page", ...body }),
+    };
+    const res = await fetch(path, { cache: "no-store", ...opts });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of children) if (c) node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    return node;
+  }
+
+  function nudgeExtension() {
+    // tester_relay.js (extension content script on this page) forwards this
+    // to the service worker so the change lands within a second.
+    window.postMessage({ source: "dhriti-tester", type: "sync" }, window.location.origin);
+  }
+
+  function toast(text, undo) {
+    const t = $("toast");
+    t.replaceChildren(el("span", { text }));
+    if (undo) t.appendChild(el("button", { type: "button", text: "Undo", onclick: async () => { t.hidden = true; await undo(); } }));
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 10000);
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function featureName(id) {
+    const f = (STATE?.registry || []).find((x) => x.id === id);
+    return f ? f.name : id;
+  }
+
+  // ------------------------------------------------------------ status
+  function renderStatus() {
+    const s = STATE.settings;
+    const ext = STATE.extension;
+    const line = $("status-line");
+    line.replaceChildren();
+    line.appendChild(el("span", { class: "good", text: "daemon connected" }));
+    if (ext && ext.reported_at) {
+      const age = (Date.now() - new Date(ext.reported_at).getTime()) / 1000;
+      line.appendChild(document.createTextNode(" · "));
+      line.appendChild(el("span", {
+        class: age < 120 ? "good" : "bad",
+        text: age < 120 ? `extension synced ${Math.round(age)}s ago` : "extension not seen for " + Math.round(age / 60) + " min (reload it?)",
+      }));
+      line.appendChild(document.createTextNode(" · "));
+      line.appendChild(el("span", {
+        class: ext.incognito_allowed ? "good" : "bad",
+        text: ext.incognito_allowed ? "allowed in private windows" : "NOT allowed in private windows (extension details → Allow in Private)",
+      }));
+    } else {
+      line.appendChild(document.createTextNode(" · "));
+      line.appendChild(el("span", { class: "bad", text: "extension has never reported (load/reload it)" }));
+    }
+    const paused = s.master === "paused";
+    const btn = $("master-btn");
+    btn.setAttribute("aria-pressed", paused ? "true" : "false");
+    btn.textContent = paused ? "Paused · click to resume" : "Running · pause everything";
+  }
+
+  // ------------------------------------------------------------ features
+  function renderFeatures(watchRows) {
+    const counts = {};
+    const today = new Date().toDateString();
+    for (const r of watchRows || []) {
+      if (new Date(r.ts).toDateString() === today) counts[r.feature] = (counts[r.feature] || 0) + 1;
+    }
+    const list = $("feature-list");
+    list.replaceChildren();
+    for (const f of STATE.registry) {
+      const level = STATE.settings.features[f.id];
+      const unavailable = f.available === false;
+      const seg = el("div", { class: "seg", role: "radiogroup", "aria-label": f.name + " level" });
+      for (const lv of STATE.levels) {
+        const supported = f.levels.includes(lv);
+        if (!supported && lv === "always") continue;
+        seg.appendChild(el("button", {
+          type: "button", role: "radio", "data-level": lv,
+          "aria-checked": String(lv === level), disabled: !supported || unavailable,
+          title: supported ? (f.level_help[lv] || (lv === "off" ? OFF_TEXT : "")) : "not supported by this feature",
+          text: lv,
+          onclick: () => changeLevel(f.id, lv),
+        }));
+      }
+      const effect = el("div", { class: "effect", "data-level": level, text:
+        (level === "off" ? OFF_TEXT : (f.level_help[level] || "Active.")) });
+      const meta = el("div", { class: "meta" },
+        el("span", { text: `${counts[f.id] || 0} watch event(s) today` }),
+        el("button", { type: "button", text: "Note about this", onclick: () => focusNote(f.id) }),
+        level !== f.default ? el("button", { type: "button", text: `↺ default (${f.default})`, onclick: () => changeLevel(f.id, f.default) }) : null,
+      );
+      list.appendChild(el("div", { class: "feature" + (unavailable ? " unavailable" : ""), id: "feat-" + f.id },
+        el("div", {}, el("span", { class: "name", text: f.name }), el("span", { class: "surface", text: f.surface })),
+        el("div", { class: "controls" }, seg, meta),
+        el("div", { class: "what", text: f.what }),
+        effect,
+      ));
+    }
+  }
+
+  const LOCKED_OFF = ["image_search_block"];
+  function typingLock(id) {
+    return new Promise(async (resolve) => {
+      let ch;
+      try { ch = await api("/api/tester/challenge", { id }); } catch (e) { toast("Lock: " + e.message); return resolve(null); }
+      const ov = document.createElement("div");
+      ov.className = "lock-ov";
+      ov.innerHTML = '<div class="lock-box"><h3>Random text required</h3><p class="lock-src"></p>' +
+        '<textarea class="lock-in" placeholder="Type the text above exactly (pasting is off)"></textarea>' +
+        '<div class="lock-row"><button class="lock-cancel">Cancel</button><button class="lock-ok">Unlock and turn off</button></div></div>';
+      ov.querySelector(".lock-src").textContent = ch.text;
+      const ta = ov.querySelector(".lock-in");
+      ["paste", "drop"].forEach((ev) => ta.addEventListener(ev, (e) => e.preventDefault()));
+      ov.querySelector(".lock-src").addEventListener("copy", (e) => e.preventDefault());
+      ov.querySelector(".lock-cancel").onclick = () => { ov.remove(); resolve(null); };
+      ov.querySelector(".lock-ok").onclick = () => { ov.remove(); resolve({ challenge_id: ch.id, typed: ta.value }); };
+      document.body.appendChild(ov);
+      ta.focus();
+    });
+  }
+
+  async function changeLevel(id, level) {
+    const prev = STATE.settings.features[id];
+    if (prev === level) return;
+    if (LOCKED_OFF.includes(id)) {
+      if (level === "on" && !confirm("Heads-up: once on, turning image search back off needs about 250 characters of random words typed exactly, on this page only. Turn it on?")) return;
+      if (prev === "on" && level !== "on") {
+        const ans = await typingLock(id);
+        if (!ans) return;
+        try { STATE = await api("/api/tester/feature", { id, level, ...ans }); renderAll(); nudgeExtension(); toast(`${featureName(id)}: ${prev} → ${level}`); }
+        catch (e) { toast("Not changed: the text did not match."); }
+        return;
+      }
+    }
+    try {
+      STATE = await api("/api/tester/feature", { id, level });
+      renderAll();
+      nudgeExtension();
+      toast(`${featureName(id)}: ${prev} → ${level}`, async () => {
+        STATE = await api("/api/tester/feature", { id, level: prev });
+        renderAll(); nudgeExtension();
+      });
+    } catch (e) { toast("Not changed: " + e.message); }
+  }
+
+  // ------------------------------------------------------------ blocklist
+  function renderBlocklist() {
+    const bl = STATE.settings.blocklist;
+    const cats = $("category-list");
+    cats.replaceChildren();
+    for (const [cat, domains] of Object.entries(STATE.categories)) {
+      const id = "cat-" + cat;
+      const box = el("input", { type: "checkbox", id, checked: bl.categories.includes(cat),
+        onchange: (e) => saveBlocklist({ categories: e.target.checked
+          ? [...bl.categories, cat] : bl.categories.filter((c) => c !== cat) }) });
+      cats.appendChild(el("div", { class: "cat" },
+        el("label", { for: id }, box, document.createTextNode(cat)),
+        el("div", { class: "domains", text: domains.join(", ") }),
+      ));
+    }
+    renderChipList("domain-chips", bl.domains, (d) => saveBlocklist({ domains: bl.domains.filter((x) => x !== d) }));
+    renderChipList("never-chips", bl.never, (d) => saveBlocklist({ never: bl.never.filter((x) => x !== d) }));
+    const sug = STATE.suggested_domains || [];
+    $("suggest-wrap").hidden = sug.length === 0;
+    const sc = $("suggest-chips");
+    sc.replaceChildren(...sug.map((d) => el("button", { type: "button", class: "chip", text: "+ " + d,
+      onclick: () => saveBlocklist({ domains: [...bl.domains, d] }) })));
+    $("eff-count").textContent = STATE.effective_blocklist.length;
+    $("eff-list").textContent = STATE.effective_blocklist.join("  ") || "(empty)";
+  }
+
+  function renderChipList(id, items, onRemove) {
+    const box = $(id);
+    box.replaceChildren(...items.map((d) => el("button", { type: "button", class: "chip", text: d,
+      title: "Remove " + d, onclick: () => onRemove(d) })));
+    if (!items.length) box.appendChild(el("span", { class: "muted small", text: "none" }));
+  }
+
+  async function saveBlocklist(patch) {
+    try {
+      STATE = await api("/api/tester/blocklist", patch);
+      renderAll(); nudgeExtension();
+    } catch (e) { toast("Not saved: " + e.message); }
+  }
+
+  function wireAdd(inputId, btnId, key) {
+    const add = () => {
+      const v = $(inputId).value.trim();
+      if (!v) return;
+      const cur = STATE.settings.blocklist[key];
+      saveBlocklist({ [key]: [...cur, v] });
+      $(inputId).value = "";
+    };
+    $(btnId).addEventListener("click", add);
+    $(inputId).addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+  }
+
+  // ------------------------------------------------------------ policy
+  async function loadPolicy() {
+    const t = $("policy-table");
+    try {
+      const p = await api("/api/tester/images_policy");
+      t.replaceChildren();
+      if (!p.available) { t.appendChild(el("tr", {}, el("td", { text: p.reason || "not available" }))); return; }
+      t.appendChild(el("tr", {}, ...["Browser", "Image search", "Private windows", "Policy rules"].map((h) => el("th", { text: h }))));
+      for (const [name, info] of Object.entries(p.browsers)) {
+        t.appendChild(el("tr", {},
+          el("td", { text: name }),
+          el("td", { class: info.images_blocked ? "ok" : "warn", text: info.images_blocked ? (info.strict ? "blocked (strict)" : "blocked") : "open" }),
+          el("td", { text: info.private_windows }),
+          el("td", { text: String(info.rules) }),
+        ));
+      }
+    } catch (e) { t.replaceChildren(el("tr", {}, el("td", { class: "err", text: "status unavailable: " + e.message }))); }
+  }
+
+  // ------------------------------------------------------------ watch log
+  function renderWatch(rows) {
+    const filter = $("watch-filter").value;
+    const t = $("watch-table");
+    t.replaceChildren(el("tr", {}, ...["When", "Feature", "Would have", "Where"].map((h) => el("th", { text: h }))));
+    const shown = rows.filter((r) => !filter || r.feature === filter).slice(0, 150);
+    if (!shown.length) { t.appendChild(el("tr", {}, el("td", { colspan: "4", class: "empty", text: "Nothing yet. Features in watch will log here as you browse." }))); return; }
+    for (const r of shown) {
+      t.appendChild(el("tr", {},
+        el("td", { text: fmtTime(r.ts) }), el("td", { text: featureName(r.feature) }),
+        el("td", { text: r.what }), el("td", { class: "mono", text: (r.url || "").slice(0, 90) })));
+    }
+  }
+
+  // ------------------------------------------------------------ notes
+  function renderNoteControls() {
+    const kinds = $("note-kinds");
+    kinds.replaceChildren(...STATE.note_kinds.map((k) => el("button", {
+      type: "button", class: "chip", role: "radio", "aria-checked": String(k === selectedKind), text: k,
+      onclick: () => { selectedKind = k; renderNoteControls(); },
+    })));
+    const sel = $("note-feature");
+    const keep = sel.value;
+    sel.replaceChildren(el("option", { value: "general", text: "About: general" }),
+      el("option", { value: "dashboard", text: "About: dashboard" }),
+      el("option", { value: "popup", text: "About: extension popup" }),
+      ...STATE.registry.map((f) => el("option", { value: f.id, text: "About: " + f.name })));
+    if (keep) sel.value = keep;
+    for (const id of ["watch-filter", "notes-feature-filter"]) {
+      const s = $(id); const k = s.value;
+      s.replaceChildren(el("option", { value: "", text: "all features" }),
+        ...STATE.registry.map((f) => el("option", { value: f.id, text: f.name })));
+      s.value = k;
+    }
+  }
+
+  function focusNote(featureId) {
+    $("note-feature").value = featureId;
+    $("note-text").focus();
+  }
+
+  async function saveNote() {
+    const text = $("note-text").value.trim();
+    if (!text) { $("note-text").focus(); return; }
+    try {
+      await api("/api/tester/notes", { text, kind: selectedKind, feature: $("note-feature").value, url: "" });
+      $("note-text").value = "";
+      $("note-flash").textContent = "Saved. It is in the notes list below.";
+      setTimeout(() => { $("note-flash").textContent = ""; }, 4000);
+      loadNotes();
+    } catch (e) { $("note-flash").textContent = "Not saved: " + e.message; }
+  }
+
+  async function loadNotes() {
+    const { notes } = await api("/api/tester/notes");
+    const st = $("notes-status-filter").value;
+    const ft = $("notes-feature-filter").value;
+    const list = $("notes-list");
+    const shown = notes.filter((n) => (st === "all" || n.status === st) && (!ft || n.feature === ft));
+    list.replaceChildren();
+    if (!shown.length) { list.appendChild(el("div", { class: "empty", text: "No notes here yet." })); return; }
+    for (const n of shown) {
+      const sel = el("select", { "aria-label": "Status", onchange: async (e) => {
+        await api("/api/tester/notes/update", { id: n.id, status: e.target.value }); loadNotes(); } },
+        ...STATE.note_statuses.map((s) => el("option", { value: s, text: s, selected: s === n.status })));
+      list.appendChild(el("div", { class: "note" },
+        el("div", { class: "text" }, el("span", { class: "kind kind-" + n.kind, text: n.kind }), document.createTextNode(n.text)),
+        sel,
+        el("div", { class: "meta", text: `${fmtTime(n.ts)} · ${featureName(n.feature)} · from ${n.source}` + (n.url ? " · " + n.url : "") }),
+      ));
+    }
+  }
+
+  async function copyForAI() {
+    const res = await fetch("/api/tester/notes.md", { cache: "no-store" });
+    const md = await res.text();
+    try { await navigator.clipboard.writeText(md); toast("Copied. Paste it into your AI session."); }
+    catch (_) { toast("Clipboard blocked. Use Export .md instead."); }
+  }
+
+  // ------------------------------------------------------------ layout
+  function wireCollapsibles() {
+    const saved = JSON.parse(localStorage.getItem("dhriti_tester_collapsed") || "{}");
+    document.querySelectorAll("[data-collapsible]").forEach((panel) => {
+      if (saved[panel.id]) panel.classList.add("collapsed");
+      panel.querySelector(".panel-head").addEventListener("click", (e) => {
+        if (e.target.closest("button, select, a, input")) return;
+        panel.classList.toggle("collapsed");
+        saved[panel.id] = panel.classList.contains("collapsed");
+        localStorage.setItem("dhriti_tester_collapsed", JSON.stringify(saved));
+      });
+    });
+  }
+
+  // ------------------------------------------------------------ main
+  let lastWatch = [];
+  let lastFingerprint = "";
+  function fingerprint(st, rows) {
+    const ext = (st && st.extension) || {};
+    const extAge = ext.reported_at ? Math.floor((Date.now() - new Date(ext.reported_at)) / 60000) : -1;
+    return JSON.stringify([st && st.settings, st && st.effective_blocklist, (rows || []).length, extAge, ext.incognito_allowed]);
+  }
+  function renderAll() {
+    lastFingerprint = fingerprint(STATE, lastWatch);
+    renderStatus();
+    renderFeatures(lastWatch);
+    renderBlocklist();
+  }
+
+  async function refresh() {
+    try {
+      const next = await api("/api/tester/state");
+      const w = await api("/api/tester/watch");
+      // Only re-draw when something changed: a re-draw replaces the
+      // buttons, which would eat a click or steal keyboard focus.
+      const changed = fingerprint(next, w.rows) !== lastFingerprint;
+      STATE = next;
+      lastWatch = w.rows || [];
+      if (!changed) return;
+      renderAll();
+      renderWatch(lastWatch);
+    } catch (e) {
+      $("status-line").replaceChildren(el("span", { class: "bad",
+        text: "Daemon not reachable. Start it (Launch-Dhriti-App.bat or python -m dhriti.cli daemon). The extension keeps its last settings meanwhile." }));
+    }
+  }
+
+  async function init() {
+    wireCollapsibles();
+    await refresh();
+    if (!STATE) { setTimeout(init, 3000); return; }
+    renderNoteControls();
+    loadNotes();
+    loadPolicy();
+
+    $("master-btn").addEventListener("click", async () => {
+      const next = STATE.settings.master === "paused" ? "on" : "paused";
+      STATE = await api("/api/tester/master", { master: next });
+      renderAll(); nudgeExtension();
+      toast(next === "paused" ? "Everything paused." : "Resumed.");
+    });
+    $("reset-all").addEventListener("click", async () => {
+      if (!confirm("Reset every switch and the blocklist to the beta defaults? Notes and the ledger are kept.")) return;
+      STATE = await api("/api/tester/reset", {});
+      renderAll(); nudgeExtension(); toast("All settings reset to beta defaults.");
+    });
+    document.querySelectorAll("[data-reset]").forEach((b) => b.addEventListener("click", async () => {
+      STATE = await api("/api/tester/reset", { id: b.dataset.reset });
+      renderAll(); nudgeExtension(); toast("Reset done.");
+    }));
+    wireAdd("domain-input", "domain-add", "domains");
+    wireAdd("never-input", "never-add", "never");
+    document.querySelectorAll("[data-policy]").forEach((b) => b.addEventListener("click", async () => {
+      const r = await api("/api/tester/images_policy", { action: b.dataset.policy, level: b.dataset.level });
+      toast(r.ok ? (r.message + " Then press Refresh status.") : ("Failed: " + r.error));
+    }));
+    $("policy-refresh").addEventListener("click", loadPolicy);
+    $("watch-filter").addEventListener("change", () => renderWatch(lastWatch));
+    $("notes-status-filter").addEventListener("change", loadNotes);
+    $("notes-feature-filter").addEventListener("change", loadNotes);
+    $("notes-copy").addEventListener("click", copyForAI);
+    $("note-save").addEventListener("click", saveNote);
+    $("note-text").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.ctrlKey) saveNote(); });
+    setInterval(refresh, 10000);
+  }
+
+  // ------------------------------------------------- model checks panel
+  async function wireExtra() {
+    const st = await api("/api/tester/state").catch(() => null);
+    if (st && st.settings) {
+      $("bad-topics").value = (st.settings.bad_topics || []).join(String.fromCharCode(10));
+      $("yt-limit").value = st.settings.youtube_offplan_limit || 3;
+    }
+    $("save-extra").addEventListener("click", async () => {
+      try {
+        await api("/api/tester/extra", { bad_topics: $("bad-topics").value.split(String.fromCharCode(10)), youtube_offplan_limit: Number($("yt-limit").value) || 3 });
+        $("extra-flash").textContent = "Saved.";
+      } catch (e) { $("extra-flash").textContent = "Failed: " + e.message; }
+    });
+    $("classify-lib").addEventListener("click", async () => {
+      $("classify-flash").textContent = "Working…";
+      try {
+        const d = await api("/api/vidura/semantic/classify", {});
+        $("classify-flash").textContent = `${d.classified} items sorted, ${d.kept_yours} of yours kept: ` +
+          Object.entries(d.counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ");
+      } catch (e) { $("classify-flash").textContent = "Failed: " + e.message; }
+    });
+  }
+
+  // ------------------------------------------------------ today's focus
+  function renderFocus(d) {
+    if (!d || !d.ok) return;
+    const ul = $("focus-goals");
+    ul.replaceChildren(...(d.goals.length ? d.goals.map((g) => {
+      const li = document.createElement("li");
+      const sp = document.createElement("span"); sp.textContent = g.text + "  ";
+      const sm = document.createElement("small"); sm.textContent = `${g.source}, ${g.added_at}`; sp.append(sm);
+      const b = document.createElement("button"); b.className = "ghost"; b.textContent = "Remove";
+      b.onclick = async () => renderFocus(await api("/api/focus/remove", { id: g.id }));
+      li.append(sp, b); return li;
+    }) : [Object.assign(document.createElement("li"), { textContent: "No goals today: chat, search and YouTube checks are idle." })]));
+    $("lim-chat").value = d.limits.chat_in_a_row; $("lim-search").value = d.limits.search_in_a_row;
+    $("lim-yt").value = d.limits.youtube_minutes; $("lim-grant").value = d.limits.grant_minutes;
+    if (document.activeElement !== $("llm-env")) $("llm-env").value = d.llm.env_file || "";
+    const ls = d.llm_status;
+    $("llm-out").textContent = !d.llm_enabled ? "LLM second opinion is switched off (switch 'LLM second opinion')."
+      : ls.available ? `Using ${ls.provider} (${ls.model}) for borderline cases only.` : "No usable key found in that file: local model only.";
+    const y = (d.today && d.today.youtube) || {};
+    $("focus-today").textContent = `Today so far: YouTube on-focus ${y.on_min || 0} min, off-focus ${y.off_min || 0} min, unsure ${y.unsure_min || 0} min · ` +
+      `AI-chat threads ${d.today ? d.today.chat_threads : 0}, off-focus replies ${d.today ? d.today.chat_off_replies : 0}. (Counts reset when the daemon restarts; the ledger keeps every judgement.)`;
+  }
+  async function wireFocus() {
+    renderFocus(await api("/api/focus").catch(() => null));
+    const add = async () => {
+      const v = $("focus-new").value.trim(); if (!v) return;
+      renderFocus(await api("/api/focus/add", { text: v })); $("focus-new").value = "";
+    };
+    $("focus-add-btn").onclick = add;
+    $("focus-new").addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+    $("focus-carry").onclick = async () => renderFocus(await api("/api/focus/carry", {}));
+    const test = async () => {
+      const v = $("focus-test").value.trim(); if (!v) return;
+      $("focus-test-out").textContent = "Checking…";
+      try {
+        const r = await api("/api/focus/test", { text: v, kind: "preview" });
+        $("focus-test-out").className = "sub focus-verdict-" + r.verdict;
+        $("focus-test-out").textContent = r.verdict === "no_focus" ? "No goals set, so nothing is judged."
+          : `${r.verdict.toUpperCase()} · similarity ${r.score} · decided by ${r.by} · ${r.why}`;
+      } catch (e) { $("focus-test-out").textContent = "Failed: " + e.message; }
+    };
+    $("focus-test-btn").onclick = test;
+    $("focus-test").addEventListener("keydown", (e) => { if (e.key === "Enter") test(); });
+    $("lim-save").onclick = async () => renderFocus(await api("/api/focus/limits", { limits: {
+      chat_in_a_row: +$("lim-chat").value, search_in_a_row: +$("lim-search").value, youtube_minutes: +$("lim-yt").value, grant_minutes: +$("lim-grant").value } }));
+    $("llm-save").onclick = async () => renderFocus(await api("/api/focus/llm", { env_file: $("llm-env").value }));
+    setInterval(async () => renderFocus(await api("/api/focus").catch(() => null)), 15000);
+  }
+
+  init();
+  wireExtra();
+  wireFocus();
+})();

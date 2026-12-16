@@ -14,20 +14,39 @@ import urllib.request
 from pathlib import Path
 
 
-def find_browser_app_binary() -> str:
-    """Locates Chrome or Edge to run in native application window mode."""
-    candidates = [
+BROWSERS = {
+    "brave": [
+        os.path.expandvars(r"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\Application\brave.exe"),
+        r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+        r"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+        "brave",
+    ],
+    "chrome": [
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        "chrome",
+    ],
+    "edge": [
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        shutil.which("chrome"),
-        shutil.which("msedge"),
-        shutil.which("brave"),
-    ]
-    for c in candidates:
-        if c and Path(c).is_file():
-            return str(c)
+        "msedge",
+    ],
+}
+# Brave first: it is where the Dhriti extension is installed.
+DEFAULT_ORDER = ("brave", "chrome", "edge")
+
+
+def find_browser_app_binary(preferred: str = "") -> str:
+    """Path of a Chromium browser for app mode. `preferred` (or the
+    DHRITI_APP_BROWSER variable) picks brave|chrome|edge."""
+    want = (preferred or os.environ.get("DHRITI_APP_BROWSER", "")).strip().lower()
+    order = ([want] if want in BROWSERS else []) + [b for b in DEFAULT_ORDER if b != want]
+    for name in order:
+        for c in BROWSERS[name]:
+            path = shutil.which(c) if not os.path.isabs(c) else c
+            if path and Path(path).is_file():
+                return str(path)
     return ""
 
 
@@ -94,8 +113,18 @@ def ensure_sidecar_running(home: Path, port: int = 8765) -> None:
     time.sleep(0.5)
 
 
-def launch_desktop_app(port: int = 7311, width: int = 1280, height: int = 860) -> None:
-    """Launches the dedicated standalone app window."""
+def launch_desktop_app(port: int = 7311, width: int = 1280, height: int = 860,
+                       browser: str = "", isolated: bool = False) -> None:
+    """Open the dashboard as an app window.
+
+    Default: in your normal browser profile, with every extension you
+    have (Dhriti's own, and any blocker such as Cold Turkey that closes
+    the browser when its extension is missing or disabled).
+
+    isolated=True uses a separate profile with only Dhriti's extension.
+    That disables every other extension in that window, which blockers
+    with tamper protection treat as tampering, so it is opt-in.
+    """
     repo_root = Path(__file__).parent.parent
     home = Path(os.environ.get("DHRITI_HOME", Path.home() / ".dhriti"))
     ensure_daemon_running(home)
@@ -104,29 +133,24 @@ def launch_desktop_app(port: int = 7311, width: int = 1280, height: int = 860) -
     # Local bridge serves /dashboard directly on 127.0.0.1 without leaking token into URL
     target_url = f"http://127.0.0.1:{port}/dashboard"
 
-    browser_bin = find_browser_app_binary()
+    browser_bin = find_browser_app_binary(browser)
     if not browser_bin:
-        # Fallback to standard browser launch
         import webbrowser
         print(f"Opening dashboard in default browser: {target_url}")
         webbrowser.open(target_url)
         return
 
-    user_data_dir = home / "app_profile"
-    user_data_dir.mkdir(parents=True, exist_ok=True)
-
-    ext_dir = repo_root / "extension"
-    args = [
-        browser_bin,
-        f"--app={target_url}",
-        f"--window-size={width},{height}",
-        f"--user-data-dir={user_data_dir}",
-        f"--load-extension={ext_dir}",
-        f"--disable-extensions-except={ext_dir}",
-        "--no-first-run",
-        "--no-default-browser-check"
-    ]
-    print(f"Launching Dhriti App Window ({Path(browser_bin).stem})...")
+    args = [browser_bin, f"--app={target_url}", f"--window-size={width},{height}"]
+    if isolated:
+        print("Isolated profile: other extensions are off in this window. Blockers with "
+              "tamper protection (Cold Turkey, Freedom, etc.) may close the browser.")
+        user_data_dir = home / "app_profile"
+        user_data_dir.mkdir(parents=True, exist_ok=True)
+        ext_dir = repo_root / "extension"
+        args += [f"--user-data-dir={user_data_dir}", f"--load-extension={ext_dir}",
+                 "--no-first-run", "--no-default-browser-check"]
+    print(f"Launching Dhriti App Window ({Path(browser_bin).stem}"
+          f"{', isolated profile' if isolated else ', your normal profile'})...")
     subprocess.Popen(args)
 
 

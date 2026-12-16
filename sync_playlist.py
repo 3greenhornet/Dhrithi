@@ -121,6 +121,10 @@ def sync_single_playlist(url: str, output_path: Path, source_name: str, browser:
 
             corpus = ViduraCorpus(DB_VIDURA_PATH)
             ingested_count = corpus.ingest_youtube_playlist_json(playlist_data, source=source_name)
+            # Items imported by older versions: add channel names, fix the source label.
+            repaired = corpus.backfill_from_playlist_json(
+                playlist_data, source=source_name if source_name != "youtube_watch_later" else None)
+            print(f"[+] Repaired older items: {repaired}")
             print(f"[+] Ingested {ingested_count} videos into Vidura Corpus ({DB_VIDURA_PATH.name})")
             stats = corpus.stats()
             print(f"[+] Total Vidura Corpus items now: {stats['total_items']} ({stats['total_topics']} topic nodes)\n")

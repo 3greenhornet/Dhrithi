@@ -30,6 +30,128 @@ const POLICY_KEY = "cachedPolicy";
 
 let currentRuleIds = [];
 
+// ---------------------------------------------------------------------------
+// Beta tester kit (dhriti/tester.py): per-feature levels off|watch|on|always.
+// Synced from the daemon, cached so behaviour is stable while it is down.
+// ---------------------------------------------------------------------------
+const TESTER_KEY = "dhriti_tester";
+const TESTER_DEFAULTS = {
+  site_blocking: "watch", images_exile: "on", adult_query_filter: "watch",
+  surface_suppression: "watch", search_escape: "watch", checklist_overlay: "on",
+  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on",
+};
+const NEVER_BLOCK_FALLBACK = ["chatgpt.com", "chat.openai.com", "claude.ai",
+  "gemini.google.com", "chat.deepseek.com", "127.0.0.1", "localhost"];
+
+async function getTester() {
+  const stored = await chrome.storage.local.get([TESTER_KEY, "dhriti_paused"]);
+  const t = stored[TESTER_KEY] || {};
+  return {
+    paused: !!stored.dhriti_paused || t.master === "paused",
+    features: Object.assign({}, TESTER_DEFAULTS, t.features || {}),
+    blocklist: Array.isArray(t.effective_blocklist) ? t.effective_blocklist : [],
+    never: Array.isArray(t.never) ? t.never : NEVER_BLOCK_FALLBACK,
+  };
+}
+
+function levelOf(t, id) {
+  if (t.paused) return "off";
+  return t.features[id] || TESTER_DEFAULTS[id] || "off";
+}
+
+function hostIn(host, list) {
+  host = (host || "").toLowerCase().replace(/^www\./, "");
+  return list.some((d) => host === d || host.endsWith("." + d));
+}
+
+async function refreshTester() {
+  const cfg = self.DHRITI_CONFIG || {};
+  const base = cfg.bridgeUrl || "http://127.0.0.1:7311";
+  try {
+    const res = await fetch(base + "/api/tester/state", { cache: "no-store" });
+    if (!res.ok) throw new Error("status " + res.status);
+    const st = await res.json();
+    await chrome.storage.local.set({ [TESTER_KEY]: {
+      master: st.settings.master,
+      features: st.settings.features,
+      effective_blocklist: st.effective_blocklist,
+      never: st.settings.blocklist.never,
+      synced_at: new Date().toISOString(),
+    }, dhriti_paused: st.settings.master === "paused" });   // daemon reachable: it is the one truth for pause
+  } catch (_) { /* daemon down: keep the cached switches */ }
+  try {
+    const incognito = await new Promise((r) => chrome.extension.isAllowedIncognitoAccess(r));
+    const { dhriti_paused } = await chrome.storage.local.get("dhriti_paused");
+    await fetch(base + "/api/tester/ext_status", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: chrome.runtime.getManifest().version,
+        incognito_allowed: !!incognito, synced_at: new Date().toISOString(),
+        browser: navigator.userAgent.includes("Brave") ? "brave" : "chromium",
+        paused_locally: !!dhriti_paused }),
+    });
+  } catch (_) { /* best effort */ }
+}
+
+// Watch-mode observations: batched, deduped, posted to the tester log.
+let watchQueue = [];
+let watchTimer = null;
+const watchSeen = new Map();   // key -> last ts (ms)
+function queueWatch(feature, what, url) {
+  const key = feature + "|" + what + "|" + (url || "").slice(0, 120);
+  const now = Date.now();
+  if (watchSeen.has(key) && now - watchSeen.get(key) < 60000) return;
+  watchSeen.set(key, now);
+  watchQueue.push({ feature, what, url });
+  if (watchTimer) return;
+  watchTimer = setTimeout(async () => {
+    const rows = watchQueue.splice(0, 100);
+    watchTimer = null;
+    const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+    try {
+      await fetch(base + "/api/tester/watch", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows }) });
+    } catch (_) { /* daemon down: watch rows are best effort */ }
+  }, 1500);
+}
+
+async function showWatchToast(tabId, text) {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (t) => {
+        const tag = document.createElement("div");
+        tag.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:2147483646;" +
+          "background:#1d1405;color:#f3c77a;border:1px dashed #e6a23c;border-radius:8px;" +
+          "padding:6px 10px;font:12px/1.4 system-ui,sans-serif;pointer-events:none;" +
+          "box-shadow:0 4px 14px rgba(0,0,0,.35);transition:opacity .4s";
+        tag.textContent = "Dhriti watch · " + t;
+        (document.body || document.documentElement).appendChild(tag);
+        setTimeout(() => { tag.style.opacity = "0"; }, 6000);
+        setTimeout(() => tag.remove(), 6600);
+      },
+      args: [text],
+    });
+  } catch (_) { /* chrome:// pages and the like refuse scripts */ }
+}
+
+async function getActivePolicy() {
+  const stored = await chrome.storage.local.get(POLICY_KEY);
+  return stored[POLICY_KEY] || null;
+}
+
+/** Domains the wall should block right now, given the switches. */
+async function domainsToBlock(policy) {
+  const t = await getTester();
+  const lvl = levelOf(t, "site_blocking");
+  let domains = [];
+  const contract = (policy && policy.enforce && Array.isArray(policy.blocked_domains))
+    ? policy.blocked_domains : [];
+  if (lvl === "on") domains = policy && policy.enforce ? contract.concat(t.blocklist) : [];
+  else if (lvl === "always") domains = contract.concat(t.blocklist);
+  domains = [...new Set(domains)].filter((d) => !hostIn(d, t.never));
+  return { level: lvl, domains, tester: t, contract };
+}
+
 async function getEffectiveToken() {
   const cfg = self.DHRITI_CONFIG || {};
   try {
@@ -78,10 +200,11 @@ function ruleFor(domain, idx) {
       priority: 1,
       action: {
         type: "redirect",
-        redirect: { url: chrome.runtime.getURL("blocked.html") },
+        // \0 = the whole matched URL, so the wall can name what it blocked
+        redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + "?r=" + encodeURIComponent("today's sealed plan blocks this site") + "&u=\\0" },
       },
       condition: {
-        urlFilter: "||" + domain + "^",
+        regexFilter: "^https?://([a-z0-9-]+\\.)*" + escaped + "(:[0-9]+)?([/?#].*)?$",
         resourceTypes: ["main_frame"],
       },
     },
@@ -102,18 +225,30 @@ function ruleFor(domain, idx) {
 
 async function applyPolicy(policy) {
   const wanted = [];
-  if (policy.enforce && Array.isArray(policy.blocked_domains)) {
-    // Honor the active research pass: temporarily allowed sources are
-    // excluded from blocking (bounded allowance, dossier 6.4).
-    const researchSources = policy.research_sources || [];
-    const isResearchSource = (domain) =>
-      researchSources.some((s) => domain === s || domain.endsWith("." + s));
-    for (const domain of policy.blocked_domains.slice(0, MAX_RULES)) {
-      if (isResearchSource(domain)) continue;
-      wanted.push(...ruleFor(domain, wanted.length / 2 | 0));
-    }
+  const { domains } = await domainsToBlock(policy);
+  // Honor the active research pass: temporarily allowed sources are
+  // excluded from blocking (bounded allowance, dossier 6.4).
+  const researchSources = (policy && policy.research_sources) || [];
+  const isResearchSource = (domain) =>
+    researchSources.some((s) => domain === s || domain.endsWith("." + s));
+  for (const domain of domains.slice(0, MAX_RULES)) {
+    if (isResearchSource(domain)) continue;
+    wanted.push(...ruleFor(domain, wanted.length / 2 | 0));
   }
-  const options = { removeRuleIds: currentRuleIds, addRules: wanted };
+  // Dynamic DNR rules PERSIST across service-worker restarts and browser
+  // restarts, but `currentRuleIds` is in-memory and resets to [] every time
+  // MV3 recycles the worker. Removing only `currentRuleIds` left stale
+  // redirect rules alive after "off" (the white wall on chat sites).
+  // Always remove every rule we actually own, as read from Chrome itself.
+  let owned = [];
+  try {
+    const existing = await chrome.declarativeNetRequest.getDynamicRules();
+    owned = existing.map((r) => r.id)
+      .filter((id) => id >= RULE_OFFSET && id < RULE_OFFSET + MAX_RULES * 2 + 2);
+  } catch (_) {
+    owned = currentRuleIds;
+  }
+  const options = { removeRuleIds: owned, addRules: wanted };
   await chrome.declarativeNetRequest.updateDynamicRules(options);
   currentRuleIds = wanted.map((r) => r.id);
 }
@@ -195,9 +330,22 @@ async function closeBlockedTabs(policy) {
   /** Plan Part 4 §1.6 ARMING check 5 (open blocked tabs): when the wall
    * arms, tabs already sitting on blocked domains are closed — the
    * backend can, so it does. Counted, not hidden. */
-  if (!policy.enforce || !Array.isArray(policy.blocked_domains)) return;
+  const t = await getTester();
+  const lvl = levelOf(t, "close_blocked_tabs");
+  if (lvl === "off") return;
+  const { domains } = await domainsToBlock(policy);
+  if (!domains.length) return;
+  if (lvl === "watch") {
+    for (const domain of domains.slice(0, 100)) {
+      try {
+        const tabs = await chrome.tabs.query({ url: [`*://*.${domain}/*`, `*://${domain}/*`] });
+        for (const tab of tabs) queueWatch("close_blocked_tabs", "would close this tab", tab.url);
+      } catch (_) { /* skip */ }
+    }
+    return;
+  }
   let closed = 0;
-  for (const domain of policy.blocked_domains.slice(0, 100)) {
+  for (const domain of domains.slice(0, 100)) {
     try {
       const tabs = await chrome.tabs.query({
         url: [`*://*.${domain}/*`, `*://${domain}/*`],
@@ -216,6 +364,154 @@ async function closeBlockedTabs(policy) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "DAEMON_CALL" && (["/api/youtube/hop", "/api/intent/label"].includes(msg.path) || /^\/api\/focus\/[a-z_]+$/.test(msg.path || ""))) {
+    (async () => {
+      const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+      try {
+        const r = await fetch(base + msg.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg.body || {}) });
+        const d = await r.json().catch(() => ({}));
+        sendResponse(r.ok ? d : { ok: false, error: d.error || `HTTP ${r.status}` });
+      } catch (_) { sendResponse({ ok: false, error: "daemon unreachable" }); }
+    })();
+    return true;
+  }
+  if (msg && (msg.type === "CHAT_CHECK" || msg.type === "CHAT_LABEL")) {
+    // chat watcher: page -> daemon (loopback). Never blocks anything.
+    (async () => {
+      const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+      const path = msg.type === "CHAT_CHECK" ? "/api/chat/check" : "/api/chat/label";
+      try {
+        const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(msg.body || {}) });
+        const d = await r.json().catch(() => ({}));
+        sendResponse(r.ok ? d : { ok: false, error: d.error || `HTTP ${r.status}` });
+      } catch (e) { sendResponse({ ok: false, error: "daemon unreachable" }); }
+    })();
+    return true;
+  }
+  if (msg && msg.type === "TESTER_SYNC_NOW") {
+    syncAndApply().then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  if (msg && msg.type === "tester_watch") {
+    queueWatch(msg.feature || "general", msg.what || "", msg.url || (sender.tab && sender.tab.url) || "");
+    sendResponse({ ok: true });
+    return false;
+  }
+  if (msg && msg.type === "IMG_CHECK" && sender.tab) {
+    (async () => {
+      const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+      try {
+        const r = await fetch(base + "/api/intent/images", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ urls: msg.urls || [], host: msg.host || "", level: msg.level || "" }) });
+        const d = await r.json();
+        if (d.ok && msg.level === "watch" && (d.results || []).some((x) => (x.score || 0) >= d.blur_at))
+          queueWatch("image_blur", `would blur explicit images on ${msg.host}`, msg.host || "");
+        sendResponse(d);
+      } catch (_) { sendResponse({ ok: false }); }
+    })();
+    return true;
+  }
+  if (msg && msg.type === "IMG_PAGE_BAD" && sender.tab) {
+    (async () => {
+      let h = "";
+      try { h = new URL(msg.url).hostname.replace(/^www\./, ""); } catch (_) {}
+      if (msg.level !== "on") { queueWatch("image_blur", `would wall ${h} (${msg.count} explicit images)`, h); return sendResponse({ ok: true }); }
+      if (h && !GENERAL_SITES.test(h)) { await rememberBadSite(h); wallTab(sender.tab.id, h, `image check · ${msg.count} explicit images on this page`, { f: "image_blur" }); }
+      sendResponse({ ok: true });
+    })();
+    return true;
+  }
+  if (msg && msg.type === "WALL_REPORT") {
+    // from the wall page (beta): note always; teach "ok" only for model calls, never for list words
+    (async () => {
+      const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+      const post = (p, b) => fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json()).catch(() => ({ ok: false }));
+      let taught = false;
+      if (msg.cid && msg.src === "model") {
+        const j = await post("/api/intent/label", { check_id: msg.cid, label: "ok" });
+        taught = !!(j && j.ok);
+      }
+      if (msg.q && taught) blockedQueries.delete(msg.q);
+      const n = await post("/api/tester/notes", { text: "Wrong block (from the wall): " + msg.why, kind: "bug", feature: msg.f || "general",
+        source: "wall", context: { reason: msg.r || "", taught } });
+      sendResponse({ ok: !!(n && n.ok), taught });
+    })();
+    return true;
+  }
+  if (msg && msg.type === "GOOGLE_AI_CHECK" && sender.tab) {
+    (async () => {
+      const t = await getTester();
+      const lvl = levelOf(t, "adult_intent");
+      if (lvl === "off" || await effectivePaused()) return sendResponse({ ok: false });
+      const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+      let res;
+      try {
+        const r = await fetch(base + "/api/intent/check", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: String(msg.text || ""), engine: String(msg.kind || "google-ai") }) });
+        res = await r.json();
+        if (!r.ok) return sendResponse({ ok: false });
+      } catch (_) { return sendResponse({ ok: false }); }
+      if (res.verdict === "block") {
+        if (lvl === "on") wallTab(sender.tab.id, "google ai", `Google AI check (${msg.kind || "ai"}) · ${res.reason}`,
+          { f: "adult_intent", cid: res.check_id || "", src: /block list/.test(res.reason || "") ? "list" : "model" });
+        else queueWatch("adult_intent", "would wall google ai: " + res.reason, "google ai");
+      }
+      sendResponse({ ok: true, verdict: res.verdict });
+    })();
+    return true;
+  }
+  if (msg && msg.type === "PAGE_CHECK" && sender.tab) {
+    pageCheck(sender.tab, msg).then(sendResponse, () => sendResponse({ ok: false }));
+    return true;
+  }
+  if (msg && msg.type === "TESTER_SET" && msg.id === "image_search_block" && msg.level !== "on") {
+    sendResponse({ ok: false, error: "locked: turn it off on the tester page (typing challenge)" });
+    return false;
+  }
+  if (msg && msg.type === "TESTER_SET") {
+    // popup -> daemon; the cache is updated at once so pages react even if the daemon is slow
+    (async () => {
+      const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+      const stored = await chrome.storage.local.get(TESTER_KEY);
+      const cache = stored[TESTER_KEY] || { features: {} };
+      if (msg.id === "master") cache.master = msg.level;
+      else cache.features = Object.assign({}, cache.features, { [msg.id]: msg.level });
+      await chrome.storage.local.set({ [TESTER_KEY]: cache });
+      let ok = true;
+      try {
+        const path = msg.id === "master" ? "/api/tester/master" : "/api/tester/feature";
+        const body = msg.id === "master" ? { master: msg.level, source: "popup" }
+          : { id: msg.id, level: msg.level, source: "popup" };
+        const r = await fetch(base + path, { method: "POST",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        ok = r.ok;
+      } catch (_) { ok = false; }
+      await syncAndApply().catch(() => {});
+      sendResponse({ ok, savedToDaemon: ok });
+    })();
+    return true;
+  }
+  if (msg && msg.type === "tester_note") {
+    (async () => {
+      const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+      const note = { text: msg.text, kind: msg.kind, feature: msg.feature, url: msg.url,
+        context: msg.context || {}, source: "popup" };
+      const { tester_note_queue = [] } = await chrome.storage.local.get("tester_note_queue");
+      const pending = tester_note_queue.concat([note]);
+      const left = [];
+      for (const n of pending) {
+        try {
+          const r = await fetch(base + "/api/tester/notes", { method: "POST",
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify(n) });
+          if (!r.ok) left.push(n);
+        } catch (_) { left.push(n); }
+      }
+      await chrome.storage.local.set({ tester_note_queue: left });
+      sendResponse({ ok: true, queued: left.length });
+    })();
+    return true;
+  }
   if (msg && msg.type === "BRIDGE_REQ") {
     (async () => {
       const cfg = self.DHRITI_CONFIG || {};
@@ -252,15 +548,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg && msg.type === "TOGGLE_PAUSE") {
     (async () => {
-      const stored = await chrome.storage.local.get("dhriti_paused");
-      const next = !stored.dhriti_paused;
+      const next = !(await effectivePaused());
       await chrome.storage.local.set({ dhriti_paused: next });
+      try {   // keep the cached tester copy in step so every surface agrees at once
+        const s2 = await chrome.storage.local.get(TESTER_KEY);
+        if (s2[TESTER_KEY]) await chrome.storage.local.set({ [TESTER_KEY]: { ...s2[TESTER_KEY], master: next ? "paused" : "on" } });
+      } catch (_) {}
+      try {
+        const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+        fetch(base + "/api/tester/master", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ master: next ? "paused" : "on", source: "popup" }) }).catch(() => {});
+      } catch (_) { /* the local pause already took effect */ }
       if (next) {
         try {
           const rules = await chrome.declarativeNetRequest.getDynamicRules();
           const ruleIds = rules.map(r => r.id);
           if (ruleIds.length) await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ruleIds });
         } catch (_) {}
+        applyImageRules().catch(() => {});   // the image block survives a pause
         chrome.tabs.query({}, (tabs) => {
           (tabs || []).forEach(t => {
             if (t.id) chrome.tabs.sendMessage(t.id, { type: "guard_dormant" }, () => void chrome.runtime.lastError);
@@ -274,9 +579,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg && msg.type === "GET_PAUSE_STATE") {
-    chrome.storage.local.get("dhriti_paused").then((res) => {
-      sendResponse({ paused: !!(res && res.dhriti_paused) });
-    });
+    effectivePaused().then((paused) => sendResponse({ paused }));
     return true;
   }
   if (msg && msg.type === "UNSEAL_ALL") {
@@ -453,9 +756,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 if (chrome.windows && chrome.windows.onCreated) {
   chrome.windows.onCreated.addListener(async (win) => {
     if (win.incognito) {
-      // Only close incognito when active enforcement is armed (fail-open when dormant!)
+      const t = await getTester();
+      const lvl = levelOf(t, "incognito_close");
+      if (lvl === "off") return;
       const pol = await getActivePolicy().catch(() => null);
-      if (!pol || !pol.enforce) return;
+      if (lvl === "on" && (!pol || !pol.enforce)) return;   // fail-open when dormant
+      if (lvl === "watch") { queueWatch("incognito_close", "would close a private window", ""); return; }
       try {
         await chrome.windows.remove(win.id);
         postTypedEvent({ type: "private_window_closed", site: "browser", rule: "incognito" });
@@ -513,17 +819,158 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   }
 });
 
-chrome.runtime.onInstalled.addListener(() => syncAndApply());
+// Watch mode for the wall: say what WOULD have been blocked, block nothing.
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
+  if (!changeInfo.url || !/^https?:/.test(changeInfo.url)) return;
+  const t = await getTester();
+  if (levelOf(t, "site_blocking") !== "watch") return;
+  const policy = await getActivePolicy();
+  const contract = (policy && policy.enforce && Array.isArray(policy.blocked_domains)) ? policy.blocked_domains : [];
+  const candidates = contract.concat(t.blocklist).filter((d) => !hostIn(d, t.never));
+  let host = "";
+  try { host = new URL(changeInfo.url).hostname; } catch (_) { return; }
+  if (!hostIn(host, candidates)) return;
+  queueWatch("site_blocking", "would block " + host.replace(/^www\./, ""), changeInfo.url);
+  showWatchToast(tabId, "site blocking would send " + host.replace(/^www\./, "") + " to the wall");
+});
+
+chrome.runtime.onInstalled.addListener(() => { ensureConnected("install").then(syncAndApply); reinjectOpenTabs(); });
+
+// Paused if either the popup toggle or the tester page's "pause everything" says so.
+async function effectivePaused() {
+  const st = await chrome.storage.local.get([TESTER_KEY, "dhriti_paused"]);
+  return !!st.dhriti_paused || ((st[TESTER_KEY] || {}).master === "paused");
+}
+
+// ---- Auto-connect: the extension starts and repairs Dhriti itself ------
+// If the daemon or the sidecar is down, the native host (com.dhriti.host,
+// registered by `python -m dhriti.native_host --install`) starts them and
+// hands back the bridge token. Runs at browser start, every minute, and on
+// the popup's "Connect / repair" button. Status goes to storage for the popup.
+let connecting = null;
+async function ensureConnected(reason) {
+  if (connecting) return connecting;
+  connecting = (async () => {
+    const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+    const up1 = async () => { try { return (await fetch(base + "/healthz", { cache: "no-store", signal: AbortSignal.timeout(4000) })).ok; } catch (_) { return false; } };
+    const up = async () => (await up1()) || (await new Promise((r) => setTimeout(r, 800)), await up1());
+    const st = { at: Date.now(), reason, daemon: await up(), host: null, sidecar: null, error: null, started: [] };
+    const { token } = await chrome.storage.local.get("token");
+    const needHost = !st.daemon || !token || reason === "button";
+    if (needHost) {
+      try {
+        const r = await chrome.runtime.sendNativeMessage("com.dhriti.host", { cmd: "start" });
+        st.host = !!(r && r.ok);
+        if (r && r.token) await chrome.storage.local.set({ token: r.token });
+        st.sidecar = r ? !!r.sidecar : null;
+        st.started = (r && r.started) || [];
+        if (r && !r.ok) st.error = r.error;
+      } catch (e) {
+        st.host = false;
+        st.error = "launcher not registered: run  python -m dhriti.native_host --install  once (" + (e.message || e) + ")";
+      }
+      st.daemon = await up();
+    }
+    await chrome.storage.local.set({ dhriti_conn: st });
+    if (st.daemon && st.started.length) { try { await syncAndApply(); } catch (_) {} }
+    return st;
+  })();
+  try { return await connecting; } finally { connecting = null; }
+}
+chrome.runtime.onStartup.addListener(() => ensureConnected("browser start"));
+chrome.alarms.create("dhriti-connect", { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") { ensureConnected("check"); selfUpdate(); } });
+
+// Self-update: the daemon fingerprints the extension folder; when the files
+// change, the extension reloads itself (and re-injects open tabs on install),
+// so an update never needs a manual reload in brave://extensions.
+async function selfUpdate() {
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  try {
+    const r = await fetch(base + "/api/tester/ext_version", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const v = (await r.json()).version;
+    if (!v) return;
+    const { dhriti_ext_version: mine } = await chrome.storage.local.get("dhriti_ext_version");
+    if (!mine) { await chrome.storage.local.set({ dhriti_ext_version: v }); return; }
+    if (mine !== v) {
+      await chrome.storage.local.set({ dhriti_ext_version: v, dhriti_self_updated_at: Date.now() });
+      chrome.runtime.reload();
+    }
+  } catch (_) {}
+}
+chrome.runtime.onStartup.addListener(() => selfUpdate());
+chrome.runtime.onMessage.addListener((msg, _s, reply) => {
+  if (msg && msg.type === "CONNECT_NOW") { ensureConnected("button").then(reply); return true; }
+  return false;
+});
+
+// Tabs opened before an install/reload keep the OLD content scripts, cut
+// off from this worker ("daemon off"). Inject the current ones into every
+// open tab so a reload takes effect everywhere at once.
+async function reinjectOpenTabs() {
+  const groups = (chrome.runtime.getManifest().content_scripts || []);
+  for (const cs of groups) {
+    let tabs = [];
+    try { tabs = await chrome.tabs.query({ url: cs.matches }); } catch (_) { continue; }
+    for (const t of tabs) {
+      if (!t.id || t.discarded) continue;
+      try { await chrome.scripting.executeScript({ target: { tabId: t.id }, files: cs.js }); } catch (_) { /* chrome:// etc. */ }
+    }
+  }
+}
 chrome.runtime.onStartup.addListener(() => syncAndApply());
 
+// ---- Image search hard block (tester switch image_search_block) --------
+// Network-level: the browser refuses the page before it loads, in every
+// window that runs the extension (private ones too when allowed). Separate
+// from images_exile, which only tidies image strips on normal results.
+const IMG_RULE_BASE = 9000;
+const IMG_PATTERNS = [
+  String.raw`^https?://([a-z0-9-]+\.)*google\.[a-z.]+/[^#]*[?&](udm=2|tbm=isch)([&#].*)?$`,
+  String.raw`^https?://([a-z0-9-]+\.)*google\.[a-z.]+/(imghp|imgres)([/?#].*)?$`,
+  String.raw`^https?://(images|lens)\.google\.[a-z.]+(/.*)?$`,
+  String.raw`^https?://(www\.)?bing\.com/images(/.*)?$`,
+  String.raw`^https?://([a-z]+\.)?duckduckgo\.com/[^#]*[?&](ia|iax)=images.*$`,
+  String.raw`^https?://search\.brave\.com/images.*$`,
+  String.raw`^https?://images\.search\.yahoo\.com(/.*)?$`,
+  String.raw`^https?://([a-z]+\.)?yandex\.[a-z.]+/images(/.*)?$`,
+];
+async function applyImageRules() {
+  const t = await getTester();
+  // deliberately ignores "pause everything": this block is lifted only by the typing lock
+  const lvl = ((t && t.features) || {}).image_search_block || TESTER_DEFAULTS.image_search_block;
+  const add = [];
+  if (lvl === "on") {
+    IMG_PATTERNS.forEach((re, i) => {
+      add.push({ id: IMG_RULE_BASE + i * 2, priority: 3,
+        action: { type: "redirect", redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + "?r=" + encodeURIComponent("Google Images block (switch: image search block)") + String.raw`&u=\0` } },
+        condition: { regexFilter: re, resourceTypes: ["main_frame"] } });
+      add.push({ id: IMG_RULE_BASE + i * 2 + 1, priority: 3, action: { type: "block" },
+        condition: { regexFilter: re, resourceTypes: ["sub_frame", "xmlhttprequest"] } });
+    });
+  }
+  let owned = [];
+  try {
+    owned = (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id)
+      .filter((id) => id >= IMG_RULE_BASE && id < IMG_RULE_BASE + 100);
+  } catch (_) {}
+  try { await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: owned, addRules: add }); }
+  catch (e) { console.warn("image rules", e); }
+}
+self.__dhritiImagePatterns = IMG_PATTERNS;
+
 async function syncAndApply() {
+  await refreshTester();
+  await applyImageRules().catch(() => {});
+  await applyBadSiteRules().catch(() => {});
+  await applyListRules().catch(() => {});
   const policy = await fetchPolicy();
   await applyPolicy(policy);
   // A tiny action badge shows ONLY whether the wall is up (state, not
   // judgement). No counts, no streaks, no shame colors.
   try {
     await chrome.action.setBadgeText({
-      text: policy.enforce ? "D" : "",
+      text: (await getTester()).paused ? "II" : (policy.enforce ? "D" : ""),
     });
   } catch (e) {
     /* action API optional */
@@ -540,4 +987,186 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "dhriti-sync") syncAndApply();
 });
 
+// ---- Search intent check (tester switch adult_intent) -------------------
+// The query of every search page is sent to the daemon, which compares it
+// with explicit-content intents and the operator's own distraction topics
+// using the local embedding model. Works in private windows when allowed.
+function searchQueryOf(url) {
+  let u;
+  try { u = new URL(url); } catch (_) { return null; }
+  const h = u.hostname;
+  const q = (k) => (u.searchParams.get(k) || "").trim();
+  if (/(^|\.)google\.[a-z.]+$/.test(h) && u.pathname === "/search") return { engine: "google", q: q("q") };
+  if (/(^|\.)bing\.com$/.test(h) && /^\/(search|images|videos)/.test(u.pathname)) return { engine: "bing", q: q("q") };
+  if (/(^|\.)duckduckgo\.com$/.test(h)) return { engine: "duckduckgo", q: q("q") };
+  if (h === "search.brave.com") return { engine: "brave", q: q("q") };
+  if (/(^|\.)youtube\.com$/.test(h) && u.pathname === "/results") return { engine: "youtube", q: q("search_query") };
+  return null;
+}
+const blockedQueries = new Set();      // queries already judged bad this session
+
+// Send a tab to the wall REPLACING the current history entry, so Back goes
+// to the page before the bad one instead of reopening it.
+// reason: one plain line shown on the wall (which check, what it concluded). Never the query itself.
+async function wallTab(tabId, label, reason, extra) {
+  const qs = new URLSearchParams({ u: label || "", r: reason || "", at: String(Date.now()), ...(extra || {}) });
+  const url = chrome.runtime.getURL("blocked.html") + "?" + qs.toString();
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, func: (u) => location.replace(u), args: [url] });
+  } catch (_) {
+    try { await chrome.tabs.update(tabId, { url }); } catch (_) {}
+  }
+}
+const lastIntentQuery = new Map();   // tabId -> query (avoid rechecking on every update)
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  const url = info.url || (info.status === "loading" ? tab.url : null);
+  if (!url || url.startsWith(chrome.runtime.getURL(""))) return;
+  const sq = searchQueryOf(url);
+  if (!sq || !sq.q) return;
+  if (blockedQueries.has(sq.q)) { wallTab(tabId, sq.engine + " search", "search check · this exact search was blocked earlier in this browser session", { f: "adult_intent", q: sq.q, src: "repeat" }); return; }   // known-bad: no second look
+  if (lastIntentQuery.get(tabId) === sq.q) return;
+  lastIntentQuery.set(tabId, sq.q);
+  const t = await getTester();
+  const lvl = levelOf(t, "adult_intent");
+  if (lvl === "off") return;
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  let res;
+  try {
+    const r = await fetch(base + "/api/intent/check", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: sq.q, engine: sq.engine }) });
+    res = await r.json();
+    if (!r.ok) throw new Error(res.error || r.status);
+  } catch (e) {
+    await chrome.storage.local.set({ dhriti_last_intent: { at: Date.now(), error: String(e.message || e), engine: sq.engine, incognito: !!tab.incognito } });
+    return;
+  }
+  const blocked = res.verdict === "block" && lvl === "on";
+  await chrome.storage.local.set({ dhriti_last_intent: { at: Date.now(), engine: sq.engine, query: sq.q,
+    incognito: !!tab.incognito, level: lvl, blocked, ...res } });
+  if (res.verdict !== "block") return;
+  if (lvl === "watch") { queueWatch("adult_intent", `would block a ${sq.engine} search (${res.reason}, margin ${res.adult_margin})`, ""); return; }
+  blockedQueries.add(sq.q);
+  wallTab(tabId, sq.engine + " search", `search check (switch: adult search intent) · ${res.reason}`,
+    { f: "adult_intent", cid: res.check_id || "", q: sq.q, src: /block list/.test(res.reason || "") ? "list" : "model" });
+});
+chrome.tabs.onRemoved.addListener((tabId) => lastIntentQuery.delete(tabId));
+
+// ---- Search drift against today's focus (tester switch focus_search) ----
+// Google AI Mode (udm=50) follow-ups change the URL's q, so they are
+// judged here too, as a chat thread keyed by the tab.
+const lastFocusQuery = new Map();
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  const url = info.url || (info.status === "loading" ? tab.url : null);
+  if (!url || url.startsWith(chrome.runtime.getURL(""))) return;
+  const sq = searchQueryOf(url);
+  if (!sq || !sq.q || lastFocusQuery.get(tabId) === sq.q) return;
+  lastFocusQuery.set(tabId, sq.q);
+  const t = await getTester();
+  const aiMode = sq.engine === "google" && /[?&]udm=50(&|$)/.test(url);
+  const lvl = levelOf(t, aiMode ? "chat_guard" : "focus_search");
+  if (lvl === "off") return;
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  let j;
+  try {
+    const r = await fetch(base + "/api/focus/judge", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: sq.q, kind: aiMode ? "chat" : "search", surface: aiMode ? "chat" : "search", key: "tab" + tabId }) });
+    j = await r.json();
+  } catch (_) { return; }
+  await chrome.storage.local.set({ dhriti_last_focus_search: { at: Date.now(), engine: aiMode ? "google-ai" : sq.engine, query: sq.q, ...j } });
+  if (!j.ok || j.action !== "remind") return;
+  const title = aiMode ? `${j.tracker.off_in_a_row} Google AI questions in a row off today's focus`
+    : `${j.tracker.off_in_a_row} searches in a row off today's focus`;
+  if (lvl === "watch") { queueWatch(aiMode ? "chat_guard" : "focus_search", "would prompt: " + title, ""); return; }
+  const show = () => chrome.tabs.sendMessage(tabId, { type: "FOCUS_PROMPT", opts: {
+    mode: aiMode ? "banner" : "cover", surface: aiMode ? "chat" : "search", title,
+    why: `Last: ${j.why}`, suggest: sq.q, onFocusHash: j.text_sha256, grantMinutes: 10,
+    backLabel: aiMode ? "Dismiss" : "Back" } }, () => void chrome.runtime.lastError);
+  setTimeout(show, 1200);   // the page's content scripts load first
+});
+chrome.tabs.onRemoved.addListener((tabId) => lastFocusQuery.delete(tabId));
+
 syncAndApply();
+
+
+// ---- Page check after you land (tester switch page_check) --------------
+// Content script page_check.js sends what the page says about itself; the
+// daemon's intent model judges it. On "on": wall the tab (history replaced)
+// and remember the site as a DNR redirect (ids 9100+), unless it is a big
+// general site, where only that page is walled.
+const PAGE_RULE_BASE = 9100;
+const GENERAL_SITES = /(^|\.)(google\.[a-z.]+|youtube\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|wikipedia\.org|bing\.com|duckduckgo\.com|yahoo\.com|github\.com|medium\.com)$/;
+async function pageCheck(tab, msg) {
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  let res;
+  try {
+    const r = await fetch(base + "/api/intent/check", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: msg.text, engine: "page" }) });
+    res = await r.json();
+    if (!r.ok) return { ok: false };
+  } catch (_) { return { ok: false }; }
+  if (res.verdict !== "block") return res;
+  let hostName = "";
+  try { hostName = new URL(msg.url).hostname.replace(/^www\./, ""); } catch (_) {}
+  // big general sites (YouTube, Google, Reddit...) mix good and bad links on one page:
+  // never wall the whole site from page text; search/chain/image checks cover them
+  if (!hostName || GENERAL_SITES.test(hostName)) return { ok: true, verdict: "allow", reason: "general site" };
+  if (msg.level === "watch") { queueWatch("page_check", `would wall ${hostName} (${res.reason}, margin ${res.adult_margin})`, hostName); return res; }
+  if (hostName && !GENERAL_SITES.test(hostName)) await rememberBadSite(hostName);
+  wallTab(tab.id, hostName || "page", `page check after landing · ${res.reason}`,
+    { f: "page_check", cid: res.check_id || "", src: /block list/.test(res.reason || "") ? "list" : "model" });
+  return res;
+}
+async function rememberBadSite(h) {
+  const { dhriti_bad_sites: list = [] } = await chrome.storage.local.get("dhriti_bad_sites");
+  if (!list.includes(h)) list.push(h);
+  await chrome.storage.local.set({ dhriti_bad_sites: list.slice(-400) });
+  await applyBadSiteRules();
+}
+async function applyBadSiteRules() {
+  const { dhriti_bad_sites: list = [] } = await chrome.storage.local.get("dhriti_bad_sites");
+  const t = await getTester();
+  const on = levelOf(t, "page_check") === "on";
+  const add = on ? list.slice(0, 400).map((h, i) => ({ id: PAGE_RULE_BASE + i, priority: 2,
+    action: { type: "redirect", redirect: { extensionPath: "/blocked.html?r=" + encodeURIComponent("remembered site · an earlier page check found it explicit") + "&u=" + encodeURIComponent(h) } },
+    condition: { requestDomains: [h], resourceTypes: ["main_frame"] } })) : [];
+  let owned = [];
+  try { owned = (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id).filter((id) => id >= PAGE_RULE_BASE && id < PAGE_RULE_BASE + 400); } catch (_) {}
+  try { await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: owned, addRules: add }); } catch (e) { console.warn("bad-site rules", e); }
+}
+chrome.runtime.onStartup.addListener(() => applyBadSiteRules());
+
+// ---- The operator's block list (tester switch block_list) ----------------
+// Sites from <home>/blocklist.txt, fetched from the daemon and cached, so a
+// dead daemon keeps blocking. The wall never names the site. Follows the
+// master pause (kill switch) like every other rule.
+const LIST_RULE_BASE = 9500, LIST_RULE_MAX = 400;
+async function applyListRules() {
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  try {
+    const r = await fetch(base + "/api/intent/blocklist_sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (r.ok) {
+      const j = await r.json();
+      await chrome.storage.local.set({ dhriti_list_sites: [...(j.sites || []), ...(j.distraction_sites || [])] });
+    }
+  } catch (_) {}
+  const { dhriti_list_sites: list = [] } = await chrome.storage.local.get("dhriti_list_sites");
+  const t = await getTester();
+  const on = levelOf(t, "block_list") === "on" && !(await effectivePaused());
+  const wall = { type: "redirect", redirect: { extensionPath: "/blocked.html?r=" + encodeURIComponent("your block list (blocklist.txt, sites)") + "&u=list" } };
+  const conds = list.map((h) => ({ requestDomains: [h], resourceTypes: ["main_frame", "sub_frame"] }));
+  const add = on ? conds.slice(0, LIST_RULE_MAX).map((condition, i) => ({ id: LIST_RULE_BASE + i, priority: 3, action: wall, condition })) : [];
+  let owned = [];
+  try { owned = (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id).filter((id) => id >= LIST_RULE_BASE && id < LIST_RULE_BASE + LIST_RULE_MAX); } catch (_) {}
+  try { await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: owned, addRules: add }); } catch (e) { console.warn("list rules", e); }
+}
+chrome.runtime.onStartup.addListener(() => applyListRules());
+chrome.runtime.onInstalled.addListener(() => applyListRules());
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") applyListRules(); });
+chrome.tabs.onUpdated.addListener(async (_id, info) => {
+  if (!info.url) return;
+  const t = await getTester();
+  if (levelOf(t, "block_list") !== "watch") return;
+  let h = ""; try { h = new URL(info.url).hostname.replace(/^www\./, ""); } catch (_) { return; }
+  const { dhriti_list_sites: list = [] } = await chrome.storage.local.get("dhriti_list_sites");
+  if (list.some((d) => h === d || h.endsWith("." + d))) queueWatch("block_list", "would wall a listed site", "list");
+});

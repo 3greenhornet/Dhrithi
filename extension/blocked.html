@@ -20,6 +20,30 @@
   <!-- §3.13: the emergency contacts, small text, only when a break
        is initiated during an active session. -->
   <p id="contacts" class="small" hidden></p>
+  <!-- Beta tester kit (OPERATOR_OVERHAUL OD-4): one plain line naming the
+       rule and the host, so a block is never a mystery. Text only. -->
+  <p id="why" class="small" hidden></p>
+  <!-- Beta explain panel (DESIGN_LAWS L-1 beta amendment, 2026-12-16): while
+       Dhriti is in testing, every block states what, which check, why and
+       when, and offers ONE action: report a wrong block (typed reason). It
+       never unblocks the page; a model call that was wrong is unlearned for
+       next time. Removed when the beta ends. -->
+  <section id="explain" data-beta="explain" hidden>
+    <h1 id="ex-title"></h1>
+    <dl>
+      <dt>What</dt><dd id="ex-what"></dd>
+      <dt>Check</dt><dd id="ex-check"></dd>
+      <dt>Why</dt><dd id="ex-why"></dd>
+      <dt>When</dt><dd id="ex-when"></dd>
+    </dl>
+    <div id="ex-report">
+      <label for="ex-text">Wrong block? Say why this is fine (10+ characters):</label>
+      <textarea id="ex-text" rows="2" data-beta="explain"></textarea>
+      <button id="ex-send" data-beta="explain" disabled>Report wrong block</button>
+      <p id="ex-result" class="small"></p>
+    </div>
+    <p class="small">All switches and the watch log: 127.0.0.1:7311/tester</p>
+  </section>
 </main>
 <button id="reveal-dot" title=""
         aria-label="show the line"></button>

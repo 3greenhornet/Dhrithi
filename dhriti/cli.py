@@ -1768,7 +1768,8 @@ def cmd_crosscheck(args, ctx):
 def cmd_app(args, ctx):
     """Launch the Dhriti desktop application window (Chromium app mode)."""
     from .app import launch_desktop_app
-    launch_desktop_app()
+    launch_desktop_app(browser=getattr(args, "browser", "") or "",
+                       isolated=bool(getattr(args, "isolated", False)))
 
 
 def cmd_autostart(args, ctx):
@@ -1904,6 +1905,49 @@ def cmd_capability(args, ctx):
             for f in res["failures"][:3]:
                 print(f"    - Input: {f.get('input')} | Expected: {f.get('expected')} | Actual/Error: {f.get('actual') or f.get('error')}")
         print()
+
+
+def cmd_tester(args, ctx):
+    """Beta tester kit from the terminal (same store as the tester page)."""
+    from .tester import TesterStore, TesterError, FEATURES
+    store = TesterStore(ctx.home, ledger=ctx.ledger)
+    try:
+        if args.action == "status":
+            st = store.state()
+            s = st["settings"]
+            print(f"master: {s['master']}")
+            for f in FEATURES:
+                print(f"  {f['id']:<22} {s['features'][f['id']]:<7} {f['name']}")
+            print(f"blocklist: {len(st['effective_blocklist'])} domain(s) | "
+                  f"never-block: {', '.join(s['blocklist']['never'])}")
+            print(f"open notes: {sum(1 for n in store.notes() if n['status'] == 'open')}")
+            print("tester page: http://127.0.0.1:7311/tester")
+        elif args.action == "set":
+            if len(args.rest) != 2:
+                raise TesterError("usage: dhriti tester set <feature> <off|watch|on|always>")
+            store.set_level(args.rest[0], args.rest[1], source="cli")
+            print(f"{args.rest[0]} -> {args.rest[1]}")
+        elif args.action in ("pause", "resume"):
+            store.set_master("paused" if args.action == "pause" else "on", source="cli")
+            print(f"master: {'paused' if args.action == 'pause' else 'on'}")
+        elif args.action == "reset":
+            store.reset(args.rest[0] if args.rest else None, source="cli")
+            print("reset done")
+        elif args.action == "note":
+            n = store.add_note(" ".join(args.rest), kind=args.kind,
+                               feature=args.feature or "", source="cli")
+            print(f"note {n['id']} saved")
+        elif args.action == "notes":
+            for n in store.notes():
+                print(f"{n['id']} [{n['status']}] {n['kind']:<9} {n['feature']:<20} {n['text'][:80]}")
+        elif args.action == "export":
+            out = ctx.home / "reports" / "tester-notes.md"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(store.export_markdown(include_closed=args.all), encoding="utf-8")
+            print(f"written: {out}")
+    except TesterError as exc:
+        print(f"error: {exc}")
+        sys.exit(1)
 
 
 # ---------------------------------------------------------------- plumbing
@@ -2317,6 +2361,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_crosscheck)
 
     p = sub.add_parser("app", help="launch dedicated Dhriti desktop application window")
+    p.add_argument("--browser", choices=["brave", "chrome", "edge"], default="",
+                   help="which browser to use (default: brave, then chrome, then edge; or DHRITI_APP_BROWSER)")
+    p.add_argument("--isolated", action="store_true",
+                   help="separate profile with only Dhriti's extension (blockers with tamper "
+                        "protection, such as Cold Turkey, may close the browser)")
     p.set_defaults(func=cmd_app)
 
     p = sub.add_parser("sidecar", help="run loopback classifier sidecar (escalate-only sensor)")
@@ -2355,6 +2404,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--duration", type=int, default=25, help="capability block duration in minutes (default 25)")
     p.set_defaults(func=cmd_capability)
 
+    p = sub.add_parser("tester", help="beta tester kit: switches, notes, export")
+    p.add_argument("action", nargs="?", default="status",
+                   choices=["status", "set", "pause", "resume", "reset", "note", "notes", "export"])
+    p.add_argument("rest", nargs="*", help="set: <feature> <level> · note: <text> · reset: [feature]")
+    p.add_argument("--kind", default="bug", help="note kind: bug, annoying, idea, works, question")
+    p.add_argument("--feature", default="", help="feature id the note is about")
+    p.add_argument("--all", action="store_true", help="export: include closed notes")
+    p.set_defaults(func=cmd_tester)
+
     return parser
 
 
@@ -2366,7 +2424,8 @@ def main(argv=None):
         ctx = _make_ctx(args)
         # §4.21: while a lite day is open, lite is the ONLY command —
         # the point is finishing one day (the exit is 'lite finish')
-        if getattr(args, "cmd", None) != "lite":
+        # the tester kit is the off switch: it must work in every state
+        if getattr(args, "cmd", None) not in ("lite", "tester"):
             LiteMode(ctx.db, ctx.home, ctx.clock,
                      ctx.ledger).guard_other_commands()
         args.func(args, ctx)

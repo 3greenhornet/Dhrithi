@@ -548,8 +548,27 @@
       renderStreakRibbon();
     } else if (viewId === 'ledger') {
       renderLedgerTable();
+    } else if (viewId === 'vidura') {
+      if (window.DhritiVidura) window.DhritiVidura.open();
     }
   }
+  // Deep links: /dashboard#vidura, #desk, #plan ... (popup and bookmarks use these)
+  setTimeout(() => {
+    const h = (location.hash || '').slice(1);
+    if (!h) return;
+    if (document.getElementById('view-' + h)) state.currentView = h;
+    if (h === 'plan') { window.DhritiShowView('desk'); if (window.DhritiPlan) window.DhritiPlan.open(); }
+    else if (document.getElementById('view-' + h)) window.DhritiShowView(h);
+  }, 250);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-open-plan]');
+    if (b) setTimeout(() => window.DhritiPlan && window.DhritiPlan.open(), 60);
+  });
+  window.DhritiShowView = (v) => { if (state.mode !== 'dashboard' && typeof flipToDashboard === 'function') flipToDashboard(); showView(v); };
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-goto-view]');
+    if (b) { e.preventDefault(); window.DhritiShowView(b.dataset.gotoView); }
+  });
 
   // --- Solitaire / Minesweeper Wave Sweep Flip ---
   function flipToDashboard() {
@@ -1226,6 +1245,8 @@
     const tilePomo = document.getElementById('tile-pomo-time');
     if (tilePomo) tilePomo.textContent = str;
     if (DOM.hudPomoClock) DOM.hudPomoClock.textContent = str;
+    if (DOM.hudElapsedTime) DOM.hudElapsedTime.textContent = state.pomodoro.isRunning
+      ? (state.pomodoro.phase === 'break' ? 'break' : 'focus') : 'idle';
     if (DOM.hudPomoPlay) {
       DOM.hudPomoPlay.innerHTML = state.pomodoro.isRunning
         ? `<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`
@@ -3933,161 +3954,7 @@
     });
   }
 
-  let cachedYesterdayContract = null;
-
-  function createRitualTargetRow(label = '', kind = 'learning') {
-    const row = document.createElement('div');
-    row.className = 'ritual-target-row';
-    row.style.cssText = 'display: flex; gap: 8px; align-items: center;';
-    row.innerHTML = `
-      <select class="styled-input ritual-row-kind" style="width: 110px; padding: 8px; font-size: 13px;">
-        <option value="code"${kind === 'code' ? ' selected' : ''}>Code (DSA)</option>
-        <option value="learning"${kind === 'learning' ? ' selected' : ''}>Learning/Video</option>
-        <option value="aptitude"${kind === 'aptitude' ? ' selected' : ''}>Aptitude</option>
-      </select>
-      <input type="text" class="styled-input ritual-row-label" placeholder="Target description or video URL" value="${label.replace(/"/g, '&quot;')}" style="flex: 1; padding: 8px 10px; font-size: 13px;">
-      <button type="button" class="icon-btn btn-remove-row" style="color: var(--text-muted); font-size: 14px; padding: 4px 8px;" title="Remove row">✕</button>
-    `;
-    row.querySelector('.btn-remove-row').addEventListener('click', () => row.remove());
-    return row;
-  }
-
-  async function checkRitualState() {
-    try {
-      const resp = await fetch('/ritual/state');
-      if (!resp.ok) return;
-      const data = await resp.json();
-      if (!data.ok) return;
-
-      const dateEl = document.getElementById('ritual-modal-date');
-      if (dateEl) dateEl.textContent = data.date || data.local_date;
-      cachedYesterdayContract = data.yesterday;
-
-      const overlay = document.getElementById('ritual-modal-overlay');
-      const container = document.getElementById('ritual-targets-container');
-
-      if (!data.sealed) {
-        if (overlay) overlay.style.display = 'flex';
-        if (container && container.children.length === 0) {
-          container.appendChild(createRitualTargetRow('LeetCode Binary Tree Traversals (3 problems)', 'code'));
-          container.appendChild(createRitualTargetRow('Kunal Kushwaha Java OOPs Tutorial Lecture 4', 'learning'));
-          container.appendChild(createRitualTargetRow('Quantitative Aptitude: Probability & P&C', 'aptitude'));
-        }
-      } else {
-        if (overlay) overlay.style.display = 'none';
-        const anchorEl = document.getElementById('tile-anchor-next');
-        const deskAnchorEl = document.getElementById('desk-anchor-next');
-        if (data.contract_line) {
-          if (anchorEl) anchorEl.textContent = data.contract_line;
-          if (deskAnchorEl) deskAnchorEl.textContent = data.contract_line;
-        }
-      }
-    } catch (e) {
-      console.warn('Ritual check notice:', e);
-    }
-  }
-
-  function wireMorningRitual() {
-    const overlay = document.getElementById('ritual-modal-overlay');
-    const closeBtn = document.getElementById('btn-close-ritual');
-    if (closeBtn && overlay) {
-      closeBtn.addEventListener('click', () => { overlay.style.display = 'none'; });
-    }
-
-    const addRowBtn = document.getElementById('btn-ritual-add-row');
-    const container = document.getElementById('ritual-targets-container');
-    if (addRowBtn && container) {
-      addRowBtn.addEventListener('click', () => {
-        container.appendChild(createRitualTargetRow('', 'learning'));
-      });
-    }
-
-    const prefillBtn = document.getElementById('btn-prefill-yesterday');
-    if (prefillBtn) {
-      prefillBtn.addEventListener('click', () => {
-        if (!cachedYesterdayContract) {
-          DhritiToast.info('No previous contract found in history.');
-          return;
-        }
-        const lineInput = document.getElementById('ritual-input-line');
-        if (lineInput && cachedYesterdayContract.contract_line) {
-          lineInput.value = cachedYesterdayContract.contract_line;
-        }
-        if (container && cachedYesterdayContract.targets) {
-          container.innerHTML = '';
-          cachedYesterdayContract.targets.forEach(t => {
-            const lbl = typeof t === 'string' ? t : (t.label || t.target || '');
-            const knd = typeof t === 'object' ? (t.kind || 'learning') : 'learning';
-            container.appendChild(createRitualTargetRow(lbl, knd));
-          });
-        }
-      });
-    }
-
-    const sealBtn = document.getElementById('btn-seal-contract');
-    const statusEl = document.getElementById('ritual-seal-status');
-    if (sealBtn) {
-      sealBtn.addEventListener('click', async () => {
-        const lineInput = document.getElementById('ritual-input-line');
-        const contractLine = (lineInput ? lineInput.value : '').trim();
-        if (!contractLine) {
-          DhritiToast.warn('Please enter a one-line focus contract before sealing.');
-          return;
-        }
-
-        const rows = container ? container.querySelectorAll('.ritual-target-row') : [];
-        const targets = [];
-        rows.forEach(r => {
-          const k = r.querySelector('.ritual-row-kind').value;
-          const l = r.querySelector('.ritual-row-label').value.trim();
-          if (l) {
-            targets.push({ label: l, kind: k, evidence: { class: 'learning' } });
-          }
-        });
-
-        if (targets.length === 0) {
-          targets.push({ label: contractLine, kind: 'learning', evidence: { class: 'learning' } });
-        }
-
-        sealBtn.disabled = true;
-        sealBtn.textContent = 'Sealing Cold...';
-
-        try {
-          const resp = await fetch('/ritual/seal', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contract_line: contractLine,
-              targets: targets
-            })
-          });
-          const res = await resp.json();
-          if (res.ok) {
-            if (statusEl) {
-              statusEl.style.display = 'block';
-              statusEl.textContent = '✓ Contract sealed cold. Sovereign day armed.';
-            }
-            DhritiToast.success('Daily contract sealed cold. Sovereign day armed.');
-            setTimeout(() => {
-              if (overlay) overlay.style.display = 'none';
-              const anchorEl = document.getElementById('tile-anchor-next');
-              const deskAnchorEl = document.getElementById('desk-anchor-next');
-              if (anchorEl) anchorEl.textContent = contractLine;
-              if (deskAnchorEl) deskAnchorEl.textContent = contractLine;
-            }, 1200);
-          } else {
-            DhritiToast.warn('Failed to seal contract: ' + (res.error || 'unknown'));
-            sealBtn.disabled = false;
-            sealBtn.textContent = 'Seal Today\'s Contract';
-          }
-        } catch (err) {
-          DhritiToast.warn('Network error sealing contract: ' + err);
-          sealBtn.disabled = false;
-          sealBtn.textContent = 'Seal Today\'s Contract';
-        }
-      });
-    }
-  }
+  // Day plan UI lives in plan.js (non-blocking drawer, OD-5: no pre-filled targets).
 
   // --- Decompression UI Updater ---
   function updateDecompressionUI(status) {
@@ -4198,10 +4065,10 @@
 
         const countEl = document.getElementById('desk-contract-target');
         const subnoteEl = document.getElementById('desk-contract-subnote');
-        if (countEl) countEl.textContent = `${targets.length} Target${targets.length === 1 ? '' : 's'}`;
+        if (countEl) countEl.textContent = targets.length ? `${targets.length} target${targets.length === 1 ? '' : 's'}` : 'No plan';
         if (subnoteEl) {
           const verifiedCount = state.completedTasks.length;
-          subnoteEl.textContent = `${verifiedCount} verified with machine proof`;
+          subnoteEl.textContent = targets.length ? `${verifiedCount} verified with proof` : 'Nothing sealed today';
         }
 
         const tileAnchorNext = document.getElementById('tile-anchor-next');
@@ -4214,7 +4081,6 @@
           const nextTarget = state.activeTasks.find(t => !t.done) || state.activeTasks[0];
           const nextTitle = nextTarget ? nextTarget.title : 'All targets verified for today.';
           if (tileAnchorNext) tileAnchorNext.textContent = nextTitle;
-          if (deskAnchorNext) deskAnchorNext.textContent = nextTitle;
           if (tileAnchorBlocker) tileAnchorBlocker.textContent = 'None recorded';
           if (deskAnchorBlocker) deskAnchorBlocker.textContent = 'None recorded';
 
@@ -4233,7 +4099,6 @@
           }
         } else {
           if (tileAnchorNext) tileAnchorNext.textContent = 'Awaiting daily contract seal';
-          if (deskAnchorNext) deskAnchorNext.textContent = 'Awaiting daily contract seal';
           if (tileAnchorBlocker) tileAnchorBlocker.textContent = 'None recorded';
           if (deskAnchorBlocker) deskAnchorBlocker.textContent = 'None recorded';
           if (tileTargetsList) {
@@ -4253,8 +4118,21 @@
         state.stageRatio = data.stage_ratio || 0.0;
         drawDonutChart();
         const deskStageFig = document.getElementById('desk-stage-figure');
-        if (deskStageFig) {
-          deskStageFig.textContent = `${data.stage_pct || 0}%`;
+        const fmtMin = (m) => { m = Math.round(m || 0); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
+        const empty = !data.total_min;
+        if (deskStageFig) deskStageFig.textContent = empty ? '—' : `${data.stage_pct || 0}%`;
+        const note = document.getElementById('desk-stage-note');
+        if (note) note.textContent = empty ? 'No tracked time yet today' : `${fmtMin(data.stage_min)} producing of ${fmtMin(data.total_min)} tracked`;
+        const lgS = document.getElementById('legend-stage'), lgA = document.getElementById('legend-aud');
+        if (lgS) lgS.textContent = empty ? 'no data' : `${data.stage_pct || 0}% (${fmtMin(data.stage_min)})`;
+        if (lgA) lgA.textContent = empty ? 'no data' : `${100 - (data.stage_pct || 0)}% (${fmtMin(data.audience_min)})`;
+        const tileBars = document.getElementById('tile-topic-bars');
+        if (tileBars) {
+          tileBars.innerHTML = empty ? '<div class="tile-empty">Nothing recorded yet today.</div>' : `
+            <div class="topic-bar-row"><div class="topic-bar-header"><span class="topic-domain">Stage</span><span class="topic-dur">${fmtMin(data.stage_min)}</span></div>
+              <div class="topic-track"><div class="topic-fill stage-fill" style="width:${data.stage_pct || 0}%"></div></div></div>
+            <div class="topic-bar-row"><div class="topic-bar-header"><span class="topic-domain">Audience</span><span class="topic-dur">${fmtMin(data.audience_min)}</span></div>
+              <div class="topic-track"><div class="topic-fill aud-fill" style="width:${100 - (data.stage_pct || 0)}%"></div></div></div>`;
         }
       }
     } catch (e) {
@@ -4306,7 +4184,6 @@
     initDOM();
     wireEvents();
     wireViduraControls();
-    wireMorningRitual();
     updateTimerDisplay();
     updateUnderlayStyles();
     loadGallery();
@@ -4315,7 +4192,6 @@
     renderLifeAlts();
     loadDailySurfacingCard();
     loadLifeInstruments();
-    checkRitualState();
     syncDashboardTruth();
     setInterval(syncDashboardTruth, 15000);
   }

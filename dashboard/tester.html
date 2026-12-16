@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · Tester</title>
+<link rel="stylesheet" href="/tester.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo">Dhriti</span>
+    <span class="tag">beta · tester kit</span>
+  </div>
+  <div class="status" id="status-line">connecting…</div>
+  <div class="top-actions">
+    <button type="button" class="master" id="master-btn" aria-pressed="false">…</button>
+    <a class="link" href="/dashboard">Dashboard</a>
+  </div>
+</header>
+
+<section class="notebar" aria-label="Quick note">
+  <textarea id="note-text" rows="2" placeholder="Something wrong, annoying, or a thought? Write it here. Ctrl+Enter saves."></textarea>
+  <div class="note-controls">
+    <div class="chips" id="note-kinds" role="radiogroup" aria-label="Note kind"></div>
+    <select id="note-feature" aria-label="Feature this note is about"></select>
+    <button type="button" class="primary" id="note-save">Save note</button>
+  </div>
+  <div class="note-flash" id="note-flash" role="status" aria-live="polite"></div>
+</section>
+
+<main>
+  <nav class="toc" aria-label="Sections">
+    <a href="#features">Switches</a>
+    <a href="#blocklist">Blocklist</a>
+    <a href="#images-policy">Images in private windows</a>
+    <a href="#watch">Watch log</a>
+    <a href="#notes">Notes</a>
+    <a href="#help">Help &amp; glossary</a>
+  </nav>
+
+  <section class="panel" id="focus" data-collapsible>
+    <div class="panel-head">
+      <h2>Today's focus</h2>
+      <p class="sub">Every focus check (AI chat, searches, YouTube time) measures against these goals. With none, they all stay idle. Add or remove at any moment; it applies at once in every window, private ones included.</p>
+    </div>
+    <div class="panel-body">
+      <ul id="focus-goals" class="focus-goals"></ul>
+      <div class="focus-add"><input id="focus-new" maxlength="200" placeholder="e.g. Java OOP and collections for interview"><button type="button" id="focus-add-btn">Add goal</button><button type="button" class="ghost" id="focus-carry">Copy yesterday's goals</button></div>
+      <h3>Preview: would this count as focus?</h3>
+      <div class="focus-add"><input id="focus-test" placeholder="paste a search, a video title, or a chat question"><button type="button" id="focus-test-btn">Check</button></div>
+      <div class="sub" id="focus-test-out"></div>
+      <h3>Limits</h3>
+      <div class="focus-limits">
+        <label>Off-focus chat replies in a row <input type="number" id="lim-chat" min="1" max="20"></label>
+        <label>Off-focus searches in a row <input type="number" id="lim-search" min="1" max="20"></label>
+        <label>Off-focus YouTube minutes <input type="number" id="lim-yt" min="1" max="240"></label>
+        <label>Minutes granted per "more minutes" <input type="number" id="lim-grant" min="1" max="60"></label>
+        <button type="button" id="lim-save">Save limits</button>
+      </div>
+      <h3>LLM second opinion</h3>
+      <div class="focus-add"><input id="llm-env" placeholder="path to a .env with GROQ_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY"><button type="button" id="llm-save">Save</button></div>
+      <div class="sub" id="llm-out"></div>
+      <div class="sub" id="focus-today"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="features" data-collapsible>
+    <div class="panel-head">
+      <h2>Switches</h2>
+      <p class="sub">Changes apply immediately, survive restarts, and are recorded on the ledger. The extension picks them up within a few seconds.</p>
+      <button type="button" class="ghost" id="reset-all">Reset all to beta defaults</button>
+    </div>
+    <div class="panel-body" id="feature-list"></div>
+  </section>
+
+  <section class="panel" id="model-checks" data-collapsible>
+    <div class="panel-head">
+      <h2>Model checks: your topics and limits</h2>
+      <p class="sub">The search intent check blocks explicit-content searches and anything close in meaning to the topics you list here (one per line, plain words, e.g. "anime fight scenes", "celebrity gossip"). Correct single searches from the extension popup.</p>
+    </div>
+    <div class="panel-body">
+      <h3>Distraction topics</h3>
+      <textarea id="bad-topics" rows="5" placeholder="one topic per line"></textarea>
+      <h3>YouTube: off-plan videos per chain before the notice (level "on")</h3>
+      <input type="number" id="yt-limit" min="1" max="20" value="3">
+      <div><button type="button" id="save-extra">Save</button> <span class="sub" id="extra-flash"></span></div>
+      <h3>Vidura categories</h3>
+      <p class="sub">Re-sort every saved item into categories by meaning (dsa, aptitude, system-design, comedy, music…). Your own labels are kept.</p>
+      <button type="button" id="classify-lib">Re-categorise library</button> <span class="sub" id="classify-flash"></span>
+    </div>
+  </section>
+
+  <section class="panel" id="blocklist" data-collapsible>
+    <div class="panel-head">
+      <h2>Blocklist</h2>
+      <p class="sub">What <b>Site blocking</b> uses in <i>watch</i> and <i>always</i>, and adds to the contract's list in <i>on</i>.</p>
+      <button type="button" class="ghost" data-reset="blocklist">Reset blocklist</button>
+    </div>
+    <div class="panel-body">
+      <h3>Categories</h3>
+      <div id="category-list" class="cat-grid"></div>
+      <h3>Your own domains</h3>
+      <div class="row">
+        <input id="domain-input" type="text" placeholder="e.g. pixiv.net — Enter to add" aria-label="Add a domain">
+        <button type="button" id="domain-add">Add</button>
+      </div>
+      <div class="chips removable" id="domain-chips"></div>
+      <div class="suggest" id="suggest-wrap" hidden>
+        <span class="muted">Sites you mentioned before (click to add):</span>
+        <div class="chips" id="suggest-chips"></div>
+      </div>
+      <h3>Never block <span class="muted">(chat sites stay reachable so a chat's context is never lost)</span></h3>
+      <div class="row">
+        <input id="never-input" type="text" placeholder="domain — Enter to add" aria-label="Add a never-block domain">
+        <button type="button" id="never-add">Add</button>
+      </div>
+      <div class="chips removable" id="never-chips"></div>
+      <details class="effective">
+        <summary>Effective list right now (<span id="eff-count">0</span>)</summary>
+        <div id="eff-list" class="mono"></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="panel" id="images-policy" data-collapsible>
+    <div class="panel-head">
+      <h2>Google Images in private windows</h2>
+      <p class="sub">Extensions don't run in private windows unless you allow them, and Chrome/Brave can't be forced to. This layer uses browser policy, which applies to <b>every</b> window. Each button opens a Windows administrator prompt; nothing changes unless you approve it there.</p>
+    </div>
+    <div class="panel-body">
+      <table class="grid" id="policy-table" aria-label="Policy status per browser"></table>
+      <div class="row">
+        <button type="button" data-policy="Apply" data-level="Images">Apply: block image search</button>
+        <button type="button" data-policy="Apply" data-level="Strict">Apply: strict (also thumbnails, no private windows)</button>
+        <button type="button" class="ghost" data-policy="Remove" data-level="Images">Remove</button>
+        <button type="button" class="ghost" id="policy-refresh">Refresh status</button>
+      </div>
+      <p class="muted small">After applying, if a browser hasn't picked it up: open <span class="mono">brave://policy</span> and click "Reload policies".
+      Levels: <b>Images</b> blocks the Images tab of Google, Brave Search, Bing, DuckDuckGo, Yandex, Yahoo and Google Lens; normal search and private windows keep working.
+      <b>Strict</b> also empties Google's thumbnail strips everywhere and turns private windows and Secure DNS off.</p>
+    </div>
+  </section>
+
+  <section class="panel" id="watch" data-collapsible>
+    <div class="panel-head">
+      <h2>Watch log</h2>
+      <p class="sub">What features in <i>watch</i> would have done. Use it to decide whether to turn them on.</p>
+      <select id="watch-filter" aria-label="Filter by feature"></select>
+    </div>
+    <div class="panel-body">
+      <table class="grid" id="watch-table"></table>
+    </div>
+  </section>
+
+  <section class="panel" id="notes" data-collapsible>
+    <div class="panel-head">
+      <h2>Notes</h2>
+      <p class="sub">Your test log. Export it and hand it to an AI agent as the fix list.</p>
+      <div class="row tight">
+        <select id="notes-status-filter" aria-label="Filter by status">
+          <option value="open">open</option><option value="all">all</option>
+          <option value="fixed">fixed</option><option value="wontfix">wontfix</option>
+        </select>
+        <select id="notes-feature-filter" aria-label="Filter by feature"></select>
+        <button type="button" id="notes-copy">Copy for AI</button>
+        <a class="button-link" href="/api/tester/notes.md" download>Export .md</a>
+      </div>
+    </div>
+    <div class="panel-body" id="notes-list"></div>
+  </section>
+
+  <section class="panel" id="help" data-collapsible>
+    <div class="panel-head"><h2>Help &amp; glossary</h2></div>
+    <div class="panel-body help">
+      <h3>If something is blocking you</h3>
+      <ol>
+        <li>Extension popup → the big switch at the top (pauses everything instantly).</li>
+        <li>This page → <b>Pause everything</b> at the top right.</li>
+        <li>Turn the one feature to <b>off</b> above, and leave a note saying what happened.</li>
+        <li>Terminal: <span class="mono">python -m dhriti.cli tester pause</span></li>
+        <li>Last resort: double-click <span class="mono">Kill-Dhriti.bat</span> in the repo folder.</li>
+      </ol>
+      <h3>Levels</h3>
+      <dl>
+        <dt>off</dt><dd>The feature does nothing.</dd>
+        <dt>watch</dt><dd>Simulation. Nothing is blocked or hidden; you see a dashed orange outline or a small notice where it <i>would</i> act, and it goes into the watch log.</dd>
+        <dt>on</dt><dd>Acts as designed. Wall features act only while the day window is open (after you seal the day's contract).</dd>
+        <dt>always</dt><dd>Acts right now, contract or not. For testing the real feel.</dd>
+      </dl>
+      <h3>Glossary</h3>
+      <dl>
+        <dt>Contract</dt><dd>What you commit to for the day, written before the window starts.</dd>
+        <dt>Seal</dt><dd>Locking the contract. Sealed contracts can't be edited, only revised with a record.</dd>
+        <dt>Day window</dt><dd>The hours when the wall is up (default 10:00–21:00).</dd>
+        <dt>Wall</dt><dd>The page a blocked site is redirected to.</dd>
+        <dt>Park</dt><dd>Saving a tangent to Vidura for the evening instead of following it now.</dd>
+        <dt>Vidura</dt><dd>Your saved-items library and the evening resurfacing of parked things.</dd>
+        <dt>Pivot</dt><dd>Declaring a change of what you're working on mid-session.</dd>
+        <dt>Break-glass</dt><dd>The recorded way out of an active session.</dd>
+        <dt>Springboarding</dt><dd>Hopping from one thing to the next related thing until the original goal is gone.</dd>
+        <dt>Never-block</dt><dd>Domains the wall will not redirect whatever the lists say.</dd>
+        <dt>Ledger</dt><dd>The tamper-evident log of everything Dhriti did, including your switch changes.</dd>
+      </dl>
+      <h3>Notes from anywhere</h3>
+      <p>Extension popup (shortcut <span class="mono">Alt+Shift+D</span>), this page, or the terminal: <span class="mono">python -m dhriti.cli tester note "text" --feature images_exile</span>. Bookmark this page: <span class="mono">http://127.0.0.1:7311/tester</span>.</p>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="/tester.js"></script>
+</body>
+</html>

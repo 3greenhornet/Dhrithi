@@ -6,15 +6,22 @@
  * Collapses into a 2cm strip ({–} / {+}).
  */
 
-(function () {
+(async function () {
   // Avoid re-injecting on the same page
   if (document.getElementById("dhriti-overlay-host")) return;
+  // Beta tester switch (dhriti/tester.py: checklist_overlay)
+  const D = self.__dhriti;
+  if (D && await D.level("checklist_overlay") === "off") return;
+  if (!document.body) return;
 
   const host = document.createElement("div");
   host.id = "dhriti-overlay-host";
   // Start dormant (display:none) until active daemon and targets are verified
   host.style.cssText = "position:fixed;top:88px;right:18px;z-index:2147483646;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:none;";
   document.body.appendChild(host);
+  if (D) D.onChange(async () => {
+    if (await D.level("checklist_overlay") === "off") host.remove();
+  });
 
   const shadow = host.attachShadow({ mode: "closed" });
 

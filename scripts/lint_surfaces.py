@@ -67,7 +67,8 @@ def lint_file(path: Path, phrases) -> list:
             problems.append(f"{path}: onclick handler (L-1)")
         # buttons: only the §4.12 reveal-dot is permitted
         for match in BUTTON_RE.finditer(text):
-            if f'id="{PERMITTED_BUTTON}"' not in match.group(0):
+            # L-1 beta amendment (2026-12-16): the explain panel's one report button
+            if f'id="{PERMITTED_BUTTON}"' not in match.group(0) and 'data-beta="explain"' not in match.group(0):
                 problems.append(
                     f"{path}: button without the §4.12 permit "
                     f"(L-1: {match.group(0)[:60]})")

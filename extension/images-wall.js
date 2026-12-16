@@ -354,7 +354,21 @@
   }
 
   // --- Initializer & Mutation Observer ---
-  function init() {
+  // Beta tester switch (adult_query_filter). The content-blind Images
+  // exile is a separate script now (images_exile.js).
+  let filterActive = false;
+  async function init() {
+    const D = self.__dhriti;
+    const level = D ? await D.level("adult_query_filter") : "on";
+    if (level === "off") return;
+    if (level === "watch") {
+      const q = extractQuery();
+      if (q && LOCAL_ADULT_RX.test(q)) {
+        D.watch("adult_query_filter", "word list matched this query; would hide images");
+      }
+      return;
+    }
+    filterActive = true;
     injectStyles();
     evaluateCurrentQuery();
 
@@ -386,6 +400,7 @@
 
   // Listen for SPA history changes (Google tab clicks)
   window.addEventListener('popstate', () => {
+    if (!filterActive) return;
     isAdultDetected = false;
     boundaryBannerInserted = false;
     evaluateCurrentQuery();

@@ -193,3 +193,53 @@ body {
 }
 .btn-danger-sm:hover { background: rgba(239, 68, 68, 0.35); border-color: #ef4444; color: #fff; }
 
+
+
+/* ---------------- beta tester kit ---------------- */
+.tester-card { padding: 10px 12px; }
+.tester-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.tester-title { font-weight: 600; font-size: 12.5px; color: var(--amber); letter-spacing: .3px; }
+.tester-link { background: none; border: none; color: var(--blue); cursor: pointer; font-size: 12px; padding: 0; }
+.tester-context { font-size: 11.5px; color: var(--text-muted); margin-bottom: 6px; }
+.tester-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border-subtle); }
+.tester-row:last-child { border-bottom: none; }
+.tester-row .tname { font-size: 12px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tseg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; flex-shrink: 0; }
+.tseg button { background: transparent; border: none; color: var(--text-muted); font-size: 10.5px; padding: 3px 6px; cursor: pointer; }
+.tseg button + button { border-left: 1px solid var(--border); }
+.tseg button:disabled { opacity: .35; cursor: not-allowed; }
+.tseg button[aria-checked="true"][data-level="off"] { background: #545b70; color: #fff; }
+.tseg button[aria-checked="true"][data-level="watch"] { background: var(--amber); color: #1d1405; }
+.tseg button[aria-checked="true"][data-level="on"] { background: var(--green); color: #04130c; }
+.tseg button[aria-checked="true"][data-level="always"] { background: #e5604d; color: #fff; }
+.tester-all { margin-top: 6px; font-size: 12px; }
+.tester-all summary { cursor: pointer; color: var(--text-muted); }
+.tester-note { margin-top: 8px; }
+.tester-note textarea { width: 100%; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px; font: inherit; font-size: 12px; resize: vertical; }
+.tester-note-row { display: flex; gap: 6px; margin-top: 4px; }
+.tester-note-row select { flex: 1; min-width: 0; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; padding: 3px; }
+.tester-save { font-size: 11.5px; padding: 4px 10px; }
+.tester-flash { font-size: 11.5px; color: var(--green); min-height: 14px; margin-top: 2px; }
+
+/* today + chat watcher (2026-12-09) */
+.today-line { font-size: 12px; color: #b9bdd3; margin: 2px 0 6px; }
+.today-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.today-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; }
+.today-list li.done span { text-decoration: line-through; opacity: .55; }
+.today-list li.dropped { display: none; }
+.today-list input { margin-top: 2px; accent-color: #8b78f6; }
+.chat-stats { font-size: 12px; color: #cfd3e6; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+.chat-stats b { color: #fff; }
+.chat-stats .full { grid-column: 1 / -1; color: #9aa0b8; }
+.chat-level { font-size: 11px; color: #9aa0b8; }
+.popup-foot { display: flex; justify-content: flex-end; margin-top: 4px; }
+.guardset-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.guardset-row .btn { flex: 1; font-size: 11.5px; padding: 6px 8px; }
+.img-toggle { width: 100%; margin-top: 6px; font-size: 12px; padding: 7px 8px; }
+.img-toggle.is-on { border-color: rgba(252, 165, 165, .6); color: #fca5a5; }
+.intent-last { font-size: 11.5px; color: #b9bdd3; margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.focus-input { width: 100%; box-sizing: border-box; margin-top: 4px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.15); color: #fff; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px; }
+.focus-x { margin-left: auto; background: none; border: 0; color: #9aa0b8; cursor: pointer; }
+
+.conn-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 12px; }
+.conn-ok { color: #6ee7b7; } .conn-bad { color: #fca5a5; }
