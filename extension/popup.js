@@ -107,6 +107,8 @@
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(1800)
       });
+      state.authFail = res.status === 401;
+      if (state.authFail) { try { chrome.runtime.sendMessage({ type: "CONNECT_NOW" }, () => void chrome.runtime.lastError); } catch (_) {} }
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       state.connected = true;
@@ -133,7 +135,8 @@
       el.meta.textContent = "127.0.0.1:7311";
     } else {
       el.dot.className = "brand-dot offline";
-      el.meta.textContent = "127.0.0.1:7311 [OFFLINE]";
+      // say which: daemon down, or daemon up but the stored password is old (repair runs by itself)
+      el.meta.textContent = state.authFail ? "127.0.0.1:7311 [password refreshing: reopen in a few seconds]" : "127.0.0.1:7311 [OFFLINE]";
       state.guard.mode = "dormant";
     }
     el.dayBadge.textContent = `DAY: ${state.day.state.toUpperCase()}`;

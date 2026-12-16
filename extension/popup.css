@@ -243,3 +243,5 @@ body {
 
 .conn-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 12px; }
 .conn-ok { color: #6ee7b7; } .conn-bad { color: #fca5a5; }
+
+.today-sub { opacity: .7; font-size: .9em; margin-top: .6rem; }

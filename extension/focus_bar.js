@@ -58,7 +58,7 @@
     ensure();
     const goals = (day && day.goals) || [];
     const lbl = root.querySelector(".lbl"), dot = root.querySelector(".dot");
-    if (!day || !day.ok) { lbl.textContent = "Focus: daemon not reachable"; dot.classList.remove("ok"); }
+    if (!day || !day.ok) { lbl.textContent = "Focus: not loaded (" + ((day && day.error) || "no reply") + "), retrying"; dot.classList.remove("ok"); }
     else if (!goals.length && !(day.anchors || []).length) { lbl.textContent = "No focus set: checks are idle. Click to add."; dot.classList.remove("ok"); }
     else { lbl.textContent = "Focus: " + (goals[0] ? goals[0].text : day.anchors[0]) + (goals.length > 1 ? `  +${goals.length - 1}` : ""); dot.classList.add("ok"); }
     root.querySelector("ul").innerHTML = goals.map((g) => `<li><span>${esc(g.text)}</span><button data-id="${g.id}" title="Remove">✕</button></li>`).join("");
@@ -124,6 +124,11 @@
     }
   });
   refresh();
+  // keep the chip honest: recheck every 30 s while it shows an error, every 2 min otherwise,
+  // and whenever the tab comes back into view (goals added elsewhere appear here too)
+  setInterval(() => { if (!document.hidden && (!day || !day.ok)) refresh(); }, 30000);
+  setInterval(() => { if (!document.hidden) refresh(); }, 120000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   setInterval(refresh, 60000);
   if (self.__dhriti && self.__dhriti.onChange) self.__dhriti.onChange(refresh);
 })();

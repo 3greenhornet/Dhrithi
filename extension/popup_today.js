@@ -15,11 +15,12 @@
     const list = $("today-list"), line = $("today-line");
     let s;
     try { s = await j("/ritual/state"); } catch (_) { line.textContent = "Daemon not reachable."; list.replaceChildren(); return; }
-    if (!s.sealed) { line.textContent = "No plan sealed today. Open the dashboard and press P."; list.replaceChildren(); return; }
+    // the sealed day plan is optional and separate from focus goals; say so plainly
+    if (!s.sealed) { line.textContent = "Sealed day plan (optional, for site blocking by schedule): none today. Seal one on the Dashboard with P."; list.replaceChildren(); return; }
     const live = s.targets.filter((t) => t.status !== "dropped");
     const done = live.filter((t) => t.status === "done").length;
     $("today-title").textContent = `Today · ${done}/${live.length} done`;
-    line.textContent = s.contract_line || "";
+    line.textContent = "Sealed day plan: " + (s.contract_line || "");
     list.replaceChildren(...live.map((t) => {
       const li = document.createElement("li"); li.className = t.status;
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = t.status === "done";
@@ -118,8 +119,12 @@
     const mins = Math.round((Date.now() - d.at) / 60000);
     box.innerHTML = "";
     const head = document.createElement("div");
-    head.textContent = `Last search (${d.engine}${d.incognito ? ", private" : ""}, ${mins} min ago): "${d.query}" → ` +
-      (d.verdict === "block" ? (d.blocked ? "blocked" : "would block (watch)") : "allowed") + ` · ${d.reason} · margin ${d.adult_margin}`;
+    // the search text is hidden (it may be explicit); click the dots to read it
+    head.textContent = `Last search (${d.engine}${d.incognito ? ", private" : ""}, ${mins} min ago): ` +
+      (d.verdict === "block" ? (d.blocked ? "blocked" : "would block (watch)") : "allowed") + ` · ${d.reason} · score ${d.adult_margin} `;
+    const dots = document.createElement("span"); dots.textContent = "[show search]"; dots.style.cursor = "pointer"; dots.style.textDecoration = "underline dotted";
+    dots.onclick = () => { dots.textContent = dots.textContent === "[show search]" ? `"${d.query}"` : "[show search]"; };
+    head.append(dots);
     const row = document.createElement("div"); row.className = "guardset-row";
     for (const [lab, txt] of [["bad", "Should be blocked"], ["ok", "Should be allowed"]]) {
       const b = document.createElement("button"); b.className = "btn btn-sm"; b.textContent = txt;

@@ -856,7 +856,13 @@ async function ensureConnected(reason) {
     const up = async () => (await up1()) || (await new Promise((r) => setTimeout(r, 800)), await up1());
     const st = { at: Date.now(), reason, daemon: await up(), host: null, sidecar: null, error: null, started: [] };
     const { token } = await chrome.storage.local.get("token");
-    const needHost = !st.daemon || !token || reason === "button";
+    // a stored token can be stale (daemon regenerated it): test it, refetch on 401
+    let tokenOk = false;
+    if (st.daemon && token) {
+      try { tokenOk = (await fetch(base + "/status", { headers: { "X-Dhriti-Token": token }, cache: "no-store", signal: AbortSignal.timeout(4000) })).status !== 401; } catch (_) {}
+    }
+    st.token = tokenOk ? "ok" : "refreshing";
+    const needHost = !st.daemon || !tokenOk || reason === "button";
     if (needHost) {
       try {
         const r = await chrome.runtime.sendNativeMessage("com.dhriti.host", { cmd: "start" });
