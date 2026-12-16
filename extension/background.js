@@ -120,7 +120,7 @@ async function showWatchToast(tabId, text) {
       target: { tabId },
       func: (t) => {
         const tag = document.createElement("div");
-        tag.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:2147483646;" +
+        tag.style.cssText = "position:fixed;left:12px;bottom:64px;z-index:2147483646;" +
           "background:#1d1405;color:#f3c77a;border:1px dashed #e6a23c;border-radius:8px;" +
           "padding:6px 10px;font:12px/1.4 system-ui,sans-serif;pointer-events:none;" +
           "box-shadow:0 4px 14px rgba(0,0,0,.35);transition:opacity .4s";

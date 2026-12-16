@@ -22,6 +22,8 @@
 
   function ensure() {
     if (host && document.documentElement.contains(host)) return;
+    // copies left by an older version of the extension (cut off after an update) go first
+    document.querySelectorAll("#dhriti-focus-bar, #dhriti-chatwatch").forEach((n) => n.remove());
     host = document.createElement("div");
     host.id = "dhriti-focus-bar";
     root = host.attachShadow({ mode: "open" });
@@ -36,6 +38,13 @@
       li button{background:none;border:0;color:#9aa0b8;cursor:pointer}
       input{width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);color:#fff;border-radius:8px;padding:6px 8px;font:inherit}
       .sub{color:#9aa0b8;font-size:11px;margin-top:4px}
+      .last{border-top:1px solid rgba(255,255,255,.1);margin-top:8px;padding-top:6px;display:none}.last.has{display:block}
+      .last .v-on{color:#6ee7b7}.last .v-off{color:#fca5a5}.last .v-unsure{color:#fcd34d}
+      .last .why{color:#b9bdd3;margin:2px 0 4px}
+      .last button{font:inherit;font-size:11px;background:rgba(255,255,255,.06);color:#cfd3e6;border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:2px 9px;cursor:pointer;margin-right:4px}
+      .last button:disabled{opacity:.45;cursor:default}
+      .head .grip{margin-left:auto;opacity:.45;cursor:grab;padding-left:6px}
+      .state{color:#9aa0b8;font-size:11px}
       .cover{position:fixed;inset:0;z-index:2147483001;background:rgba(8,9,16,.95);display:flex;align-items:center;justify-content:center;font:15px/1.5 system-ui,sans-serif;color:#e6e8f2}
       .banner{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2147483001;max-width:640px;width:calc(100% - 40px);
         background:rgba(14,16,28,.96);border:1px solid rgba(252,165,165,.55);border-radius:12px;padding:10px 14px;font:13px/1.45 system-ui,sans-serif;color:#e6e8f2}
@@ -43,9 +52,37 @@
       .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
       .row button{font:inherit;font-size:13px;padding:7px 12px;border-radius:9px;border:1px solid #8b78f6;background:transparent;color:inherit;cursor:pointer}
       .row button.main{background:rgba(139,120,246,.25)}
-    </style><div class="chip"><div class="head"><span class="dot"></span><span class="lbl">Focus: …</span></div>
-      <div class="body"><ul></ul><input placeholder="Add a goal for today, Enter" maxlength="200"><div class="sub"></div></div></div>`;
-    root.querySelector(".head").onclick = () => { open = !open; root.querySelector(".chip").classList.toggle("open", open); };
+    </style><div class="chip"><div class="head"><span class="dot"></span><span class="lbl">Focus: …</span><span class="state"></span><span class="grip" title="Drag to move">⠿</span></div>
+      <div class="body"><ul></ul><input placeholder="Add a goal for today, Enter" maxlength="200"><div class="sub"></div>
+      <div class="last"><div class="lt"></div><div class="why"></div><div class="lb"></div></div></div></div>`;
+    // click the head to open/close; drag it (anywhere on the head) to move; position is remembered
+    const chip = root.querySelector(".chip"), head = root.querySelector(".head");
+    chrome.storage.local.get("dhriti_dock_pos", (st) => {
+      const p = st && st.dhriti_dock_pos;
+      if (p) { chip.style.right = p.right + "px"; chip.style.bottom = p.bottom + "px"; }
+    });
+    let drag = null;
+    head.addEventListener("pointerdown", (e) => {
+      const r = chip.getBoundingClientRect();
+      drag = { x: e.clientX, y: e.clientY, right: innerWidth - r.right, bottom: innerHeight - r.bottom, moved: false };
+      head.setPointerCapture(e.pointerId);
+    });
+    head.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+      if (!drag.moved) return;
+      const right = Math.max(0, Math.min(innerWidth - 80, drag.right - dx)), bottom = Math.max(0, Math.min(innerHeight - 30, drag.bottom - dy));
+      chip.style.right = right + "px"; chip.style.bottom = bottom + "px";
+    });
+    head.addEventListener("pointerup", () => {
+      if (!drag) return;
+      if (drag.moved) {
+        const right = parseFloat(chip.style.right) || 14, bottom = parseFloat(chip.style.bottom) || 14;
+        try { chrome.storage.local.set({ dhriti_dock_pos: { right, bottom } }); } catch (_) {}
+      } else { open = !open; chip.classList.toggle("open", open); }
+      drag = null;
+    });
     root.querySelector("input").addEventListener("keydown", async (e) => {
       if (e.key !== "Enter" || !e.target.value.trim()) return;
       const r = await call("/api/focus/add", { text: e.target.value, source: "focus_bar" });
@@ -115,7 +152,29 @@
     shown = el;
   }
 
-  window.__dhritiFocus = { prompt, refresh, call, get day() { return day; } };
+  // One place for every check's result on this page (chat replies, etc.): a line in the
+  // chip head and a "last check" section with on/off-focus corrections.
+  function report(o) {
+    ensure();
+    const box = root.querySelector(".last");
+    const cls = o.verdict === "on" ? "v-on" : o.verdict === "off" ? "v-off" : "v-unsure";
+    root.querySelector(".state").textContent = o.short ? "· " + o.short : "";
+    const lt = box.querySelector(".lt"); lt.textContent = o.title || ""; lt.className = "lt " + cls;
+    box.querySelector(".why").textContent = o.why || "";
+    const lb = box.querySelector(".lb"); lb.replaceChildren();
+    if (o.hash) for (const [on, txt] of [[true, "It was on focus"], [false, "It was off focus"]]) {
+      const b = document.createElement("button"); b.textContent = txt;
+      b.onclick = async () => {
+        const r = await call("/api/focus/correct", { text_sha256: o.hash, on_focus: on, source: o.surface || "chip" });
+        lb.querySelectorAll("button").forEach((x) => (x.disabled = true));
+        b.textContent = r && r.ok ? "Saved: similar ones follow this" : "Not saved: " + ((r && r.error) || "no reply");
+      };
+      lb.append(b);
+    }
+    box.classList.add("has");
+  }
+
+  window.__dhritiFocus = { prompt, refresh, call, report, get day() { return day; } };
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === "FOCUS_PROMPT") {
       const o = msg.opts || {};

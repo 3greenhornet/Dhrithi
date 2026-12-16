@@ -75,7 +75,7 @@
       if (!box) {
         box = document.createElement("div");
         box.id = "dhriti-watch-tags";
-        box.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:2147483646;" +
+        box.style.cssText = "position:fixed;left:12px;bottom:64px;z-index:2147483646;" +
           "display:flex;flex-direction:column;gap:6px;max-width:360px;pointer-events:none;" +
           "font:12px/1.4 system-ui,sans-serif";
         (document.body || document.documentElement).appendChild(box);

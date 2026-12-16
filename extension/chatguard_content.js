@@ -66,7 +66,14 @@
   const pct = (x) => (x == null ? "–" : Math.round(x * 100));
   const VERDICT = { on_plan: "on plan", off_plan: "off plan", unsure: "unclear", no_plan: "no plan sealed today" };
 
+  // Results now go to the one Dhriti chip (focus_bar.js); this script draws no box of its own.
+  document.querySelectorAll("#dhriti-chatwatch").forEach((n) => n.remove());
   function show(res) {
+    if (window.__dhritiFocus) {
+      if (!res || !res.ok) window.__dhritiFocus.report({ title: "Chat check: not measured", why: (res && res.error) || "no reply", short: "chat: not measured" });
+      else window.__dhritiFocus.report({ title: "Chat: message seen, judging the reply…", why: "", short: "chat: judging" });
+      return;
+    }
     const root = ensureBox().shadowRoot;
     root.querySelector(".b").classList.remove("min");
     const r = root.querySelector(".r"), l = root.querySelector(".l");
@@ -136,6 +143,7 @@
   // -------------------------------------------------- detect prompts sent
   const recent = new Map();
   async function onPrompt(text) {
+    try { if (!chrome.runtime.id) return; } catch (_) { return; }   // cut off by an extension update
     text = (text || "").trim();
     if (text.length < 3) return;
     const key = text.slice(0, 200);
@@ -161,6 +169,16 @@
   }
 
   function showFocus(j) {
+    if (window.__dhritiFocus) {
+      if (!j || !j.ok) return window.__dhritiFocus.report({ title: "Chat reply: not judged", why: (j && j.error) || "no reply", short: "chat: not judged" });
+      if (j.verdict === "no_focus") return window.__dhritiFocus.report({ title: "Chat reply: not judged", why: "No focus goal today. Add one above.", short: "no goal" });
+      const v = j.verdict === "on" ? "on" : j.verdict === "off" ? "off" : "unsure";
+      const n = j.tracker ? j.tracker.off_in_a_row : 0;
+      return window.__dhritiFocus.report({ verdict: v, surface: "chat", hash: j.text_sha256,
+        title: `Chat reply: ${v === "on" ? "on focus" : v === "off" ? "off focus" : "unclear"}${j.score != null ? " (" + pct(j.score) + "%)" : ""} · judged by ${String(j.by || "").replace("llm:", "online model ")}`,
+        why: (j.why ? j.why + ". " : "") + `Off-focus replies in a row: ${n}` + (j.limits && j.limits.chat_in_a_row ? ` (a reminder comes at ${j.limits.chat_in_a_row}).` : "."),
+        short: `chat ${v === "on" ? "on" : v === "off" ? "off" : "?"} focus` });
+    }
     const root = ensureBox().shadowRoot;
     const r = root.querySelector(".r");
     const d = document.createElement("div");
