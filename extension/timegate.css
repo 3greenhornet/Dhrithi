@@ -17,5 +17,6 @@ button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(-
 [hidden] { display:none !important; }
 :focus-visible { outline:3px solid #8b78f6; outline-offset:2px; }
 #msg { min-height:1.4em; color:#ff9d9d; }
+#msg.plain { color:var(--mut); }
 .foot { border-top:1px solid var(--line); margin-top:1rem; padding-top:1rem; color:var(--mut); font-size:.85rem; }
 .foot p { margin:.5rem 0 0; }

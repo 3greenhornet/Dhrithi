@@ -33,36 +33,70 @@
     go();
   });
 
-  // Windows (Dhriti Guard) still refuses this site although it should ask or open freely.
+  // ---- The browser refused this address because of a Windows rule (held=1) ----
+  // An open browser rereads those rules only every 15 minutes or so, or when
+  // "Reload policies" is pressed on its own rules page. So ask the browser itself:
+  // a hidden frame to the site is refused in the same way, before anything is sent.
+  const isHeld = /[?&]held=1&/.test(location.search.slice(0, at));
+  const refused = () => new Promise(async (res) => {
+    const me = await chrome.tabs.getCurrent();
+    const f = document.createElement("iframe");
+    f.hidden = true; f.setAttribute("sandbox", "");
+    const end = (v) => { clearTimeout(timer); f.remove(); chrome.webNavigation.onErrorOccurred.removeListener(bad); chrome.webNavigation.onCommitted.removeListener(good); res(v); };
+    const mine = (d) => d.tabId === me.id && d.frameId !== 0 && /^https?:/.test(d.url);
+    const bad = (d) => { if (mine(d)) end(/ERR_BLOCKED_BY_ADMINISTRATOR/.test(d.error || "")); };
+    const good = (d) => { if (mine(d)) end(false); };
+    const timer = setTimeout(() => end(true), 6000);
+    chrome.webNavigation.onErrorOccurred.addListener(bad);
+    chrome.webNavigation.onCommitted.addListener(good);
+    f.src = new URL("/favicon.ico", target).href;
+    document.body.append(f);
+  });
   function held(row) {
     $("site").textContent = site; document.querySelector(".foot").hidden = true; $("chips").hidden = true;
     document.querySelector("label").hidden = true; $("min").hidden = true; $("min").required = false;
     const b = $("go"); b.type = "button";
-    if (!row.waiting) {
-      $("fact").textContent = "This site is allowed. Windows released it a moment ago and the browser needs a few seconds to notice.";
-      b.textContent = "Open"; b.onclick = go; return;
+    if (row && row.waiting) {
+      $("fact").textContent = "Dhriti's lock in Windows still holds this site from before it was moved to the sites that ask for time.";
+      b.textContent = "Release it";
+      b.onclick = async () => {
+        $("msg").textContent = "Windows asks for permission. Yes releases the site.";
+        try {
+          const r = await (await fetch("http://127.0.0.1:7311/api/tester/guard_install", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json();
+          if (!r.ok) return fail(r.error || "the installer did not start");
+        } catch (_) { return fail("Dhriti's background program is not running"); }
+        const poll = setInterval(async () => {
+          const st = await ask({ type: "TIMED_STATE", url: target }), now = (st.sites || []).find((s) => s.site === st.here);
+          if (now && !now.waiting) { clearInterval(poll); location.reload(); }
+        }, 3000);
+      };
+      return;
     }
-    $("fact").textContent = "Dhriti's lock in Windows still holds this site from before it was moved to the sites that ask for time.";
-    b.textContent = "Release it";
-    b.onclick = async () => {
-      $("msg").textContent = "Windows asks for permission. Yes releases the site.";
-      try {
-        const r = await (await fetch("http://127.0.0.1:7311/api/tester/guard_install", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json();
-        if (!r.ok) return fail(r.error || "the installer did not start");
-      } catch (_) { return fail("Dhriti's background program is not running"); }
-      const poll = setInterval(async () => {
-        const st = await ask({ type: "TIMED_STATE", url: target }), now = (st.sites || []).find((s) => s.site === st.here);
-        if (now && !now.waiting) { clearInterval(poll); location.reload(); }
-      }, 3000);
-    };
+    $("fact").textContent = "Dhriti does not block this site. The browser still uses an older copy of the Windows rules, which it renews about every 15 minutes. This page goes on by itself once the site is allowed.";
+    $("msg").classList.add("plain");
+    $("msg").textContent = "To renew it now: open the browser's rules page and press \"Reload policies\" there.";
+    b.textContent = "Open the rules page";
+    b.onclick = () => chrome.tabs.create({ url: "chrome://policy" });
+    (async function watch() {
+      await new Promise((r) => setTimeout(r, 2000));
+      if (await refused()) return watch();
+      goOn(row);
+    })();
   }
+  // released: ask for the minutes if this site asks, otherwise straight to it
+  const goOn = (row) => (row && row.asking ? location.replace(location.pathname + "?u=" + target) : go());
 
   ask({ type: "TIMED_STATE", url: target }).then((st) => {
     if (st.error) return fail(st.error);
     const row = (st.sites || []).find((s) => s.site === st.here);
+    if (isHeld) {
+      site = row ? row.site : new URL(target).hostname.replace(/^www\./, "");
+      if (row && row.waiting) return held(row);
+      return refused().then((no) => (no ? held(row) : goOn(row)));
+    }
     if (!row) { $("site").textContent = "This site is not on the timed list"; $("form").hidden = true; $("off").hidden = true; return; }
     site = row.site;
-    if (row.waiting || (/[?&]held=1&/.test(location.search.slice(0, at)) && !row.asking)) return held(row);
+    if (row.waiting) return held(row);
     if (!row.asking) {   // already open, switched off or paused: nothing to ask
       const k = "fwd " + target, seen = Number(sessionStorage.getItem(k) || 0);
       if (Date.now() - seen > 5000) { sessionStorage.setItem(k, String(Date.now())); return go(); }

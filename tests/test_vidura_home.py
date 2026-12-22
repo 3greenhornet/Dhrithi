@@ -137,6 +137,17 @@ class TestRefusedPost(unittest.TestCase):
                 srv.stop()
 
 
+class TestStaleBrowserPolicy(unittest.TestCase):
+    def test_a_site_dhriti_no_longer_blocks_waits_instead_of_bouncing(self):
+        bg = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
+        fn = bg[bg.index("async function explainPolicyBlock"):bg.index("chrome.webNavigation.onErrorOccurred")]
+        self.assertIn('TIMED_GATE + "?held=1&u=" + url', fn)
+        self.assertIn('levelOf(t, "image_search_block") === "on"', fn)
+        gate = (ROOT / "extension" / "timegate.js").read_text(encoding="utf-8")
+        self.assertIn("ERR_BLOCKED_BY_ADMINISTRATOR", gate)      # asks the browser before moving on
+        self.assertNotIn("few seconds", gate)
+
+
 class TestPopup(unittest.TestCase):
     def test_popup_stays_at_four_things(self):
         html = (ROOT / "extension" / "popup.html").read_text(encoding="utf-8")

@@ -1169,14 +1169,15 @@ const SINK_WHY = "your locked list · you listed this site as a time sink";
 async function explainPolicyBlock(tabId, url) {
   const { dhriti_list_sites: list = [], dhriti_sink_sites: sinks = [] } = await chrome.storage.local.get(["dhriti_list_sites", "dhriti_sink_sites"]);
   let host = ""; try { host = new URL(url).hostname; } catch (_) { return; }
-  if (IMG_PATTERNS.some((re) => new RegExp(re, "i").test(url))) return wallTab(tabId, host, IMAGE_WHY, { f: "image_search_block" });
-  if (hostIn(host, sinks)) return wallTab(tabId, host, SINK_WHY, { f: "sink" });
-  if (hostIn(host, list)) return wallTab(tabId, "list", LIST_WHY, { f: "block_list" });
-  // a site that should ask for minutes, but Windows still holds it: say so and offer the release
-  if ((await timedGet()).sites.some((s) => inSite(url, s.site))) {
-    const gate = TIMED_GATE + "?held=1&u=" + url;
-    chrome.scripting.executeScript({ target: { tabId }, func: (u) => location.replace(u), args: [gate] }).catch(() => chrome.tabs.update(tabId, { url: gate }).catch(() => {}));
-  }
+  const t = await getTester(), listOn = levelOf(t, "block_list") === "on";
+  const timed = (await timedGet()).sites.some((s) => inSite(url, s.site));
+  if (levelOf(t, "image_search_block") === "on" && IMG_PATTERNS.some((re) => new RegExp(re, "i").test(url))) return wallTab(tabId, host, IMAGE_WHY, { f: "image_search_block" });
+  if (!timed && listOn && hostIn(host, sinks)) return wallTab(tabId, host, SINK_WHY, { f: "sink" });
+  if (!timed && listOn && hostIn(host, list)) return wallTab(tabId, "list", LIST_WHY, { f: "block_list" });
+  // Dhriti does not block this now, but the browser refuses it: it keeps its copy of the
+  // Windows rules for up to 15 minutes. timegate.html says so and opens the site once it can.
+  const gate = TIMED_GATE + "?held=1&u=" + url;
+  chrome.scripting.executeScript({ target: { tabId }, func: (u) => location.replace(u), args: [gate] }).catch(() => chrome.tabs.update(tabId, { url: gate }).catch(() => {}));
 }
 chrome.webNavigation.onErrorOccurred.addListener((d) => {
   if (d.frameId === 0 && /ERR_BLOCKED_BY_ADMINISTRATOR/.test(d.error || "")) explainPolicyBlock(d.tabId, d.url);
