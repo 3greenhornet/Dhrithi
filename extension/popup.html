@@ -3,195 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Dhriti Dashboard</title>
+  <title>Dhriti</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <div class="dashboard">
-    <!-- Header: Bridge Status & Mode -->
-    <header class="header">
-      <div class="brand">
-        <div id="bridge-dot" class="brand-dot offline" title="127.0.0.1:7311"></div>
-        <div>
-          <span class="brand-title">Dhriti</span>
-          <span class="brand-meta" id="bridge-meta">127.0.0.1:7311</span>
-        </div>
-      </div>
-      <div class="badges">
-        <span class="badge badge-open" id="day-badge">DAY: OPEN</span>
-        <span class="badge badge-mode" id="guard-badge">DORMANT</span>
-      </div>
-    </header>
+  <header>
+    <div><h1 id="power">Dhriti</h1><p class="note" id="power-note" hidden></p></div>
+    <button type="button" id="power-btn" hidden></button>
+  </header>
 
-    <!-- Master Protection Switch Banner -->
-    <div class="master-bar" id="master-bar">
-      <div class="master-info">
-        <span class="master-title" id="master-title">Dhriti Guard</span>
-        <span class="master-sub" id="master-sub">ACTIVE</span>
-      </div>
-      <label class="toggle-switch" title="Toggle Dhriti ON / OFF">
-        <input type="checkbox" id="master-toggle" checked>
-        <span class="toggle-slider"></span>
-      </label>
-    </div>
+  <section>
+    <h2>Focus today</h2>
+    <ul id="goals"></ul>
+    <form id="goal-form"><input id="goal" maxlength="200" placeholder="Add a goal, then Enter" aria-label="Add a goal for today" autocomplete="off"></form>
+    <p class="msg" id="goal-msg" role="status"></p>
+    <button type="button" class="link" id="videos">Open your saved videos</button>
+  </section>
 
-    <!-- Connection: auto-starts Dhriti through the native launcher -->
-    <section class="card conn-card" id="conn-card">
-      <div class="conn-row"><span id="conn-text">Checking connection…</span>
-        <button type="button" class="btn btn-sm" id="conn-btn">Connect / repair</button></div>
-    </section>
+  <section>
+    <h2>Sites that ask for time</h2>
+    <ul id="sites"></ul>
+    <form id="site-form"><input id="site" maxlength="200" placeholder="Add a site, then Enter" aria-label="Add a site that asks for time" autocomplete="off"></form>
+    <p class="msg" id="site-msg" role="status"></p>
+  </section>
 
-    <!-- Timed sites: useful but distracting, opened for some minutes -->
-    <section class="card timed-card" id="timed-card">
-      <div class="tester-head"><span class="tester-title">Sites that ask for time</span></div>
-      <ul class="today-list" id="timed-list"></ul>
-      <input type="text" id="timed-add" class="focus-input" maxlength="200" placeholder="Add a site, e.g. instagram.com, Enter" aria-label="Add a site that asks for time">
-      <div class="today-line" id="timed-flash" role="status" aria-live="polite"></div>
-    </section>
+  <details id="more">
+    <summary>More for this page</summary>
+    <button type="button" class="link" id="block-this">Block this site</button>
+    <div id="last-search"></div>
+    <p class="msg" id="more-msg" role="status"></p>
+  </details>
 
-    <!-- Today's plan (real data from the daemon) -->
-    <section class="card today-card">
-      <div class="tester-head">
-        <span class="tester-title" id="today-title">Today</span>
-        <button type="button" class="tester-link" id="today-open">Dashboard ↗</button>
-      </div>
-      <div class="today-line">Today's focus: searches, YouTube and AI chats are measured against these.</div>
-      <ul class="today-list" id="focus-list"></ul>
-      <input type="text" id="focus-input" class="focus-input" maxlength="200" placeholder="Add a focus goal, Enter">
-      <div class="today-line" id="focus-flash"></div>
-      <div class="today-line today-sub" id="today-line"></div>
-      <ul class="today-list" id="today-list"></ul>
-    </section>
-
-    <!-- Private windows + your blocklist -->
-    <section class="card guardset-card">
-      <div class="tester-head">
-        <span class="tester-title">Protection</span>
-        <span class="chat-level" id="priv-status">…</span>
-      </div>
-      <div class="guardset-row">
-        <button type="button" class="btn btn-sm" id="preset-strict" title="Site blocking: always · adult searches: on · Google Images: on · search escape: on">Strict now</button>
-        <button type="button" class="btn btn-sm" id="preset-watch" title="Everything back to watch (logs what it would do)">Watch only</button>
-        <button type="button" class="btn btn-sm" id="block-this" title="Add this tab's site to your blocklist">Block this site</button>
-      </div>
-      <button type="button" class="btn img-toggle" id="img-toggle">Image search block: …</button>
-      <div class="today-line" id="guardset-flash" role="status" aria-live="polite"></div>
-      <div class="intent-last" id="intent-last"></div>
-      <div class="today-line" id="yt-today"></div>
-    </section>
-
-    <!-- Chat watcher: counts from the ledger, nothing invented -->
-    <section class="card chat-card">
-      <div class="tester-head">
-        <span class="tester-title">AI-chat watcher</span>
-        <span class="chat-level" id="chat-level"></span>
-      </div>
-      <div class="chat-stats" id="chat-stats">…</div>
-    </section>
-
-    <!-- Beta tester kit: switches for this page, quick note, tester page -->
-    <section class="card tester-card" id="tester-card">
-      <div class="tester-head">
-        <span class="tester-title">Beta switches</span>
-        <button type="button" class="tester-link" id="tester-open">Tester page ↗</button>
-      </div>
-      <div class="tester-context" id="tester-context"></div>
-      <div id="tester-switches-here"></div>
-      <details class="tester-all">
-        <summary>All switches</summary>
-        <div id="tester-switches-all"></div>
-      </details>
-      <div class="tester-note">
-        <textarea id="tester-note-text" rows="2" placeholder="Note about this page or a feature (Ctrl+Enter saves)"></textarea>
-        <div class="tester-note-row">
-          <select id="tester-note-kind" aria-label="Note kind">
-            <option value="bug">bug</option><option value="annoying">annoying</option>
-            <option value="idea">idea</option><option value="works">works</option>
-            <option value="question">question</option>
-          </select>
-          <select id="tester-note-feature" aria-label="Feature"></select>
-          <button type="button" class="btn tester-save" id="tester-note-save">Save note</button>
-        </div>
-        <div class="tester-flash" id="tester-note-flash" role="status" aria-live="polite"></div>
-      </div>
-    </section>
-
-    <!-- 1. Current Session State & Countdown Timer -->
-    <section class="card session-card">
-      <div class="session-top">
-        <div class="state-pill" id="session-state">
-          <span class="pip"></span>
-          <span id="session-state-text">IDLE</span>
-        </div>
-        <span class="meta-bounds" id="window-bounds">10:00–21:00</span>
-      </div>
-
-      <div class="timer-row">
-        <div class="timer-digits" id="timer-display">--:--</div>
-        <div class="timer-label" id="timer-label">No Active Session</div>
-      </div>
-
-      <div class="progress-track">
-        <div class="progress-bar" id="session-progress"></div>
-      </div>
-
-      <div class="task-box">
-        <div class="task-label">Current Work Line</div>
-        <div class="task-text" id="session-task-text">No active session</div>
-        <div class="resume-capsule" id="capsule-box" style="display:none; margin-top:6px; font-size:12px; color:#4ade80; border-top:1px dashed rgba(255,255,255,0.12); padding-top:4px;">
-          <span style="opacity:0.75;">Next: </span><span id="capsule-next"></span>
-        </div>
-      </div>
-    </section>
-
-    <!-- Inline Action Drawer (Zero-jump Capture) -->
-    <div class="drawer" id="action-drawer">
-      <div class="drawer-header" id="drawer-title">Park a Thought</div>
-      <input type="text" class="drawer-input" id="drawer-input" placeholder="Type question or thought..." autocomplete="off">
-      <div class="drawer-actions">
-        <button class="btn btn-sm" id="drawer-cancel">Cancel</button>
-        <button class="btn btn-primary btn-sm" id="drawer-submit">Confirm</button>
-      </div>
-    </div>
-
-    <!-- 2. Quick Action Buttons Grid -->
-    <nav class="actions-grid">
-      <button class="btn btn-primary" id="btn-session">
-        <span class="icon" id="btn-session-icon">▶</span>
-        <span id="btn-session-text">Start Session</span>
-      </button>
-      <button class="btn" id="btn-park">
-        <span class="icon">💡</span>
-        <span>Park a Thought</span>
-      </button>
-      <button class="btn" id="btn-leisure">
-        <span class="icon">☕</span>
-        <span>Declare Leisure</span>
-      </button>
-      <button class="btn" id="btn-research">
-        <span class="icon">🔍</span>
-        <span>Quick Research</span>
-      </button>
-    </nav>
-
-    <footer class="popup-foot">
-      <button class="btn btn-danger-sm" id="btn-kill-daemon" title="Stop the background Python daemon">⏹ Stop daemon</button>
-    </footer>
-
-    <!-- legacy ids popup.js still writes to (old budget guard, removed) -->
-    <div hidden>
-      <button id="btn-unseal-chats"></button>
-      <span id="sidecar-status"></span><span id="budget-ratio"></span><span id="budget-val"></span><div id="budget-bar"></div>
-      <span id="burst-count"></span><span id="burst-status"></span><div id="burst-bar"></div>
-    </div>
-
-    <!-- Transient Feedback Toast -->
-    <div class="toast" id="toast"></div>
-  </div>
+  <footer>
+    <div id="health" role="status">Checking…</div>
+    <button type="button" class="link" id="settings">All settings</button>
+  </footer>
   <script src="popup.js"></script>
-  <script src="popup_tester.js"></script>
-  <script src="popup_today.js"></script>
-  <script src="popup_timed.js"></script>
 </body>
 </html>
-

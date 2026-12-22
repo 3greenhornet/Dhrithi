@@ -1172,6 +1172,11 @@ async function explainPolicyBlock(tabId, url) {
   if (IMG_PATTERNS.some((re) => new RegExp(re, "i").test(url))) return wallTab(tabId, host, IMAGE_WHY, { f: "image_search_block" });
   if (hostIn(host, sinks)) return wallTab(tabId, host, SINK_WHY, { f: "sink" });
   if (hostIn(host, list)) return wallTab(tabId, "list", LIST_WHY, { f: "block_list" });
+  // a site that should ask for minutes, but Windows still holds it: say so and offer the release
+  if ((await timedGet()).sites.some((s) => inSite(url, s.site))) {
+    const gate = TIMED_GATE + "?held=1&u=" + url;
+    chrome.scripting.executeScript({ target: { tabId }, func: (u) => location.replace(u), args: [gate] }).catch(() => chrome.tabs.update(tabId, { url: gate }).catch(() => {}));
+  }
 }
 chrome.webNavigation.onErrorOccurred.addListener((d) => {
   if (d.frameId === 0 && /ERR_BLOCKED_BY_ADMINISTRATOR/.test(d.error || "")) explainPolicyBlock(d.tabId, d.url);

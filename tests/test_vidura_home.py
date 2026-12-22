@@ -119,5 +119,31 @@ class TestExplainedBlocks(unittest.TestCase):
         self.assertIn('wallTab(tabId, "list", LIST_WHY', bg)   # locked sites are never named
 
 
+class TestRefusedPost(unittest.TestCase):
+    def test_the_next_request_on_the_same_connection_still_works(self):
+        import http.client
+        from dhriti.bridge import BridgeServer, BridgeState
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+            srv = BridgeServer("127.0.0.1", 0, "tok", BridgeState(), home=d)
+            srv.start()
+            try:
+                c = http.client.HTTPConnection("127.0.0.1", srv.port_bound, timeout=5)
+                c.request("POST", "/events", '{"type":"x"}', {"X-Dhriti-Token": "old"})
+                r = c.getresponse(); r.read(); self.assertEqual(r.status, 401)
+                c.request("GET", "/healthz")
+                r = c.getresponse(); r.read(); self.assertEqual(r.status, 200)
+                c.close()
+            finally:
+                srv.stop()
+
+
+class TestPopup(unittest.TestCase):
+    def test_popup_stays_at_four_things(self):
+        html = (ROOT / "extension" / "popup.html").read_text(encoding="utf-8")
+        self.assertEqual(html.count("<section>"), 2)
+        self.assertEqual(html.count("<details"), 1)
+        self.assertEqual(html.count("<script"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

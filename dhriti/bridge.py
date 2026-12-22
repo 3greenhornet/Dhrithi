@@ -1040,14 +1040,28 @@ class BridgeHandler(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": "unknown endpoint"})
 
+    def _discard_body(self):
+        """A refused POST must not leave its body on a kept-alive connection:
+        the next request there would start with it and fail (400/501)."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if 0 <= length <= 1_000_000:
+            self.rfile.read(length)
+        else:
+            self.close_connection = True
+
     def do_POST(self):
         path = urlparse(self.path).path
         if not self._authorized():
+            self._discard_body()
             self._send(401, {"error": "bad or missing X-Dhriti-Token"})
             return
         length = int(self.headers.get("Content-Length") or 0)
         max_bytes = 50_000_000 if path == "/api/gallery/upload" else 1_000_000
         if length < 0 or length > max_bytes:
+            self.close_connection = True
             self._send(400, {"error": "invalid body size"})
             return
         payload = {}

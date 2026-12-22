@@ -14,6 +14,7 @@ input { flex:1; min-width:0; font:inherit; font-size:1.3rem; padding:.55rem .7re
 button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); padding:.45rem .9rem; }
 #go { background:var(--go); color:var(--gofg); border-color:var(--go); padding:.55rem 1.4rem; }
 .chips { margin-top:.6rem; } .chips button { flex:1; }
+[hidden] { display:none !important; }
 :focus-visible { outline:3px solid #8b78f6; outline-offset:2px; }
 #msg { min-height:1.4em; color:#ff9d9d; }
 .foot { border-top:1px solid var(--line); margin-top:1rem; padding-top:1rem; color:var(--mut); font-size:.85rem; }

@@ -199,7 +199,6 @@ class TestExtensionCopies(unittest.TestCase):
         py = {f["id"]: f["default"] for f in T.FEATURES}
         self.assertEqual(self._js_defaults("extension/features.js", "DEFAULTS"), py)
         self.assertEqual(self._js_defaults("extension/background.js", "TESTER_DEFAULTS"), py)
-        self.assertEqual(self._js_defaults("extension/popup_tester.js", "DEFAULTS"), py)
 
     def test_every_content_script_loads_the_switch_helper_first(self):
         m = json.loads((ROOT / "extension/manifest.json").read_text(encoding="utf-8"))
