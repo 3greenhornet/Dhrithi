@@ -96,6 +96,24 @@ class TestWindowsGuard(unittest.TestCase):
         self.assertNotIn("example.com", r)
         self.assertIn("example.org", r)
 
+    def test_time_sinks_change_at_once(self):
+        f = self.home / "blocklist.txt"
+        f.write_text("[sites]\nexample.com\n[distraction_sites]\nexample.net\nexample.edu\n", encoding="utf-8")
+        r = self.run_guard()
+        self.assertIn("example.net", r); self.assertIn("example.edu", r)
+        f.write_text("[sites]\nexample.com\n[timed_sites]\nexample.net\n", encoding="utf-8")
+        r = self.run_guard()
+        self.assertNotIn("example.net", r); self.assertNotIn("example.edu", r)
+        f.write_text("[timed_sites]\nexample.com\n", encoding="utf-8")    # explicit: moving it is not a way out
+        self.assertIn("example.com", self.run_guard())
+
+    def test_upgrade_frees_sites_already_moved_to_timed(self):
+        self.levels(image_search_block="off")
+        (self.dir / "state.json").write_text(json.dumps({"live": True, "list_on": True, "images_on": True, "owned": [],
+            "sites": {"example.com": 0, "example.net": 1797923000, "example.edu": 9999999999}}), encoding="utf-8")
+        (self.home / "blocklist.txt").write_text("[sites]\nexample.com\n[timed_sites]\nexample.net\n", encoding="utf-8")
+        self.assertEqual(self.run_guard(), ["example.com", "example.edu"])
+
     def test_other_policies_survive_and_clear_removes_ours(self):
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.key()) as k:

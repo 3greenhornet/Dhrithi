@@ -1,4 +1,4 @@
-"""Timed sites: closed by default, opened for minutes with a reason."""
+"""Timed sites: which sites ask for minutes. Open times live in the extension."""
 import json
 import tempfile
 import time
@@ -14,60 +14,47 @@ class TestTimedSites(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.home = Path(self.tmp.name)
         self.guard = self.home / "guard_state.json"
-        self.write("[timed_sites]\nhttps://www.example.com/x\nexample.org\n")
         self.ts = TimedSites(self.home, guard_state=self.guard)
-        self.now = time.mktime((2026, 11, 2, 10, 0, 0, 0, 0, -1))
+        self.f = self.home / "blocklist.txt"
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def write(self, text):
-        (self.home / "blocklist.txt").write_text(text, encoding="utf-8")
+        self.f.write_bytes(text.encode("utf-8"))
         blocklist._cache.clear()
 
-    def row(self, site="example.com", at=0):
-        return next(r for r in self.ts.state(self.now + at)["sites"] if r["site"] == site)
+    def names(self):
+        return [r["site"] for r in self.ts.state()["sites"]]
 
-    def test_closed_until_opened_and_closes_by_itself(self):
-        self.assertEqual(self.row()["until"], 0)
-        self.ts.open("example.com", 10, "layout ideas", self.now)
-        self.assertEqual(self.row()["until"], int(self.now + 600))
-        self.assertEqual(self.row("example.org")["until"], 0)
-        r = self.row(at=601)
-        self.assertEqual((r["until"], r["times_today"], r["minutes_today"]), (0, 1, 10))
-        self.assertEqual(self.row(at=86400)["times_today"], 0)
-
-    def test_needs_reason_known_length_and_cannot_stack(self):
-        for site, m, why in (("example.com", 10, " "), ("example.com", 600, "ideas"), ("other.example", 10, "ideas")):
-            with self.assertRaises(ValueError):
-                self.ts.open(site, m, why, self.now)
-        self.ts.open("example.com", 10, "ideas", self.now)
-        with self.assertRaises(ValueError):
-            self.ts.open("example.com", 30, "ideas", self.now + 5)
-
-    def test_close_early_counts_only_the_time_used(self):
-        self.ts.open("example.com", 30, "ideas", self.now)
-        self.ts.close("example.com", self.now + 300)
-        r = self.row(at=400)
-        self.assertEqual((r["until"], r["minutes_today"]), (0, 5))
-
-    def test_moving_a_locked_site_waits_24_hours(self):
-        now = time.time()
-        self.write("[sites]\nexample.net\n[timed_sites]\nexample.net\n")
+    def test_moving_a_time_sink_works_at_once_and_keeps_the_rest_of_the_file(self):
+        self.write("# mine\r\n[sites]\r\nlocked.example\r\n[distraction_sites]\r\n# sinks\r\nexample.com\r\nexample.org\r\n[words]\r\nzzword\r\n")
         blocklist.load(self.home)
-        self.assertTrue(self.ts.state(now)["sites"][0]["waiting"])
-        self.write("[timed_sites]\nexample.net\n")
-        self.assertIn("example.net", blocklist.load(self.home)["sites"])
-        r = self.ts.state(now)["sites"][0]
-        self.assertTrue(r["waiting"])
-        self.assertAlmostEqual(r["opens_at"], now + 86400, delta=60)
-        with self.assertRaises(ValueError):
-            self.ts.open("example.net", 10, "ideas", now)
+        r = self.ts.add("https://www.example.com/some/page")
+        self.assertEqual(r["sites"], [{"site": "example.com", "waiting": False, "opens_at": 0}])
+        bl = blocklist.load(self.home)
+        self.assertEqual((bl["sites"], bl["distraction_sites"], bl["words"]), (["locked.example"], ["example.org"], ["zzword"]))
+        text = self.f.read_bytes().decode()
+        self.assertIn("# mine\r\n", text); self.assertIn("# sinks\r\n", text)
+        self.assertNotIn("\n", text.replace("\r\n", ""))
+        self.ts.add("example.com")
+        self.assertEqual(self.names(), ["example.com"])
+        self.ts.remove("example.com")
+        self.assertEqual(self.names(), [])
 
-    def test_waits_for_the_windows_layer_too(self):
-        self.guard.write_text(json.dumps({"sites": {"example.com": self.now - 3600}}), encoding="utf-8")
-        self.assertTrue(self.row()["waiting"])
-        self.assertFalse(self.row(at=24 * 3600)["waiting"])
+    def test_locked_sites_cannot_be_made_timed(self):
+        self.write("[sites]\nlocked.example\n")
+        for s in ("locked.example", "www.locked.example", "a.locked.example", "not a site", "", "x\n[sites]"):
+            with self.assertRaises(ValueError, msg=s):
+                self.ts.add(s)
+        self.write("[timed_sites]\nlocked.example\n")       # moved by hand: still waits
+        self.assertTrue(self.ts.state()["sites"][0]["waiting"])
+
+    def test_waits_for_the_windows_layer(self):
+        self.write("[timed_sites]\nexample.com\n")
+        self.guard.write_text(json.dumps({"sites": {"example.com": time.time() - 3600}}), encoding="utf-8")
+        self.assertTrue(self.ts.state()["sites"][0]["waiting"])
+        self.assertFalse(self.ts.state(time.time() + 86400)["sites"][0]["waiting"])
 
 
 if __name__ == "__main__":

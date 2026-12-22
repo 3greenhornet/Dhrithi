@@ -163,6 +163,7 @@
     {
       "resources": [
         "blocked.html",
+        "timegate.html",
         "blocked.js",
         "blocked.css"
       ],

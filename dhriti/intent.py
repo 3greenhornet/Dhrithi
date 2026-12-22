@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 import uuid
 from typing import Dict, List, Optional
@@ -141,6 +142,13 @@ def disguised_hit(q: str, extra_words: Optional[List[str]] = None) -> Optional[s
         if len(b) >= 6 and b in flat:
             return b
     return None
+
+
+def spelling_guess(q: str, extra_words: List[str]) -> bool:
+    """For a query disguised_hit() caught: True when it holds plain letters only and no
+    listed word as such, so the match is a guess from spelling and can be wrong.
+    Symbols or digits inside words are a disguise, not a guess."""
+    return bool(re.fullmatch(r"[a-z\s]+", q.lower())) and not risky_hit(q, BLOCK_WORDS + list(extra_words))
 
 
 # ------------------------------------------------------------- LLM safety
@@ -289,7 +297,7 @@ class IntentService:
         if own:
             verdict, reason = ("block" if own[0] == "bad" else "allow"), "your earlier correction"
         elif word:
-            verdict, reason = "block", "a word on your block list"
+            verdict, reason = "block", "spelling close to a listed word" if spelling_guess(query, bl["words"]) else "a word on your block list"
         elif llm is not None:
             verdict, reason = ("block", f"online check ({llm['provider']}): explicit") if llm["block"] else ("allow", "online check: allowed")
             if not llm["block"] and topic_hit and topic_sim >= 0.72:

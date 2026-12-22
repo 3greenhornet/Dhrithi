@@ -350,7 +350,7 @@
     if (el.masterBar) {
       if (paused) {
         el.masterBar.classList.add("paused");
-        if (el.masterSub) el.masterSub.textContent = "PAUSED (UNLOCKED)";
+        if (el.masterSub) el.masterSub.textContent = "PAUSED · your locked list and Images stay blocked";
       } else {
         el.masterBar.classList.remove("paused");
         if (el.masterSub) el.masterSub.textContent = "ACTIVE";
@@ -373,7 +373,7 @@
       updateMasterToggleUI(paused);
       if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
         chrome.runtime.sendMessage({ type: "TOGGLE_PAUSE" }, (res) => {
-          showToast(res?.paused ? "Dhriti PAUSED: All sites unlocked" : "Dhriti ACTIVE");
+          showToast(res?.paused ? "Paused. Your locked list and image search stay blocked." : "Dhriti ACTIVE");
           renderStatus();
         });
       }

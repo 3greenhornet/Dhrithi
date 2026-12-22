@@ -1,0 +1,19 @@
+/* The time question for timed sites. Plain, like the wall. */
+:root { --bg:#fafaf8; --fg:#1a1a1a; --mut:#666; --line:#ccc; --card:#fff; --go:#1a1a1a; --gofg:#fff; }
+@media (prefers-color-scheme: dark) { :root { --bg:#15161c; --fg:#eceef6; --mut:#a5a9bb; --line:#444858; --card:#20222b; --go:#eceef6; --gofg:#15161c; } }
+html, body { margin:0; min-height:100%; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:26rem; margin:0 auto; padding:16vh 1.25rem 2rem; }
+.mark { font-size:.8rem; letter-spacing:.35em; color:var(--mut); margin:0 0 1.5rem; }
+h1 { font-size:1.6rem; margin:0 0 .3rem; overflow-wrap:anywhere; }
+#fact { color:var(--mut); margin:0 0 1.6rem; min-height:1.3em; }
+label { display:block; margin-bottom:.5rem; }
+.row { display:flex; gap:.5rem; }
+input { flex:1; min-width:0; font:inherit; font-size:1.3rem; padding:.55rem .7rem; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); }
+button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); padding:.45rem .9rem; }
+#go { background:var(--go); color:var(--gofg); border-color:var(--go); padding:.55rem 1.4rem; }
+.chips { margin-top:.6rem; } .chips button { flex:1; }
+:focus-visible { outline:3px solid #8b78f6; outline-offset:2px; }
+#msg { min-height:1.4em; color:#c0392b; }
+@media (prefers-color-scheme: dark) { #msg { color:#ff9d9d; } }
+.foot { border-top:1px solid var(--line); margin-top:1rem; padding-top:1rem; color:var(--mut); font-size:.85rem; }
+.foot p { margin:.5rem 0 0; }

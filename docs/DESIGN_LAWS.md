@@ -37,9 +37,13 @@ no buttons, no forms; no surface text contains engagement phrases.
 **Beta amendment (2026-12-16, operator request).** While Dhriti is in
 beta testing the wall carries an explain panel (`data-beta="explain"`):
 what was blocked, which check and switch, the check's stated reason, and
-when. It holds exactly one action, "report wrong block", which needs a
-typed reason, never unblocks the page, and only unlearns model calls
-(words from the operator's block list change only in the list file).
+when. It holds exactly one action, "wrong block", which needs a typed
+reason. When a model made the call (a guess), it opens the page and the
+same thing is not caught again (operator request, 2026-12-22: a false
+positive must never trap them). Words and sites from the operator's own
+block list are not guesses: there it only leaves a note.
+`extension/timegate.html` is not a wall: it asks how many minutes for a
+timed site and may be switched off per site.
 The panel states facts; L-2/L-7 phrase rules still apply. Remove the
 panel and this amendment when the beta ends.
 

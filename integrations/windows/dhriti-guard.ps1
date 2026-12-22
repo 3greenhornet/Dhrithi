@@ -9,7 +9,8 @@ writes the browsers' URLBlocklist policy. It touches no other setting.
 Rules, same as in the extension:
   - block_list / image_search_block "on" in tester.json  -> rules in force
   - switched off through the tester page's typing lock   -> rules removed next run
-  - a site deleted from the file stays blocked for 24 hours
+  - an explicit site ([sites]) deleted from the file stays blocked for 24 hours;
+    time sinks ([distraction_sites]) change on the next run
   - tester.json missing or unreadable                    -> the last known switches stay
 Policy entries written by anything else are kept.
 
@@ -43,13 +44,13 @@ function Read-Text([string] $path) {
     } catch { return $null }
 }
 
-function Get-Sites([string] $text) {
+function Get-Sites([string] $text, [string] $section) {
     # Same reading of the file as dhriti/blocklist.py parse(); plain domain names only.
     $on = $false
     foreach ($raw in ($text -split "\r?\n")) {
         $line = ($raw -split '#', 2)[0].Trim([char[]]" `t$([char]0xFEFF)")
         if (-not $line) { continue }
-        if ($line -match '^\[(.*)\]$') { $on = $Matches[1].Trim().ToLowerInvariant() -in 'sites', 'distraction_sites'; continue }
+        if ($line -match '^\[(.*)\]$') { $on = $Matches[1].Trim().ToLowerInvariant() -eq $section; continue }
         if (-not $on) { continue }
         $v = $line.ToLowerInvariant().Trim([char[]]'*" ')
         $v = (($v -split '://')[-1] -split '/')[0].Trim([char[]]'*. ')
@@ -88,11 +89,12 @@ $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $state = $null
 $stateText = Read-Text (Join-Path $Dir 'state.json')
 if ($stateText) { try { $state = $stateText | ConvertFrom-Json } catch { } }
-$sites = @{}                                            # site -> 0 (listed) or the time it was removed
+$sites = @{}                                            # explicit: site -> 0 (listed) or the time it was removed
+$soft = @()                                             # time sinks: just the current list
 $owned = @(); $listOn = $true; $imagesOn = $true; $live = $false
 if ($state) {
     foreach ($p in $state.sites.PSObject.Properties) { $sites[$p.Name] = [long]$p.Value }
-    $owned = @($state.owned); $listOn = [bool]$state.list_on; $imagesOn = [bool]$state.images_on; $live = [bool]$state.live
+    $soft = @($state.soft | Where-Object { $_ }); $owned = @($state.owned); $listOn = [bool]$state.list_on; $imagesOn = [bool]$state.images_on; $live = [bool]$state.live
 }
 
 $rules = @()
@@ -117,7 +119,14 @@ if (-not $Clear) {
 
     $present = @{}
     $listText = Read-Text (Join-Path $dhritiHome 'blocklist.txt')
-    if ($listText) { foreach ($s in (Get-Sites $listText)) { $present[$s] = $true; $sites[$s] = 0 } }
+    if ($listText) {
+        $soft = @(Get-Sites $listText 'distraction_sites')
+        # state from before the two kinds were kept apart: sort the old entries once
+        if ($state -and -not $state.PSObject.Properties['soft']) {
+            foreach ($s in @($soft) + @(Get-Sites $listText 'timed_sites')) { $sites.Remove($s) }
+        }
+        foreach ($s in (Get-Sites $listText 'sites')) { $present[$s] = $true; $sites[$s] = 0 }
+    }
     foreach ($s in @($sites.Keys)) {
         if ($present[$s]) { continue }
         if ($sites[$s] -eq 0) { $sites[$s] = $now }
@@ -125,12 +134,12 @@ if (-not $Clear) {
     }
 
     if ($imagesOn) { $rules += @(Get-ImageRules) }
-    if ($listOn) { $rules += @($sites.Keys | Sort-Object) }
+    if ($listOn) { $rules += @(@($sites.Keys) + $soft | Sort-Object -Unique) }
     $rules = @($rules | Select-Object -First $MaxRules)
 }
 
 # Remember what is ours BEFORE writing, so a crash halfway never leaves rules nobody owns.
-$newState = [ordered]@{ live = $live; list_on = $listOn; images_on = $imagesOn; sites = $sites
+$newState = [ordered]@{ live = $live; list_on = $listOn; images_on = $imagesOn; sites = $sites; soft = @($soft)
                         owned = @(@($owned) + $rules | Where-Object { $_ } | Select-Object -Unique) }
 Save-Json 'state.json' $newState
 
@@ -147,5 +156,5 @@ if ($errors -eq 0) { $newState.owned = @($rules); Save-Json 'state.json' $newSta
 # Numbers only: this is what the tester page shows.
 Save-Json 'status.json' ([ordered]@{
     last_run = $now; live = $live; list_on = $listOn; images_on = $imagesOn; errors = $errors
-    sites = $(if ($listOn) { $sites.Count } else { 0 }); cooling = @($sites.Values | Where-Object { $_ -ne 0 }).Count
+    sites = $(if ($listOn) { @(@($sites.Keys) + $soft | Select-Object -Unique).Count } else { 0 }); cooling = @($sites.Values | Where-Object { $_ -ne 0 }).Count
 })

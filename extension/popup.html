@@ -42,9 +42,10 @@
     </section>
 
     <!-- Timed sites: useful but distracting, opened for some minutes -->
-    <section class="card timed-card" id="timed-card" hidden>
-      <div class="tester-head"><span class="tester-title">Timed sites</span></div>
+    <section class="card timed-card" id="timed-card">
+      <div class="tester-head"><span class="tester-title">Sites that ask for time</span></div>
       <ul class="today-list" id="timed-list"></ul>
+      <input type="text" id="timed-add" class="focus-input" maxlength="200" placeholder="Add a site, e.g. instagram.com, Enter" aria-label="Add a site that asks for time">
       <div class="today-line" id="timed-flash" role="status" aria-live="polite"></div>
     </section>
 

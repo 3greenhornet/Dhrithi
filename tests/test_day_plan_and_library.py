@@ -406,6 +406,22 @@ class TestBlockListFileDeleted(unittest.TestCase):
 
 
 class TestBlockListLocks(unittest.TestCase):
+    def test_a_listed_word_is_not_a_guess_but_a_near_spelling_is(self):
+        from dhriti.intent import disguised_hit, spelling_guess
+        w = ["zzbadword"]
+        for q, guess in (("zzbadword", False), ("the zzbadword pics", False), ("zz*badword", False), ("zzb4dword", False), ("zzbadwrd", True)):
+            self.assertTrue(disguised_hit(q, w), q)
+            self.assertEqual(spelling_guess(q, w), guess, q)
+
+    def test_time_sinks_change_at_once(self):
+        import tempfile
+        from dhriti import blocklist as b
+        d = Path(tempfile.mkdtemp())
+        (d / "blocklist.txt").write_text("[distraction_sites]\na.example\n", encoding="utf-8")
+        b._cache.clear(); self.assertEqual(b.load(d)["distraction_sites"], ["a.example"])
+        (d / "blocklist.txt").write_text("[distraction_sites]\n", encoding="utf-8")
+        b._cache.clear(); self.assertEqual(b.load(d)["distraction_sites"], [])
+
     def test_block_list_is_typing_locked(self):
         from dhriti.tester import LOCKED_OFF
         self.assertIn("block_list", LOCKED_OFF)

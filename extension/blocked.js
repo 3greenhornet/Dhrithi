@@ -10,7 +10,7 @@
 (function () {
   // Beta explain panel: which check stopped this, why, when; one report action.
   const NAMES = { adult_intent: "Adult search intent", page_check: "Page check after you land", image_blur: "Explicit image blur",
-    block_list: "Your block list (sites)", timed_sites: "Timed sites (follows your block list switch)", image_search_block: "Google Images block", site_blocking: "Site blocking (today's plan)" };
+    block_list: "Your block list (sites)", image_search_block: "Google Images block", site_blocking: "Site blocking (today's plan)" };
   function explain(q, what, r) {
     const ex = document.getElementById("explain");
     const parts = r.split(" · ");
@@ -32,17 +32,18 @@
     const at = Number(q.get("at")) || Date.now();
     document.getElementById("ex-when").textContent = new Date(at).toLocaleString();
     const src = q.get("src") || "";
+    const openable = src === "model" ? (q.get("o") || (/^https?:/.test(q.get("u") || "") ? q.get("u") : "")) : "";
     const text = document.getElementById("ex-text"), send = document.getElementById("ex-send"), out = document.getElementById("ex-result");
+    send.textContent = openable ? "Wrong block: open it" : "Report wrong block";
     text.addEventListener("input", () => { send.disabled = text.value.trim().length < 10; });
     send.addEventListener("click", () => {
       send.disabled = true;
-      chrome.runtime.sendMessage({ type: "WALL_REPORT", why: text.value.trim().slice(0, 600), f, r, cid: q.get("cid") || "", src, q: typed || "" }, (res) => {
+      chrome.runtime.sendMessage({ type: "WALL_REPORT", why: text.value.trim().slice(0, 600), f, r, cid: q.get("cid") || "", src, q: typed || "", open: openable }, (res) => {
+        if (res && res.open) { location.replace(res.open); return; }
         if (!res || !res.ok) { out.textContent = "Not saved: Dhriti's background program did not answer. Use Connect / repair in the popup."; send.disabled = false; return; }
-        out.textContent = res.taught
-          ? "Saved. The model learned this search is fine; the same search will pass from now on. The page stays blocked here."
-          : src === "list"
-            ? "Saved as a note. Words from your block list are changed only in blocklist.txt, not from here."
-            : "Saved as a note for review on the tester page.";
+        out.textContent = src === "list" || f === "block_list"
+          ? "Saved as a note. Your locked list is changed only in blocklist.txt, not from here."
+          : "Saved as a note for review on the tester page.";
         text.disabled = true;
       });
     });
@@ -96,7 +97,6 @@
       let what = u;
       try { what = new URL(u).hostname.replace(/^www\./, ""); } catch (_) {}
       if (u === "list") what = "";
-      if (q.get("f") === "timed_sites") what = what.slice(0, 80);
       explain(q, what, r);
     } catch (_) { /* no original URL: stay silent */ }
 

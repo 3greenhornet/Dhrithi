@@ -38,6 +38,7 @@ EXTENSION_SURFACES = [
     "extension/blocked.html", "extension/blocked.js",
     "extension/blocked.css", "extension/background.js",
     "extension/suppress.js", "extension/config.js",
+    "extension/timegate.html", "extension/timegate.js",
 ]
 
 

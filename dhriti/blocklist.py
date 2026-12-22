@@ -5,8 +5,8 @@ focus.json, not daemon config). Sections:
 
   [sites]              blocked before the page loads (domain only)
   [distraction_sites]  non-explicit time sinks, blocked the same way
-  [timed_sites]        useful but distracting: closed until opened from the popup for
-                       some minutes (dhriti/timed_sites.py). These names ARE shown
+  [timed_sites]        useful but distracting: asks for minutes on the page
+                       (dhriti/timed_sites.py). These names ARE shown
                        in the popup, so nothing explicit belongs here.
   [words]              always blocked as a whole word, disguises included.
                        No fragment matching on purpose: fragments hit innocent
@@ -59,7 +59,7 @@ def parse(text: str) -> Dict[str, List[str]]:
 
 
 COOL_OFF_HOURS = 24          # removals from the file take effect only after this long
-COOLED = ("sites", "distraction_sites", "words")
+COOLED = ("sites", "words")    # the explicit part only; time sinks change at once
 
 
 def _cool_off(home, data: Dict[str, List[str]]) -> Dict[str, List[str]]:
