@@ -293,10 +293,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 site = payload.get("site", "")
                 return self._send(200, ts.add(site) if path.endswith("_add") else ts.remove(site) if path.endswith("_remove") else ts.state())
             if path == "/api/intent/images":
-                import json as _j, urllib.request as _u
+                import json as _j, os as _os, urllib.request as _u
                 urls = [str(x) if len(str(x)) < 150_000 else "" for x in (payload.get("urls") or [])][:24]   # keep positions: results are matched by index
                 tok = (home / "bridge_token").read_text(encoding="utf-8").strip()
-                req = _u.Request("http://127.0.0.1:8765/image_check", data=_j.dumps({"urls": urls}).encode(), method="POST",
+                req = _u.Request(f"http://127.0.0.1:{_os.environ.get('DHRITI_SIDECAR_PORT', '8765')}/image_check", data=_j.dumps({"urls": urls}).encode(), method="POST",
                                  headers={"Content-Type": "application/json", "X-Dhriti-Token": tok})
                 try:
                     with _u.urlopen(req, timeout=60) as r:

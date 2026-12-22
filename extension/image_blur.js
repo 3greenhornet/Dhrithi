@@ -43,7 +43,9 @@
     if (r && r.ok) {
       for (const x of r.results || []) {
         if (x.score == null || x.score < r.blur_at) continue;
-        batch[x.i].el.setAttribute("data-dhriti-img", level === "on" ? "blur" : "watch");
+        const { el, u } = batch[x.i];
+        if (srcOf(el) !== u) continue;   // the page put another picture here meanwhile
+        el.setAttribute("data-dhriti-img", level === "on" ? "blur" : "watch");
         explicitCount++;
       }
       if (explicitCount >= 3 && !reported) {
@@ -70,7 +72,11 @@
           if (n.tagName === "IMG") watchImg(n);
           else n.querySelectorAll && n.querySelectorAll("img").forEach(watchImg);
         }
-        if (m.type === "attributes" && m.target.tagName === "IMG") { seen.delete(m.target); watchImg(m.target); }
+        if (m.type === "attributes" && m.target.tagName === "IMG") {
+          // Pinterest and others reuse one <img> for many pictures: an old blur must not stay on the new one
+          m.target.removeAttribute("data-dhriti-img");
+          seen.delete(m.target); io.unobserve(m.target); watchImg(m.target);
+        }
       }
     }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "srcset"] });
   })();

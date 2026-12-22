@@ -417,7 +417,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       let h = "";
       try { h = new URL(msg.url).hostname.replace(/^www\./, ""); } catch (_) {}
       if (msg.level !== "on") { queueWatch("image_blur", `would wall ${h} (${msg.count} explicit images)`, h); return sendResponse({ ok: true }); }
-      if (h && !GENERAL_SITES.test(h)) { await rememberBadSite(h); wallTab(sender.tab.id, h, `image check · ${msg.count} explicit images on this page`, { f: "image_blur" }); }
+      const { dhriti_ok_sites: fine = [] } = await chrome.storage.local.get("dhriti_ok_sites");   // opened from the wall before
+      if (h && !GENERAL_SITES.test(h) && !hostIn(h, fine)) { await rememberBadSite(h); wallTab(sender.tab.id, h, `image check · ${msg.count} explicit images on this page`, { f: "image_blur", src: "model", o: msg.url }); }
       sendResponse({ ok: true });
     })();
     return true;
@@ -432,7 +433,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const open = msg.src === "model" && /^https?:/.test(msg.open || "") ? msg.open : "";
       if (open) {
         if (msg.q) { okQueries.add(msg.q); blockedQueries.delete(msg.q); }
-        else if (msg.f === "page_check") {
+        else if (msg.f === "page_check" || msg.f === "image_blur") {
           let h = ""; try { h = new URL(open).hostname.replace(/^www\./, ""); } catch (_) {}
           const { dhriti_bad_sites: bad = [], dhriti_ok_sites: ok = [] } = await chrome.storage.local.get(["dhriti_bad_sites", "dhriti_ok_sites"]);
           await chrome.storage.local.set({ dhriti_bad_sites: bad.filter((d) => h !== d && !h.endsWith("." + d)), dhriti_ok_sites: [...new Set([...ok, h])].slice(-400) });

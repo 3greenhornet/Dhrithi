@@ -212,10 +212,11 @@ FEATURES = [
         "id": "image_blur",
         "name": "Explicit image blur (image model)",
         "surface": "extension · images on every page, private windows included",
-        "what": "Images that scroll into view are judged by a local CLIP image model (no word lists, no cloud). "
+        "what": "Images that scroll into view are judged on this laptop by two image models, one of them made for this job; "
+                "both must agree before anything is blurred (no word lists, no cloud). "
                 "Explicit ones are blurred where they sit; three or more on one page wall the page and remember "
-                "the site (big general sites: only blurred). Ordinary photos and screenshots scored 0.01-0.40 in "
-                "testing; the blur line is 0.75.",
+                "the site (big general sites: only blurred). Of 475 harmless test pictures, 4 were flagged; "
+                "museum nudes are mostly left alone.",
         "levels": ["off", "watch", "on"],
         "default": "on",
         "level_help": {
