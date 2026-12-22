@@ -113,7 +113,10 @@ def load(home) -> Dict[str, List[str]]:
     try:
         mt = p.stat().st_mtime
     except OSError:
-        return {s: [] for s in SECTIONS}
+        # no file: every remembered entry starts its cooling-off, same as deleting each line
+        if not (Path(home) / "blocklist_state.json").exists():
+            return {s: [] for s in SECTIONS}
+        return _cool_off(home, {s: [] for s in SECTIONS})
     key = str(p)
     import time
     if key in _cache and _cache[key][0] == mt and time.time() - _cache[key][2] < 600:

@@ -44,6 +44,15 @@
     if (g.sidecarUrl) st.sidecar.url = g.sidecarUrl;
     pollPolicy();
   });
+  // The token can be repaired while this worker is alive: follow the stored one.
+  chrome.storage.onChanged.addListener((c, area) => {
+    if (area !== "local") return;
+    if (c.token && c.token.newValue) {
+      if (st.sidecar.token === st.token) st.sidecar.token = c.token.newValue;
+      st.token = c.token.newValue;
+    }
+    if (c.sidecarToken && c.sidecarToken.newValue) st.sidecar.token = c.sidecarToken.newValue;
+  });
   chrome.alarms.create("guard-policy", { periodInMinutes: 1 });
   chrome.alarms.onAlarm.addListener((a) => {
     if (a.name === "guard-policy") pollPolicy();

@@ -125,20 +125,20 @@
 
   <section class="panel" id="images-policy" data-collapsible>
     <div class="panel-head">
-      <h2>Google Images in private windows</h2>
-      <p class="sub">Extensions don't run in private windows unless you allow them, and Chrome/Brave can't be forced to. This layer uses browser policy, which applies to <b>every</b> window. Each button opens a Windows administrator prompt; nothing changes unless you approve it there.</p>
+      <h2>Blocking with the extension off</h2>
+      <p class="sub">Dhriti Guard is a small Windows task that keeps your block list's sites and Google Images blocked in Brave, Chrome, Edge and Chromium, in every window, even when the extension is switched off or removed. It follows the two locked switches above: turning one off takes the typing lock, then up to 2 minutes.</p>
     </div>
     <div class="panel-body">
+      <p id="guard-line" role="status">checking…</p>
       <table class="grid" id="policy-table" aria-label="Policy status per browser"></table>
       <div class="row">
-        <button type="button" data-policy="Apply" data-level="Images">Apply: block image search</button>
-        <button type="button" data-policy="Apply" data-level="Strict">Apply: strict (also thumbnails, no private windows)</button>
-        <button type="button" class="ghost" data-policy="Remove" data-level="Images">Remove</button>
+        <button type="button" id="guard-install" hidden>Install (asks for administrator approval)</button>
         <button type="button" class="ghost" id="policy-refresh">Refresh status</button>
       </div>
-      <p class="muted small">After applying, if a browser hasn't picked it up: open <span class="mono">brave://policy</span> and click "Reload policies".
-      Levels: <b>Images</b> blocks the Images tab of Google, Brave Search, Bing, DuckDuckGo, Yandex, Yahoo and Google Lens; normal search and private windows keep working.
-      <b>Strict</b> also empties Google's thumbnail strips everywhere and turns private windows and Secure DNS off.</p>
+      <p class="muted small">It covers whole sites and image search only. The word and meaning checks need the extension.
+      The browser may show its own "blocked" page, and says "managed by your organization": that is this layer.
+      The browser's own policy page (<span class="mono">brave://policy</span>) lists the blocked site names; Dhriti cannot hide them there.
+      If this page ever stops working, the removal script is <span class="mono">C:\Program Files\Dhriti Guard\uninstall-guard.ps1</span> (needs administrator approval, works without Dhriti).</p>
     </div>
   </section>
 

@@ -392,6 +392,19 @@ class TestDisguiseCleaner(unittest.TestCase):
             self.assertIsNone(disguised_hit(q, self.LIST), q)
 
 
+class TestBlockListFileDeleted(unittest.TestCase):
+    def test_deleting_the_whole_file_also_waits(self):
+        import tempfile
+        from dhriti import blocklist
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(blocklist.load(d)["sites"], [])
+            f = Path(d) / "blocklist.txt"
+            f.write_text("[sites]\nexample.com\n", encoding="utf-8")
+            self.assertEqual(blocklist.load(d)["sites"], ["example.com"])
+            f.unlink()
+            self.assertEqual(blocklist.load(d)["sites"], ["example.com"])
+
+
 class TestBlockListLocks(unittest.TestCase):
     def test_block_list_is_typing_locked(self):
         from dhriti.tester import LOCKED_OFF

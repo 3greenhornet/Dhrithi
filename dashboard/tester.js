@@ -229,11 +229,22 @@
   }
 
   // ------------------------------------------------------------ policy
+  function renderGuard(g) {
+    const line = $("guard-line");
+    $("guard-install").hidden = !g || (g.installed && g.running);
+    if (!g) { line.textContent = "Windows only."; return; }
+    if (!g.installed) { line.className = "warn"; line.textContent = "Not installed: with the extension off, nothing is blocked."; return; }
+    if (!g.running) { line.className = "err"; line.textContent = "Installed, but it has not run properly in the last 10 minutes. The last rules stay in force. Installing again repairs it."; return; }
+    line.className = "ok";
+    line.textContent = `Running${g.live ? "" : " (trial list)"}. Block list: ${g.list_on ? `${g.sites} site${g.sites === 1 ? "" : "s"}` + (g.cooling ? `, ${g.cooling} of them deleted and waiting out 24 hours` : "") : "off"}. Image search: ${g.images_on ? "blocked" : "off"}. Checked ${Math.max(0, g.age_seconds)} seconds ago.`;
+  }
+
   async function loadPolicy() {
     const t = $("policy-table");
     try {
       const p = await api("/api/tester/images_policy");
       t.replaceChildren();
+      renderGuard(p.guard);
       if (!p.available) { t.appendChild(el("tr", {}, el("td", { text: p.reason || "not available" }))); return; }
       t.appendChild(el("tr", {}, ...["Browser", "Image search", "Private windows", "Policy rules"].map((h) => el("th", { text: h }))));
       for (const [name, info] of Object.entries(p.browsers)) {
@@ -399,10 +410,10 @@
     }));
     wireAdd("domain-input", "domain-add", "domains");
     wireAdd("never-input", "never-add", "never");
-    document.querySelectorAll("[data-policy]").forEach((b) => b.addEventListener("click", async () => {
-      const r = await api("/api/tester/images_policy", { action: b.dataset.policy, level: b.dataset.level });
+    $("guard-install").addEventListener("click", async () => {
+      const r = await api("/api/tester/guard_install", {});
       toast(r.ok ? (r.message + " Then press Refresh status.") : ("Failed: " + r.error));
-    }));
+    });
     $("policy-refresh").addEventListener("click", loadPolicy);
     $("watch-filter").addEventListener("change", () => renderWatch(lastWatch));
     $("notes-status-filter").addEventListener("change", loadNotes);

@@ -515,6 +515,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, "saved": len(saved)})
             elif path == "/api/tester/ext_status":
                 self._send(200, {"ok": True, "status": store.set_extension_status(payload)})
+            elif path == "/api/tester/guard_install":
+                self._send(200, T.launch_guard_install())
             elif path == "/api/tester/images_policy":
                 self._send(200, T.launch_images_policy(payload.get("action", ""),
                                                        payload.get("level", "Images")))

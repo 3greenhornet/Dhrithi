@@ -647,7 +647,43 @@ def images_policy_status() -> dict:
         except OSError:
             pass
         out["browsers"][name] = info
+    out["guard"] = guard_status()
     return out
+
+
+def guard_status() -> dict:
+    """Dhriti Guard (integrations/windows/dhriti-guard.ps1): numbers only, never names."""
+    import os
+    import time
+    p = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Dhriti Guard" / "status.json"
+    if not p.parent.exists():
+        return {"installed": False}
+    out = {"installed": True, "running": False}
+    try:
+        st = json.loads(p.read_text(encoding="utf-8"))
+        age = int(time.time() - int(st["last_run"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return out
+    out.update({k: st.get(k) for k in ("live", "list_on", "images_on", "sites", "cooling", "errors")})
+    out["age_seconds"] = age
+    out["running"] = age < 600 and not st.get("errors")
+    return out
+
+
+def launch_guard_install() -> dict:
+    """Start the installer; Windows shows its own approval prompt."""
+    if sys.platform != "win32":
+        return {"ok": False, "error": "Windows only"}
+    import subprocess
+    script = images_policy_script().with_name("install-guard.ps1")
+    if not script.exists():
+        return {"ok": False, "error": f"missing {script}"}
+    try:
+        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "message": "Windows will ask for administrator approval."}
 
 
 def images_policy_script() -> Path:
