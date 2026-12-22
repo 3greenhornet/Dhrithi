@@ -164,3 +164,8 @@ h1, h2, h3, .panel-title, .brand, .chip, .seg button, summary { font-family: "Aq
 .lock-row{display:flex;justify-content:flex-end;gap:10px;margin-top:12px}
 .lock-row button{padding:8px 16px;border-radius:8px;border:1px solid #8b78f6;background:transparent;color:inherit;cursor:pointer}
 .lock-row .lock-ok{background:#5aa02c;border-color:#5aa02c}
+.lock-done{opacity:.45}
+.lock-bad{color:#ff8a8a;text-decoration:underline wavy #ff5c5c;text-underline-offset:4px}
+.lock-bad b{background:#a32626;color:#fff;border-radius:3px}
+.lock-in.bad{border-color:#ff5c5c}
+.lock-msg{min-height:1.4em;margin:8px 0 0}

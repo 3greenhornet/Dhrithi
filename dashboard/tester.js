@@ -139,14 +139,57 @@
       const ov = document.createElement("div");
       ov.className = "lock-ov";
       ov.innerHTML = '<div class="lock-box"><h3>Random text required</h3><p class="lock-src"></p>' +
-        '<textarea class="lock-in" placeholder="Type the text above exactly (pasting is off)"></textarea>' +
+        '<textarea class="lock-in" placeholder="Type the text above exactly (pasting is off)" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>' +
+        '<p class="lock-msg" role="status" aria-live="polite"></p>' +
         '<div class="lock-row"><button class="lock-cancel">Cancel</button><button class="lock-ok">Unlock and turn off</button></div></div>';
-      ov.querySelector(".lock-src").textContent = ch.text;
+      const words = ch.text.split(" ");
+      const src = ov.querySelector(".lock-src"), msg = ov.querySelector(".lock-msg");
       const ta = ov.querySelector(".lock-in");
+      // First word that differs: { i, at (first wrong letter), start, end (in the box) }, or null.
+      // Only the first one is marked: after a skipped word everything later would look wrong.
+      const firstWrong = (final) => {
+        const got = [...ta.value.matchAll(/\S+/g)];
+        for (let i = 0; i < Math.max(got.length, final ? words.length : 0); i++) {
+          const m = got[i], w = words[i] || "", g = m ? m[0] : "";
+          const typing = !final && m && m.index + g.length === ta.value.length;   // still on this word
+          if (g === w || (typing && w.startsWith(g))) continue;
+          let at = 0; while (at < g.length && at < w.length && g[at] === w[at]) at++;
+          const start = m ? m.index : ta.value.length;
+          return { i, at, g, w, start, end: start + g.length };
+        }
+        return null;
+      };
+      const paint = (final) => {
+        const bad = firstWrong(final);
+        const done = bad ? bad.i : (ta.value.match(/\S+(?=\s)/g) || []).length;
+        src.replaceChildren();
+        words.forEach((w, i) => {
+          if (i) src.append(" ");
+          if (bad && i === bad.i) {
+            const s = el("span", { class: "lock-bad" });
+            s.append(w.slice(0, bad.at), el("b", { text: w.slice(bad.at, bad.at + 1) }), w.slice(bad.at + 1));
+            src.append(s);
+          } else src.append(el("span", { class: i < done ? "lock-done" : "", text: w }));
+        });
+        ta.classList.toggle("bad", !!bad);
+        msg.textContent = !bad ? `${Math.min(done, words.length)} of ${words.length} words`
+          : !bad.w ? `Extra text after the last word: "${bad.g}"`
+          : !bad.g ? `Stopped at word ${bad.i + 1} of ${words.length}: "${bad.w}" is next`
+          : `Word ${bad.i + 1}: typed "${bad.g}", needs "${bad.w}"`;
+        return bad;
+      };
+      ta.addEventListener("input", () => paint(false));
+      const submit = () => {
+        const bad = paint(true);
+        if (bad) { ta.focus(); ta.setSelectionRange(bad.start, bad.end); return; }   // box stays, text stays
+        ov.remove(); resolve({ challenge_id: ch.id, typed: ta.value });
+      };
+      ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); submit(); } });
+      paint(false);
       ["paste", "drop"].forEach((ev) => ta.addEventListener(ev, (e) => e.preventDefault()));
       ov.querySelector(".lock-src").addEventListener("copy", (e) => e.preventDefault());
       ov.querySelector(".lock-cancel").onclick = () => { ov.remove(); resolve(null); };
-      ov.querySelector(".lock-ok").onclick = () => { ov.remove(); resolve({ challenge_id: ch.id, typed: ta.value }); };
+      ov.querySelector(".lock-ok").onclick = submit;
       document.body.appendChild(ov);
       ta.focus();
     });
@@ -161,7 +204,7 @@
         const ans = await typingLock(id);
         if (!ans) return;
         try { STATE = await api("/api/tester/feature", { id, level, ...ans }); renderAll(); nudgeExtension(); toast(`${featureName(id)}: ${prev} → ${level}`); }
-        catch (e) { toast("Not changed: the text did not match."); }
+        catch (e) { toast("Not changed: this text expired (15 minutes) or Dhriti restarted. Open the switch again for a new one."); }
         return;
       }
     }
