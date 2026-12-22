@@ -390,3 +390,23 @@ class TestDisguiseCleaner(unittest.TestCase):
                   "baked cake", "erratic behaviour", "hamster cage setup", "itching skin", "nicole kidman", "philosophy",
                   "bootstrap tutorial", "booking.com", "horn of africa", "heat movie al pacino"]:
             self.assertIsNone(disguised_hit(q, self.LIST), q)
+
+
+class TestBlockListLocks(unittest.TestCase):
+    def test_block_list_is_typing_locked(self):
+        from dhriti.tester import LOCKED_OFF
+        self.assertIn("block_list", LOCKED_OFF)
+        self.assertIn("image_search_block", LOCKED_OFF)
+
+    def test_removed_entries_cool_off_for_24h(self):
+        import json, tempfile
+        from dhriti import blocklist as b
+        d = Path(tempfile.mkdtemp())
+        (d / "blocklist.txt").write_text("[sites]\na.example\nb.example\n", encoding="utf-8")
+        b._cache.clear(); self.assertEqual(sorted(b.load(d)["sites"]), ["a.example", "b.example"])
+        (d / "blocklist.txt").write_text("[sites]\na.example\n", encoding="utf-8")
+        b._cache.clear(); self.assertIn("b.example", b.load(d)["sites"])      # still in force
+        st = json.loads((d / "blocklist_state.json").read_text())
+        st["sites"]["b.example"] -= 25 * 3600
+        (d / "blocklist_state.json").write_text(json.dumps(st))
+        b._cache.clear(); self.assertNotIn("b.example", b.load(d)["sites"])   # after 24 h

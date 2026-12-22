@@ -184,7 +184,8 @@ FEATURES = [
         "surface": "extension · every tab, private windows included",
         "what": "Sites in your private list file (blocklist.txt in the Dhriti folder) are stopped before they load. "
                 "The words, risky words and ideas in the same file feed the search check. The list itself is "
-                "never shown here; only counts.",
+                "never shown here; only counts. Locked: the pause does not lift it, turning it off needs the "
+                "typing lock here, and a line deleted from the file stays in force for 24 hours.",
         "levels": ["off", "watch", "on"],
         "default": "on",
         "level_help": {
@@ -676,8 +677,8 @@ def launch_images_policy(action: str, level: str = "Images") -> dict:
     return {"ok": True, "message": "Windows will ask for administrator approval."}
 
 
-# ---- Typing lock: turning the image-search block OFF needs ~250 random words typed exactly.
-LOCKED_OFF = {"image_search_block"}
+# ---- Typing lock: turning these OFF needs ~250 random words typed exactly, on the tester page only.
+LOCKED_OFF = {"image_search_block", "block_list"}
 _WORDS = ("beer safety definition language priority article perspective buyer network error director "
           "bonus software meaning attention expression quality location estate weather city breath issue "
           "ratio championship personality reception experience matter reality variation market poet bird "

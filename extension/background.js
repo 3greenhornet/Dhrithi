@@ -465,7 +465,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     pageCheck(sender.tab, msg).then(sendResponse, () => sendResponse({ ok: false }));
     return true;
   }
-  if (msg && msg.type === "TESTER_SET" && msg.id === "image_search_block" && msg.level !== "on") {
+  if (msg && msg.type === "TESTER_SET" && (msg.id === "image_search_block" || msg.id === "block_list") && msg.level !== "on") {
     sendResponse({ ok: false, error: "locked: turn it off on the tester page (typing challenge)" });
     return false;
   }
@@ -566,6 +566,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           if (ruleIds.length) await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ruleIds });
         } catch (_) {}
         applyImageRules().catch(() => {});   // the image block survives a pause
+        applyListRules().catch(() => {});    // so does your block list (locked switch)
         chrome.tabs.query({}, (tabs) => {
           (tabs || []).forEach(t => {
             if (t.id) chrome.tabs.sendMessage(t.id, { type: "guard_dormant" }, () => void chrome.runtime.lastError);
@@ -1143,8 +1144,8 @@ chrome.runtime.onStartup.addListener(() => applyBadSiteRules());
 
 // ---- The operator's block list (tester switch block_list) ----------------
 // Sites from <home>/blocklist.txt, fetched from the daemon and cached, so a
-// dead daemon keeps blocking. The wall never names the site. Follows the
-// master pause (kill switch) like every other rule.
+// dead daemon keeps blocking. The wall never names the site. Locked: the
+// pause does not lift it; turning it off needs the typing lock.
 const LIST_RULE_BASE = 9500, LIST_RULE_MAX = 400;
 async function applyListRules() {
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
@@ -1157,7 +1158,8 @@ async function applyListRules() {
   } catch (_) {}
   const { dhriti_list_sites: list = [] } = await chrome.storage.local.get("dhriti_list_sites");
   const t = await getTester();
-  const on = levelOf(t, "block_list") === "on" && !(await effectivePaused());
+  // locked like the image block: pause does not lift it; off only via the typing lock on the tester page
+  const on = levelOf(t, "block_list") === "on";
   const wall = { type: "redirect", redirect: { extensionPath: "/blocked.html?r=" + encodeURIComponent("your block list (blocklist.txt, sites)") + "&u=list" } };
   const conds = list.map((h) => ({ requestDomains: [h], resourceTypes: ["main_frame", "sub_frame"] }));
   const add = on ? conds.slice(0, LIST_RULE_MAX).map((condition, i) => ({ id: LIST_RULE_BASE + i, priority: 3, action: wall, condition })) : [];

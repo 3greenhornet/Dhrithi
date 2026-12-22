@@ -131,7 +131,7 @@
     }
   }
 
-  const LOCKED_OFF = ["image_search_block"];
+  const LOCKED_OFF = ["image_search_block", "block_list"];
   function typingLock(id) {
     return new Promise(async (resolve) => {
       let ch;
@@ -156,7 +156,7 @@
     const prev = STATE.settings.features[id];
     if (prev === level) return;
     if (LOCKED_OFF.includes(id)) {
-      if (level === "on" && !confirm("Heads-up: once on, turning image search back off needs about 250 characters of random words typed exactly, on this page only. Turn it on?")) return;
+      if (level === "on" && !confirm(`Heads-up: once on, turning "${featureName(id)}" back off needs about 250 characters of random words typed exactly, on this page only. Pause does not stop it. Turn it on?`)) return;
       if (prev === "on" && level !== "on") {
         const ans = await typingLock(id);
         if (!ans) return;

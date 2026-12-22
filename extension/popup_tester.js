@@ -24,7 +24,6 @@
     ["incognito_close", "Close private windows", ["off", "watch", "on", "always"]],
     ["chat_guard", "AI-chat watcher", ["off", "watch", "on"]],
     ["adult_intent", "Search intent check (model)", ["off", "watch", "on"]],
-    ["block_list", "Your block list (sites)", ["off", "watch", "on"]],
     ["page_check", "Page check after you land", ["off", "watch", "on"]],
     ["image_blur", "Explicit image blur", ["off", "watch", "on"]],
     ["youtube_rabbit_hole", "YouTube rabbit-hole counter", ["off", "watch", "on"]],

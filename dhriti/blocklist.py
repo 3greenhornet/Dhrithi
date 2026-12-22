@@ -55,6 +55,59 @@ def parse(text: str) -> Dict[str, List[str]]:
     return out
 
 
+COOL_OFF_HOURS = 24          # removals from the file take effect only after this long
+COOLED = ("sites", "distraction_sites", "words")
+
+
+def _cool_off(home, data: Dict[str, List[str]]) -> Dict[str, List[str]]:
+    """Additions apply at once; an entry REMOVED from the file stays in force for
+    COOL_OFF_HOURS, so deleting a line in a weak moment does not unblock anything.
+    State (first-missing times) lives in <home>/blocklist_state.json."""
+    import json
+    import time
+    sp = Path(home) / "blocklist_state.json"
+    try:
+        st = json.loads(sp.read_text(encoding="utf-8"))
+    except Exception:
+        st = {}
+    now = time.time()
+    changed = False
+    out = {k: list(v) for k, v in data.items()}
+    for sec in COOLED:
+        seen = st.setdefault(sec, {})          # entry -> None (present) or removed_at
+        present = set(data.get(sec, []))
+        for e in present:
+            if seen.get(e, "x") is not None:
+                seen[e] = None; changed = True
+        for e, removed in list(seen.items()):
+            if e in present:
+                continue
+            if removed is None:
+                seen[e] = now; changed = True
+                removed = now
+            if now - removed < COOL_OFF_HOURS * 3600:
+                out[sec].append(e)              # still in force
+            else:
+                del seen[e]; changed = True
+    if changed:
+        try:
+            sp.write_text(json.dumps(st), encoding="utf-8")
+        except OSError:
+            pass
+    return out
+
+
+def pending_removals(home) -> int:
+    """How many removed entries are still cooling off (a count: safe to show)."""
+    full = load(home)
+    p = path(home)
+    try:
+        raw = parse(p.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return 0
+    return sum(len(set(full[s]) - set(raw[s])) for s in COOLED)
+
+
 def load(home) -> Dict[str, List[str]]:
     p = path(home)
     try:
@@ -62,10 +115,13 @@ def load(home) -> Dict[str, List[str]]:
     except OSError:
         return {s: [] for s in SECTIONS}
     key = str(p)
-    if key in _cache and _cache[key][0] == mt:
+    import time
+    if key in _cache and _cache[key][0] == mt and time.time() - _cache[key][2] < 600:
         return _cache[key][1]
-    data = parse(p.read_text(encoding="utf-8", errors="replace"))
-    _cache[key] = (mt, data)
+    data = _cool_off(home, parse(p.read_text(encoding="utf-8", errors="replace")))
+    # cache only until the next cooling-off expiry could matter (re-evaluate every 10 min)
+    import time
+    _cache[key] = (mt, data, time.time())
     return data
 
 
