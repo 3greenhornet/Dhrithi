@@ -10,7 +10,7 @@
 (function () {
   // Beta explain panel: which check stopped this, why, when; one report action.
   const NAMES = { adult_intent: "Adult search intent", page_check: "Page check after you land", image_blur: "Explicit image blur",
-    block_list: "Your block list (sites)", image_search_block: "Google Images block", site_blocking: "Site blocking (today's plan)" };
+    block_list: "Your block list (sites)", timed_sites: "Timed sites (follows your block list switch)", image_search_block: "Google Images block", site_blocking: "Site blocking (today's plan)" };
   function explain(q, what, r) {
     const ex = document.getElementById("explain");
     const parts = r.split(" · ");
@@ -88,11 +88,15 @@
     // Beta tester kit (OD-4): name the rule and the host. A fact, not a
     // link: the switch lives in the extension popup and on the tester page.
     try {
-      const q = new URLSearchParams(location.search);
+      // Network rules put the page address last and unencoded: its own ?at= or &q= are not ours.
+      const raw = location.search.startsWith("?u=") ? -1 : location.search.indexOf("&u=");
+      const q = new URLSearchParams(raw < 0 ? location.search : location.search.slice(0, raw));
+      if (raw >= 0) q.set("u", location.search.slice(raw + 3));
       const u = q.get("u") || "", r = q.get("r") || "";
       let what = u;
       try { what = new URL(u).hostname.replace(/^www\./, ""); } catch (_) {}
       if (u === "list") what = "";
+      if (q.get("f") === "timed_sites") what = what.slice(0, 80);
       explain(q, what, r);
     } catch (_) { /* no original URL: stay silent */ }
 

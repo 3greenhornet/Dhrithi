@@ -41,6 +41,13 @@
         <button type="button" class="btn btn-sm" id="conn-btn">Connect / repair</button></div>
     </section>
 
+    <!-- Timed sites: useful but distracting, opened for some minutes -->
+    <section class="card timed-card" id="timed-card" hidden>
+      <div class="tester-head"><span class="tester-title">Timed sites</span></div>
+      <ul class="today-list" id="timed-list"></ul>
+      <div class="today-line" id="timed-flash" role="status" aria-live="polite"></div>
+    </section>
+
     <!-- Today's plan (real data from the daemon) -->
     <section class="card today-card">
       <div class="tester-head">
@@ -183,6 +190,7 @@
   <script src="popup.js"></script>
   <script src="popup_tester.js"></script>
   <script src="popup_today.js"></script>
+  <script src="popup_timed.js"></script>
 </body>
 </html>
 

@@ -5,6 +5,9 @@ focus.json, not daemon config). Sections:
 
   [sites]              blocked before the page loads (domain only)
   [distraction_sites]  non-explicit time sinks, blocked the same way
+  [timed_sites]        useful but distracting: closed until opened from the popup for
+                       some minutes (dhriti/timed_sites.py). These names ARE shown
+                       in the popup, so nothing explicit belongs here.
   [words]              always blocked as a whole word, disguises included.
                        No fragment matching on purpose: fragments hit innocent
                        words (hen/authentication); meaning checks cover variants.
@@ -13,7 +16,7 @@ focus.json, not daemon config). Sections:
   [ideas]              phrases describing what to avoid; the meaning model learns them,
                        so things never listed are caught by resemblance
 
-Its contents are never shown on the dashboard, the tester page or the popup,
+Apart from [timed_sites], its contents are never shown on the dashboard, the tester page or the popup,
 and never written to the ledger (counts and hashes only).
 """
 from __future__ import annotations
@@ -21,7 +24,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List
 
-SECTIONS = ("sites", "distraction_sites", "words", "risky", "ideas")
+SECTIONS = ("sites", "distraction_sites", "timed_sites", "words", "risky", "ideas")
 FILENAME = "blocklist.txt"
 _cache: Dict[str, tuple] = {}
 
@@ -44,7 +47,7 @@ def parse(text: str) -> Dict[str, List[str]]:
         if cur is None:
             continue
         v = line.lower().strip("*\" ")
-        if cur in ("sites", "distraction_sites"):
+        if cur in ("sites", "distraction_sites", "timed_sites"):
             v = v.split("://")[-1].split("/")[0].strip("*. ")
             if v.startswith("www."):
                 v = v[4:]

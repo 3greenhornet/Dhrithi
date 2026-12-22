@@ -232,6 +232,25 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from . import blocklist
                 bl = blocklist.load(home)   # domains go to the extension only; never rendered in any page
                 return self._send(200, {"ok": True, "sites": bl["sites"], "distraction_sites": bl["distraction_sites"], "counts": blocklist.counts(home)})
+            if path in ("/api/intent/timed", "/api/intent/timed_open", "/api/intent/timed_close"):
+                from .timed_sites import TimedSites
+                ts = TimedSites(home)
+                if path.endswith("/timed"):
+                    return self._send(200, ts.state())
+                try:
+                    if path.endswith("_open"):
+                        out, what = ts.open(str(payload.get("site", "")), int(payload.get("minutes") or 0), payload.get("why", "")), "opened"
+                    else:
+                        out, what = ts.close(str(payload.get("site", ""))), "closed"
+                except (ValueError, TypeError) as e:
+                    return self._send(400, {"ok": False, "error": str(e)})
+                if self.ledger is not None:
+                    try:   # minutes only: no site name, no reason text
+                        self.ledger.record("timed_site_" + what, source_adapter="popup", telemetry_quality="OK",
+                                           observed={"minutes": int(payload.get("minutes") or 0)}, action_taken="timed site " + what)
+                    except Exception:
+                        pass
+                return self._send(200, out)
             if path == "/api/intent/images":
                 import json as _j, urllib.request as _u
                 urls = [str(x) if len(str(x)) < 150_000 else "" for x in (payload.get("urls") or [])][:24]   # keep positions: results are matched by index
@@ -680,7 +699,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path.startswith("/api/chat/"):
             self._chat_route("GET", path, None)
             return
-        elif path == "/api/youtube/today":
+        elif path in ("/api/youtube/today", "/api/intent/timed"):
             self._intent_route("GET", path, {})
             return
         elif path == "/api/focus":

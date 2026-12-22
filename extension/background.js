@@ -1101,7 +1101,7 @@ syncAndApply();
 // and remember the site as a DNR redirect (ids 9100+), unless it is a big
 // general site, where only that page is walled.
 const PAGE_RULE_BASE = 9100;
-const GENERAL_SITES = /(^|\.)(google\.[a-z.]+|youtube\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|wikipedia\.org|bing\.com|duckduckgo\.com|yahoo\.com|github\.com|medium\.com)$/;
+const GENERAL_SITES = /(^|\.)(google\.[a-z.]+|youtube\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|wikipedia\.org|bing\.com|duckduckgo\.com|yahoo\.com|github\.com|medium\.com|pinterest\.[a-z.]+)$/;
 async function pageCheck(tab, msg) {
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
   let res;
@@ -1133,7 +1133,7 @@ async function applyBadSiteRules() {
   const { dhriti_bad_sites: list = [] } = await chrome.storage.local.get("dhriti_bad_sites");
   const t = await getTester();
   const on = levelOf(t, "page_check") === "on";
-  const add = on ? list.slice(0, 400).map((h, i) => ({ id: PAGE_RULE_BASE + i, priority: 2,
+  const add = on ? list.filter((h) => !GENERAL_SITES.test(h)).slice(0, 400).map((h, i) => ({ id: PAGE_RULE_BASE + i, priority: 2,
     action: { type: "redirect", redirect: { extensionPath: "/blocked.html?r=" + encodeURIComponent("remembered site · an earlier page check found it explicit") + "&u=" + encodeURIComponent(h) } },
     condition: { requestDomains: [h], resourceTypes: ["main_frame"] } })) : [];
   let owned = [];
@@ -1148,6 +1148,7 @@ chrome.runtime.onStartup.addListener(() => applyBadSiteRules());
 // pause does not lift it; turning it off needs the typing lock.
 const LIST_RULE_BASE = 9500, LIST_RULE_MAX = 400;
 async function applyListRules() {
+  await applyTimedRules();
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
   try {
     const r = await fetch(base + "/api/intent/blocklist_sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -1167,6 +1168,94 @@ async function applyListRules() {
   try { owned = (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id).filter((id) => id >= LIST_RULE_BASE && id < LIST_RULE_BASE + LIST_RULE_MAX); } catch (_) {}
   try { await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: owned, addRules: add }); } catch (e) { console.warn("list rules", e); }
 }
+// ---- Timed sites ([timed_sites] in blocklist.txt) -------------------------
+// Closed until opened from the popup for some minutes. The cached copy keeps
+// the end time, so a site closes on time even if the daemon has stopped.
+// Follows the block_list switch; like it, the pause does not lift it.
+const TIMED_RULE_BASE = 9900, TIMED_RULE_MAX = 50;
+const inSite = (url, site) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) && (u.hostname === site || u.hostname.endsWith("." + site)); } catch (_) { return false; } };
+let timedChain = Promise.resolve();
+function applyTimedRules(fresh) { return (timedChain = timedChain.then(() => applyTimedNow(fresh)).catch((e) => console.warn("timed sites", e))); }
+async function applyTimedNow(fresh) {
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  if (!fresh) {
+    try { const r = await fetch(base + "/api/intent/timed", { cache: "no-store", signal: AbortSignal.timeout(5000) }); if (r.ok) fresh = await r.json(); } catch (_) {}
+  }
+  if (fresh && fresh.sites) await chrome.storage.local.set({ dhriti_timed: fresh });
+  const { dhriti_timed: st = { sites: [] } } = await chrome.storage.local.get("dhriti_timed");
+  const on = levelOf({ ...(await getTester()), paused: false }, "block_list") === "on";
+  const closed = on ? st.sites.filter((s) => s.until * 1000 <= Date.now()) : [];
+  const add = closed.slice(0, TIMED_RULE_MAX).map((s, i) => ({ id: TIMED_RULE_BASE + i, priority: 3,
+    action: { type: "redirect", redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + "?f=timed_sites&r=" + encodeURIComponent("timed site · closed; it opens for a set time from the Dhriti icon") + String.raw`&u=\0` } },
+    condition: { regexFilter: "^https?://([a-z0-9-]+\\.)*" + s.site.replace(/\./g, "\\.") + "([:/?#].*)?$", resourceTypes: ["main_frame"] } }));
+  const owned = (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id).filter((id) => id >= TIMED_RULE_BASE && id < TIMED_RULE_BASE + TIMED_RULE_MAX);
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: owned, addRules: add });
+  // pages already open when the time ends (rules only stop new loads)
+  for (const s of closed) {
+    for (const t of await chrome.tabs.query({ url: `*://*.${s.site}/*` })) {
+      await wallTab(t.id, t.url, "timed site · the time you set is over", { f: "timed_sites" });
+    }
+  }
+  for (const s of st.sites) {
+    const ms = s.until * 1000 - Date.now();
+    if (on && ms > 0) {
+      chrome.alarms.create("dhriti-timed-end|" + s.site, { when: s.until * 1000 + 500 });
+      if (ms > 125000) chrome.alarms.create("dhriti-timed-soon|" + s.site, { when: s.until * 1000 - 120000 });
+    } else { chrome.alarms.clear("dhriti-timed-end|" + s.site); chrome.alarms.clear("dhriti-timed-soon|" + s.site); }
+  }
+}
+chrome.alarms.onAlarm.addListener(async (a) => {
+  const [kind, site] = a.name.split("|");
+  if (kind === "dhriti-timed-end") applyTimedRules();
+  if (kind !== "dhriti-timed-soon") return;
+  for (const t of await chrome.tabs.query({ url: `*://*.${site}/*` })) {
+    chrome.scripting.executeScript({ target: { tabId: t.id }, args: [site], func: (name) => {
+      const d = document.createElement("div");
+      d.textContent = `Dhriti: ${name} closes in 2 minutes. Save anything you are writing.`;
+      d.setAttribute("role", "status");
+      d.style.cssText = "position:fixed;left:12px;bottom:64px;z-index:2147483646;background:#23242c;color:#e6e8f2;padding:10px 14px;border-radius:8px;font:13px system-ui;border:1px solid #8b78f6";
+      document.documentElement.append(d); setTimeout(() => d.remove(), 15000);
+    } }).catch(() => {});
+  }
+});
+// The page a wall tab was meant to show. The rule appends the address raw, wallTab encodes it.
+function walledUrl(tabUrl) {
+  if (!tabUrl || !tabUrl.startsWith(chrome.runtime.getURL("blocked.html")) || !/[?&]f=timed_sites(&|$)/.test(tabUrl)) return "";
+  const q = new URL(tabUrl).searchParams;
+  return new URL(tabUrl).search.startsWith("?f=timed_sites&r=") ? tabUrl.split("&u=").slice(1).join("&u=") : q.get("u") || "";
+}
+chrome.runtime.onMessage.addListener((msg, _s, sendResponse) => {
+  if (!msg || (msg.type !== "TIMED_OPEN" && msg.type !== "TIMED_CLOSE" && msg.type !== "TIMED_STATE")) return;
+  (async () => {
+    const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const here = tab ? (walledUrl(tab.url) || tab.url || "") : "";
+    if (msg.type === "TIMED_STATE") {
+      await applyTimedRules();
+      const { dhriti_timed: st = { sites: [] } } = await chrome.storage.local.get("dhriti_timed");
+      const cur = st.sites.find((s) => inSite(here, s.site));
+      return sendResponse({ ...st, here: cur ? cur.site : "" });
+    }
+    try {
+      const r = await fetch(base + (msg.type === "TIMED_OPEN" ? "/api/intent/timed_open" : "/api/intent/timed_close"), { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site: msg.site, minutes: msg.minutes, why: msg.why }) });
+      const j = await r.json();
+      if (!r.ok) return sendResponse({ ok: false, error: j.error || "HTTP " + r.status });
+      await applyTimedRules(j);
+      if (msg.type === "TIMED_OPEN") {   // tabs waiting on the wall go on to the page they were meant to show
+        let shown = false;
+        for (const t of await chrome.tabs.query({})) {
+          const u = walledUrl(t.url);
+          if (inSite(u, msg.site)) { await chrome.tabs.update(t.id, { url: u }); shown = true; }
+        }
+        if (!shown) await chrome.tabs.create({ url: "https://" + msg.site + "/" });
+      }
+      sendResponse({ ...j, here: inSite(here, msg.site) ? msg.site : "" });
+    } catch (e) { sendResponse({ ok: false, error: "Dhriti's background program did not answer" }); }
+  })();
+  return true;
+});
+
 chrome.runtime.onStartup.addListener(() => applyListRules());
 chrome.runtime.onInstalled.addListener(() => applyListRules());
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") applyListRules(); });

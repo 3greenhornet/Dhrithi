@@ -11,7 +11,7 @@
   window.__dhritiPageCheck = true;
   const host = location.hostname;
   const SKIP = /(^|\.)(chatgpt\.com|openai\.com|claude\.ai|gemini\.google\.com|chat\.deepseek\.com|localhost)$|^127\.0\.0\.1$/;
-  const GENERAL = /(^|\.)(google\.[a-z.]+|youtube\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|wikipedia\.org|bing\.com|duckduckgo\.com|yahoo\.com|github\.com|medium\.com)$/;
+  const GENERAL = /(^|\.)(google\.[a-z.]+|youtube\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|wikipedia\.org|bing\.com|duckduckgo\.com|yahoo\.com|github\.com|medium\.com|pinterest\.[a-z.]+)$/;
   if (SKIP.test(host) || GENERAL.test(host) || location.protocol.indexOf("http") !== 0) return;
   // a search results page is judged by its query elsewhere; the page itself still is, below
 
