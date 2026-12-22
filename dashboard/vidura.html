@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vidura · your videos</title>
+<link rel="stylesheet" href="/vidura_home.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#">Vidura</a>
+  <form class="search" id="search" role="search">
+    <input id="q" type="search" placeholder="Search your saved videos by meaning" aria-label="Search your saved videos" autocomplete="off">
+  </form>
+  <a class="plain" href="/dashboard">Dashboard</a>
+</header>
+<div class="bar">
+  <div class="chips" id="lengths" role="group" aria-label="Video length"></div>
+  <form class="have" id="have"><label>I have <input id="mins" type="number" min="1" max="999" inputmode="numeric" aria-label="Minutes you have"> min</label></form>
+  <label class="tick"><input type="checkbox" id="shorts"> Shorts</label>
+</div>
+<main>
+  <section class="goals" aria-label="Today's goals">
+    <div class="chips" id="goals"></div>
+    <form id="add-goal"><input id="goal" maxlength="200" placeholder="Add a goal for today" aria-label="Add a goal for today"></form>
+  </section>
+  <div id="feed" aria-live="polite"></div>
+</main>
+<dialog id="player" aria-labelledby="p-title">
+  <div class="frame" id="p-frame"></div>
+  <div class="p-body">
+    <h2 id="p-title"></h2>
+    <p id="p-meta"></p>
+    <p id="p-msg" role="status"></p>
+    <div class="acts" id="p-acts"></div>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="/vidura_home.js"></script>
+</body>
+</html>

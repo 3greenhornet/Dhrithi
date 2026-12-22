@@ -236,6 +236,8 @@ body.mode-dashboard .painting-canvas-underlay {
   align-items: center;
   gap: 12px;
 }
+.header-right { flex-wrap: wrap; justify-content: flex-end; }
+.header-right > * { flex-shrink: 0; white-space: nowrap; }
 
 .icon-btn {
   background: var(--glass-bg);
@@ -332,13 +334,10 @@ body.mode-dashboard .painting-canvas-underlay {
 /* In Photo Mode (Still Mode): Centered, Ultra-Translucent Pure Glass (Photo Completely Unobstructed) */
 body:not(.mode-dashboard) .header-pomo-pill,
 body.mode-picture .header-pomo-pill {
-  position: fixed;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 101;
+  /* in the row with the buttons: pinned to the middle it lay on top of them */
+  min-height: 42px;
   padding: 8px 18px;
-  background: rgba(10, 14, 26, 0.32);
+  background: rgba(10, 14, 26, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   backdrop-filter: none !important;
@@ -347,9 +346,8 @@ body.mode-picture .header-pomo-pill {
 
 body:not(.mode-dashboard) .header-pomo-pill:hover,
 body.mode-picture .header-pomo-pill:hover {
-  background: rgba(10, 14, 26, 0.48);
+  background: rgba(10, 14, 26, 0.85);
   border-color: rgba(255, 255, 255, 0.45);
-  transform: translateX(-50%) translateY(-1px);
 }
 
 body.theme-light:not(.mode-dashboard) .header-pomo-pill,

@@ -950,6 +950,7 @@ const IMG_PATTERNS = [
   String.raw`^https?://images\.search\.yahoo\.com(/.*)?$`,
   String.raw`^https?://([a-z]+\.)?yandex\.[a-z.]+/images(/.*)?$`,
 ];
+const IMAGE_WHY = "image search block · image search is switched off on this laptop";
 async function applyImageRules() {
   const t = await getTester();
   // deliberately ignores "pause everything": this block is lifted only by the typing lock
@@ -958,7 +959,7 @@ async function applyImageRules() {
   if (lvl === "on") {
     IMG_PATTERNS.forEach((re, i) => {
       add.push({ id: IMG_RULE_BASE + i * 2, priority: 3,
-        action: { type: "redirect", redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + "?r=" + encodeURIComponent("Google Images block (switch: image search block)") + String.raw`&u=\0` } },
+        action: { type: "redirect", redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + "?r=" + encodeURIComponent(IMAGE_WHY) + String.raw`&u=\0` } },
         condition: { regexFilter: re, resourceTypes: ["main_frame"] } });
       add.push({ id: IMG_RULE_BASE + i * 2 + 1, priority: 3, action: { type: "block" },
         condition: { regexFilter: re, resourceTypes: ["sub_frame", "xmlhttprequest"] } });
@@ -1160,6 +1161,30 @@ chrome.runtime.onStartup.addListener(() => applyBadSiteRules());
 // dead daemon keeps blocking. The wall never names the site. Locked: the
 // pause does not lift it; turning it off needs the typing lock.
 const LIST_RULE_BASE = 9500, LIST_RULE_MAX = 400;
+const LIST_WHY = "your locked list · this site is on it";
+const SINK_WHY = "your locked list · you listed this site as a time sink";
+// Dhriti Guard's Windows rules act before the extension's, and the browser then shows
+// its own page ("Your organization doesn't allow..."), which explains nothing. Put
+// Dhriti's explained page there instead. With the extension off, only the browser's page is left.
+async function explainPolicyBlock(tabId, url) {
+  const { dhriti_list_sites: list = [], dhriti_sink_sites: sinks = [] } = await chrome.storage.local.get(["dhriti_list_sites", "dhriti_sink_sites"]);
+  let host = ""; try { host = new URL(url).hostname; } catch (_) { return; }
+  if (IMG_PATTERNS.some((re) => new RegExp(re, "i").test(url))) return wallTab(tabId, host, IMAGE_WHY, { f: "image_search_block" });
+  if (hostIn(host, sinks)) return wallTab(tabId, host, SINK_WHY, { f: "sink" });
+  if (hostIn(host, list)) return wallTab(tabId, "list", LIST_WHY, { f: "block_list" });
+}
+chrome.webNavigation.onErrorOccurred.addListener((d) => {
+  if (d.frameId === 0 && /ERR_BLOCKED_BY_ADMINISTRATOR/.test(d.error || "")) explainPolicyBlock(d.tabId, d.url);
+});
+// A tab refused before this worker was awake (first moments of a private window, or
+// before an extension update) still shows the bare page: explain it now. Only the
+// browser's own error page has no document a script can run in.
+(async () => {
+  for (const tab of await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] })) {
+    try { await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => 1 }); }
+    catch (_) { explainPolicyBlock(tab.id, tab.url); }
+  }
+})();
 async function applyListRules() {
   await applyTimedRules();
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
@@ -1167,16 +1192,18 @@ async function applyListRules() {
     const r = await fetch(base + "/api/intent/blocklist_sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (r.ok) {
       const j = await r.json();
-      await chrome.storage.local.set({ dhriti_list_sites: [...(j.sites || []), ...(j.distraction_sites || [])] });
+      await chrome.storage.local.set({ dhriti_list_sites: [...(j.sites || []), ...(j.distraction_sites || [])], dhriti_sink_sites: j.distraction_sites || [] });
     }
   } catch (_) {}
-  const { dhriti_list_sites: list = [] } = await chrome.storage.local.get("dhriti_list_sites");
+  const { dhriti_list_sites: list = [], dhriti_sink_sites: sinks = [] } = await chrome.storage.local.get(["dhriti_list_sites", "dhriti_sink_sites"]);
   const t = await getTester();
   // locked like the image block: pause does not lift it; off only via the typing lock on the tester page
   const on = levelOf(t, "block_list") === "on";
-  const wall = { type: "redirect", redirect: { extensionPath: "/blocked.html?r=" + encodeURIComponent("your block list (blocklist.txt, sites)") + "&u=list" } };
-  const conds = list.map((h) => ({ requestDomains: [h], resourceTypes: ["main_frame", "sub_frame"] }));
-  const add = on ? conds.slice(0, LIST_RULE_MAX).map((condition, i) => ({ id: LIST_RULE_BASE + i, priority: 3, action: wall, condition })) : [];
+  const wall = { type: "redirect", redirect: { extensionPath: "/blocked.html?r=" + encodeURIComponent(LIST_WHY) + "&u=list" } };
+  const wallNamed = { type: "redirect", redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + "?f=sink&r=" + encodeURIComponent(SINK_WHY) + String.raw`&u=\0` } };
+  const conds = list.map((h) => (sinks.includes(h) ? { regexFilter: "^https?://.*", requestDomains: [h], resourceTypes: ["main_frame"] }
+    : { requestDomains: [h], resourceTypes: ["main_frame", "sub_frame"] }));
+  const add = on ? conds.slice(0, LIST_RULE_MAX).map((condition, i) => ({ id: LIST_RULE_BASE + i, priority: 3, action: condition.regexFilter ? wallNamed : wall, condition })) : [];
   let owned = [];
   try { owned = (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id).filter((id) => id >= LIST_RULE_BASE && id < LIST_RULE_BASE + LIST_RULE_MAX); } catch (_) {}
   try { await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: owned, addRules: add }); } catch (e) { console.warn("list rules", e); }

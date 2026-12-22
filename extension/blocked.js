@@ -10,17 +10,24 @@
 (function () {
   // Beta explain panel: which check stopped this, why, when; one report action.
   const NAMES = { adult_intent: "Adult search intent", page_check: "Page check after you land", image_blur: "Explicit image blur",
-    block_list: "Your block list (sites)", image_search_block: "Google Images block", site_blocking: "Site blocking (today's plan)" };
+    block_list: "Your block list (sites)", sink: "Your block list (sites)", image_search_block: "Image search: hard block", site_blocking: "Site blocking (today's plan)" };
+  // How each block is lifted: a fact about the switch, not a suggestion.
+  const CHANGE = {
+    image_search_block: "Locked. Switched off only on the tester page, by typing the random text. Pause does not lift it.",
+    block_list: "Locked. Switched off only on the tester page, by typing the random text. Pause does not lift it.",
+    sink: "Locked site. Typing its name under the Dhriti icon, in 'Sites that ask for time', makes it ask for minutes instead.",
+    site_blocking: "Lifts when today's plan window ends, when the plan changes, or while Dhriti is paused.",
+  };
   function explain(q, what, r) {
     const ex = document.getElementById("explain");
     const parts = r.split(" · ");
     const check = (parts[0] || "site blocking (today's plan)").replace(/\s*\(switch:[^)]*\)/, "");
     const why = parts.slice(1).join(" · ") || (what ? "this site is on today's blocked list" : "");
-    const f = q.get("f") || (r.indexOf("block list") >= 0 ? "block_list" : r.indexOf("Images") >= 0 ? "image_search_block" : "site_blocking");
-    document.getElementById("ex-title").textContent = "Blocked: " + (what || q.get("u") || "this page");
+    const f = q.get("f") || (r.indexOf("locked list") >= 0 ? "block_list" : r.indexOf("image search") >= 0 ? "image_search_block" : "site_blocking");
+    document.getElementById("ex-title").textContent = what ? what + " is blocked" : "This site is blocked";
     const whatEl = document.getElementById("ex-what");
     const typed = q.get("q");
-    whatEl.textContent = typed ? "your search (hidden; select the dots to read it) " : (what || "a listed site");
+    whatEl.textContent = typed ? "your search (hidden; select the dots to read it) " : (what || "a site on your locked list (name hidden)");
     if (typed) {
       const hid = document.createElement("span");
       hid.textContent = "••••••"; hid.className = "secret"; hid.title = "select to read";
@@ -32,6 +39,9 @@
     const at = Number(q.get("at")) || Date.now();
     document.getElementById("ex-when").textContent = new Date(at).toLocaleString();
     const src = q.get("src") || "";
+    document.getElementById("ex-change").textContent = CHANGE[f] || (src === "model"
+      ? "This was a guess and can be wrong. The box below opens it."
+      : "Comes from a word on your own list. The list is in blocklist.txt; the switch is on the tester page.");
     const openable = src === "model" ? (q.get("o") || (/^https?:/.test(q.get("u") || "") ? q.get("u") : "")) : "";
     const text = document.getElementById("ex-text"), send = document.getElementById("ex-send"), out = document.getElementById("ex-result");
     send.textContent = openable ? "Wrong block: open it" : "Report wrong block";
@@ -41,7 +51,7 @@
       chrome.runtime.sendMessage({ type: "WALL_REPORT", why: text.value.trim().slice(0, 600), f, r, cid: q.get("cid") || "", src, q: typed || "", open: openable }, (res) => {
         if (res && res.open) { location.replace(res.open); return; }
         if (!res || !res.ok) { out.textContent = "Not saved: Dhriti's background program did not answer. Use Connect / repair in the popup."; send.disabled = false; return; }
-        out.textContent = src === "list" || f === "block_list"
+        out.textContent = src === "list" || f === "block_list" || f === "sink"
           ? "Saved as a note. Your locked list is changed only in blocklist.txt, not from here."
           : "Saved as a note for review on the tester page.";
         text.disabled = true;
@@ -61,7 +71,7 @@
     } else if (policy.enforce) {
       line.textContent = "The window is open.";
     } else {
-      line.textContent = "Dhriti is dormant (no active day).";
+      line.textContent = "No day plan is running.";
     }
 
     // the count line: shown when the mirror is enabled and the count

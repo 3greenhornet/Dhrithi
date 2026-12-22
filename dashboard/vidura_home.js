@@ -1,0 +1,251 @@
+/* vidura_home.js: the saved videos as a home feed, arranged around today's goals.
+ * Only what the operator saved is listed. Videos play here, but a plan that blocks
+ * YouTube also blocks them here, and off-focus watching counts towards the same
+ * minutes as on YouTube. Every section respects the chosen length. */
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const mk = (tag, props, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null) continue;
+      if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v);
+    }
+    e.append(...kids.flat().filter((x) => x != null)); return e;
+  };
+  const api = async (path, body) => {
+    const r = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    return j;
+  };
+  const store = { get: (k, d) => { try { const v = localStorage.getItem("vidura." + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } }, set: (k, v) => { try { localStorage.setItem("vidura." + k, JSON.stringify(v)); } catch (_) {} } };
+
+  // [label, from minutes, to minutes]; to = 0 means no limit
+  const LENGTHS = [["Any length", 0, 0], ["Up to 10 min", 0, 10], ["Up to 20", 0, 20], ["Up to 45", 0, 45], ["Up to 1 hour", 0, 60], ["1 to 3 hours", 60, 180], ["Over 3 hours", 180, 0]];
+  const WORK = ["dsa", "web-dev", "programming", "system-design", "aptitude", "ai-ml", "career", "math-science"];
+  const PAGE = 8;
+  let info = "", videos = [], byId = new Map(), goals = [], len = store.get("len", [0, 60]), shorts = store.get("shorts", false), turn = 0;
+  const groupsOf = new Map();   // goal -> promise of groups
+
+  const live = (v) => v && !v.gone && v.status !== "completed" && v.status !== "archived";
+  const started = (v) => v.pos >= 30;   // a video opened by accident is not "in progress"
+  const isShort = (v) => v.s > 0 && v.s <= 60;
+  const fits = (v) => (shorts || !isShort(v)) && (len[0] || len[1] ? v.s > 0 && v.s >= len[0] * 60 && (!len[1] || v.s <= len[1] * 60) : true);
+  const clock = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(Math.floor(s) % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+  const goHash = (k, v) => { location.hash = k ? k + "=" + encodeURIComponent(v) : ""; };
+
+  let toastT = 0;
+  function toast(text, undo) {
+    const t = $("toast"); clearTimeout(toastT);
+    t.replaceChildren(mk("span", { textContent: text }), undo ? mk("button", { type: "button", textContent: "Undo", onclick: () => { t.hidden = true; undo(); } }) : null || "");
+    t.hidden = false; toastT = setTimeout(() => { t.hidden = true; }, 6000);
+  }
+  const failed = (e) => toast("Not saved: " + e.message);
+  async function setStatus(v, status, said) {
+    const old = v.status;
+    try { await api("/api/vidura/item", { item_id: v.id, status }); } catch (e) { return failed(e); }
+    v.status = status; render();
+    if (said) toast(said, () => setStatus(v, old));
+  }
+
+  // ---------------------------------------------------------------- cards
+  function card(v, goal) {
+    const img = mk("img", { loading: "lazy", alt: "", src: `https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg` });
+    const box = mk("article", { className: "card" });
+    // YouTube answers with a 120 px grey picture when a video no longer exists
+    img.onload = () => { if (img.naturalWidth === 120) { v.gone = true; box.remove(); } };
+    const label = `${v.title}${v.s ? ", " + clock(v.s) : ""}`;
+    box.append(
+      mk("button", { type: "button", className: "shot", "aria-label": "Play " + label, onclick: () => play(v, goal) }, img,
+        mk("span", { className: "len", textContent: started(v) && v.s ? `${clock(v.pos)} of ${clock(v.s)}` : v.s ? clock(v.s) : "length unknown" }),
+        started(v) && v.s ? mk("span", { className: "done", style: `width:${Math.min(100, (v.pos / v.s) * 100)}%` }) : null),
+      mk("h3", {}, mk("a", { href: "https://www.youtube.com/watch?v=" + v.yt, textContent: v.title, title: v.title, onclick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); play(v, goal); } })),
+      v.channel ? mk("button", { type: "button", className: "who", textContent: v.channel, title: "All saved videos from " + v.channel, onclick: () => goHash("channel", v.channel) }) : "",
+      mk("div", { className: "acts" },
+        mk("button", { type: "button", className: "link", textContent: "Watched", onclick: () => setStatus(v, "completed", "Marked as watched.") }),
+        goal ? mk("button", { type: "button", className: "link", textContent: "Not for this goal", onclick: () => reject(v, goal) })
+          : mk("button", { type: "button", className: "link", textContent: "Hide", onclick: () => setStatus(v, "archived", "Hidden from the feed.") })));
+    return box;
+  }
+  async function reject(v, goal, undo) {
+    try { await api("/api/vidura/home/reject", { goal, item_id: v.id, undo: !!undo }); } catch (e) { return failed(e); }
+    groupsOf.delete(goal); render();
+    if (!undo) toast("Removed from this goal.", () => reject(v, goal, true));
+  }
+  function grid(list, goal, first = PAGE) {
+    const g = mk("div", { className: "grid" }), wrap = mk("div", {}, g);
+    let n = 0;
+    const more = mk("button", { type: "button", className: "btn more", onclick: () => add(24) });
+    const add = (k) => { g.append(...list.slice(n, n + k).map((v) => card(v, goal))); n += k; more.textContent = `Show more (${list.length - n} left)`; more.hidden = n >= list.length; };
+    add(first); wrap.append(more); return wrap;
+  }
+  const head = (title, note) => mk("div", { className: "sec-head" }, mk("h2", { textContent: title }), note ? mk("p", { className: "note", textContent: note }) : null);
+  const setLen = (l) => { len = l; store.set("len", l); render(); };
+  function lengthNote(all, shown) {   // never hide something without saying so
+    const n = all.length - shown.length;
+    return n > 0 ? mk("button", { type: "button", className: "link", textContent: `${n} more of another length: show all`, onclick: () => { if (all.some(isShort)) { shorts = true; store.set("shorts", true); } setLen([0, 0]); } }) : null;
+  }
+  const ytSearch = (goal) => mk("a", { className: "btn", target: "_blank", rel: "noopener", href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(goal), textContent: "Search YouTube for " + goal });
+
+  // ---------------------------------------------------------------- goals
+  const goalData = (goal) => { if (!groupsOf.has(goal)) groupsOf.set(goal, api("/api/vidura/home/goal", { goal }).catch((e) => ({ error: e.message, groups: [] }))); return groupsOf.get(goal); };
+  const picked = new Map();   // goal -> chosen sub-topic
+  function goalSection(goal) {
+    const sec = mk("section", { className: "sec" }, head(goal, "Sorting your saved videos…"), mk("div", { className: "grid" }, ...Array.from({ length: 4 }, () => mk("div", { className: "ghost" }))));
+    const mine = turn;
+    goalData(goal).then((d) => {
+      if (mine !== turn) return;
+      if (d.error) {
+        groupsOf.delete(goal);
+        return sec.replaceChildren(head(goal), mk("div", { className: "empty" }, mk("p", { textContent: "Could not sort this goal: " + d.error }), mk("button", { type: "button", className: "btn", textContent: "Try again", onclick: render })));
+      }
+      const groups = d.groups.map((g) => ({ name: g.name, all: g.ids.map((i) => byId.get(i)).filter((v) => live(v) && !started(v)) })).filter((g) => g.all.length);
+      const all = groups.flatMap((g) => g.all), shown = all.filter(fits);
+      if (!all.length) return sec.replaceChildren(head(goal), mk("div", { className: "empty" }, mk("p", { textContent: groups.length || !d.groups.length ? "No saved videos fit this goal." : "Everything that fits this goal is watched or under Continue." }), ytSearch(goal)));
+      const parts = [head(goal, `${shown.length} of ${all.length} saved videos` + (d.by === "local" ? " · closest matches only, the online check did not answer" : ""))];
+      const open = groups.map((g) => ({ ...g, fit: g.all.filter(fits) })).filter((g) => g.fit.length);
+      const cur = open.find((g) => g.name === picked.get(goal));
+      if (open.length > 1 && shown.length > 6) {
+        const pill = (name, n, on) => mk("button", { type: "button", className: "chip", "aria-pressed": String(on), onclick: () => { picked.set(goal, name); render(true); } }, name || "All", " ", mk("small", { textContent: n }));
+        parts.push(mk("div", { className: "chips subs", role: "group", "aria-label": "Parts of " + goal }, pill("", shown.length, !cur), ...open.map((g) => pill(g.name, g.fit.length, g === cur))));
+      }
+      if (shown.length) parts.push(grid(cur ? cur.fit : shown, goal));
+      else parts.push(mk("div", { className: "empty" }, mk("p", { textContent: "None of them have this length." })));
+      const foot = mk("div", { className: "acts more" }, lengthNote(all, shown), all.length < 6 ? ytSearch(goal) : null);
+      if (foot.childNodes.length) parts.push(foot);
+      sec.replaceChildren(...parts);
+    });
+    return sec;
+  }
+
+  // ---------------------------------------------------------------- views
+  // A different handful each day, the same all day: no endless reshuffling.
+  const daily = (v) => { let h = 7; for (const c of new Date().toDateString() + v.yt) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
+  function home() {
+    const out = [];
+    const cont = videos.filter((v) => live(v) && started(v)).sort((a, b) => b.seen_at - a.seen_at);
+    if (cont.length) out.push(mk("section", { className: "sec" }, head("Continue"), grid(cont, "", 4)));
+    if (!goals.length) out.push(mk("div", { className: "empty sec" }, mk("p", { textContent: "No goals today. Add one above, for example “percentages for aptitude”, and your saved videos are sorted for it." })));
+    for (const g of goals) out.push(goalSection(g.text));
+    const other = videos.filter((v) => live(v) && !started(v) && WORK.includes(v.topic) && v.s >= 180 && fits(v)).sort((a, b) => daily(a) - daily(b)).slice(0, 4);
+    if (other.length) out.push(mk("section", { className: "sec" }, head("From your other learning topics", "Four a day"), grid(other)));
+    const n = new Map(); for (const v of videos) if (live(v) && fits(v)) n.set(v.topic || "no topic", (n.get(v.topic || "no topic") || 0) + 1);
+    const chip = (t) => mk("button", { type: "button", className: "chip", onclick: () => goHash("topic", t) }, t.replace(/-/g, " ") + " ", mk("small", { textContent: n.get(t) }));
+    const names = [...n.keys()].sort((a, b) => n.get(b) - n.get(a));
+    out.push(mk("section", { className: "sec" }, head("Browse everything you saved", info),
+      mk("div", { className: "chips subs" }, ...names.filter((t) => WORK.includes(t)).map(chip)), mk("div", { className: "chips" }, ...names.filter((t) => !WORK.includes(t)).map(chip))));
+    return out;
+  }
+  function listView(title, all) {
+    const shown = all.filter(fits);
+    return [mk("section", { className: "sec" }, mk("a", { className: "plain", href: "#", textContent: "Back to the feed" }), head(title, `${shown.length} videos`),
+      shown.length ? grid(shown, "", 24) : mk("div", { className: "empty" }, mk("p", { textContent: "Nothing of this length." })), mk("div", { className: "acts more" }, lengthNote(all, shown)))];
+  }
+  async function searchView(q) {
+    const low = q.toLowerCase(), words = videos.filter((v) => live(v) && (v.title + " " + v.channel).toLowerCase().includes(low));
+    let near = [], note = "";
+    try { near = (await api("/api/vidura/semantic/search?k=60&q=" + encodeURIComponent(q))).items.filter((i) => i.score >= 0.55).map((i) => byId.get(i.id)).filter(live); }
+    catch (_) { note = " (exact words only: the local model is not running)"; }
+    return listView(`Results for “${q}”${note}`, [...new Set([...words, ...near])]);
+  }
+  async function render(keepScroll) {
+    const mine = ++turn, y = scrollY;
+    $("lengths").replaceChildren(...LENGTHS.map(([t, a, b]) => mk("button", { type: "button", className: "chip", "aria-pressed": String(len[0] === a && len[1] === b), textContent: t, onclick: () => { $("mins").value = ""; setLen([a, b]); } })));
+    $("shorts").checked = shorts;
+    if (!LENGTHS.some(([, a, b]) => len[0] === a && len[1] === b)) $("mins").value = len[1];
+    $("goals").replaceChildren(...goals.map((g) => mk("span", { className: "goal" }, mk("button", { type: "button", textContent: g.text, title: "Go to this goal", onclick: () => { if (location.hash) goHash(); setTimeout(() => [...document.querySelectorAll(".sec h2")].find((h) => h.textContent === g.text)?.scrollIntoView({ block: "center" }), 50); } }),
+      g.id ? mk("button", { type: "button", textContent: "✕", "aria-label": "Remove goal " + g.text, onclick: async () => { try { await api("/api/focus/remove", { id: g.id, source: "vidura" }); await loadGoals(); } catch (e) { failed(e); } } }) : null)));
+    const [k, raw] = location.hash.slice(1).split(/=(.*)/s); let v = ""; try { v = decodeURIComponent(raw || ""); } catch (_) {}
+    if (k !== "q") $("q").value = "";
+    const view = k === "topic" ? listView(v.replace(/-/g, " "), videos.filter((x) => live(x) && (x.topic || "no topic") === v))
+      : k === "channel" ? listView(v, videos.filter((x) => live(x) && x.channel === v))
+      : k === "q" && v ? ($("q").value = v, await searchView(v)) : home();
+    if (mine !== turn) return;
+    $("feed").replaceChildren(...view);
+    if (keepScroll !== false) scrollTo(0, y);
+  }
+
+  // --------------------------------------------------------------- player
+  let now = null;   // { v, t, saved, frame }
+  let asked = 0;
+  async function play(v, goal) {
+    const mine = ++asked;
+    const may = await api("/api/vidura/home/may_play", {}).catch(() => ({}));
+    if (mine !== asked) return;
+    if (may.blocked) {
+      const till = may.until ? " until " + new Date(may.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+      return toast(`Not played: today's sealed plan blocks YouTube${till}. Change it in today's plan, or pause Dhriti.`);
+    }
+    const start = started(v) && (!v.s || v.pos < v.s - 20) ? v.pos : 0;
+    const frame = mk("iframe", { allow: "autoplay; encrypted-media; fullscreen; picture-in-picture", allowFullscreen: true, title: v.title, referrerPolicy: "strict-origin-when-cross-origin",
+      src: `https://www.youtube-nocookie.com/embed/${v.yt}?autoplay=1&rel=0&enablejsapi=1&start=${start}&origin=${encodeURIComponent(location.origin)}` });
+    now = { v, goal, t: start, saved: start, frame, played: 0, check: may.watch_check };
+    frame.onload = () => frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+    $("p-frame").replaceChildren(frame);
+    $("p-title").textContent = v.title;
+    $("p-meta").textContent = [v.channel, v.s ? clock(v.s) : ""].filter(Boolean).join(" · ");
+    $("p-msg").textContent = start ? `Continues from ${clock(start)}.` : "";
+    const shut = () => $("player").close();
+    $("p-acts").replaceChildren(
+      mk("button", { type: "button", className: "btn", textContent: "Watched", onclick: () => { now = null; shut(); setStatus(v, "completed", "Marked as watched."); } }),
+      goal ? mk("button", { type: "button", className: "btn", textContent: "Not for this goal", onclick: () => { shut(); reject(v, goal); } }) : "",
+      mk("a", { className: "btn", target: "_blank", rel: "noopener", href: `https://www.youtube.com/watch?v=${v.yt}${start ? "&t=" + start + "s" : ""}`, textContent: "Open on YouTube", onclick: () => setTimeout(shut, 0) }),
+      mk("button", { type: "button", className: "btn", textContent: "Close", onclick: shut }));
+    if (!$("player").open) $("player").showModal();
+  }
+  function save() {
+    if (!now || Math.abs(now.t - now.saved) < 5) return;
+    const { v } = now, s = Math.floor(now.t); now.saved = now.t; v.pos = s; v.seen_at = Date.now() / 1000;
+    api("/api/vidura/home/progress", { item_id: v.id, seconds: s }).catch(() => { $("p-msg").textContent = "Your place is not being saved: Dhriti did not answer."; });
+  }
+  // Videos opened from a goal are on focus. The rest is judged like watching on YouTube.
+  async function count() {
+    if (!now || now.goal || now.played < 20 || !now.check || now.check === "off") return;
+    const me = now, seconds = Math.round(me.played); me.played = 0;
+    const r = await api("/api/focus/judge", { text: me.v.title + (me.v.channel ? " — channel: " + me.v.channel : ""), title: me.v.title, kind: "youtube", surface: "youtube", seconds, source: "vidura" }).catch(() => null);
+    if (now !== me || !r || r.action !== "remind" || !["on", "always"].includes(me.check)) return;
+    me.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*");
+    const again = () => me.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*");
+    const act = (label, path, body) => mk("button", { type: "button", className: "btn", textContent: label, onclick: async (e) => {
+      try { await api(path, body); } catch (err) { $("p-msg").textContent = err.message; return; }
+      e.target.parentNode.remove(); $("p-msg").textContent = ""; again();
+    } });
+    $("p-msg").textContent = `Paused: ${r.tracker.off_since_grant_min} minutes of videos outside today's goals (your limit is ${r.tracker.limit_min}). ${r.why || ""}`;
+    if (!$("p-acts").querySelector(".offf")) $("p-acts").prepend(mk("div", { className: "acts offf" },
+      act("10 more minutes", "/api/focus/grant", { surface: "youtube", minutes: 10, source: "vidura" }),
+      act("This is on focus", "/api/focus/correct", { text_sha256: r.text_sha256, on_focus: true, source: "vidura" })));
+  }
+  addEventListener("message", (e) => {
+    if (!now || e.source !== now.frame.contentWindow || !/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
+    let d; try { d = JSON.parse(e.data); } catch (_) { return; }
+    if (d.event === "onError") { $("p-msg").textContent = "YouTube does not let this video play here. Use Open on YouTube."; return; }
+    if (d.info && typeof d.info.currentTime === "number") { const step = d.info.currentTime - now.t; if (step > 0 && step < 5) now.played += step; now.t = d.info.currentTime; count(); if (now.t - now.saved >= 15) save(); }
+    if (d.info && d.info.playerState === 0) $("p-msg").textContent = "The video has ended.";
+  });
+  $("player").addEventListener("close", () => { const was = now; save(); now = null; $("p-frame").replaceChildren(); if (was) render(); });
+  $("player").addEventListener("click", (e) => { if (e.target === $("player")) $("player").close(); });
+  addEventListener("pagehide", save);
+
+  // --------------------------------------------------------------- wiring
+  async function loadGoals() { goals = (await api("/api/vidura/home")).goals; render(); }
+  $("search").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); goHash(q ? "q" : "", q); });
+  $("q").addEventListener("search", () => { if (!$("q").value && location.hash.startsWith("#q=")) goHash(); });
+  $("have").addEventListener("submit", (e) => { e.preventDefault(); const m = Number($("mins").value); if (m >= 1) setLen([0, Math.round(m)]); });
+  $("mins").addEventListener("change", () => { const m = Number($("mins").value); if (m >= 1 && m !== len[1]) setLen([0, Math.round(m)]); });
+  $("shorts").addEventListener("change", (e) => { shorts = e.target.checked; store.set("shorts", shorts); render(); });
+  $("add-goal").addEventListener("submit", async (e) => {
+    e.preventDefault(); const t = $("goal").value.trim(); if (!t) return;
+    try { await api("/api/focus/add", { text: t, source: "vidura" }); $("goal").value = ""; if (location.hash) goHash(); await loadGoals(); } catch (err) { failed(err); }
+  });
+  addEventListener("hashchange", () => { render(false); scrollTo(0, 0); });
+  // goals changed in the popup or on the tester page show up when you come back
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden || now) return;
+    try { const g = (await api("/api/vidura/home")).goals; if (JSON.stringify(g) !== JSON.stringify(goals)) { goals = g; render(); } } catch (_) {}
+  });
+  api("/api/vidura/home").then((d) => {
+    info = [d.last_saved ? "Last synced " + new Date(d.last_saved).toLocaleDateString([], { day: "numeric", month: "long" }) : "", d.hidden ? d.hidden + " hidden by your block list" : "", "topics are a model's guess"].filter(Boolean).join(" · ");
+    videos = d.videos; byId = new Map(videos.map((v) => [v.id, v])); goals = d.goals; return render(); })
+    .catch((e) => $("feed").replaceChildren(mk("div", { className: "empty" }, mk("p", { textContent: "Your library could not be loaded: " + e.message }), mk("button", { type: "button", className: "btn", textContent: "Try again", onclick: () => location.reload() }))));
+})();

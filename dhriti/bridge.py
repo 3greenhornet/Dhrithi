@@ -220,6 +220,61 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return self._send(500, {"error": str(e)})
         return self._send(404, {"error": "unknown endpoint"})
 
+    def _vidura_home(self, path, payload):
+        """The video feed (dashboard/vidura.html)."""
+        from . import vidura_home as vh
+        from .constants import DB_VIDURA_PATH
+        from .focus import DEFAULT_ENV_FILE, FocusJudge
+        from .semantic import SidecarClient, SidecarUnavailable
+        from . import blocklist
+        from .intent import BLOCK_WORDS
+        home = self.home or Path.home() / ".dhriti"
+        tester = self._tester_store().load()
+        paused = tester.get("master") == "paused"
+        level = lambda f: tester["features"].get(f, "on")
+        listed = blocklist.load(home)
+        words = BLOCK_WORDS + listed["words"] if level("block_list") != "off" else []
+        try:
+            if path == "/api/vidura/home":
+                judge = FocusJudge(home, db=self._main_db())
+                goals = judge.store.day()["goals"]
+                own = {g["text"].lower() for g in goals}
+                goals = [{"id": g["id"], "text": g["text"]} for g in goals] + [
+                    {"id": "", "text": a} for a in dict.fromkeys(judge.anchors()) if a.lower() not in own]
+                everything = vh.catalogue(DB_VIDURA_PATH) if DB_VIDURA_PATH.exists() else []
+                videos = vh.drop_listed(everything, words)
+                return self._send(200, {"ok": True, "goals": goals, "videos": videos, "hidden": len(everything) - len(videos),
+                                        "last_saved": vh.last_saved(DB_VIDURA_PATH) if everything else ""})
+            if path == "/api/vidura/home/may_play":
+                # playing here must not be a way around a plan that blocks YouTube
+                pol = self.state.snapshot()["policy"] or {}
+                sb, own = level("site_blocking"), tester["blocklist"]     # same rule as domainsToBlock in background.js
+                domains = [] if paused or not (sb == "always" or (sb == "on" and pol.get("enforce"))) else (
+                    (pol.get("blocked_domains") or [] if pol.get("enforce") else []) + own["domains"])
+                blocked = any(str(d).lower().endswith("youtube.com") for d in domains if d not in own["never"])
+                return self._send(200, {"ok": True, "blocked": blocked, "until": pol.get("expires_at") if blocked else None,
+                                        "watch_check": "off" if paused else level("youtube_rabbit_hole")})
+            if path == "/api/vidura/home/goal":
+                from .focus import FocusStore
+                env = FocusStore(home).day()["llm"].get("env_file", DEFAULT_ENV_FILE)
+                ask = (lambda g, v: vh.ask_groups(env, g, v)) if level("llm_judge") == "on" else None
+                return self._send(200, vh.goal_groups(DB_VIDURA_PATH, SidecarClient(home, timeout=40), str(payload.get("goal", ""))[:200], ask, words))
+            if path == "/api/vidura/home/progress":
+                vh.save_progress(DB_VIDURA_PATH, str(payload.get("item_id", "")), int(payload.get("seconds") or 0))
+                return self._send(200, {"ok": True})
+            if path == "/api/vidura/home/reject":
+                vh.reject(DB_VIDURA_PATH, payload.get("goal", ""), str(payload.get("item_id", "")), bool(payload.get("undo")))
+                return self._send(200, {"ok": True})
+        except SidecarUnavailable as e:
+            return self._send(503, {"error": "the local model is not running: " + str(e)})
+        except KeyError:
+            return self._send(404, {"error": "no such video"})
+        except (ValueError, TypeError) as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+        return self._send(404, {"error": "unknown endpoint"})
+
     def _intent_route(self, method, path, payload):
         import datetime as _dt
         from .intent import IntentService, classify_library
@@ -390,6 +445,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
+        if path in ("/vidura", "/vidura/"):
+            return True   # the video feed page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
         if path.startswith("/api/chat/") or path.startswith("/api/intent/") or path.startswith("/api/youtube/") or path.startswith("/api/focus"):
@@ -666,6 +723,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
             self._send(200, snap["policy"] or {
                 "enforce": False, "reason": "no active policy (dormant)"})
+        elif path in ("/vidura", "/vidura/"):
+            self._send_bytes(200, (dashboard_dir / "vidura.html").read_bytes(), "text/html; charset=utf-8")
+            return
+        elif path == "/api/vidura/home":
+            self._vidura_home(path, {})
+            return
         elif path == "/api/vidura/search":
             qs = parse_qs(urlparse(self.path).query)
             q = qs.get("q", [""])[0]
@@ -1071,6 +1134,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(500, {"error": str(e)})
             return
 
+        elif path.startswith("/api/vidura/home/"):
+            self._vidura_home(path, payload)
+            return
         elif path == "/api/vidura/semantic/index":
             from .constants import DB_VIDURA_PATH
             from .semantic import SidecarClient

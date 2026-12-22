@@ -1,0 +1,185 @@
+"""The Vidura home feed: the operator's saved videos, arranged around today's goals.
+
+- catalogue(): every saved video once, small enough for the page to filter by
+  length and topic without asking again.
+- goal_groups(): saved videos for one goal in sub-topics. Embeddings pick the
+  candidates; embeddings alone also bring look-alikes (a game video for "spring
+  boot"), so the online model named on the tester page drops those and names the
+  groups. It is sent the goal and the candidates' titles, nothing else. The answer
+  is kept, so a goal costs one call. Without it: the closest matches, ungrouped.
+- progress and "not for this goal" are the operator's own marks.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import time
+import urllib.request
+from pathlib import Path
+from typing import Callable, Dict, List, Optional
+
+from . import vidura_semantic as vs
+
+CANDIDATES = 70
+LOCAL_FLOOR = 0.62       # without the online model: weaker matches are mostly look-alikes
+GOAL_TTL = 14 * 86400
+
+
+def _conn(db_path: Path) -> sqlite3.Connection:
+    c = sqlite3.connect(str(db_path), timeout=10)
+    c.row_factory = sqlite3.Row
+    c.executescript(
+        "CREATE TABLE IF NOT EXISTS item_progress (item_id TEXT PRIMARY KEY, pos_s INTEGER, updated_at REAL);"
+        "CREATE TABLE IF NOT EXISTS goal_pick (goal TEXT PRIMARY KEY, library INTEGER, by TEXT, groups_json TEXT, created_at REAL);"
+        "CREATE TABLE IF NOT EXISTS goal_reject (goal TEXT, item_id TEXT, PRIMARY KEY (goal, item_id));")
+    return c
+
+
+def _key(goal: str) -> str:
+    return " ".join(str(goal or "").lower().split())[:200]
+
+
+def catalogue(db_path: Path) -> List[dict]:
+    with _conn(db_path) as c:
+        rows = c.execute(
+            "SELECT i.id, i.external_id AS yt, i.title, i.description, i.duration_s, i.facet_domain, i.status, p.pos_s, p.updated_at "
+            "FROM content_item i LEFT JOIN item_progress p ON p.item_id = i.id "
+            "WHERE i.source LIKE 'youtube%' AND length(i.external_id) = 11 "
+            "ORDER BY (i.source = 'youtube_watch_later') DESC, i.rowid").fetchall()
+    out, seen = [], set()
+    for r in rows:
+        if r["yt"] in seen or r["title"] in ("[Private video]", "[Deleted video]", "Private video", "Deleted video"):
+            continue
+        seen.add(r["yt"])
+        ch = re.match(r"channel: (.+?)\.?\s*$", (r["description"] or "").split("\n")[0])
+        out.append({"id": r["id"], "yt": r["yt"], "title": r["title"], "channel": ch.group(1) if ch else "",
+                    "s": int(r["duration_s"] or 0), "topic": r["facet_domain"] or "", "status": r["status"] or "unopened",
+                    "pos": int(r["pos_s"] or 0), "seen_at": r["updated_at"] or 0})
+    return out
+
+
+_hidden_cache: Dict[tuple, set] = {}
+
+
+def drop_listed(videos: List[dict], words: List[str]) -> List[dict]:
+    """Without the videos whose title or channel holds a listed word (whole words)."""
+    from .intent import _squeeze, clean_query
+    if not words or not videos:
+        return videos
+    key = (hash(tuple(words)), hash(tuple(v["yt"] for v in videos)))
+    if key not in _hidden_cache:
+        ks = [" " + " ".join(_squeeze(x) for x in clean_query(w).split()) + " " for w in words]
+        ks = [k for k in ks if k.strip()]
+        bad = set()
+        for v in videos:
+            t = " " + " ".join(_squeeze(x) for x in clean_query(v["title"] + " " + v["channel"]).replace("?", "").split()) + " "
+            if any(k in t for k in ks):
+                bad.add(v["yt"])
+        _hidden_cache.clear()
+        _hidden_cache[key] = bad
+    return [v for v in videos if v["yt"] not in _hidden_cache[key]]
+
+
+def last_saved(db_path: Path) -> str:
+    with _conn(db_path) as c:
+        return c.execute("SELECT max(saved_at) FROM content_item WHERE source LIKE 'youtube%'").fetchone()[0] or ""
+
+
+def save_progress(db_path: Path, item_id: str, seconds: int) -> None:
+    with _conn(db_path) as c:
+        if not c.execute("SELECT 1 FROM content_item WHERE id=?", (item_id,)).fetchone():
+            raise KeyError(item_id)
+        c.execute("INSERT OR REPLACE INTO item_progress VALUES (?,?,?)", (item_id, max(0, int(seconds)), time.time()))
+        c.execute("UPDATE content_item SET status='in_progress' WHERE id=? AND status='unopened'", (item_id,))
+
+
+def reject(db_path: Path, goal: str, item_id: str, undo: bool = False) -> None:
+    with _conn(db_path) as c:
+        if undo:
+            c.execute("DELETE FROM goal_reject WHERE goal=? AND item_id=?", (_key(goal), item_id))
+        else:
+            c.execute("INSERT OR IGNORE INTO goal_reject VALUES (?,?)", (_key(goal), item_id))
+
+
+def _parse_groups(text: str, n: int) -> Optional[List[dict]]:
+    """The model's answer as [{name, idx}], numbers checked and used once. None = unusable."""
+    try:
+        d = json.loads(text[text.index("{"):text.rindex("}") + 1])
+        raw = d["groups"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(raw, list):
+        return None
+    out, used = [], set()
+    for g in raw[:8]:
+        if not isinstance(g, dict):
+            continue
+        idx = []
+        for i in g.get("videos") or []:
+            if isinstance(i, int) and 1 <= i <= n and i not in used:
+                used.add(i); idx.append(i - 1)
+        name = " ".join(str(g.get("name") or "").split())[:40]
+        if idx and name:
+            out.append({"name": name, "idx": idx})
+    return out
+
+
+def ask_groups(env_file: str, goal: str, videos: List[dict], timeout: float = 25.0) -> Optional[dict]:
+    from .focus import PROVIDERS, _env_keys, _ssl_ctx
+    keys = _env_keys(env_file)
+    lines = "\n".join(f"{i}. {v['title'][:110]} | {v['channel'][:30]} | {max(1, round(v['s'] / 60))} min" for i, v in enumerate(videos, 1))
+    prompt = (
+        f"Someone's goal today: {goal}\n\nVideos they saved:\n{lines}\n\n"
+        "Pick only the videos that genuinely help with this goal: they teach it, a part of it, or a direct prerequisite. "
+        "Leave out jokes, memes, music, gaming, motivation and anything that merely shares a word. Picking few or none is fine.\n"
+        "Put the picked ones in 1 to 6 sub-topics with short plain names (2-4 words), most useful first, "
+        "and within each the best starting point first. Each number at most once.\n"
+        'Reply with JSON only: {"groups": [{"name": "...", "videos": [3, 1]}]}')
+    for k, url, model in PROVIDERS:
+        if not keys.get(k):
+            continue
+        payload = {"model": model, "temperature": 0, "max_tokens": 3000, "messages": [{"role": "user", "content": prompt}]}
+        if "gpt-oss" in model:
+            payload["reasoning_effort"] = "low"
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST", headers={
+            "Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as r:
+                groups = _parse_groups(json.loads(r.read())["choices"][0]["message"]["content"], len(videos))
+        except Exception:
+            continue
+        if groups is not None:
+            return {"by": k.split("_")[0].lower(), "groups": groups}
+    return None
+
+
+def goal_groups(db_path: Path, client, goal: str, ask: Optional[Callable] = None, words: Optional[List[str]] = None) -> Dict:
+    """Groups of item ids for one goal. `ask(goal, videos)` is the online model, or None."""
+    key = _key(goal)
+    if not key:
+        raise ValueError("goal is empty")
+    videos = {v["id"]: v for v in drop_listed(catalogue(db_path), words or [])}
+    with _conn(db_path) as c:
+        rejected = {r[0] for r in c.execute("SELECT item_id FROM goal_reject WHERE goal=?", (key,))}
+        kept = c.execute("SELECT * FROM goal_pick WHERE goal=?", (key,)).fetchone()
+    if kept and kept["library"] == len(videos) and time.time() - kept["created_at"] < GOAL_TTL:
+        by, groups = kept["by"], json.loads(kept["groups_json"])
+    else:
+        m = vs._matrix(db_path)
+        if not len(m):
+            raise vs.SidecarUnavailable("library not indexed yet")
+        hits = m.topk(client.embed([goal], kind="query")[0], CANDIDATES, set(videos))
+        cand = [videos[i] for i, _ in hits]
+        res = ask(goal, cand) if ask and cand else None
+        if res:
+            by = res["by"]
+            groups = [{"name": g["name"], "ids": [cand[i]["id"] for i in g["idx"]]} for g in res["groups"]]
+            with _conn(db_path) as c:
+                c.execute("INSERT OR REPLACE INTO goal_pick VALUES (?,?,?,?,?)", (key, len(videos), by, json.dumps(groups), time.time()))
+        else:
+            by = "local"
+            ids = [i for i, s in hits if s >= LOCAL_FLOOR]
+            groups = [{"name": "Closest matches", "ids": ids}] if ids else []
+    groups = [{"name": g["name"], "ids": [i for i in g["ids"] if i in videos and i not in rejected]} for g in groups]
+    return {"ok": True, "goal": goal, "by": by, "groups": [g for g in groups if g["ids"]]}

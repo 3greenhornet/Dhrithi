@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "incognito": "split",
   "name": "Dhriti Wall",
   "version": "0.7.0",
   "description": "Local commitment enforcement. The wall does not respond. Your own contract is the only voice. Requires the Dhriti daemon.",
@@ -9,6 +10,7 @@
     "tabs",
     "alarms",
     "webRequest",
+    "webNavigation",
     "scripting",
     "nativeMessaging"
   ],
