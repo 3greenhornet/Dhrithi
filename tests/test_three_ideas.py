@@ -142,6 +142,15 @@ class Lot:
         return self.rows
 
 
+class TestListedDigits(unittest.TestCase):
+    def test_a_listed_word_with_digits_is_recognised_as_written(self):
+        """Found by the first self-check on the operator's own list."""
+        from dhriti.intent import disguised_hit
+        self.assertEqual(disguised_hit("Best Zq77 clips", ["zq77"]), "zq77")
+        for harmless in ("zq771 manual", "azq77", "zq 7", "77"):
+            self.assertIsNone(disguised_hit(harmless, ["zq77"]), harmless)
+
+
 class TestRoutes(unittest.TestCase):
     def test_every_address_the_pages_use_is_answered(self):
         """A button once called an address nobody answered."""

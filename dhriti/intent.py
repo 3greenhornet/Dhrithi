@@ -116,6 +116,10 @@ def risky_hit(q: str, words: List[str]) -> Optional[str]:
 
 def disguised_hit(q: str, extra_words: Optional[List[str]] = None) -> Optional[str]:
     extra = [w.lower() for w in (extra_words or []) if w]
+    # a listed word that really contains digits: as written, before digits are read as letters
+    for w in extra:
+        if re.search(r"\d", w) and re.search(r"(?<![a-z0-9])" + re.escape(w.strip()) + r"(?![a-z0-9])", q.lower()):
+            return w
     phrases = [w for w in extra if " " in w.strip()]
     if phrases:
         hit = risky_hit(q, phrases)
