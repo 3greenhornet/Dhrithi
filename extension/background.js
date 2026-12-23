@@ -620,7 +620,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (next) {
         try {
           const rules = await chrome.declarativeNetRequest.getDynamicRules();
-          const ruleIds = rules.map(r => r.id);
+          // the locked ones (image search, your list, its words) are never taken out, not even for a moment
+          const ruleIds = rules.map(r => r.id).filter((id) => !(id >= 9000 && id < 9100) && !(id >= 9500 && id < 9900) && id < 20000);
           if (ruleIds.length) await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ruleIds });
         } catch (_) {}
         applyImageRules().catch(() => {});   // the image block survives a pause
@@ -874,9 +875,11 @@ if (chrome.omnibox) {
   });
 }
 
-chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.url || changeInfo.title) {
-    postEvent(changeInfo.url || "", changeInfo.title || "", tabId);
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if ((changeInfo.url || changeInfo.title) && !tab.incognito) {      // private windows go into no log
+    // the log never holds what was searched: a search page's title repeats it, its address carries it
+    const search = !!searchQueryOf(tab.url || "") || /[?&](q|query|search|search_query|text|p)=/.test(tab.url || "");
+    postEvent((changeInfo.url || "").replace(/#.*$/, "").replace(/\?(.*)$/, (_, q) => { const v = new URLSearchParams(q).get("v"); return v ? "?v=" + v : ""; }), search ? "" : changeInfo.title || "", tabId);
   }
 });
 
@@ -973,6 +976,15 @@ async function browserCheck() {
   else {
     let open = 0; for (const s of sites) if (!await stopped("https://" + s + "/")) open++;
     put("list", open ? "bad" : "ok", open ? `${open} of ${sites.length} listed sites are not blocked` : `${sites.length} of ${sites.length} sites are blocked`);
+  }
+  const { dhriti_word_tests: tests = [], dhriti_harmless: fine = [], dhriti_word_state: { refused = 0 } = {} } = await chrome.storage.local.get(["dhriti_word_tests", "dhriti_harmless", "dhriti_word_state"]);
+  if (!lockedOn(t, "block_list")) put("address", "skip", "switched off");
+  else if (!can) put("address", "skip", "this browser cannot test it");
+  else {
+    let open = 0, wrong = 0;
+    for (const u of tests) if (!await stopped(u)) open++;
+    for (const u of fine) if (((await chrome.declarativeNetRequest.testMatchOutcome({ url: u, type: "main_frame" })).matchedRules || []).some((r) => r.ruleId >= WORD_RULE_BASE && r.ruleId < WORD_RULE_BASE + WORD_RULE_MAX)) wrong++;     // a day plan may block YouTube: not a fault
+    put("address", open || wrong || refused || !tests.length ? "bad" : "ok", !tests.length ? "the word rules are not loaded" : open ? `${open} of ${tests.length} test addresses are let through` : refused ? `the browser refused ${refused} of the word rules` : wrong ? `${wrong} harmless test addresses are blocked` : `${tests.length} of ${tests.length} test addresses are blocked, harmless ones pass`);
   }
   if (!lockedOn(t, "image_search_block")) put("images", "skip", "switched off");
   else if (!can) put("images", "skip", "this browser cannot test it");
@@ -1143,11 +1155,14 @@ const blockedQueries = new Map();      // query -> { cid, src }       // queries
 async function wallTab(tabId, label, reason, extra) {
   const qs = new URLSearchParams({ u: label || "", r: reason || "", at: String(Date.now()), ...(extra || {}) });
   const url = chrome.runtime.getURL("blocked.html") + "?" + qs.toString();
+  // at once: without injectImmediately this waits until the page has finished loading, and a heavy
+  // video page stayed open that way (2026-12-24). Not gone after a moment: send the tab there directly.
+  chrome.scripting.executeScript({ target: { tabId }, injectImmediately: true, func: (u) => { window.stop(); location.replace(u); }, args: [url] }).catch(() => {});
+  await new Promise((r) => setTimeout(r, 700));
   try {
-    await chrome.scripting.executeScript({ target: { tabId }, func: (u) => location.replace(u), args: [url] });
-  } catch (_) {
-    try { await chrome.tabs.update(tabId, { url }); } catch (_) {}
-  }
+    const t = await chrome.tabs.get(tabId), at = t.pendingUrl || t.url || "";
+    if (!at.startsWith(chrome.runtime.getURL("blocked.html"))) await chrome.tabs.update(tabId, { url });
+  } catch (_) {}
 }
 // Your block list's words, exactly as listed: no model, and also while paused.
 async function listedHit(t, body) {
@@ -1156,8 +1171,8 @@ async function listedHit(t, body) {
   try {
     const r = await fetch(base + "/api/intent/listed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
-    return r.ok && j.verdict === "block" ? j.reason : "";
-  } catch (_) { return ""; }
+    return !r.ok ? null : j.verdict === "block" ? j.reason : "";
+  } catch (_) { return null; }
 }
 // A listed word in a site's name: walled as soon as the page starts to load.
 const cleanHosts = new Map();   // host -> time it was found clean
@@ -1168,7 +1183,8 @@ chrome.webNavigation.onCommitted.addListener(async (d) => {
   const { dhriti_ok_sites: fine = [] } = await chrome.storage.local.get("dhriti_ok_sites");
   if (hostIn(host, fine)) return;
   const hit = await listedHit(await getTester(), { host });
-  if (hit) return wallTab(d.tabId, host, "page check · " + hit, { f: "page_check", o: d.url, src: "model" });
+  if (hit === null) return;             // nobody answered: not the same as clean
+  if (hit) return wallTab(d.tabId, "list", WORD_WHY, { f: "word" });
   if (cleanHosts.size > 2000) cleanHosts.clear();
   cleanHosts.set(host, Date.now());
 });
@@ -1404,6 +1420,8 @@ chrome.runtime.onStartup.addListener(() => applyBadSiteRules());
 // dead daemon keeps blocking. The wall never names the site. Locked: the
 // pause does not lift it; turning it off needs the typing lock.
 const LIST_RULE_BASE = 9500, LIST_RULE_MAX = 400;
+const WORD_RULE_BASE = 20000, WORD_RULE_MAX = 900;       // listed words anywhere in an address (dhriti/word_rules.py)
+const WORD_WHY = "your locked list · a word on it is in this address";
 const LIST_WHY = "your locked list · this site is on it";
 const SINK_WHY = "your locked list · you listed this site as a time sink";
 // Dhriti Guard's Windows rules act before the extension's, and the browser then shows
@@ -1441,7 +1459,8 @@ async function applyListRules() {
     const r = await fetch(base + "/api/intent/blocklist_sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (r.ok) {
       const j = await r.json();
-      await chrome.storage.local.set({ dhriti_list_sites: [...(j.sites || []), ...(j.distraction_sites || [])], dhriti_sink_sites: j.distraction_sites || [] });
+      await chrome.storage.local.set({ dhriti_list_sites: [...(j.sites || []), ...(j.distraction_sites || [])], dhriti_sink_sites: j.distraction_sites || [],
+        ...(j.word_rules ? { dhriti_word_rules: j.word_rules, dhriti_word_full: j.word_full || [], dhriti_word_tests: j.word_tests || [], dhriti_harmless: j.harmless || [] } : {}) });
     }
   } catch (_) {}
   const { dhriti_list_sites: list = [], dhriti_sink_sites: sinks = [] } = await chrome.storage.local.get(["dhriti_list_sites", "dhriti_sink_sites"]);
@@ -1456,7 +1475,44 @@ async function applyListRules() {
   let owned = [];
   try { owned = (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id).filter((id) => id >= LIST_RULE_BASE && id < LIST_RULE_BASE + LIST_RULE_MAX); } catch (_) {}
   try { await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: owned, addRules: add }); } catch (e) { console.warn("list rules", e); }
+  await applyWordRules(t, on);
 }
+// The browser itself stops these before anything loads: no page, no waiting, no program needed.
+async function applyWordRules(t, on) {
+  const { dhriti_word_rules: words = [] } = await chrome.storage.local.get("dhriti_word_rules");
+  const skip = [...new Set([...t.never, ...NEVER_BLOCK_FALLBACK])].filter((h) => /^[a-z0-9.-]+$/.test(h));      // AI chats are never walled
+  const wall = { type: "redirect", redirect: { extensionPath: "/blocked.html?f=word&r=" + encodeURIComponent(WORD_WHY) + "&u=list" } };
+  const sig = JSON.stringify([on, skip.sort(), words]);
+  const now = (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id).filter((id) => id >= WORD_RULE_BASE && id < WORD_RULE_BASE + WORD_RULE_MAX);
+  const { dhriti_word_state: was = {} } = await chrome.storage.local.get("dhriti_word_state");
+  if (was.sig === sig && was.count === now.length) return;        // several hundred rules: only touched when something changed
+  const add = [];
+  let refused = Math.max(0, words.length - WORD_RULE_MAX);
+  for (const re of on ? words.slice(0, WORD_RULE_MAX) : []) {
+    if (!(await chrome.declarativeNetRequest.isRegexSupported({ regex: re, isCaseSensitive: false })).isSupported) { refused++; continue; }
+    add.push({ id: WORD_RULE_BASE + add.length, priority: 4, action: wall,
+      condition: { regexFilter: re, isUrlFilterCaseSensitive: false, resourceTypes: ["main_frame"], excludedRequestDomains: skip } });
+  }
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: now, addRules: add });
+  await chrome.storage.local.set({ dhriti_word_state: { sig, count: add.length, refused } });     // the self-check tells what was refused
+}
+// What the browser's rules cannot see: letters written as %68, pages that change their address without
+// loading (YouTube, Reddit, X), and disguised spellings in any site's own search box.
+async function addressCheck(d) {
+  if (d.frameId !== 0 || !/^https?:/.test(d.url)) return;
+  const t = await getTester(), u = new URL(d.url);
+  if (!lockedOn(t, "block_list") || hostIn(u.hostname, t.never.concat(NEVER_BLOCK_FALLBACK))) return;
+  let plain = d.url; for (let i = 0; i < 2; i++) { try { plain = decodeURIComponent(plain.replace(/\+/g, " ")); } catch (_) { break; } }
+  const { dhriti_word_rules: words = [], dhriti_word_full: full = [] } = await chrome.storage.local.get(["dhriti_word_rules", "dhriti_word_full"]);
+  if (words.concat(full).some((re) => new RegExp(re, "i").test(plain))) return wallTab(d.tabId, "list", WORD_WHY, { f: "word" });
+  if (searchQueryOf(d.url)) return;     // checked with the model already
+  for (const k of ["q", "query", "search", "search_query", "keyword", "keywords", "k", "text", "p", "wd", "s", "term"]) {
+    const v = (u.searchParams.get(k) || "").trim();
+    if (v.length > 2 && v.length < 200 && await listedHit(t, { text: v })) return wallTab(d.tabId, "list", WORD_WHY, { f: "word" });
+  }
+}
+chrome.webNavigation.onCommitted.addListener((d) => addressCheck(d).catch(() => {}));
+chrome.webNavigation.onHistoryStateUpdated.addListener((d) => addressCheck(d).catch(() => {}));
 // ---- Timed sites ([timed_sites] in blocklist.txt) -------------------------
 // Visiting one shows timegate.html, which asks how many minutes. Open times and
 // the per-site off switch are kept here, so a stopped daemon never traps anyone.

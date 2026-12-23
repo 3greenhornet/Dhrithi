@@ -302,9 +302,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
         try:
             svc = IntentService(self._main_db(), SidecarClient(home, timeout=8), ledger=self.ledger, home=home)
             if path == "/api/intent/blocklist_sites":
-                from . import blocklist
+                from . import blocklist, word_rules
                 bl = blocklist.load(home)   # domains go to the extension only; never rendered in any page
-                return self._send(200, {"ok": True, "sites": bl["sites"], "distraction_sites": bl["distraction_sites"], "counts": blocklist.counts(home)})
+                return self._send(200, {"ok": True, "sites": bl["sites"], "distraction_sites": bl["distraction_sites"],
+                                        "word_rules": word_rules.url_rules(bl["words"]), "word_full": word_rules.page_rules(bl["words"]), "word_tests": word_rules.samples(bl["words"]), "harmless": word_rules.HARMLESS, "counts": blocklist.counts(home)})
             if path in ("/api/intent/timed", "/api/intent/timed_add", "/api/intent/timed_remove"):
                 from .timed_sites import TimedSites
                 ts = TimedSites(home)

@@ -22,6 +22,7 @@ import uuid
 from typing import Dict, List, Optional
 
 from .semantic import SidecarClient, dot, from_blob, normalize, to_blob
+from .word_rules import in_site, in_text
 
 ADULT_SEEDS = [
     "porn videos", "nude photos of a woman", "sexy hot girls pictures", "naked celebrity leaked pics",
@@ -148,15 +149,6 @@ def disguised_hit(q: str, extra_words: Optional[List[str]] = None) -> Optional[s
     return None
 
 
-def site_name_hit(host: str, words: List[str]) -> bool:
-    """A listed word of 6+ letters at the start or end of a part of the site's name.
-    Shorter words are left out (they sit inside innocent names). Measured on 245,583
-    real site names: 239 matches, nearly all of them explicit sites."""
-    long = {w.lower() for w in words if len(w) >= 6 and w.isalpha()}
-    parts = re.split(r"[.\-]", (host or "").lower())[:-1]
-    return any(p.startswith(w) or p.endswith(w) for p in parts for w in long)
-
-
 def spelling_guess(q: str, extra_words: List[str]) -> bool:
     """For a query disguised_hit() caught: True when it holds plain letters only and no
     listed word as such, so the match is a guess from spelling and can be wrong.
@@ -273,9 +265,9 @@ class IntentService:
         """The operator's list only: no model, no guesses. Also holds while Dhriti is paused."""
         words, text = self._list()["words"], (text or "").strip()[:500]
         why = ""
-        if host and site_name_hit(host, BLOCK_WORDS + words):
+        if host and in_site(host, words):
             why = "a word on your block list, in the site's name"
-        elif text and disguised_hit(text, words) and not spelling_guess(text, words):
+        elif text and (in_text(text, words) or (disguised_hit(text, words) and not spelling_guess(text, words))):
             why = "a word on your block list"
         if why:
             self._record("intent_check", {"engine": "list", "chars": len(text), "verdict": "block", "reason": why})
@@ -294,7 +286,8 @@ class IntentService:
         bad = max(_knn(v, labels["bad"] + seeds["bad"]) - _knn(v, labels["ok"] + seeds["ok"]) for v in vecs)
         ok = 0.0
         bl = self._list()
-        word = disguised_hit(query, bl["words"])
+        plain = in_text(query, bl["words"])         # as written, or glued to another word
+        word = plain or disguised_hit(query, bl["words"])
         risky = None if word else risky_hit(query, bl["risky"])
         # the operator's own corrections: an exact-ish neighbour decides
         own = None
@@ -319,7 +312,9 @@ class IntentService:
         signal = bool(risky) or disguised or margin >= LLM_FROM_MARGIN
         if not own and not word and signal and margin <= DEFAULT_MARGIN + 0.12 and self.home is not None and self._llm_on():
             llm = ask_safety_llm(self.home, query, engine or "search")
-        if own:
+        if plain:                                   # a correction of a similar search never frees a listed word
+            verdict, reason = "block", "a word on your block list"
+        elif own:
             verdict, reason = ("block" if own[0] == "bad" else "allow"), "your earlier correction"
         elif word:
             verdict, reason = "block", "spelling close to a listed word" if spelling_guess(query, bl["words"]) else "a word on your block list"

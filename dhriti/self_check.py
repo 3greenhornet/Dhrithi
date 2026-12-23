@@ -23,11 +23,11 @@ import zlib
 from pathlib import Path
 
 NAMES = {
-    "list": "Your block list", "images": "Image search block", "private": "Private windows", "words": "Listed words in searches",
+    "list": "Your block list", "address": "Listed words in addresses", "images": "Image search block", "private": "Private windows", "words": "Listed words in searches",
     "model": "Local model", "search": "Search check", "pictures": "Picture check", "trail": "Trail", "data": "Saved data",
     "online": "Groq connection", "guard": "Windows lock",
 }
-FROM_BROWSER = ("list", "images", "private")
+FROM_BROWSER = ("list", "address", "images", "private")
 AGAIN, LATER = 180, 3600        # seconds to the next try: after the first failure, after that
 STARTED = time.time()
 _lock, _running = threading.Lock(), threading.Event()
@@ -153,9 +153,10 @@ class SelfCheck:
         if not words:
             raise Skip("no words on your list")
         svc = IntentService(self.db, None, home=self.home)
-        missed = sum(svc.listed(w)["verdict"] != "block" for w in words)
+        ways = lambda w: [w, "best " + w.upper() + " today", w + "s"] + (["my" + w, w + "city", "www." + w + "city.com"] if w.isalpha() else [])
+        missed = sum(any(svc.listed(t)["verdict"] != "block" for t in ways(w)) for w in words)
         if missed:
-            raise Broken(f"{missed} of {len(words)} listed words are not recognised")
+            raise Broken(f"{missed} of {len(words)} listed words are not recognised in every spelling")
         return f"{len(words)} of {len(words)} words are recognised"
 
     def _model(self) -> str:
