@@ -25,7 +25,7 @@
   // ------------------------------------------------------------- on / paused
   function power(paused) {
     $("power").textContent = paused ? "Dhriti is paused" : "Dhriti is on";
-    $("power-note").textContent = "Your locked list and image search stay blocked.";
+    $("power-note").textContent = "Your locked list (sites and words) and image search stay blocked. Blur, page checks and focus are off.";
     $("power-note").hidden = !paused;
     $("power-btn").textContent = paused ? "Turn on" : "Pause";
     $("power-btn").classList.toggle("go", paused);

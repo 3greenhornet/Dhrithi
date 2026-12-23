@@ -142,7 +142,7 @@ class TestStaleBrowserPolicy(unittest.TestCase):
         bg = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
         fn = bg[bg.index("async function explainPolicyBlock"):bg.index("chrome.webNavigation.onErrorOccurred")]
         self.assertIn('TIMED_GATE + "?held=1&u=" + url', fn)
-        self.assertIn('levelOf(t, "image_search_block") === "on"', fn)
+        self.assertIn('lockedOn(t, "image_search_block")', fn)
         gate = (ROOT / "extension" / "timegate.js").read_text(encoding="utf-8")
         self.assertIn("ERR_BLOCKED_BY_ADMINISTRATOR", gate)      # asks the browser before moving on
         self.assertNotIn("few seconds", gate)

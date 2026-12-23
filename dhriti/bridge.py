@@ -313,6 +313,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except Exception:
                         pass
                 return self._send(200, d)
+            if path == "/api/intent/listed":
+                return self._send(200, {"ok": True, **svc.listed(str(payload.get("text", "")), str(payload.get("host", ""))[:253])})
             if path == "/api/intent/check":
                 return self._send(200, {"ok": True, **svc.check_query(str(payload.get("query", "")), str(payload.get("engine", ""))[:40])})
             if path == "/api/intent/label":

@@ -59,6 +59,10 @@ function levelOf(t, id) {
   return t.features[id] || TESTER_DEFAULTS[id] || "off";
 }
 
+// The locked switches (image search, your block list) ignore the pause: only the
+// typing lock on the tester page turns them off.
+const lockedOn = (t, id) => (t.features[id] || TESTER_DEFAULTS[id]) === "on";
+
 function hostIn(host, list) {
   host = (host || "").toLowerCase().replace(/^www\./, "");
   return list.some((d) => host === d || host.endsWith("." + d));
@@ -451,6 +455,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       const t = await getTester();
       const lvl = levelOf(t, "adult_intent");
+      if (t.paused && /prompt/.test(msg.kind || "")) {
+        const hit = await listedHit(t, { text: String(msg.text || "") });
+        if (hit) wallTab(sender.tab.id, "google ai", "Google AI check · " + hit, { f: "adult_intent", o: sender.tab.url || "", src: srcOf(hit) });
+      }
       if (lvl === "off" || await effectivePaused()) return sendResponse({ ok: false });
       const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
       let res;
@@ -583,6 +591,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       } else {
         fetchPolicy().then(applyPolicy).catch(() => {});
         applyListRules().catch(() => {});
+        applyBadSiteRules().catch(() => {});   // the pause took these out
       }
       sendResponse({ paused: next });
     })();
@@ -1036,6 +1045,29 @@ async function wallTab(tabId, label, reason, extra) {
     try { await chrome.tabs.update(tabId, { url }); } catch (_) {}
   }
 }
+// Your block list's words, exactly as listed: no model, and also while paused.
+async function listedHit(t, body) {
+  if (!lockedOn(t, "block_list")) return "";
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  try {
+    const r = await fetch(base + "/api/intent/listed", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    return r.ok && j.verdict === "block" ? j.reason : "";
+  } catch (_) { return ""; }
+}
+// A listed word in a site's name: walled as soon as the page starts to load.
+const cleanHosts = new Map();   // host -> time it was found clean
+chrome.webNavigation.onCommitted.addListener(async (d) => {
+  if (d.frameId !== 0 || !/^https?:/.test(d.url)) return;
+  const host = new URL(d.url).hostname.replace(/^www\./, "");
+  if (GENERAL_SITES.test(host) || !host.includes(".") || /^[\d.]+$/.test(host) || Date.now() - (cleanHosts.get(host) || 0) < 600000) return;
+  const { dhriti_ok_sites: fine = [] } = await chrome.storage.local.get("dhriti_ok_sites");
+  if (hostIn(host, fine)) return;
+  const hit = await listedHit(await getTester(), { host });
+  if (hit) return wallTab(d.tabId, host, "page check · " + hit, { f: "page_check", o: d.url, src: "model" });
+  if (cleanHosts.size > 2000) cleanHosts.clear();
+  cleanHosts.set(host, Date.now());
+});
 const lastIntentQuery = new Map();   // tabId -> query (avoid rechecking on every update)
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   const url = info.url || (info.status === "loading" ? tab.url : null);
@@ -1043,10 +1075,15 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   const sq = searchQueryOf(url);
   if (!sq || !sq.q) return;
   if (okQueries.has(sq.q)) return;
+  const t = await getTester();
+  if (t.paused) {   // your listed words still hold; Dhriti's guesses do not
+    const hit = await listedHit(t, { text: sq.q });
+    if (hit) wallTab(tabId, sq.engine + " search", "search check · " + hit, { f: "adult_intent", q: sq.q, o: url, src: srcOf(hit) });
+    return;
+  }
   if (blockedQueries.has(sq.q)) { wallTab(tabId, sq.engine + " search", "search check · this exact search was blocked earlier in this browser session", { f: "adult_intent", q: sq.q, o: url, ...blockedQueries.get(sq.q) }); return; }   // known-bad: no second look
   if (lastIntentQuery.get(tabId) === sq.q) return;
   lastIntentQuery.set(tabId, sq.q);
-  const t = await getTester();
   const lvl = levelOf(t, "adult_intent");
   if (lvl === "off") return;
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
@@ -1058,6 +1095,9 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     if (!r.ok) throw new Error(res.error || r.status);
   } catch (e) {
     await chrome.storage.local.set({ dhriti_last_intent: { at: Date.now(), error: String(e.message || e), engine: sq.engine, incognito: !!tab.incognito } });
+    const hit = lvl === "on" ? await listedHit(t, { text: sq.q }) : "";   // the model is down: your listed words need none
+    if (hit) wallTab(tabId, sq.engine + " search", "search check · " + hit, { f: "adult_intent", q: sq.q, o: url, src: srcOf(hit) });
+    else lastIntentQuery.delete(tabId);   // not judged yet: look again next time
     return;
   }
   const blocked = res.verdict === "block" && lvl === "on";
@@ -1117,13 +1157,25 @@ const PAGE_RULE_BASE = 9100;
 const GENERAL_SITES = /(^|\.)(google\.[a-z.]+|youtube\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|wikipedia\.org|bing\.com|duckduckgo\.com|yahoo\.com|github\.com|medium\.com|pinterest\.[a-z.]+)$/;
 async function pageCheck(tab, msg) {
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  const t = await getTester();
+  // your listed words alone: while paused, and when the model does not answer
+  const byList = async (otherwise) => {
+    let h = ""; try { h = new URL(msg.url).hostname.replace(/^www\./, ""); } catch (_) { return { ok: false }; }
+    const { dhriti_ok_sites: fine = [] } = await chrome.storage.local.get("dhriti_ok_sites");
+    if (GENERAL_SITES.test(h) || hostIn(h, fine)) return { ok: true, verdict: "allow", reason: "general or allowed site" };
+    const hit = await listedHit(t, { text: msg.text });
+    if (!hit) return otherwise;
+    wallTab(tab.id, h, "page check · " + hit, { f: "page_check", o: msg.url, src: "model" });
+    return { ok: true, verdict: "block", reason: hit };
+  };
+  if (t.paused) return byList({ ok: true, verdict: "allow", reason: "paused" });
   let res;
   try {
     const r = await fetch(base + "/api/intent/check", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query: msg.text, engine: "page" }) });
     res = await r.json();
-    if (!r.ok) return { ok: false };
-  } catch (_) { return { ok: false }; }
+    if (!r.ok) throw new Error(res.error || r.status);
+  } catch (_) { return msg.level === "on" ? byList({ ok: false }) : { ok: false }; }
   if (res.verdict !== "block") return res;
   let hostName = "";
   try { hostName = new URL(msg.url).hostname.replace(/^www\./, ""); } catch (_) {}
@@ -1170,9 +1222,9 @@ const SINK_WHY = "your locked list · you listed this site as a time sink";
 async function explainPolicyBlock(tabId, url) {
   const { dhriti_list_sites: list = [], dhriti_sink_sites: sinks = [] } = await chrome.storage.local.get(["dhriti_list_sites", "dhriti_sink_sites"]);
   let host = ""; try { host = new URL(url).hostname; } catch (_) { return; }
-  const t = await getTester(), listOn = levelOf(t, "block_list") === "on";
+  const t = await getTester(), listOn = lockedOn(t, "block_list");
   const timed = (await timedGet()).sites.some((s) => inSite(url, s.site));
-  if (levelOf(t, "image_search_block") === "on" && IMG_PATTERNS.some((re) => new RegExp(re, "i").test(url))) return wallTab(tabId, host, IMAGE_WHY, { f: "image_search_block" });
+  if (lockedOn(t, "image_search_block") && IMG_PATTERNS.some((re) => new RegExp(re, "i").test(url))) return wallTab(tabId, host, IMAGE_WHY, { f: "image_search_block" });
   if (!timed && listOn && hostIn(host, sinks)) return wallTab(tabId, host, SINK_WHY, { f: "sink" });
   if (!timed && listOn && hostIn(host, list)) return wallTab(tabId, "list", LIST_WHY, { f: "block_list" });
   // Dhriti does not block this now, but the browser refuses it: it keeps its copy of the
@@ -1205,7 +1257,7 @@ async function applyListRules() {
   const { dhriti_list_sites: list = [], dhriti_sink_sites: sinks = [] } = await chrome.storage.local.get(["dhriti_list_sites", "dhriti_sink_sites"]);
   const t = await getTester();
   // locked like the image block: pause does not lift it; off only via the typing lock on the tester page
-  const on = levelOf(t, "block_list") === "on";
+  const on = lockedOn(t, "block_list");
   const wall = { type: "redirect", redirect: { extensionPath: "/blocked.html?r=" + encodeURIComponent(LIST_WHY) + "&u=list" } };
   const wallNamed = { type: "redirect", redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + "?f=sink&r=" + encodeURIComponent(SINK_WHY) + String.raw`&u=\0` } };
   const conds = list.map((h) => (sinks.includes(h) ? { regexFilter: "^https?://.*", requestDomains: [h], resourceTypes: ["main_frame"] }

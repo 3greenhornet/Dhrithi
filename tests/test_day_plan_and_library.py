@@ -313,6 +313,27 @@ class TestIntent(DhritiTestCase):
         self.assertEqual(r["topic"], "anime goku fights")
 
 
+class TestListedWhilePaused(DhritiTestCase):
+    def test_list_words_hold_without_any_model(self):
+        from dhriti import intent as I
+        (self.home / "blocklist.txt").write_text("[words]\nzebrafish\nowl\n", encoding="utf-8")
+        svc = I.IntentService(self.db, None, ledger=self.ledger, home=self.home)   # no model at all
+        v = lambda **k: svc.listed(**k)["verdict"]
+        self.assertEqual(v(text="cute zebra*ish pictures"), "block")
+        self.assertEqual(v(text="java collections"), "allow")
+        self.assertEqual(v(host="rokuzebrafish.com"), "block")
+        self.assertEqual(v(host="zebrafish2read.net"), "block")
+        self.assertEqual(v(host="knowledge-bowl.org"), "allow")       # short words never match inside names
+        self.assertEqual(v(host="myzebrafishery.org"), "allow")       # in the middle: not a match
+        raw = json.dumps([dict(x) for x in self.db.query("SELECT * FROM event")])
+        self.assertNotIn("zebrafish", raw)
+
+    def test_pause_never_lifts_the_locked_switches(self):
+        bg = (Path(__file__).resolve().parents[1] / "extension" / "background.js").read_text(encoding="utf-8")
+        for bad in ('levelOf(t, "block_list") === "on"', 'levelOf(t, "image_search_block") === "on"'):
+            self.assertNotIn(bad, bg)     # levelOf answers "off" while paused
+
+
 class TestFocus(DhritiTestCase):
     def test_goals_judge_and_trackers(self):
         from dhriti import focus as F

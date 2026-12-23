@@ -102,6 +102,9 @@
       return s.features[id] || DEFAULTS[id] || "off";
     },
 
+    /** Is Dhriti paused? The operator's own list still holds then; guesses do not. */
+    async paused() { return (snapshot || await load()).paused; },
+
     /** cb(newSnapshot, oldSnapshot) whenever the switches change. */
     onChange(cb) { listeners.add(cb); },
 

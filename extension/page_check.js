@@ -38,13 +38,14 @@
   let lastSent = "";
   async function check() {
     const lv = self.__dhriti ? await self.__dhriti.level("page_check") : "on";
-    if (lv === "off") return;
+    const paused = self.__dhriti ? await self.__dhriti.paused() : false;
+    if (lv === "off" && !paused) return;   // paused: the worker looks for your listed words only
     const text = sample();
     if (text.length < 8 || text === lastSent) return;
     lastSent = text;
     let r;
     try { r = await chrome.runtime.sendMessage({ type: "PAGE_CHECK", text, url: location.href, level: lv }); } catch (_) { return; }
-    if (r && r.verdict === "block") shield(lv);
+    if (r && r.verdict === "block") shield(paused ? "on" : lv);
   }
   check();
   setTimeout(check, 2500);                 // late titles on single-page sites
