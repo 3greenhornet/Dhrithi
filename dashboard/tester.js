@@ -283,6 +283,28 @@
     line.textContent = `Running${g.live ? "" : " (trial list)"}. Block list: ${g.list_on ? `${g.sites} site${g.sites === 1 ? "" : "s"}` + (g.cooling ? `, ${g.cooling} of them deleted and waiting out 24 hours` : "") : "off"}. Image search: ${g.images_on ? "blocked" : "off"}. Checked ${Math.max(0, g.age_seconds)} seconds ago.`;
   }
 
+  async function loadCheck() {
+    try {
+      const c = await api("/api/tester/self_check"), word = { ok: "works", bad: "broken", skip: "not tested" };
+      $("check-table").replaceChildren(...c.results.map((r) => el("tr", {}, el("td", { text: r.name }), el("td", { class: { ok: "ok", bad: "err", skip: "muted" }[r.state], text: word[r.state] }), el("td", { text: r.say }))));
+      $("check-now").disabled = c.running;
+      $("check-line").textContent = c.running ? "Checking, up to a minute and a half…" : c.at ? `Last check: ${new Date(c.at * 1000).toLocaleString()}.` : "Not run yet.";
+      if (c.running) setTimeout(loadCheck, 3000);
+      return c;
+    } catch (e) { $("check-line").textContent = "Status unavailable: " + e.message; return null; }
+  }
+  async function checkNow() {
+    const before = ((await loadCheck()) || {}).at || 0;
+    try { await api("/api/tester/self_check", { ask: true }); } catch (e) { $("check-line").textContent = "Not started: " + e.message; return; }
+    nudgeExtension(); $("check-now").disabled = true; $("check-line").textContent = "Checking…";
+    for (let i = 0; i < 40; i++) {      // the extension picks it up within a second, or within a minute when it slept
+      await new Promise((r) => setTimeout(r, 3000));
+      const c = await loadCheck(); if (c && c.at > before && !c.running) return;
+      if (c && !c.running) { $("check-now").disabled = true; $("check-line").textContent = "Waiting for the extension…"; }
+    }
+    $("check-now").disabled = false; $("check-line").textContent = "The extension did not answer. Is Dhriti switched on in this browser?";
+  }
+
   async function loadPolicy() {
     const t = $("policy-table");
     try {
@@ -436,6 +458,7 @@
     renderNoteControls();
     loadNotes();
     loadPolicy();
+    loadCheck(); $("check-now").addEventListener("click", checkNow);
 
     $("master-btn").addEventListener("click", async () => {
       const next = STATE.settings.master === "paused" ? "on" : "paused";

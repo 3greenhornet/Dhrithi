@@ -391,7 +391,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
         return self._send(404, {"error": "unknown endpoint"})
 
-    def _trail_route(self, path, payload, home, judge, links_on=False):
+    def _trail_route(self, path, payload, home, judge, links_on=False, lv=None):
         """The trail of searches, chats and videos (dhriti/trail.py)."""
         from .intent import DEFAULT_MARGIN, IntentService, _knn
         from .review import ParkingLotService
@@ -413,7 +413,34 @@ class BridgeHandler(BaseHTTPRequestHandler):
             out = tr.add(payload.get("text", ""), str(payload.get("surface", "")), str(payload.get("place", "")),
                          key=str(payload.get("key", ""))[:200], private=private, hidden=hidden,
                          came_from=str(payload.get("came_from", ""))[:40], online=links_on and not private)
+            e = out["entry"]
+            if e and not private and (lv or {}).get("parked_return", "on") == "on":
+                from .parked_return import Parked
+                from .trail import _live
+                me = _live.get(e["id"]) or {}
+                if me.get("vec") and "back" not in me:
+                    try:
+                        me["back"] = Parked(home, ParkingLotService(self._main_db()), tr, client, tr.now).match(
+                            e, me["vec"], clean=lambda t: svc.listed(t)["verdict"] != "block")
+                    except Exception:       # a reminder must never cost the trail its entry
+                        me["back"] = None
             return {**out, **tr.state(private)}
+        if path == "/api/focus/trail_evening":
+            if "hour" in payload:
+                tr.evening_set(hour=max(0, min(23, int(payload["hour"]))))
+                return {}
+            return {"short": tr.evening() if not private and (lv or {}).get("evening_summary", "on") == "on" else None}
+        if path in ("/api/focus/park_done", "/api/focus/park_later"):
+            from .trail import _live
+            if path.endswith("done"):
+                if payload.get("kind") == "branch":
+                    tr.set_branch(eid, flag="")
+                else:
+                    ParkingLotService(self._main_db()).dispose(eid, "explored")
+            for m in list(_live.values()):
+                if (m.get("back") or {}).get("id") == eid:
+                    m["back"] = None
+            return tr.state(private)
         if path == "/api/focus/trail_link":      # waits for the answer; the pill's gear turns meanwhile
             out = {}
             if links_on and not private:
@@ -457,14 +484,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
             src = str(payload.get("source") or "unknown")[:20]
             def day():
                 d = st.day()
-                return {"ok": True, **d, "anchors": judge.anchors(), "llm_status": llm_status(d["llm"].get("env_file", "")),
+                from .self_check import SelfCheck
+                sc = SelfCheck(home).state()
+                return {"ok": True, **d, "check": [{k: r[k] for k in ("id", "name", "say")} for r in sc["tell"]], "anchors": judge.anchors(), "llm_status": llm_status(d["llm"].get("env_file", "")),
                         "llm_enabled": judge.llm_enabled, "today": judge.summary()}
             def log(what, obs):
                 if self.ledger is not None:
                     try: self.ledger.record("focus_" + what, source_adapter=src, observed=obs, action_taken=what)
                     except Exception: pass
-            if path.startswith("/api/focus/trail") or path == "/api/focus/park":
-                out = self._trail_route(path, payload, home, judge, links_on=lv.get("trail_links", "on") == "on")
+            if path.startswith("/api/focus/trail") or path.startswith("/api/focus/park"):
+                out = self._trail_route(path, payload, home, judge, links_on=lv.get("trail_links", "on") == "on", lv=lv)
                 return self._send(200, {"ok": True, **out}) if out is not None else self._send(404, {"error": "unknown endpoint"})
             if (method == "GET" and path == "/api/focus") or path == "/api/focus/get":
                 return self._send(200, day())
@@ -627,6 +656,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/tester/state":
             from .image_stats import ImageStats
             self._send(200, {**store.state(), "pictures": ImageStats(store.home).day()})
+        elif path == "/api/tester/self_check":
+            from .self_check import SelfCheck
+            self._send(200, {"ok": True, **SelfCheck(store.home).state()})
         elif path == "/api/tester/notes":
             self._send(200, {"ok": True, "notes": store.notes()})
         elif path == "/api/tester/notes.md":
@@ -678,6 +710,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 # so the operator never has to visit brave://extensions after an update
                 from .version import EXTENSION
                 self._send(200, {"ok": True, "version": EXTENSION})
+            elif path == "/api/tester/self_check":      # {"ask": true} from a page, {"browser": [...]} from the extension
+                from .self_check import SelfCheck
+                sc = SelfCheck(store.home, self._main_db())
+                started = False
+                if payload.get("ask"):
+                    sc.ask()
+                else:
+                    started = sc.start(payload.get("browser") if isinstance(payload.get("browser"), list) else [])
+                self._send(200, {"ok": True, "started": started})
             elif path in ("/api/tester/version", "/api/tester/restart"):
                 # an update applies itself: the extension asks every minute and restarts this program when
                 # newer code was committed, never while a session runs

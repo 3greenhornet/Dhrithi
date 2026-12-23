@@ -272,6 +272,36 @@ FEATURES = [
         "default": "on",
         "level_help": {"on": "Searches and AI questions are sent to Groq."},
     },
+    {
+        "id": "self_check",
+        "name": "Daily self-check",
+        "surface": "daemon and extension · once a day",
+        "what": "Once a day Dhriti tries its own blocks, models, trail, saved files, Windows lock and Groq key with fixed test inputs. "
+                "When something is broken twice in a row, the popup and the pill say what; when all works they say nothing.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Checks once a day and after every update."},
+    },
+    {
+        "id": "evening_summary",
+        "name": "Evening trail summary",
+        "surface": "the pill, once per evening",
+        "what": "After the hour set on the trail page, the pill shows once where today's time went and which change of subject took the most. "
+                "The same summary stands on top of the trail page. Off = only on the trail page.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Shown once per evening."},
+    },
+    {
+        "id": "parked_return",
+        "name": "Parked thoughts come back",
+        "surface": "the pill, after a search, AI question or video",
+        "what": "When you reach a subject close to something you parked, the pill shows it, each one at most once a day. "
+                "Compared on this laptop only; not in private windows.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Shows a parked thought when its subject comes up."},
+    },
 ]
 
 FEATURE_IDS = [f["id"] for f in FEATURES]

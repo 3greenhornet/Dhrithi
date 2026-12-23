@@ -54,7 +54,7 @@
         mk("button", { type: "button", className: "link ed", textContent: "Edit", title: "Change what led here, or delete", onclick: () => { editing = editing === n.id ? "" : n.id; draw(); } })),
       how(n) ? mk("p", { textContent: how(n) }) : null, n.points.length ? mk("p", { textContent: "The answer covers: " + n.points.join(", ") }) : null,
       mk("div", { className: "acts" }, mover(n), act("Delete", () => api("trail_drop", { id: n.id }))));
-    const box = mk("div", { className: "leg " + (n.sure === "maybe" ? "maybe" : n.move === "away" ? "away" : "") }, line);
+    const box = mk("div", { id: "n-" + n.id, className: "leg " + (n.sure === "maybe" ? "maybe" : n.move === "away" ? "away" : "") }, line);
     n.children.forEach((c) => box.append(node(c)));
     return box;
   }
@@ -96,6 +96,21 @@
     }
     $("list").replaceChildren(...out);
   }
+  const long = (s) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+  function drawShort() {       // where the measured time went (trail.py _short)
+    const s = data.short, box = $("short"); box.hidden = !s; if (!s) return;
+    const bar = (b) => { const f = mk("i"); f.style.width = Math.max(2, Math.round((100 * b.secs) / s.top[0].secs)) + "%"; return mk("div", { className: "bar" }, mk("span", { textContent: b.name }), mk("span", { className: "rl" }, f), mk("span", { className: "w", textContent: long(b.secs) })); };
+    const hour = mk("select", { className: "mv", onchange: async () => { try { await api("trail_evening", { hour: +hour.value }); hour.blur(); } catch (e) { fail(e); } } });
+    for (let h = 15; h < 24; h++) hour.append(mk("option", { value: h, textContent: h + ":00", selected: h === data.hour }));
+    hour.setAttribute("aria-label", "Hour the pill shows this");
+    const see = s.away && mk("button", { type: "button", className: "link", textContent: "Show it", onclick: () => {
+      const b = data.branches.find((x) => { const has = (n) => n.id === s.away.id || n.children.some(has); return has(x.top); });
+      if (b) { show = "tree"; open.set(b.count > 1 ? b.id : "one", true); draw(); const n = document.getElementById("n-" + s.away.id); if (n) { n.scrollIntoView({ block: "center" }); n.classList.add("hit"); } } } });
+    box.replaceChildren(mk("h2", { textContent: "Where the time went" }), mk("p", { className: "w", textContent: facts(long(s.secs) + " with these pages in front", s.goals ? (s.on >= 30 ? long(s.on) : "none") + " on a goal" : "") }), ...s.top.map(bar),
+      s.more ? mk("p", { className: "w", textContent: `and ${count(s.more, "smaller branch", "smaller branches")}` }) : null || "",
+      s.away ? mk("p", { className: "awayp" }, `The change of subject that took the most: ${s.away.from} → ${s.away.to} at ${clock(s.away.at)}, ${long(s.away.secs)}. `, see) : "",
+      day === today ? mk("p", { className: "w" }, "The pill shows this once in the evening, from ", hour) : "");
+  }
   function drawParked() {
     const p = data.parked; $("parked").hidden = !p.length;
     $("parked").replaceChildren(mk("h2", { textContent: "Parked branches" }), ...p.map((b) => {
@@ -116,7 +131,7 @@
     $("prev").onclick = () => go(earlier[0]); $("next").onclick = () => go(later[later.length - 1]);
     const kinds = [["search", "search", "searches"], ["chat", "chat message"], ["youtube", "video"]].map(([s, a, b]) => [n((e) => e.surface === s), a, b]).filter((k) => k[0]).map((k) => count(...k));
     $("sum").textContent = !all.length ? "" : `${kinds.join(", ")}. ${goalDay ? `${n((e) => e.mark === "on")} on a goal, ${n((e) => e.mark === "off")} not${n((e) => e.mark === "unsure") ? `, ${n((e) => e.mark === "unsure")} not clear` : ""}. ` : ""}${count(data.branches.filter((b) => b.count > 1).length, "branch", "branches")}.`;
-    drawParked();
+    drawShort(); drawParked();
     $("show").hidden = !all.length; $("clear").hidden = !all.length;
     $("show").replaceChildren(...Object.entries(SHOW).filter(([k]) => goalDay || /^(tree|all|jump)$/.test(k)).map(([k, t]) => {
       const b = mk("button", { type: "button", className: "chip", textContent: t, onclick: () => { show = k; draw(); } }); b.setAttribute("aria-pressed", String(show === k)); return b; }));

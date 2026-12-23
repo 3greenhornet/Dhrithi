@@ -34,6 +34,9 @@
     focus_search: "watch",
     llm_judge: "on",
     trail_links: "on",
+    self_check: "on",
+    evening_summary: "on",
+    parked_return: "on",
   };
 
   let snapshot = null;

@@ -55,3 +55,8 @@ h2 { font-size:19px; font-weight:700; margin:0; }
 footer { margin-top:34px; padding-top:16px; border-top:1px solid var(--line); color:var(--mut); font-size:13.5px; } footer p { margin:0 0 8px; } footer a { color:var(--soft); }
 @media (hover:none) { .acts { opacity:1; } .ed { opacity:1; } }
 @media (max-width:620px) { .leg { padding-left:18px; } .leg::after { width:12px; } .branch { padding:4px 14px; } .foot, .guess, .leg.root, .kids { padding-left:0; margin-left:0; } .foot .chip + .link { margin-left:0; } .top { padding:14px 16px; } main { padding:22px 16px 48px; } .row { grid-template-columns:44px 18px minmax(0,1fr); gap:0 9px; } .rail { grid-row:1 / 3; grid-column:2; } .acts { grid-column:3; margin:-12px 0 16px; padding:0; } .gap { margin-left:71px; } }
+#short { background:var(--panel); border-radius:14px; padding:16px 20px; margin-bottom:22px; } #short h2 { margin-bottom:2px; } #short p { margin:0 0 8px; } #short .awayp { margin-top:12px; color:var(--soft); font-size:14.5px; }
+.bar { display:grid; grid-template-columns:minmax(0,200px) minmax(0,1fr) 84px; gap:12px; align-items:center; padding:4px 0; font-size:15px; } .bar .w { text-align:right; } .bar span:first-child { overflow-wrap:anywhere; }
+.rl { height:8px; border-radius:4px; background:rgba(160,167,196,.14); } .rl i { display:block; height:8px; border-radius:4px; background:var(--acc); }
+.hit > .node { background:rgba(180,168,251,.14); border-radius:8px; }
+@media (max-width:620px) { .bar { grid-template-columns:minmax(0,1fr) 84px; gap:2px 10px; } .rl { grid-row:2; grid-column:1 / 3; } }

@@ -43,6 +43,7 @@ NAME_FROM = 0.50        # below this the local model is guessing (50 sample sear
 SURE_FROM = 0.60        # from here the online answer may not rename it: knowing the goal, it called panda tails "Data analysis"
 CLOSE_FROM = 0.62       # "pandas have tails" / "pandas groupby" is 0.60 and is a jump
 GAP = 30 * 60           # a longer break starts a new trail
+EVENING = 20            # the hour from which the pill shows the day once; changed on the trail page
 JUMPS = 3               # jumps in a row, none of them on a goal, before the pill asks
 REACH = 3 * 3600        # how far back something may still have led to a new search
 _lock, _naming, _linking = threading.RLock(), threading.Lock(), threading.Lock()
@@ -498,7 +499,68 @@ class Trail:
     def state(self, private: bool = False) -> dict:
         last = [e for e in self._last(private, 12) if self.now() - e["at"] < 3 * 3600]
         return {"recent": [{**e, "name": name(e)} for e in last[-3:]], "run": self.run(private), "here": self.here(private),
-                "linking": not private and bool(_queue) and self.now() >= _wait["until"]}
+                "linking": not private and bool(_queue) and self.now() >= _wait["until"],
+                "back": (_live.get(last[-1]["id"]) or {}).get("back") if last and not private else None,
+                "evening": not private and self._evening_due()}
+
+    # ----------------------------------------------------------- evening
+    def evening_set(self, **what) -> dict:
+        """{"hour": from when the pill shows the day, "shown": the last day it did}"""
+        f, d = self.home / "trail_evening.json", {"hour": EVENING, "shown": ""}
+        try:
+            d.update(json.loads(f.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            pass
+        if what:
+            d.update(what)
+            f.write_text(json.dumps(d), encoding="utf-8")
+        return d
+
+    def _evening_due(self) -> bool:
+        n, d = _dt.datetime.fromtimestamp(self.now()), self.evening_set()
+        return n.hour >= d["hour"] and d["shown"] != n.date().isoformat()
+
+    def evening(self) -> Optional[dict]:
+        """Today in short, once per evening; None when there is little to say."""
+        with _lock:
+            if not self._evening_due():
+                return None
+            day = self.day()
+            if not day["short"]:
+                return None
+            self.evening_set(shown=day["day"])
+            return day["short"]
+
+    def _short(self, rows: List[dict], branches: List[dict]) -> Optional[dict]:
+        """Where the measured time went, and the change of subject that took the most of it."""
+        total = sum(r["secs"] or 0 for r in rows)
+        if total < 300:
+            return None
+        top = sorted((b for b in branches if b["secs"] >= 60), key=lambda b: -b["secs"])
+        by, away = {r["id"]: r for r in rows}, None
+        root = {}
+        for b in branches:
+            todo = [b["top"]]
+            while todo:
+                n = todo.pop()
+                root[n["id"]] = b
+                todo += n["children"]
+        for i, r in enumerate(rows):
+            b = root.get(r["id"])
+            if not b or b["flag"] == "purpose" or b["worth"] == "yes" or r["mark"] == "on" or r["link"] == "again":
+                continue
+            left = by.get(r["parent"]) if r["parent"] else rows[i - 1] if i else None
+            if not left or name(left) == name(r) or not (r["move"] == "away" if r["parent"] else r["step"] == "jump"):
+                continue
+            under, secs = {r["id"]}, 0
+            for x in rows[i:]:
+                if x["id"] in under or x["parent"] in under:
+                    under.add(x["id"])
+                    secs += (x["secs"] or 0) if x["mark"] != "on" else 0
+            if secs >= 120 and (not away or secs > away["secs"]):
+                away = {"id": r["id"], "from": name(left), "to": name(r), "at": r["at"], "secs": round(secs)}
+        return {"secs": round(total), "on": round(sum(r["secs"] or 0 for r in rows if r["mark"] == "on")), "goals": any(r["mark"] in ("on", "off") for r in rows),
+                "top": [{"id": b["id"], "name": b["name"], "secs": b["secs"]} for b in top[:3]], "more": len(top[3:]), "away": away}
 
     def day(self, day: str = "") -> dict:
         day = day or _dt.date.fromtimestamp(self.now()).isoformat()
@@ -506,7 +568,8 @@ class Trail:
         rows = self._run(f"SELECT {FIELDS} FROM trail WHERE at>=? AND at<? ORDER BY at", (a, b))
         days = [r["d"] for r in self._run("SELECT DISTINCT date(at,'unixepoch','localtime') AS d FROM trail ORDER BY d DESC LIMIT 400")]
         rows = [{**r, "points": json.loads(r["points"] or "[]")} for r in rows]
-        return {"day": day, "days": days, "entries": rows, "branches": self._tree(rows),
+        tree = self._tree(rows)
+        return {"day": day, "days": days, "entries": rows, "branches": tree, "short": self._short(rows, tree), "hour": self.evening_set()["hour"],
                 "parked": [self._about(self.branch(r["id"])) for r in self.parked()]}
 
     def _about(self, rows: List[dict]) -> dict:

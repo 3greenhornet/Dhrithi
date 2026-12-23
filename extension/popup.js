@@ -183,6 +183,14 @@
       const g = (await api("/api/tester/images_policy")).guard || {};
       if (g.installed && !g.running) return health("The Windows lock has stopped updating.", "Repair", release);
     } catch (_) {}
+    try {
+      const c = await api("/api/tester/self_check");
+      if (c.tell.length) return health(c.tell.map((x) => `${x.name}: ${x.say}.`).join(" "), "Check again", async () => { const r = await ask({ type: "SELF_CHECK_ASK" }); health(r.ok ? "Checking, about a minute." : "Not started: " + r.error + "."); });
+      if (c.on && c.at) {
+        const d = new Date(c.at * 1000), n = c.results.filter((x) => x.state === "ok").length, first = c.results.some((x) => x.state === "bad");
+        return health(`${first ? "Something is being checked again" : "Everything is working"} (${n} things tested ${d.toDateString() === new Date().toDateString() ? "today" : "on " + d.toLocaleDateString()})`);
+      }
+    } catch (_) {}
     health("Everything is working");
   }
 

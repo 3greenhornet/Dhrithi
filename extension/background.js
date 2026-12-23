@@ -38,7 +38,7 @@ const TESTER_KEY = "dhriti_tester";
 const TESTER_DEFAULTS = {
   site_blocking: "watch", images_exile: "on", adult_query_filter: "watch",
   surface_suppression: "watch", search_escape: "watch", checklist_overlay: "on",
-  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on",
+  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on",
 };
 const NEVER_BLOCK_FALLBACK = ["chatgpt.com", "chat.openai.com", "claude.ai",
   "gemini.google.com", "chat.deepseek.com", "127.0.0.1", "localhost"];
@@ -946,7 +946,50 @@ async function ensureConnected(reason) {
 }
 chrome.runtime.onStartup.addListener(() => ensureConnected("browser start"));
 chrome.alarms.create("dhriti-connect", { periodInMinutes: 1 });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") ensureConnected("check").then(updateDaemon).then(selfUpdate); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") ensureConnected("check").then(updateDaemon).then(selfUpdate).then(selfCheck); });
+
+// ---- Daily self-check (dhriti/self_check.py): do the blocks really block? ----
+// The daemon says when it is due. Site names are never sent, only counts.
+let selfChecking = false;
+async function selfCheck() {
+  if (selfChecking || chrome.extension.inIncognitoContext) return;      // the normal window's worker does it
+  selfChecking = true;
+  const url = ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/api/tester/self_check";
+  try {
+    const st = await (await fetch(url, { cache: "no-store" })).json();
+    if (!st.due) return;
+    if (st.repair) { await ensureConnected("button"); await syncAndApply(); }     // broken last time: repair first, then look again
+    await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ browser: await browserCheck() }) });
+  } catch (_) { /* daemon away: ensureConnected deals with it */ } finally { selfChecking = false; }
+}
+async function browserCheck() {
+  const t = await getTester(), out = [], put = (id, state, say) => out.push({ id, state, say });
+  const stopped = async (u) => ((await chrome.declarativeNetRequest.testMatchOutcome({ url: u, type: "main_frame" })).matchedRules || []).length > 0;
+  const can = !!chrome.declarativeNetRequest.testMatchOutcome;
+  const { dhriti_list_sites: sites = [] } = await chrome.storage.local.get("dhriti_list_sites");
+  if (!lockedOn(t, "block_list")) put("list", "skip", "switched off");
+  else if (!sites.length) put("list", "skip", "no sites on your list");
+  else if (!can) put("list", "skip", "this browser cannot test it");
+  else {
+    let open = 0; for (const s of sites) if (!await stopped("https://" + s + "/")) open++;
+    put("list", open ? "bad" : "ok", open ? `${open} of ${sites.length} listed sites are not blocked` : `${sites.length} of ${sites.length} sites are blocked`);
+  }
+  if (!lockedOn(t, "image_search_block")) put("images", "skip", "switched off");
+  else if (!can) put("images", "skip", "this browser cannot test it");
+  else { const ok = await stopped("https://www.google.com/search?q=test&udm=2"); put("images", ok ? "ok" : "bad", ok ? "a test address is blocked" : "Google Images is not blocked"); }
+  const priv = await new Promise((r) => chrome.extension.isAllowedIncognitoAccess(r));
+  put("private", priv ? "ok" : "bad", priv ? "covered" : "Dhriti is not allowed in private windows, so nothing is blocked there");
+  return out;
+}
+chrome.runtime.onMessage.addListener((msg, _s, reply) => {      // "Check again" in the pill and the popup
+  if (!msg || msg.type !== "SELF_CHECK_ASK") return false;
+  const url = ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/api/tester/self_check";
+  fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"ask": true}' })
+    .then((r) => { if (!r.ok) throw new Error("Dhriti did not answer"); reply({ ok: true }); return selfCheck(); })
+    .catch(() => reply({ ok: false, error: "Dhriti's background program is not running" }));
+  return true;
+});
+chrome.runtime.onMessage.addListener((msg) => { if (msg && msg.type === "TESTER_SYNC_NOW") selfCheck(); return false; });
 // Newer code was committed: restart the background program, so nobody has to press Kill Daemon.
 // Never while a session runs, never without a launcher that can start it again, at most every 10 minutes.
 async function updateDaemon() {
@@ -1235,7 +1278,11 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg && msg.type === "TRAIL_PULL") { reply((sender.tab && trailNow.get(sender.tab.id)) || {}); return false; }
   if (!msg || msg.type !== "TRAIL_GO") return false;
   (async () => {
-    if (msg.page === "trail") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/trail" }); return reply({ ok: true }); }
+    if (msg.page === "trail") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/trail" + (/^\d{4}-\d\d-\d\d$/.test(msg.day || "") ? "#" + msg.day : "") }); return reply({ ok: true }); }
+    if (msg.page === "search") {     // a parked thought: look it up with the search engine this tab uses
+      const at = { bing: "https://www.bing.com/search?q=", duckduckgo: "https://duckduckgo.com/?q=", brave: "https://search.brave.com/search?q=" }[(searchQueryOf((sender.tab || {}).url || "") || {}).engine] || "https://www.google.com/search?q=";
+      await chrome.tabs.create({ url: at + encodeURIComponent(String(msg.text || "").slice(0, 200)) }); return reply({ ok: true });
+    }
     const { trail_urls: u = {} } = await chrome.storage.session.get("trail_urls");
     if (!u[msg.id] || !sender.tab) return reply({ ok: false });
     await chrome.tabs.update(sender.tab.id, { url: u[msg.id] });
