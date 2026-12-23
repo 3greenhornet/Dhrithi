@@ -20,8 +20,10 @@ Trackers turn verdicts into behaviour per surface, never on one sample:
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
+import socket
 import threading
 import time
 import urllib.request
@@ -210,6 +212,37 @@ def _ssl_ctx():
     return ctx
 
 
+class _HTTPS(http.client.HTTPSConnection):
+    """IPv4 first. Where IPv6 is announced but never answers (this machine,
+    2026-12-23), the default order spends the whole timeout on every IPv6
+    address before each request: 17 s instead of 0.6."""
+
+    def connect(self):
+        found = socket.getaddrinfo(self.host, self.port, type=socket.SOCK_STREAM)
+        last = OSError("no address")
+        for family, kind, proto, _, addr in sorted(found, key=lambda x: x[0] != socket.AF_INET):
+            s = socket.socket(family, kind, proto)
+            try:
+                s.settimeout(self.timeout)
+                s.connect(addr)
+                self.sock = self._context.wrap_socket(s, server_hostname=self.host)
+                return
+            except OSError as e:
+                s.close()
+                last = e
+        raise last
+
+
+class _Handler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_HTTPS, req, context=_ssl_ctx())
+
+
+def open_online(req, timeout: float):
+    """urlopen for the online models."""
+    return urllib.request.build_opener(_Handler()).open(req, timeout=timeout)
+
+
 PROVIDERS = [
     ("GROQ_API_KEY", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-20b"),
     ("OPENROUTER_API_KEY", "https://openrouter.ai/api/v1/chat/completions", "meta-llama/llama-3.1-8b-instruct"),
@@ -249,7 +282,7 @@ def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: floa
         req = urllib.request.Request(url, data=body, method="POST", headers={
             "Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as r:
+            with open_online(req, timeout) as r:
                 out = json.loads(r.read())["choices"][0]["message"]["content"]
             s, e = out.find("{"), out.rfind("}")
             d = json.loads(out[s:e + 1])

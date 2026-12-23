@@ -169,7 +169,7 @@ def ask_safety_llm(home, text: str, engine: str, timeout: float = 4.0) -> Option
     'alternatives to X' tricks that embeddings miss. Raw text goes to the provider
     only; the ledger keeps the hash."""
     import urllib.request
-    from .focus import PROVIDERS, _env_keys, _ssl_ctx, FocusStore, DEFAULT_ENV_FILE
+    from .focus import PROVIDERS, _env_keys, open_online, FocusStore, DEFAULT_ENV_FILE
     key = hashlib.sha256((engine + "|" + text).encode()).hexdigest()
     if key in _llm_cache:
         return _llm_cache[key]
@@ -200,7 +200,7 @@ def ask_safety_llm(home, text: str, engine: str, timeout: float = 4.0) -> Option
         req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST", headers={
             "Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as r:
+            with open_online(req, timeout) as r:
                 out = json.loads(r.read())["choices"][0]["message"]["content"]
             d = json.loads(out[out.find("{"):out.rfind("}") + 1])
             res = {"block": bool(d.get("block")), "why": str(d.get("why", ""))[:100], "provider": k.split("_")[0].lower()}

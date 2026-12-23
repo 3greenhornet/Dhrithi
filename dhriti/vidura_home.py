@@ -126,7 +126,7 @@ def _parse_groups(text: str, n: int) -> Optional[List[dict]]:
 
 
 def ask_groups(env_file: str, goal: str, videos: List[dict], timeout: float = 25.0) -> Optional[dict]:
-    from .focus import PROVIDERS, _env_keys, _ssl_ctx
+    from .focus import PROVIDERS, _env_keys, open_online
     keys = _env_keys(env_file)
     lines = "\n".join(f"{i}. {v['title'][:110]} | {v['channel'][:30]} | {max(1, round(v['s'] / 60))} min" for i, v in enumerate(videos, 1))
     prompt = (
@@ -145,7 +145,7 @@ def ask_groups(env_file: str, goal: str, videos: List[dict], timeout: float = 25
         req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST", headers={
             "Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as r:
+            with open_online(req, timeout) as r:
                 groups = _parse_groups(json.loads(r.read())["choices"][0]["message"]["content"], len(videos))
         except Exception:
             continue

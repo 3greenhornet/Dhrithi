@@ -197,6 +197,26 @@ class TestTrail(TrailCase):
         self.assertEqual(self.tr.day()["entries"], [])
 
 
+class TestOnline(unittest.TestCase):
+    def test_a_dead_ipv6_address_is_not_tried_first(self):
+        import socket
+        from unittest import mock
+        from dhriti import focus
+        tried = []
+        class Sock:
+            def __init__(self, family, *_): self.family = family
+            def settimeout(self, _): pass
+            def close(self): pass
+            def connect(self, addr):
+                tried.append(self.family)
+                raise OSError("closed")
+        found = [(socket.AF_INET6, 1, 6, "", ("::1", 443, 0, 0)), (socket.AF_INET, 1, 6, "", ("127.0.0.1", 443))]
+        with mock.patch.object(focus.socket, "getaddrinfo", return_value=found), mock.patch.object(focus.socket, "socket", Sock):
+            with self.assertRaises(OSError):
+                focus._HTTPS("x", 443, timeout=1, context=focus._ssl_ctx()).connect()
+        self.assertEqual(tried, [socket.AF_INET, socket.AF_INET6])
+
+
 class TestSurfaces(unittest.TestCase):
     def test_pill_has_no_see_through_text_and_page_keys_do_not_leak(self):
         js = (ROOT / "extension" / "focus_bar.js").read_text(encoding="utf-8")
