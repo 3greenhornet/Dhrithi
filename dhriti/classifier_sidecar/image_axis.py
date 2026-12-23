@@ -113,7 +113,7 @@ def _fetch(url: str):
         raw = base64.b64decode(url.split(",", 1)[1])
     else:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        from dhriti.focus import open_online        # IPv4 first: a dead IPv6 route would use up the time
+        from dhriti.focus import open_online        # IPv4 first: a broken IPv6 route would use up the time
         with open_online(req, 6) as r:
             if "svg" in (r.headers.get("Content-Type") or ""):
                 raise Skip("drawing")

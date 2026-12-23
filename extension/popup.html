@@ -45,16 +45,10 @@
     <p class="msg" id="site-msg" role="status"></p>
   </section>
 
-  <section>
-    <h2>Pictures checked today</h2>
-    <p id="pics"></p>
-    <button type="button" class="link" id="pic-wrong">Mark a wrong picture</button>
-    <p class="msg" id="pic-msg" role="status"></p>
-  </section>
-
   <details id="more">
     <summary>More for this page</summary>
     <button type="button" class="link" id="block-this">Block this site</button>
+    <button type="button" class="link" id="pic-wrong">Mark a wrong picture</button>
     <div id="last-search"></div>
     <form id="note-form"><input id="note" maxlength="500" placeholder="Something wrong here? Note it, then Enter" aria-label="Note a problem on this page" autocomplete="off"></form>
     <p class="msg" id="more-msg" role="status"></p>
@@ -62,6 +56,7 @@
 
   <footer>
     <div id="health" role="status">Checking…</div>
+    <p class="sub" id="pics"></p>
   </footer>
   <script src="popup.js"></script>
 </body>

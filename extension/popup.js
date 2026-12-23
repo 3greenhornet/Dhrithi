@@ -116,19 +116,19 @@
 
   // ------------------------------------------------------------- pictures
   async function pictures() {
-    let st; try { st = await api("/api/tester/state"); } catch (e) { return $("pics").replaceChildren(why(e)); }
+    let st; try { st = await api("/api/tester/state"); } catch (e) { return $("pics").replaceChildren(); }
     const p = st.pictures, off = st.settings.features.image_blur === "off";
-    if (!p) return $("pics").replaceChildren("Not counted yet.");
+    if (!p) return $("pics").replaceChildren();
     const some = p.checked + p.failed > 0;
-    $("pics").replaceChildren(off ? "The picture check is off in Settings." : !some ? "None yet." : `${p.checked} checked, ${p.blurred} blurred.`,
+    $("pics").replaceChildren(off ? "The picture check is off in Settings." : !some ? "No pictures checked yet today." : `Pictures today: ${p.checked} checked, ${p.blurred} blurred.`,
       p.failed ? mk("span", { className: "sub branch", textContent: `${p.failed} could not be checked: ${p.why.join(", ")}.` }) : "");
     $("pic-wrong").hidden = off;
   }
   $("pic-wrong").addEventListener("click", async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     chrome.tabs.sendMessage(tab.id, { type: "IMG_PICK" }, { frameId: 0 }, (r) => {
-      if (chrome.runtime.lastError || !r) return say("pic-msg", "Pictures are not checked on this page.");
-      if (r.ok) window.close(); else say("pic-msg", "Not possible: " + r.error + ".");
+      if (chrome.runtime.lastError || !r) return say("more-msg", "Pictures are not checked on this page.");
+      if (r.ok) window.close(); else say("more-msg", "Not possible: " + r.error + ".");
     });
   });
 

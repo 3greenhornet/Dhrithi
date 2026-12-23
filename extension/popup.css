@@ -33,6 +33,6 @@ nav button { background: none; border: 0; border-left: 1px solid var(--line); pa
 #parked { margin: 6px 0 0; font-size: 13px; color: var(--soft); } #parked:empty { display: none; } #parked li { min-height: 28px; } #note-form { margin-top: 12px; }
 summary { color: var(--mut); cursor: pointer; font-size: 13px; } details[open] summary { margin-bottom: 10px; }
 #last-search { margin-top: 12px; color: var(--soft); font-size: 13px; } #last-search .acts { display: flex; gap: 8px; margin-top: 7px; }
-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+footer { display: block; } #pics { margin-top: 6px; }
 #health { flex: 1; font-size: 13px; color: var(--soft); } #health.bad { color: #ffcf8a; } #health button { display: block; margin-top: 6px; color: var(--ink); }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
