@@ -3,10 +3,8 @@
  *
  * Never blocks, redirects, or edits the chat or its input box.
  *  - watch: each prompt you send is measured by the daemon (local
- *    embedding model): closeness to today's plan, drift from how this
- *    conversation started, learning vs delegating. A corner readout
- *    shows the numbers with buttons to correct them; corrections are
- *    stored as training examples (vectors only, no text).
+ *    embedding model). The pill (focus_bar.js) shows its topic, then
+ *    what the answer covers and whether it serves today's focus.
  *  - on: additionally, an answer to an off-plan prompt is folded once it
  *    has stopped changing for ~2 s. One click shows it again.
  * Prompt text goes to the loopback daemon only; the ledger stores a hash.
@@ -36,67 +34,15 @@
   });
   const thread = () => location.pathname.replace(/\/+$/, "") || "/";
 
-  // ------------------------------------------------------------ readout
-  let box = null;
-  function ensureBox() {
-    if (box && document.documentElement.contains(box)) return box;
-    box = document.createElement("div");
-    box.id = "dhriti-chatwatch";
-    box.attachShadow({ mode: "open" }).innerHTML = `
-      <style>
-        :host { all: initial; position: fixed; right: 14px; bottom: 86px; z-index: 2147483000; font: 12px/1.35 system-ui, sans-serif; }
-        .b { background: rgba(14,16,28,.92); color: #e6e8f2; border: 1px solid rgba(139,120,246,.45); border-radius: 12px;
-             padding: 8px 10px; max-width: 270px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
-        .h { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-weight: 600; letter-spacing: .02em; }
-        .x { cursor: pointer; opacity: .6; background: none; border: 0; color: inherit; font-size: 13px; }
-        .r { margin-top: 4px; color: #b9bdd3; }
-        .v-on_plan { color: #6ee7b7; } .v-off_plan { color: #fca5a5; } .v-unsure, .v-no_plan { color: #fcd34d; }
-        .l { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
-        .l button { font: inherit; font-size: 11px; background: rgba(255,255,255,.06); color: #cfd3e6; border: 1px solid rgba(255,255,255,.12);
-                    border-radius: 999px; padding: 2px 8px; cursor: pointer; }
-        .l button:disabled { opacity: .45; cursor: default; }
-        .min .r, .min .l { display: none; }
-      </style><div class="b"><div class="h"><span class="t">Dhriti · chat watcher</span><button class="x" title="Collapse">–</button></div>
-      <div class="r"></div><div class="l"></div></div>`;
-    const root = box.shadowRoot;
-    root.querySelector(".x").onclick = () => root.querySelector(".b").classList.toggle("min");
-    document.documentElement.appendChild(box);
-    return box;
-  }
-  const pct = (x) => (x == null ? "–" : Math.round(x * 100));
-  const VERDICT = { on_plan: "on plan", off_plan: "off plan", unsure: "unclear", no_plan: "no plan sealed today" };
-
-  // Results now go to the one Dhriti chip (focus_bar.js); this script draws no box of its own.
-  document.querySelectorAll("#dhriti-chatwatch").forEach((n) => n.remove());
-  function show(res) {
-    if (window.__dhritiFocus) {
-      if (!res || !res.ok) window.__dhritiFocus.report({ title: "Chat check: not measured", why: (res && res.error) || "no reply", short: "chat: not measured" });
-      else window.__dhritiFocus.report({ title: "Chat: message seen, judging the reply…", why: "", short: "chat: judging" });
-      return;
-    }
-    const root = ensureBox().shadowRoot;
-    root.querySelector(".b").classList.remove("min");
-    const r = root.querySelector(".r"), l = root.querySelector(".l");
-    if (!res.ok) { r.textContent = "Not measured: " + (res.error || "unknown"); l.replaceChildren(); return; }
-    r.innerHTML = "";
-    const line = (txt, cls) => { const d = document.createElement("div"); d.textContent = txt; if (cls) d.className = cls; r.append(d); };
-    line(`Plan match ${pct(res.plan_sim)} → ${VERDICT[res.verdict] || res.verdict}`, "v-" + res.verdict);
-    if (res.thread_sim != null) line(`Same topic as this chat's start: ${pct(res.thread_sim)}`);
-    line(`Mode: ${res.mode}${res.mode !== "unclear" ? ` (margin ${pct(Math.abs(res.mode_margin))})` : ""}`);
-    if (res.thresholds && res.thresholds.learned_from) line(`Thresholds learned from ${res.thresholds.learned_from} of your labels`);
-    l.replaceChildren(...[["on_plan", "it is on plan"], ["off_plan", "it is off plan"], ["learning", "I'm learning"], ["delegating", "I'm delegating"]]
-      .map(([lab, txt]) => {
-        const b = document.createElement("button"); b.textContent = txt;
-        b.onclick = async () => {
-          b.disabled = true;
-          const a = await ask("CHAT_LABEL", { check_id: res.check_id, label: lab });
-          b.textContent = a.ok ? "saved" : "failed";
-        };
-        return b;
-      }));
-    clearTimeout(show.t);
-    show.t = setTimeout(() => root.querySelector(".b").classList.add("min"), 15000);
-  }
+  document.querySelectorAll("#dhriti-chatwatch").forEach((n) => n.remove());   // box of an older version
+  const PLACE = { "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "claude.ai": "Claude", "gemini.google.com": "Gemini", "chat.deepseek.com": "DeepSeek" }[host] || host;
+  // A new chat gets its own address only after the first message: keep one key across that change.
+  let chatKey = host + thread(), chatAt = thread();
+  const chat = () => {
+    const t = thread();
+    if (t !== chatAt) { if (!/^\/(new|app)?$/.test(chatAt)) chatKey = host + t; chatAt = t; }
+    return chatKey;
+  };
 
   // ------------------------------------------------------ fold an answer
   function lastBot() {
@@ -151,44 +97,30 @@
     recent.set(key, Date.now());
     const lv = await level();
     if (lv === "off") return;
-    const before = lastBot();
-    const res = await ask("CHAT_CHECK", { prompt: text, host, thread: thread() });
-    show(res);
+    const before = lastBot(), tkey = chat(), F = window.__dhritiFocus;
+    const live = (x) => { if (F) F.live({ place: PLACE, query: text, ...x }); };
+    const daemon = (path, body) => new Promise((r) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path, body }, (a) => { void chrome.runtime.lastError; r(a || { ok: false, error: "no reply" }); }));
+    ask("CHAT_CHECK", { prompt: text, host, thread: thread() });   // counts for the dashboard
+    let id = "", kept = null;
+    if (F && (!self.__dhriti || await self.__dhriti.level("checklist_overlay") !== "off")) {
+      live({ phase: "reading" });
+      kept = await daemon("/api/focus/trail_add", { text, surface: "chat", place: PLACE, key: tkey });
+      id = kept.entry ? kept.entry.id : "";
+      live(!kept.ok ? { phase: "done", error: kept.error } : kept.hidden ? { phase: "done", hidden: true } : { phase: "answer", trail: kept });
+    }
     // Judge the exchange, not the prompt: a short "I don't understand" is
     // on focus when the answer is about the goal. One reply never acts;
     // only several off-focus replies does (limit on the tester page).
     const node = await waitReply(before);
-    const reply = node ? (node.innerText || node.textContent || "").slice(0, 1500) : "";
-    const j = await new Promise((res) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path: "/api/focus/judge", body: { text: `User: ${text}\nAssistant: ${reply}`, kind: "chat", surface: "chat", key: host + thread() } }, (r) => res(r || { ok: false })));
-    showFocus(j);
+    const reply = node ? (node.innerText || node.textContent || "").slice(0, 6000) : "";
+    if (id) live({ phase: "checking", trail: kept });
+    const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: "chat", key: tkey, trail_id: id, reply: id ? reply : "" });
+    if (id) live(j.ok ? { phase: "done", trail: j.trail, quiet: j.action === "remind" || j.granted }
+      : { phase: "done", error: j.error, trail: await daemon("/api/focus/trail_none", { id }) });
     if (!j || !j.ok || j.action !== "remind") return;
-    const F = window.__dhritiFocus;
     if (lv === "on" && node) fold(node, j);
-    if (F) F.prompt({ mode: "banner", surface: "chat", title: `${j.tracker.off_in_a_row} replies in a row off today's focus`,
-      why: `Last one: ${j.why}. The chat is not blocked.`, onFocusHash: j.text_sha256, grantMinutes: 20, backLabel: "Dismiss" });
-  }
-
-  function showFocus(j) {
-    if (window.__dhritiFocus) {
-      if (!j || !j.ok) return window.__dhritiFocus.report({ title: "Chat reply: not judged", why: (j && j.error) || "no reply", short: "chat: not judged" });
-      if (j.verdict === "no_focus") return window.__dhritiFocus.report({ title: "Chat reply: not judged", why: "No focus goal today. Add one above.", short: "no goal" });
-      const v = j.verdict === "on" ? "on" : j.verdict === "off" ? "off" : "unsure";
-      const n = j.tracker ? j.tracker.off_in_a_row : 0;
-      return window.__dhritiFocus.report({ verdict: v, surface: "chat", hash: j.text_sha256,
-        title: `Chat reply: ${v === "on" ? "on focus" : v === "off" ? "off focus" : "unclear"}${j.score != null ? " (" + pct(j.score) + "%)" : ""} · judged by ${String(j.by || "").replace("llm:", "online model ")}`,
-        why: (j.why ? j.why + ". " : "") + `Off-focus replies in a row: ${n}` + (j.limits && j.limits.chat_in_a_row ? ` (a reminder comes at ${j.limits.chat_in_a_row}).` : "."),
-        short: `chat ${v === "on" ? "on" : v === "off" ? "off" : "?"} focus` });
-    }
-    const root = ensureBox().shadowRoot;
-    const r = root.querySelector(".r");
-    const d = document.createElement("div");
-    if (!j || !j.ok) d.textContent = "Focus: not judged (" + ((j && j.error) || "daemon") + ")";
-    else if (j.verdict === "no_focus") { d.textContent = "Focus: no goals set today, so nothing is judged. Add one in the focus chip."; d.className = "v-no_plan"; }
-    else {
-      d.textContent = `Reply vs focus: ${j.verdict}${j.score != null ? " " + pct(j.score) : ""} (${j.by}) · off in a row ${j.tracker ? j.tracker.off_in_a_row : 0}`;
-      d.className = j.verdict === "on" ? "v-on_plan" : j.verdict === "off" ? "v-off_plan" : "v-unsure";
-    }
-    r.append(d);
+    if (F) F.prompt({ mode: "banner", surface: "chat", title: `${j.tracker.off_in_a_row} answers in a row, not about your goals`,
+      why: "The chat is not blocked.", onFocusHash: j.text_sha256, grantMinutes: 20, backLabel: "Dismiss" });
   }
 
   // 1) Rendered user messages (most reliable where selectors are known).
@@ -213,6 +145,7 @@
       return c ? (c.value != null ? c.value : c.innerText) : "";
     };
     document.addEventListener("keydown", (e) => {
+      if (e.target && /^dhriti-/.test(e.target.id || "")) return;   // typed into Dhriti's own box, not the chat
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) onPrompt(composerText());
     }, true);
     document.addEventListener("click", (e) => {
@@ -221,7 +154,4 @@
     }, true);
   }
 
-  if (self.__dhriti && self.__dhriti.onChange) {
-    self.__dhriti.onChange(async () => { if ((await level()) === "off" && box) { box.remove(); box = null; } });
-  }
 })();

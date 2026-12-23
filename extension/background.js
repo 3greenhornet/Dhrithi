@@ -372,9 +372,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
       try {
-        const r = await fetch(base + msg.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg.body || {}) });
+        const body = { ...(msg.body || {}), private: !!(sender.tab && sender.tab.incognito) };   // private windows leave no stored trail
+        const r = await fetch(base + msg.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const d = await r.json().catch(() => ({}));
-        sendResponse(r.ok ? d : { ok: false, error: d.error || `HTTP ${r.status}` });
+        if (msg.path === "/api/focus/trail_add" && d.entry && sender.tab) await rememberPlace(d.entry.id, sender.tab.url);
+        sendResponse(r.ok ? d : { ok: false, error: daemonError(d.error, r.status) });
       } catch (_) { sendResponse({ ok: false, error: "daemon unreachable" }); }
     })();
     return true;
@@ -1111,9 +1113,46 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
 });
 chrome.tabs.onRemoved.addListener((tabId) => lastIntentQuery.delete(tabId));
 
+// ---- The trail (dhriti/trail.py): two-word topics, shown by the pill ------
+const trailNow = new Map();   // tabId -> what the pill there was last told
+function tellPill(tabId, st) {
+  trailNow.set(tabId, { ...st, at: Date.now() });
+  chrome.tabs.sendMessage(tabId, { type: "TRAIL", st: trailNow.get(tabId) }, () => void chrome.runtime.lastError);
+}
+// The extension updates itself, the running daemon does not: say so instead of "unknown endpoint".
+const daemonError = (e, status) => (e === "unknown endpoint" ? "Dhriti was updated and must restart: press Kill Daemon on the dashboard and wait a minute" : e || "HTTP " + status);
+async function focusPost(path, body) {
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  let r;
+  try { r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch (_) { return { ok: false, error: "Dhriti's background program is not running" }; }
+  const j = await r.json().catch(() => ({}));
+  return r.ok ? j : { ok: false, error: daemonError(j.error, r.status) };
+}
+// "Back to ..." needs the address: kept in memory by the browser, gone when it closes, never sent to the daemon.
+async function rememberPlace(id, url) {
+  const { trail_urls: u = {} } = await chrome.storage.session.get("trail_urls");
+  u[id] = url;
+  for (const k of Object.keys(u).slice(0, -40)) delete u[k];
+  await chrome.storage.session.set({ trail_urls: u });
+}
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg && msg.type === "TRAIL_PULL") { reply((sender.tab && trailNow.get(sender.tab.id)) || {}); return false; }
+  if (!msg || msg.type !== "TRAIL_GO") return false;
+  (async () => {
+    if (msg.page === "trail") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/trail" }); return reply({ ok: true }); }
+    const { trail_urls: u = {} } = await chrome.storage.session.get("trail_urls");
+    if (!u[msg.id] || !sender.tab) return reply({ ok: false });
+    await chrome.tabs.update(sender.tab.id, { url: u[msg.id] });
+    reply({ ok: true });
+  })();
+  return true;
+});
+
 // ---- Search drift against today's focus (tester switch focus_search) ----
 // Google AI Mode (udm=50) follow-ups change the URL's q, so they are
 // judged here too, as a chat thread keyed by the tab.
+const ENGINE = { google: "Google", bing: "Bing", duckduckgo: "DuckDuckGo", brave: "Brave", youtube: "YouTube" };
 const lastFocusQuery = new Map();
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   const url = info.url || (info.status === "loading" ? tab.url : null);
@@ -1123,27 +1162,36 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   lastFocusQuery.set(tabId, sq.q);
   const t = await getTester();
   const aiMode = sq.engine === "google" && /[?&]udm=50(&|$)/.test(url);
-  const lvl = levelOf(t, aiMode ? "chat_guard" : "focus_search");
-  if (lvl === "off") return;
-  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
-  let j;
-  try {
-    const r = await fetch(base + "/api/focus/judge", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: sq.q, kind: aiMode ? "chat" : "search", surface: aiMode ? "chat" : "search", key: "tab" + tabId }) });
-    j = await r.json();
-  } catch (_) { return; }
-  await chrome.storage.local.set({ dhriti_last_focus_search: { at: Date.now(), engine: aiMode ? "google-ai" : sq.engine, query: sq.q, ...j } });
+  const lvl = levelOf(t, aiMode ? "chat_guard" : "focus_search"), pill = levelOf(t, "checklist_overlay") !== "off";
+  if (lvl === "off" && !pill) return;
+  const surface = aiMode ? "chat" : "search", key = "tab" + tabId, priv = !!tab.incognito;
+  const st = { place: aiMode ? "Google AI" : ENGINE[sq.engine] + " search", query: sq.q };
+  const tell = (x) => { if (pill && lastFocusQuery.get(tabId) === sq.q) tellPill(tabId, { ...st, ...x }); };
+  let id = "";
+  if (pill) {   // first the topic (local, quick), then the slower comparison with the goals
+    tell({ phase: "reading" });
+    const a = await focusPost("/api/focus/trail_add", { text: sq.q, surface, key, place: st.place, private: priv });
+    if (a.entry) { id = a.entry.id; await rememberPlace(id, url); }
+    tell(!a.ok ? { phase: "done", error: a.error } : a.hidden ? { phase: "done", hidden: true } : { phase: "checking", trail: a });
+  }
+  if (lvl === "off") { if (id) tell({ phase: "done", trail: await focusPost("/api/focus/trail_none", { id, private: priv }) }); return; }
+  const j = await focusPost("/api/focus/judge", { text: sq.q, kind: surface, surface, key, trail_id: id, private: priv });
+  if (id) {
+    if (j.ok) tell({ phase: "done", trail: j.trail, quiet: j.action === "remind" || j.granted });
+    else tell({ phase: "done", error: j.error, trail: await focusPost("/api/focus/trail_none", { id, private: priv }) });
+  }
+  if (j.ok) await chrome.storage.local.set({ dhriti_last_focus_search: { at: Date.now(), engine: aiMode ? "google-ai" : sq.engine, query: sq.q, ...j } });
   if (!j.ok || j.action !== "remind") return;
-  const title = aiMode ? `${j.tracker.off_in_a_row} Google AI questions in a row off today's focus`
-    : `${j.tracker.off_in_a_row} searches in a row off today's focus`;
+  const title = aiMode ? `${j.tracker.off_in_a_row} Google AI questions in a row, not about your goals`
+    : `${j.tracker.off_in_a_row} searches in a row, not about your goals`;
   if (lvl === "watch") { queueWatch(aiMode ? "chat_guard" : "focus_search", "would prompt: " + title, ""); return; }
   const show = () => chrome.tabs.sendMessage(tabId, { type: "FOCUS_PROMPT", opts: {
     mode: aiMode ? "banner" : "cover", surface: aiMode ? "chat" : "search", title,
-    why: `Last: ${j.why}`, suggest: sq.q, onFocusHash: j.text_sha256, grantMinutes: 10,
+    why: `Today: ${(j.trail_goals || []).join(", ") || "your goals"}.${/^far from/.test(j.why || "") ? "" : " This one: " + j.why + "."}`, suggest: sq.q, onFocusHash: j.text_sha256, grantMinutes: 10,
     backLabel: aiMode ? "Dismiss" : "Back" } }, () => void chrome.runtime.lastError);
   setTimeout(show, 1200);   // the page's content scripts load first
 });
-chrome.tabs.onRemoved.addListener((tabId) => lastFocusQuery.delete(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => { lastFocusQuery.delete(tabId); trailNow.delete(tabId); });
 
 syncAndApply();
 

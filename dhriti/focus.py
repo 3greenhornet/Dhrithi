@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .semantic import SidecarClient, SidecarUnavailable, dot, normalize
+from .trail_topics import TOPICS
 
 ON, OFF = 0.58, 0.48          # bge-base, evaluated 2026-12-09 on on/off-plan prompts
 DEFAULT_LIMITS = {"chat_in_a_row": 3, "search_in_a_row": 2, "youtube_minutes": 3, "grant_minutes": 10, "grants_per_day": 2}
@@ -230,10 +231,13 @@ def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: floa
         "You check whether someone's current activity serves their goals for today.\n"
         f"Goals today:\n- " + "\n- ".join(goals) + "\n\n"
         f"Activity ({kind}):\n{text[:1800]}\n\n"
+        "Topics to choose from: " + "; ".join(t for t in TOPICS if kind == "chat" or t != "Small talk") + "\n\n"
         "Count it as relevant if it directly works on a goal OR is a needed side-question for one "
         "(a concept, error, tool or prerequisite of a goal). Entertainment, trivia, shopping, gossip, "
         "nostalgia and unrelated curiosity are not relevant.\n"
-        'Reply with JSON only: {"relevant": true|false, "why": "<= 12 words"}')
+        'Reply with JSON only: {"relevant": true|false, "why": "<= 12 words", '
+        '"topic": "the closest topic from the list, copied exactly"'
+        + (', "points": ["2 or 3 things the answer covers, two words each"]' if kind == "chat" else "") + "}")
     for k, url, model in PROVIDERS:
         if not keys.get(k):
             continue
@@ -250,6 +254,8 @@ def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: floa
             s, e = out.find("{"), out.rfind("}")
             d = json.loads(out[s:e + 1])
             return {"relevant": bool(d.get("relevant")), "why": str(d.get("why", ""))[:120],
+                    "topic": d.get("topic") if d.get("topic") in TOPICS else "",
+                    "points": [str(p)[:32] for p in d.get("points") or [] if isinstance(p, str)][:3],
                     "provider": k.split("_")[0].lower()}
         except Exception:
             continue
@@ -319,14 +325,15 @@ class FocusJudge:
             if ans is None:
                 res.update(verdict="off" if score <= OFF else "unsure", by="model", why="LLM unavailable")
             else:
-                res.update(verdict="on" if ans["relevant"] else "off", by="llm:" + ans["provider"], why=ans["why"])
+                res.update(verdict="on" if ans["relevant"] else "off", by="llm:" + ans["provider"], why=ans["why"],
+                           topic=ans.get("topic", ""), points=ans.get("points") or [])
         return self._out(res, record, extra)
 
     def _out(self, res: dict, record: bool, extra: Optional[dict]) -> dict:
         res = {**res, **(extra or {})}
         if record and self.ledger is not None:
             try:
-                obs = {k: v for k, v in res.items() if k not in ("closest_goal", "why", "title")}
+                obs = {k: v for k, v in res.items() if k not in ("closest_goal", "why", "title", "topic", "points")}
                 if res.get("kind") == "youtube" and extra and extra.get("title"):
                     obs["title"] = extra["title"][:200]
                 self.ledger.record("focus_judgement", source_adapter="extension", observed=obs, action_taken="measured")

@@ -89,7 +89,7 @@
 
   // ---------------------------------------------------------------- tick
   const TICK = 20;
-  let played = 0, lastT = null, prompted = false;
+  let played = 0, lastT = null, prompted = false, trailed = { vid: "", id: "" };
   setInterval(async () => {
     const v = document.querySelector("video");
     const id = vid();
@@ -101,13 +101,21 @@
     const secs = Math.round(played); played = 0;
     const lv = await level();
     if (lv === "off") return;
-    const m = meta();
+    const m = meta(), F = window.__dhritiFocus, place = "YouTube video";
+    if (id !== trailed.vid && F && D && await D.level("checklist_overlay") !== "off") {   // one trail entry per video
+      trailed = { vid: id, id: "" };
+      F.live({ phase: "reading", place, query: m.title });
+      const a = await call("/api/focus/trail_add", { text: m.title, surface: "youtube", place, key: id });
+      trailed.id = a.entry ? a.entry.id : "";
+      F.live(!a.ok ? { phase: "done", place, error: a.error || "no reply" } : a.hidden ? { phase: "done", place, hidden: true } : { phase: "checking", place, query: m.title, trail: a });
+    }
+    const entry = trailed.id; trailed.id = "";   // the first judgement marks it
     last = await call("/api/focus/judge", { text: m.title + (m.channel ? " — channel: " + m.channel : ""), title: m.title,
-      kind: "youtube", surface: "youtube", seconds: secs, list_id: params().get("list") || "" });
+      kind: "youtube", surface: "youtube", seconds: secs, list_id: params().get("list") || "", trail_id: entry });
+    if (entry && F) F.live(last.ok ? { phase: "done", place, query: m.title, trail: last.trail, quiet: last.action === "remind" || last.granted } : { phase: "done", place, error: last.error || "no reply" });
     if (last && last.ok) current = { verdict: last.verdict, by: last.by };
     paint();
     if (lv === "on" && last && last.action === "remind" && !prompted) {
-      const F = window.__dhritiFocus;
       v.pause();
       prompted = true;
       if (F) F.prompt({ mode: "cover", surface: "youtube", title: `${last.tracker.off_since_grant_min} minutes of off-focus YouTube (limit ${last.tracker.limit_min})`,

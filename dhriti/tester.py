@@ -108,8 +108,9 @@ FEATURES = [
         "id": "checklist_overlay",
         "name": "Focus bar (and checklist overlay)",
         "surface": "extension · every page",
-        "what": "The focus chip at the bottom right of every page: today's focus goals, add or remove one in place, "
-                "today's off-focus minutes. Also the older draggable checklist, which only shows once a plan is sealed.",
+        "what": "The pill at the bottom right of every page: today's goals, park a thought, and the trail. Each search, "
+                "AI chat message and video gets a two-word topic, its distance from the last one and whether it fits a goal; "
+                "several jumps in a row are pointed out. Off = no pill and nothing added to the trail. Also the older draggable checklist, which only shows once a plan is sealed.",
         "levels": ["off", "on"],
         "default": "on",
         "level_help": {"on": "Shown when the daemon is reachable."},
@@ -254,7 +255,7 @@ FEATURES = [
         "surface": "daemon · borderline judgements only",
         "what": "When the local model is unsure whether something serves today's focus, the text and your goals "
                 "go to an LLM with your own key (Groq, then OpenRouter, then OpenAI, from the env file named on the "
-                "tester page). Answers are cached. Off = local model only.",
+                "tester page). The answer also picks the two-word topic for the trail. Answers are cached. Off = local model only.",
         "levels": ["off", "on"],
         "default": "on",
         "level_help": {"on": "Borderline cases are sent to your LLM provider."},

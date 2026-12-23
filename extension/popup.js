@@ -1,6 +1,6 @@
-/* popup.js: four things. Dhriti on or paused, today's focus goals, the sites
- * that ask for time, and one line that says whether everything works. The rest
- * is on the tester page and the dashboard. Absence is shown, never made up (L-12). */
+/* popup.js: on or paused, doors to the four pages, where you are (the trail),
+ * park a thought, today's goals, the sites that ask for time, and one line that
+ * says whether everything works. Switches live on the tester page. Absence is shown, never made up (L-12). */
 (() => {
   "use strict";
   const BASE = "http://127.0.0.1:7311";
@@ -18,7 +18,7 @@
     if (!r.ok) throw new Error(j.error || "Dhriti did not answer properly (" + r.status + ").");
     return j;
   };
-  const why = (e) => (e.name === "TypeError" ? "Dhriti's background program is not running." : e.message);
+  const why = (e) => (e.message === "unknown endpoint" ? "Dhriti was updated: press Kill Daemon on the dashboard and wait a minute." : e.name === "TypeError" ? "Dhriti's background program is not running." : e.message);
   const say = (id, text, ok) => { $(id).textContent = text; $(id).classList.toggle("ok", !!ok); };
   const show = (url) => { chrome.tabs.create({ url }); window.close(); };
 
@@ -51,7 +51,35 @@
     const text = $("goal").value.trim(); if (!text) return;
     try { await goals(await api("/api/focus/add", { text, source: "popup" })); $("goal").value = ""; } catch (err) { say("goal-msg", "Not added. " + why(err)); }
   });
-  $("videos").addEventListener("click", () => show(BASE + "/vidura"));
+  for (const [id, path] of [["go-dash", "/dashboard"], ["go-trail", "/trail"], ["go-videos", "/vidura"], ["go-settings", "/tester"]]) $(id).addEventListener("click", () => show(BASE + path));
+
+  // -------------------------------------------------------- where you are
+  const MARK = { on: ["✓", "fits a goal"], off: ["✕", "not about your goals"], unsure: ["?", "not clear if it fits"] };
+  async function trail() {
+    let s; try { s = await api("/api/focus/trail", { private: chrome.extension.inIncognitoContext }); } catch (e) { return $("trail").replaceChildren(why(e)); }
+    if (!s.recent.length) return $("trail").replaceChildren(mk("span", { className: "sub", textContent: "No searches, AI chats or videos in the last three hours." }));
+    const out = [];
+    s.recent.forEach((e, i) => {
+      if (i) out.push(mk("span", { className: "arrow " + e.step, textContent: e.step === "jump" ? "⇢" : "→", title: e.step === "jump" ? "a jump" : e.step === "start" ? "after a break" : e.step === "unclear" ? "distance not clear" : e.step === "back" ? "went back" : "close" }));
+      const m = MARK[e.mark];
+      out.push(mk("span", { className: "topic" + (i === s.recent.length - 1 ? " now" : "") }, e.topic, m ? mk("b", { className: e.mark, textContent: " " + m[0], title: m[1] }) : null));
+    });
+    $("trail").replaceChildren(...out);
+  }
+
+  // ------------------------------------------------------- park a thought
+  async function parked() {
+    const { items = [] } = await api("/parking/timeline");
+    const open = items.filter((x) => !x.disposition);
+    $("parked").replaceChildren(...open.slice(0, 3).map((x) => mk("li", {}, mk("span", { textContent: x.text }),
+      mk("button", { type: "button", className: "x", textContent: "✕", title: "Remove", "aria-label": "Remove " + x.text, onclick: async () => { try { await api("/parking/delete", { id: x.id }); await parked(); } catch (e) { say("park-msg", why(e)); } } }))),
+      ...(open.length > 3 ? [mk("li", { className: "sub" }, mk("span", { textContent: `and ${open.length - 3} more on the dashboard` }))] : []));
+  }
+  $("park-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = $("park").value.trim(); if (!text) return;
+    try { await api("/api/focus/park", { text, source: "popup" }); $("park").value = ""; say("park-msg", ""); await parked(); } catch (err) { say("park-msg", "Not parked. " + why(err)); }
+  });
 
   // --------------------------------------------------- sites that ask for time
   const left = (until) => `open, ${Math.max(1, Math.ceil((until - Date.now()) / 60000))} min left`;
@@ -97,9 +125,14 @@
         chrome.runtime.sendMessage({ type: "TESTER_SYNC_NOW" }, () => void chrome.runtime.lastError);
         const lv = st.settings.features.site_blocking;
         say("more-msg", lv === "always" ? `${host} is blocked now.` : lv === "on" ? `${host} is blocked while today's plan runs.`
-          : `${host} is on your list, but nothing blocks it yet: the Site blocking switch in All settings is on "${lv}".`, true);
+          : `${host} is on your list, but nothing blocks it yet: the Site blocking switch in Settings is on "${lv}".`, true);
       } catch (e) { say("more-msg", "Not added. " + why(e)); }
     };
+    $("note-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = $("note").value.trim(); if (!text) return;
+      try { await api("/api/tester/notes", { text, kind: "bug", feature: "general", url: host, source: "popup" }); $("note").value = ""; say("more-msg", "Saved on the Settings page, under notes.", true); } catch (err) { say("more-msg", "Not saved. " + why(err)); }
+    });
     const { dhriti_last_intent: d } = await chrome.storage.local.get("dhriti_last_intent");
     if (!d || d.error || !d.check_id) return;
     const word = mk("button", { type: "button", className: "link", textContent: "show it", onclick: () => { word.textContent = word.textContent === "show it" ? `"${d.query}"` : "show it"; } });   // may be explicit: hidden until asked
@@ -121,7 +154,7 @@
     let st = await ask({ type: "CONNECT_NOW" });
     if (!st.at) st = (await chrome.storage.local.get("dhriti_conn")).dhriti_conn || {};
     if (!st.daemon) return health("Dhriti's background program is not running." + (st.error ? " " + st.error : ""), "Repair", () => check(true));
-    if (repair) { goals(); loadSites(); }
+    if (repair) { goals(); loadSites(); trail(); parked().catch(() => {}); }
     if (st.sidecar === false) return health("The local model is not running, so searches and videos are not checked.", "Repair", () => check(true));
     if (!await new Promise((r) => chrome.extension.isAllowedIncognitoAccess(r))) {
       return health("Private windows are not covered.", "Open the setting", () => show("chrome://extensions/?id=" + chrome.runtime.id));
@@ -132,8 +165,7 @@
     } catch (_) {}
     health("Everything is working");
   }
-  $("settings").addEventListener("click", () => show(BASE + "/tester"));
 
-  loadPower(); goals(); loadSites(); more().catch(() => {}); check(false);
+  loadPower(); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); check(false);
   setInterval(loadSites, 15000);
 })();

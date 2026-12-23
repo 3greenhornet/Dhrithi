@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · your trail</title>
+<link rel="stylesheet" href="/trail.css">
+</head>
+<body>
+<header class="top">
+  <h1>Trail</h1>
+  <nav class="days" aria-label="Day">
+    <button type="button" id="prev" aria-label="Earlier day">‹</button>
+    <span id="day"></span>
+    <button type="button" id="next" aria-label="Later day">›</button>
+  </nav>
+  <a class="plain" href="/vidura">Your videos</a>
+  <a class="plain" href="/dashboard">Dashboard</a>
+</header>
+<main>
+  <p id="sum"></p>
+  <div class="chips" id="show" role="group" aria-label="Show"></div>
+  <p class="msg" id="msg" role="status"></p>
+  <div id="list" aria-live="polite"></div>
+  <footer>
+    <p>Dhriti keeps the topic, the place and the time, never what you typed. Blocked searches and private windows are not kept.</p>
+    <button type="button" id="clear" class="link" hidden>Delete this day</button>
+  </footer>
+</main>
+<script src="/trail.js"></script>
+</body>
+</html>

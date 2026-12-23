@@ -1,4 +1,4 @@
-/* The popup: on/off, today's focus, sites that ask for time, one status line.
+/* The popup: on/off, four doors, where you are, park a thought, goals, timed sites, one status line.
    Same night colours and lettering as the wall and the Vidura page. */
 @font-face { font-family: "Arvo"; src: url("fonts/arvo-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Arvo"; src: url("fonts/arvo-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
@@ -25,10 +25,14 @@ input:not([type=checkbox]) { width: 100%; font: inherit; color: var(--ink); back
 input::placeholder { color: var(--mut); }
 .msg { color: #ffb4b4; font-size: 12.5px; margin-top: 6px; } .msg:empty { display: none; } .msg.ok { color: var(--soft); }
 .link { background: none; border: 0; padding: 0; color: var(--acc); } .link:hover { text-decoration: underline; }
-#videos { margin-top: 12px; }
+nav { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
+nav button { background: none; border: 0; border-left: 1px solid var(--line); padding: 10px 2px; color: var(--soft); font-size: 13px; } nav button:first-child { border-left: 0; } nav button:hover { background: var(--panel); color: var(--ink); }
+#trail { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
+.topic { color: var(--mut); font-size: 13px; } .topic.now { color: var(--ink); font-size: 14px; } .topic .on { color: #7fe0b3; } .topic .off { color: #ff9d9d; } .topic .unsure { color: #ffcf8a; }
+.arrow { color: var(--mut); } .arrow.jump { color: #ffb27a; }
+#parked { margin: 6px 0 0; font-size: 13px; color: var(--soft); } #parked:empty { display: none; } #parked li { min-height: 28px; } #note-form { margin-top: 12px; }
 summary { color: var(--mut); cursor: pointer; font-size: 13px; } details[open] summary { margin-bottom: 10px; }
 #last-search { margin-top: 12px; color: var(--soft); font-size: 13px; } #last-search .acts { display: flex; gap: 8px; margin-top: 7px; }
 footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 #health { flex: 1; font-size: 13px; color: var(--soft); } #health.bad { color: #ffcf8a; } #health button { display: block; margin-top: 6px; color: var(--ink); }
-#settings { flex: none; font-size: 13px; }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }

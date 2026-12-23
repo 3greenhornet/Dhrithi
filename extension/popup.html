@@ -12,12 +12,30 @@
     <button type="button" id="power-btn" hidden></button>
   </header>
 
+  <nav aria-label="Open">
+    <button type="button" id="go-dash">Dashboard</button>
+    <button type="button" id="go-trail">Trail</button>
+    <button type="button" id="go-videos">Videos</button>
+    <button type="button" id="go-settings">Settings</button>
+  </nav>
+
+  <section>
+    <h2>Where you are</h2>
+    <p id="trail"></p>
+  </section>
+
+  <section>
+    <h2>Park a thought</h2>
+    <form id="park-form"><input id="park" maxlength="200" placeholder="Write it down for later, then Enter" aria-label="Park a thought for later" autocomplete="off"></form>
+    <p class="msg" id="park-msg" role="status"></p>
+    <ul id="parked"></ul>
+  </section>
+
   <section>
     <h2>Focus today</h2>
     <ul id="goals"></ul>
     <form id="goal-form"><input id="goal" maxlength="200" placeholder="Add a goal, then Enter" aria-label="Add a goal for today" autocomplete="off"></form>
     <p class="msg" id="goal-msg" role="status"></p>
-    <button type="button" class="link" id="videos">Open your saved videos</button>
   </section>
 
   <section>
@@ -31,12 +49,12 @@
     <summary>More for this page</summary>
     <button type="button" class="link" id="block-this">Block this site</button>
     <div id="last-search"></div>
+    <form id="note-form"><input id="note" maxlength="500" placeholder="Something wrong here? Note it, then Enter" aria-label="Note a problem on this page" autocomplete="off"></form>
     <p class="msg" id="more-msg" role="status"></p>
   </details>
 
   <footer>
     <div id="health" role="status">Checking…</div>
-    <button type="button" class="link" id="settings">All settings</button>
   </footer>
   <script src="popup.js"></script>
 </body>

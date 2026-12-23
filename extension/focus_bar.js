@@ -1,24 +1,37 @@
 /*
- * focus_bar.js: today's focus on every page, and the "off focus" prompt.
+ * focus_bar.js: the Dhriti pill on every page.
  *
- * - A small chip (bottom right) shows today's focus goals; click to open,
- *   add a goal in place, remove one. With no goals it says so, because
- *   every focus check does nothing until there is at least one goal.
- * - window.__dhritiFocus.prompt({...}) is used by the chat, search and
- *   YouTube checks. mode "cover" (search/YouTube at level on) covers the
- *   page until a choice; mode "banner" (chat) never covers the chat.
- *   Choices: add as a goal, take N minutes (logged), go back / dismiss.
+ * - Small: today's goal and the topic you are on. Drag to move, click to open.
+ * - Raised: while a search, chat message or video is being worked out, and a few
+ *   seconds after. Shows the last two topics --> this one, how far apart they
+ *   are (solid line = close, broken line = jump) and whether this one fits a
+ *   goal. The gear turns only while an answer is really outstanding.
+ * - After several jumps in a row it stays raised and asks (dhriti/trail.py).
+ * - Open: goals, park a thought, correct the last mark, the day's trail.
+ *
+ * window.__dhritiFocus.live({phase, place, ...}) is the one way in for the chat
+ * and YouTube checks; searches arrive from the worker as TRAIL messages.
+ * window.__dhritiFocus.prompt({...}): mode "cover" (search/YouTube at level on)
+ * covers the page until a choice; mode "banner" (chat) never covers the chat.
  */
 (() => {
   "use strict";
   if (window.top !== window || window.__dhritiFocus) return;
-  const call = (path, body) => new Promise((res) => {
-    try { chrome.runtime.sendMessage({ type: "DAEMON_CALL", path, body: body || {} }, (r) => res(r || { ok: false, error: "no reply" })); }
+  const send = (msg) => new Promise((res) => {
+    try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || { ok: false, error: "no reply" }); }); }
     catch (e) { res({ ok: false, error: String(e) }); }
   });
+  const call = (path, body) => send({ type: "DAEMON_CALL", path, body: body || {} });
 
-  let host, root, day = null, open = false;
+  let host, root, day = null, open = false, trail = null, now = null, timer = null, pos = { right: 14, bottom: 14 };
+  const $ = (q) => root.querySelector(q);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const btn = (text, fn, cls) => { const b = el("button", cls, text); b.type = "button"; b.onclick = fn; return b; };
+  const GEAR = '<svg class="gear" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.4a3.4 3.4 0 1 1 0-6.8 3.4 3.4 0 0 1 0 6.8z"/></svg>';
+  const MARK = { on: ["✓", "fits a goal"], off: ["✕", "not about your goals"], unsure: ["?", "may or may not fit your goals"] };
+  const STEP = { same: "same topic", close: "close", jump: "a jump", unclear: "distance not clear", start: "after a break", back: "went back" };
+  const busy = () => !!now && /^(reading|answer|checking)$/.test(now.phase) && Date.now() - now.at < 200000;
 
   function ensure() {
     if (host && document.documentElement.contains(host)) return;
@@ -29,42 +42,73 @@
     root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
       :host{all:initial}
-      .chip{position:fixed;right:14px;bottom:14px;z-index:2147483000;font:12px/1.35 system-ui,sans-serif;color:#e6e8f2;
-        background:rgba(14,16,28,.92);border:1px solid rgba(139,120,246,.5);border-radius:14px;max-width:320px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
-      .head{padding:6px 12px;cursor:pointer;display:flex;gap:8px;align-items:center}
-      .dot{width:8px;height:8px;border-radius:50%;background:#fcd34d;flex:none}.dot.ok{background:#6ee7b7}
-      .body{padding:0 12px 10px;display:none}.open .body{display:block}
-      ul{list-style:none;margin:4px 0;padding:0}li{display:flex;gap:6px;justify-content:space-between;padding:2px 0}
-      li button{background:none;border:0;color:#9aa0b8;cursor:pointer}
-      input{width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);color:#fff;border-radius:8px;padding:6px 8px;font:inherit}
-      .sub{color:#9aa0b8;font-size:11px;margin-top:4px}
-      .last{border-top:1px solid rgba(255,255,255,.1);margin-top:8px;padding-top:6px;display:none}.last.has{display:block}
-      .last .v-on{color:#6ee7b7}.last .v-off{color:#fca5a5}.last .v-unsure{color:#fcd34d}
-      .last .why{color:#b9bdd3;margin:2px 0 4px}
-      .last button{font:inherit;font-size:11px;background:rgba(255,255,255,.06);color:#cfd3e6;border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:2px 9px;cursor:pointer;margin-right:4px}
-      .last button:disabled{opacity:.45;cursor:default}
-      .head .grip{margin-left:auto;opacity:.45;cursor:grab;padding-left:6px}
-      .state{color:#9aa0b8;font-size:11px}
-      .cover{position:fixed;inset:0;z-index:2147483001;background:rgba(8,9,16,.95);display:flex;align-items:center;justify-content:center;font:15px/1.5 system-ui,sans-serif;color:#e6e8f2}
+      *{box-sizing:border-box}
+      button{font:inherit;color:inherit;cursor:pointer}
+      :focus-visible{outline:2px solid #b4a8fb;outline-offset:2px}.head:focus-visible{outline-offset:-3px;border-radius:18px}
+      .pill{position:fixed;z-index:2147483000;display:flex;flex-direction:column;max-width:min(430px,calc(100vw - 16px));font:13px/1.45 system-ui,sans-serif;color:#fff;
+        background:#141726;border:1px solid #4a4478;border-radius:18px;box-shadow:0 8px 26px rgba(0,0,0,.38);overflow:hidden}
+      .pill.down{flex-direction:column-reverse}
+      .pill.up,.pill.open{width:430px}
+      .head{display:flex;align-items:center;gap:9px;min-height:36px;padding:0 6px 0 13px;cursor:pointer;touch-action:none;user-select:none}
+      .lead{width:15px;height:15px;flex:none;display:grid;place-items:center;color:#b4a8fb}
+      .dot{width:8px;height:8px;border-radius:50%;background:#ffcf8a}.ok .dot{background:#7fe0b3}
+      .gear{display:none;animation:turn 1.6s linear infinite}.busy .gear{display:block}.busy .dot{display:none}
+      @keyframes turn{to{transform:rotate(360deg)}}
+      .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+      .cur{display:flex;gap:6px;align-items:center;white-space:nowrap;color:#c9cee3;padding-left:9px;border-left:1px solid #3b4060}.cur:empty{display:none}
+      .up .cur{display:none}
+      .grip{margin-left:auto;color:#7e86a8;cursor:grab;padding:6px 6px}
+      .m{flex:none;font-weight:700;font-size:12px}.m-on{color:#7fe0b3}.m-off{color:#ff9d9d}.m-unsure{color:#ffcf8a}
+      .m-pending{width:9px;height:9px;border-radius:50%;border:2px solid #4a4f73;border-top-color:#b4a8fb;animation:turn .8s linear infinite}
+      .fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .26s cubic-bezier(.2,.8,.3,1)}
+      .fold>div{overflow:hidden;min-height:0;visibility:hidden}.up .live,.open .more{grid-template-rows:1fr}.up .live>div,.open .more>div{visibility:visible}
+      .pad{padding:12px 14px 11px;border-bottom:1px solid #2b3050}.down .pad{border-bottom:0;border-top:1px solid #2b3050}
+      .place{color:#a0a7c4;font-size:12px;margin-bottom:9px}
+      .track{display:flex;align-items:center;min-height:30px}.track.slide{animation:slide .38s cubic-bezier(.2,.8,.3,1)}
+      @keyframes slide{from{transform:translateX(56px)}}
+      .tp{display:flex;align-items:center;gap:6px;white-space:nowrap;color:#a0a7c4;font-size:12.5px;min-width:0}.tp span:first-child{overflow:hidden;text-overflow:ellipsis}
+      .tp.now{color:#fff;font-size:13.5px;font-weight:600;background:#262c47;border-radius:999px;padding:4px 12px;flex:none}
+      .tp.wait{width:104px;height:28px;padding:0;background:linear-gradient(100deg,#20253d 30%,#3a4166 50%,#20253d 70%) 0 0/220% 100%;animation:load 1.1s linear infinite}
+      @keyframes load{from{background-position:120% 0}to{background-position:-100% 0}}
+      .ln{flex:none;width:30px;height:12px;margin:0 6px;color:#8d95b8}.ln.jump{color:#ffb27a}
+      .say{color:#c9cee3;margin-top:9px}.say:empty{display:none}
+      .acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}.acts:empty{display:none}
+      .b{background:#262c47;border:1px solid #3b4060;border-radius:999px;padding:4px 13px;font-size:12.5px}.b:hover{border-color:#b4a8fb}.b:disabled{opacity:.55;cursor:default}
+      h4{font-size:12px;font-weight:400;color:#a0a7c4;margin:0 0 3px}h4:not(:first-child){margin-top:13px}
+      ul{list-style:none;margin:0 0 6px;padding:0}li{display:flex;justify-content:space-between;align-items:center;gap:8px;overflow-wrap:anywhere}
+      li button{background:none;border:0;color:#a0a7c4;padding:5px 7px}li button:hover{color:#fff}
+      .pill input{width:100%;font:inherit;color:#fff;background:#1d2236;border:1px solid #3b4060;border-radius:9px;padding:6px 10px}.pill input::placeholder{color:#a0a7c4}
+      .msg{font-size:12px;color:#c9cee3;margin-top:4px}.msg:empty{display:none}
+      .foot{display:flex;justify-content:space-between;gap:10px;margin-top:13px;color:#a0a7c4;font-size:12px}
+      .link{background:none;border:0;padding:0;color:#b4a8fb;white-space:nowrap}.link:hover{text-decoration:underline}
+      @media (prefers-reduced-motion:reduce){.fold{transition:none}.track.slide,.tp.wait{animation:none}.gear,.m-pending{animation-duration:4s}}
+      .cover{position:fixed;inset:0;z-index:2147483001;background:rgba(12,14,25,.96);display:flex;align-items:center;justify-content:center;padding:20px;font:15px/1.5 system-ui,sans-serif;color:#fff}
       .banner{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2147483001;max-width:640px;width:calc(100% - 40px);
-        background:rgba(14,16,28,.96);border:1px solid rgba(252,165,165,.55);border-radius:12px;padding:10px 14px;font:13px/1.45 system-ui,sans-serif;color:#e6e8f2}
-      .card{max-width:520px;padding:10px}.t{font-size:19px;margin-bottom:6px}.why{opacity:.75;margin-bottom:12px}
-      .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-      .row button{font:inherit;font-size:13px;padding:7px 12px;border-radius:9px;border:1px solid #8b78f6;background:transparent;color:inherit;cursor:pointer}
-      .row button.main{background:rgba(139,120,246,.25)}
-    </style><div class="chip"><div class="head"><span class="dot"></span><span class="lbl">Focus: …</span><span class="state"></span><span class="grip" title="Drag to move">⠿</span></div>
-      <div class="body"><ul></ul><input placeholder="Add a goal for today, Enter" maxlength="200"><div class="sub"></div>
-      <div class="last"><div class="lt"></div><div class="why"></div><div class="lb"></div></div></div></div>`;
-    // click the head to open/close; drag it (anywhere on the head) to move; position is remembered
-    const chip = root.querySelector(".chip"), head = root.querySelector(".head");
-    chrome.storage.local.get("dhriti_dock_pos", (st) => {
-      const p = st && st.dhriti_dock_pos;
-      if (p) { chip.style.right = p.right + "px"; chip.style.bottom = p.bottom + "px"; }
-    });
+        background:#141726;border:1px solid #4a4478;border-radius:14px;padding:14px 18px;font:14px/1.45 system-ui,sans-serif;color:#fff;box-shadow:0 8px 26px rgba(0,0,0,.38)}
+      .card{max-width:560px;width:100%}.pt{font-size:23px;line-height:1.3;margin-bottom:8px}.banner .pt{font-size:16px;margin-bottom:3px}.why{color:#c9cee3}
+      .way{display:flex;flex-wrap:wrap;align-items:center;margin:16px 0 4px}.banner .way{display:none}
+      .row{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}.banner .row{margin-top:10px}.row+.row{border-top:1px solid #2b3050;padding-top:16px}.banner .row+.row{border:0;padding:0}
+      .row button{background:#262c47;border:1px solid #3b4060;border-radius:999px;padding:7px 17px;font-size:14px}.row button:hover{border-color:#b4a8fb}.row button:disabled{opacity:.55}
+      .row button.main{background:#fff;border-color:#fff;color:#141726}
+      .row input{flex:1;min-width:180px;font:inherit;font-size:14px;color:#fff;background:#1d2236;border:1px solid #3b4060;border-radius:999px;padding:7px 16px}
+    </style><div class="pill">
+      <div class="fold more"><div><div class="pad">
+        <h4>Goals today</h4><ul></ul><input class="goal" placeholder="Add a goal, then Enter" aria-label="Add a goal for today" maxlength="200">
+        <h4>Park a thought</h4><input class="park" placeholder="Write it down for later, then Enter" aria-label="Park a thought for later" maxlength="200">
+        <div class="msg" role="status"></div>
+        <div class="fix"></div>
+        <div class="foot"><span class="yt"></span><button type="button" class="link">Today's trail</button></div>
+      </div></div></div>
+      <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
+      <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
+    </div>`;
+    // the page must not react to what is typed here (YouTube shortcuts, chat boxes)
+    for (const k of ["keydown", "keyup", "keypress"]) root.addEventListener(k, (e) => e.stopPropagation());
+    const pill = $(".pill"), head = $(".head");
+    chrome.storage.local.get("dhriti_dock_pos", (st) => { if (st && st.dhriti_dock_pos) pos = st.dhriti_dock_pos; dock(); });
     let drag = null;
     head.addEventListener("pointerdown", (e) => {
-      const r = chip.getBoundingClientRect();
-      drag = { x: e.clientX, y: e.clientY, right: innerWidth - r.right, bottom: innerHeight - r.bottom, moved: false };
+      drag = { x: e.clientX, y: e.clientY, ...pos, moved: false };
       head.setPointerCapture(e.pointerId);
     });
     head.addEventListener("pointermove", (e) => {
@@ -72,47 +116,159 @@
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
       if (!drag.moved) return;
-      const right = Math.max(0, Math.min(innerWidth - 80, drag.right - dx)), bottom = Math.max(0, Math.min(innerHeight - 30, drag.bottom - dy));
-      chip.style.right = right + "px"; chip.style.bottom = bottom + "px";
+      pos = { right: Math.max(0, Math.min(innerWidth - 80, drag.right - dx)), bottom: Math.max(0, Math.min(innerHeight - 38, drag.bottom - dy)) };
+      dock();
     });
     head.addEventListener("pointerup", () => {
       if (!drag) return;
-      if (drag.moved) {
-        const right = parseFloat(chip.style.right) || 14, bottom = parseFloat(chip.style.bottom) || 14;
-        try { chrome.storage.local.set({ dhriti_dock_pos: { right, bottom } }); } catch (_) {}
-      } else { open = !open; chip.classList.toggle("open", open); }
+      if (drag.moved) { try { chrome.storage.local.set({ dhriti_dock_pos: pos }); } catch (_) {} } else toggle();
       drag = null;
     });
-    root.querySelector("input").addEventListener("keydown", async (e) => {
+    head.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    pill.addEventListener("pointerenter", () => clearTimeout(timer));
+    pill.addEventListener("pointerleave", () => { if (pill.classList.contains("up") && !busy() && !$(".live .acts").childElementCount) lower(2500); });
+    $(".goal").addEventListener("keydown", async (e) => {
       if (e.key !== "Enter" || !e.target.value.trim()) return;
       const r = await call("/api/focus/add", { text: e.target.value, source: "focus_bar" });
-      if (r.ok) { e.target.value = ""; day = r; render(); }
+      if (r.ok) { e.target.value = ""; day = r; render(); } else say("Not added: " + r.error);
     });
+    $(".park").addEventListener("keydown", async (e) => {
+      const text = e.target.value.trim();
+      if (e.key === "Enter" && text && await park(text)) e.target.value = "";
+    });
+    $(".link").onclick = () => send({ type: "TRAIL_GO", page: "trail" });
     document.documentElement.appendChild(host);
+    dock();
   }
+  // Sits where you left it; grows upward, or downward when there is no room above.
+  function dock() {
+    if (!root) return;
+    const p = $(".pill"), wide = p.classList.contains("up") || p.classList.contains("open"), w = Math.min(430, innerWidth - 16);
+    const bottom = Math.min(pos.bottom, Math.max(0, innerHeight - 38)), down = innerHeight - bottom < 420 && bottom > innerHeight / 2;
+    p.classList.toggle("down", down);
+    p.style.right = (wide ? Math.max(0, Math.min(pos.right, innerWidth - w - 8)) : pos.right) + "px";
+    p.style.bottom = down ? "auto" : bottom + "px";
+    p.style.top = down ? innerHeight - bottom - 38 + "px" : "auto";
+  }
+  addEventListener("resize", dock);
+  // typing in the page (the next message, the next search): get out of the way
+  addEventListener("keydown", (e) => { if (root && e.target !== host && e.key.length === 1 && !$(".live .acts").childElementCount) lower(0); }, true);
+  const say = (t) => { $(".msg").textContent = t || ""; };
+  async function park(text) {
+    const r = await call("/api/focus/park", { text, source: "pill" });
+    say(r.ok ? `Parked. ${r.open} waiting on the dashboard.` : "Not parked: " + r.error);
+    return r.ok;
+  }
+  function toggle(to) {
+    open = to === undefined ? !open : to;
+    if (open) lower(0);
+    $(".pill").classList.toggle("open", open); say(""); render(); dock();
+  }
+
+  // ---------------------------------------------------------------- render
+  const mark = (m) => { const e = el("span", "m m-" + m); if (MARK[m]) { e.textContent = MARK[m][0]; e.title = MARK[m][1]; } return e; };
+  function line(step) {
+    const s = el("span"); s.title = STEP[step] || "";
+    s.innerHTML = `<svg class="ln ${step === "jump" ? "jump" : ""}" viewBox="0 0 30 12" role="img" aria-label="${STEP[step] || ""}"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+      d="${step === "jump" ? "M1 6h6M12 2.5l-2 7M17 2.5l-2 7M20 6h8" : /^(same|close|back)$/.test(step) ? "M1 6h27" : "M1 6h1M8 6h1M15 6h1M22 6h6"}M24.5 2.5 28 6l-3.5 3.5"/></svg>`;
+    return s.firstChild;
+  }
+  const latest = () => { const r = (trail && trail.recent) || []; return r[r.length - 1]; };
+  const goalList = () => ((day && day.goals) || []).map((g) => g.text).concat((day && day.anchors) || []).filter((g, i, a) => g && a.indexOf(g) === i);
 
   function render() {
     ensure();
-    const goals = (day && day.goals) || [];
-    const lbl = root.querySelector(".lbl"), dot = root.querySelector(".dot");
-    if (!day || !day.ok) { lbl.textContent = "Focus: not loaded (" + ((day && day.error) || "no reply") + "), retrying"; dot.classList.remove("ok"); }
-    else if (!goals.length && !(day.anchors || []).length) { lbl.textContent = "No focus set: checks are idle. Click to add."; dot.classList.remove("ok"); }
-    else { lbl.textContent = "Focus: " + (goals[0] ? goals[0].text : day.anchors[0]) + (goals.length > 1 ? `  +${goals.length - 1}` : ""); dot.classList.add("ok"); }
-    root.querySelector("ul").innerHTML = goals.map((g) => `<li><span>${esc(g.text)}</span><button data-id="${g.id}" title="Remove">✕</button></li>`).join("");
-    root.querySelectorAll("li button").forEach((b) => b.onclick = async () => { const r = await call("/api/focus/remove", { id: b.dataset.id, source: "focus_bar" }); if (r.ok) { day = r; render(); } });
-    const t = (day && day.today) || {};
-    const yt = t.youtube || {};
-    root.querySelector(".sub").textContent = day && day.ok
-      ? `Today: YouTube off-focus ${yt.off_min || 0} min / on ${yt.on_min || 0} min · chat off-focus replies ${t.chat_off_replies || 0} · LLM ${day.llm_enabled && day.llm_status.available ? day.llm_status.provider : "off"}`
-      : "";
+    const goals = (day && day.goals) || [], all = goalList(), t = latest();
+    $(".pill").classList.toggle("ok", !!(day && day.ok && all.length));
+    $(".pill").classList.toggle("busy", busy());
+    $(".lbl").textContent = !day ? "Focus" : !day.ok ? "Dhriti is not answering" : all.length ? "Focus: " + all[0] + (all.length > 1 ? `  +${all.length - 1}` : "") : "No goal today";
+    $(".cur").replaceChildren(...(t && Date.now() / 1000 - t.at < 1800 ? [el("span", "", t.topic), mark(t.mark)] : []));
+    if (!open) return;
+    $("ul").replaceChildren(...(goals.length ? goals.map((g) => {
+      const li = el("li"); const b = btn("✕", async () => { const r = await call("/api/focus/remove", { id: g.id, source: "focus_bar" }); if (r.ok) { day = r; render(); } });
+      b.setAttribute("aria-label", "Remove goal " + g.text); li.append(el("span", "", g.text), b); return li;
+    }) : [el("li", "", day && !day.ok ? "Not loaded: " + day.error : "None. Searches are still compared with each other.")]));
+    const yt = (day && day.today && day.today.youtube) || {}, min = (s) => Math.round((s || 0) / 60);
+    $(".yt").textContent = yt.on_s || yt.off_s ? `YouTube today: ${min(yt.on_s)} min on a goal, ${min(yt.off_s)} min not` : "";
+    const fix = $(".fix"); fix.replaceChildren();
+    if (t && t.h && all.length && t.mark !== "none") {
+      const set = async (on, b) => {
+        const r = await call("/api/focus/correct", { text_sha256: t.h, on_focus: on, trail_id: t.id, source: "pill" });
+        if (r.ok) { t.mark = on ? "on" : "off"; render(); } else b.textContent = "Not saved: " + r.error;
+      };
+      const acts = el("div", "acts"); acts.style.marginTop = "4px";
+      acts.append(t.mark === "on" ? btn("It does not fit my goals", (e) => set(false, e.target), "b") : btn("It fits my goal", (e) => set(true, e.target), "b"));
+      fix.append(el("h4", "", `Last: ${t.topic}, ${(MARK[t.mark] || ["", "not checked"])[1]}`), acts);
+      fix.firstChild.style.marginTop = "13px";
+    }
+  }
+
+  // ------------------------------------------------------------- live view
+  function raise() { $(".pill").classList.add("up"); dock(); }
+  function lower(ms) {
+    clearTimeout(timer);
+    const go = () => { if (!root) return; $(".pill").classList.remove("up"); dock(); };
+    if (ms) timer = setTimeout(go, ms); else go();
+  }
+  function sentence(t) {
+    const r = trail.recent, prev = r[r.length - 2];
+    const a = t.mark === "on" ? "" : { back: `Back to ${t.topic}.`, same: "Same topic as before.", close: `Close to ${prev ? prev.topic : "the last one"}.`, jump: `A jump from ${prev ? prev.topic : "the last one"}.` }[t.step] || "";
+    const b = t.mark === "on" ? `Fits "${t.goal || goalList()[0] || "your goal"}".` : t.mark === "off" ? `Not about "${goalList()[0] || "your goals"}"${goalList().length > 1 ? " or your other goals" : ""}.`
+      : t.mark === "unsure" ? "Not clear if it fits your goals." : "";
+    const c = (t.points || []).length ? `The answer covers: ${t.points.join(", ")}.` : "";
+    return [a, b, c].filter(Boolean).join(" ");
+  }
+  /** st: {phase: reading|answer|checking|done, place, query, trail, hidden, error, quiet, at} */
+  let shownId = null;
+  async function live(st) {
+    if (self.__dhriti && await self.__dhriti.level("checklist_overlay") === "off") return;
+    ensure();
+    now = { at: Date.now(), ...st };
+    if (st.trail && st.trail.recent) trail = { recent: st.trail.recent, run: st.trail.run };
+    if (!day) day = await call("/api/focus/get", {});
+    const t = latest(), fresh = st.phase === "reading", items = ((trail && trail.recent) || []).slice(fresh ? -2 : -3);
+    const kind = /search$/.test(st.place || "") ? "search" : /video$/.test(st.place || "") ? "video" : "message";
+    $(".place").textContent = st.place + (st.error ? "" : { reading: `: reading your ${kind}`, answer: ": waiting for the full answer", checking: goalList().length ? ": comparing with your goals" : ": comparing" }[st.phase] || "");
+    const track = $(".track"); track.replaceChildren();
+    items.forEach((e, i) => {
+      if (i) track.append(line(e.step));
+      const chip = el("span", "tp" + (!fresh && i === items.length - 1 && !st.hidden && !st.error ? " now" : ""));
+      chip.append(el("span", "", e.topic), mark(e.mark)); track.append(chip);
+    });
+    if (fresh) { if (items.length) track.append(line("start")); track.append(el("span", "tp now wait")); }
+    if (!fresh && t && t.id !== shownId) { shownId = t.id; track.classList.remove("slide"); void track.offsetWidth; track.classList.add("slide"); }
+    const run = (trail && trail.run) || {}, ask = st.phase === "done" && !st.quiet && !st.error && run.ask;
+    $(".say").textContent = st.error ? "Not checked: " + st.error + "." : st.hidden ? "Not kept in the trail." : fresh || !t ? ""
+      : ask ? `${run.topics} topics in ${run.minutes < 1 ? "under a minute" : run.minutes + " min"}, each a jump from the last${goalList().length ? ", none on a goal" : ""}.` : sentence(t);
+    const acts = $(".live .acts"); acts.replaceChildren();
+    if (ask) {
+      const calm = () => call("/api/focus/trail_calm", {});
+      acts.append(btn("Park this for later", async (e) => {
+        const text = st.query || t.topic; e.target.disabled = true;
+        const r = await call("/api/focus/park", { text, source: "pill" });
+        e.target.textContent = r.ok ? "Parked" : "Not parked: " + r.error; if (r.ok) calm();
+      }, "b"));
+      if (run.from && run.from.topic !== t.topic) acts.append(btn("Back to " + run.from.topic, async (e) => {
+        calm(); const r = await send({ type: "TRAIL_GO", id: run.from.id });
+        if (!r.ok) { e.target.disabled = true; e.target.textContent = "That page is not remembered any more"; }
+      }, "b"));
+      acts.append(btn("Stay here", () => { calm(); lower(0); }, "b"));
+    }
+    render();
+    if (open) return;
+    raise(); clearTimeout(timer);
+    // a long chat answer: step back to the small pill, the gear keeps turning there
+    if (!ask && st.phase !== "reading" && st.phase !== "checking") lower(st.phase === "answer" ? 5000 : 8000);
+    else if (!ask) lower(30000);
   }
 
   async function refresh() {
     const lv = self.__dhriti ? await self.__dhriti.level("checklist_overlay") : "on";
-    if (lv === "off") { if (host) host.remove(); host = null; return; }
-    if (!(chrome.runtime && chrome.runtime.id)) { if (host) host.remove(); host = null; return; }  // orphaned after an extension reload
+    if (lv === "off" || !(chrome.runtime && chrome.runtime.id)) { if (host) host.remove(); host = null; root = null; return; }   // switched off, or orphaned after an extension reload
     day = await call("/api/focus/get", {});
     if (!day || !day.ok) { await new Promise((r) => setTimeout(r, 2500)); day = await call("/api/focus/get", {}); }
+    const s = await call("/api/focus/trail", {});
+    if (s.ok && !busy()) trail = { recent: s.recent, run: s.run };
     render();
   }
 
@@ -121,73 +277,52 @@
   function prompt(o) {
     ensure();
     if (shown) shown.remove();
-    const el = document.createElement("div");
-    el.className = o.mode === "banner" ? "banner" : "cover";
+    const box = document.createElement("div");
+    box.className = o.mode === "banner" ? "banner" : "cover";
     const suggest = o.suggest || "";
-    el.innerHTML = `<div class="card"><div class="t">${esc(o.title)}</div><div class="why">${esc(o.why || "")}</div>
-      <div>Today's focus: ${esc(((day && day.goals) || []).map((g) => g.text).join(" · ") || "none")}</div>
-      <div class="row" style="margin-top:12px"><input class="add" value="${esc(suggest)}" placeholder="Name it as a goal"></div>
+    box.innerHTML = `<div class="card" role="dialog" aria-label="Dhriti"><div class="pt">${esc(o.title)}</div><div class="why">${esc(o.why || "")}</div>
+      <div class="way"></div>
       <div class="row">
-        <button class="main add-btn">Add as today's goal</button>
-        <button class="grant">${o.grantMinutes || 10} more minutes (logged)</button>
-        ${o.onFocusHash ? '<button class="isfocus">This is on focus (teach it)</button>' : ""}
-        <button class="back">${esc(o.backLabel || "Back")}</button>
-      </div></div>`;
-    const done = (why) => { el.remove(); shown = null; if (o.onClose) o.onClose(why); };
-    el.querySelector(".add-btn").onclick = async () => {
-      const v = el.querySelector(".add").value.trim();
+        <button class="main back">${esc(o.backLabel === "Back" ? "Go back" : o.backLabel || "Go back")}</button>
+        ${o.onFocusHash ? '<button class="isfocus">It fits my goal</button>' : ""}
+        <button class="grant">${o.grantMinutes || 10} more minutes</button>
+      </div>
+      <div class="row"><input class="add" value="${esc(suggest)}" aria-label="Name it as a goal" placeholder="Name it as a goal"><button class="add-btn">Make it a goal today</button></div></div>`;
+    ((trail && trail.recent) || []).forEach((e, i) => { const c = el("span", "tp"); c.append(el("span", "", e.topic), mark(e.mark)); if (i) box.querySelector(".way").append(line(e.step)); box.querySelector(".way").append(c); });
+    const done = (why) => { box.remove(); shown = null; if (o.onClose) o.onClose(why); };
+    box.querySelector(".add-btn").onclick = async () => {
+      const v = box.querySelector(".add").value.trim();
       if (!v) return;
       const r = await call("/api/focus/add", { text: v, source: "prompt:" + (o.surface || "") });
       if (r.ok) { day = r; render(); done("added"); }
     };
-    el.querySelector(".grant").onclick = async (ev) => {
+    box.querySelector(".grant").onclick = async (ev) => {
       const r = await call("/api/focus/grant", { surface: o.surface, minutes: o.grantMinutes || 10, source: "prompt" });
       if (r && r.ok) return done("granted");
       ev.target.disabled = true; ev.target.textContent = (r && r.error) || "No more minutes today";
     };
-    const isf = el.querySelector(".isfocus");
+    const isf = box.querySelector(".isfocus");
     if (isf) isf.onclick = async () => { await call("/api/focus/correct", { text_sha256: o.onFocusHash, on_focus: true, source: "prompt" }); done("corrected"); };
-    el.querySelector(".back").onclick = () => done("back");
-    root.appendChild(el);
-    shown = el;
+    box.querySelector(".back").onclick = () => done("back");
+    root.appendChild(box);
+    shown = box;
   }
 
-  // One place for every check's result on this page (chat replies, etc.): a line in the
-  // chip head and a "last check" section with on/off-focus corrections.
-  function report(o) {
-    ensure();
-    const box = root.querySelector(".last");
-    const cls = o.verdict === "on" ? "v-on" : o.verdict === "off" ? "v-off" : "v-unsure";
-    root.querySelector(".state").textContent = o.short ? "· " + o.short : "";
-    const lt = box.querySelector(".lt"); lt.textContent = o.title || ""; lt.className = "lt " + cls;
-    box.querySelector(".why").textContent = o.why || "";
-    const lb = box.querySelector(".lb"); lb.replaceChildren();
-    if (o.hash) for (const [on, txt] of [[true, "It was on focus"], [false, "It was off focus"]]) {
-      const b = document.createElement("button"); b.textContent = txt;
-      b.onclick = async () => {
-        const r = await call("/api/focus/correct", { text_sha256: o.hash, on_focus: on, source: o.surface || "chip" });
-        lb.querySelectorAll("button").forEach((x) => (x.disabled = true));
-        b.textContent = r && r.ok ? "Saved: similar ones follow this" : "Not saved: " + ((r && r.error) || "no reply");
-      };
-      lb.append(b);
-    }
-    box.classList.add("has");
-  }
-
-  window.__dhritiFocus = { prompt, refresh, call, report, get day() { return day; } };
+  window.__dhritiFocus = { prompt, refresh, call, live, get day() { return day; } };
   chrome.runtime.onMessage.addListener((msg) => {
+    if (msg && msg.type === "TRAIL") live(msg.st);
     if (msg && msg.type === "FOCUS_PROMPT") {
       const o = msg.opts || {};
       if (o.backLabel === "Back") o.onClose = (why) => { if (why === "back") history.back(); };
       prompt(o);
     }
   });
-  refresh();
-  // keep the chip honest: recheck every 30 s while it shows an error, every 2 min otherwise,
+  // the page just loaded: the worker may already be part-way through this search
+  refresh().then(() => send({ type: "TRAIL_PULL" })).then((st) => { if (st && st.phase && Date.now() - st.at < 9000 && !(now && now.at >= st.at)) live(st); });
+  // keep the pill honest: every 30 s while it shows an error, every minute otherwise,
   // and whenever the tab comes back into view (goals added elsewhere appear here too)
   setInterval(() => { if (!document.hidden && (!day || !day.ok)) refresh(); }, 30000);
-  setInterval(() => { if (!document.hidden) refresh(); }, 120000);
+  setInterval(() => { if (!document.hidden) refresh(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-  setInterval(refresh, 60000);
   if (self.__dhriti && self.__dhriti.onChange) self.__dhriti.onChange(refresh);
 })();

@@ -278,6 +278,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
     def _intent_route(self, method, path, payload):
         import datetime as _dt
         from .intent import IntentService, classify_library
+        from .trail import Trail
         from .semantic import SidecarClient, SidecarUnavailable
         home = self.home or Path.home() / ".dhriti"
         today = _dt.date.today().isoformat()
@@ -314,9 +315,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         pass
                 return self._send(200, d)
             if path == "/api/intent/listed":
-                return self._send(200, {"ok": True, **svc.listed(str(payload.get("text", "")), str(payload.get("host", ""))[:253])})
+                res = svc.listed(str(payload.get("text", "")), str(payload.get("host", ""))[:253])
+                if res["verdict"] == "block" and payload.get("text"):
+                    Trail(home).hush(payload["text"])
+                return self._send(200, {"ok": True, **res})
             if path == "/api/intent/check":
-                return self._send(200, {"ok": True, **svc.check_query(str(payload.get("query", "")), str(payload.get("engine", ""))[:40])})
+                res = svc.check_query(str(payload.get("query", "")), str(payload.get("engine", ""))[:40])
+                if res["verdict"] == "block":
+                    Trail(home).hush(payload["query"])   # a blocked search leaves nothing in the trail
+                return self._send(200, {"ok": True, **res})
             if path == "/api/intent/label":
                 svc.label(str(payload.get("check_id", "")), str(payload.get("label", "")))
                 return self._send(200, {"ok": True})
@@ -342,6 +349,43 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
         return self._send(404, {"error": "unknown endpoint"})
 
+    def _trail_route(self, path, payload, home, judge):
+        """The trail of searches, chats and videos (dhriti/trail.py)."""
+        from .intent import DEFAULT_MARGIN, IntentService, _knn
+        from .review import ParkingLotService
+        from .semantic import SidecarClient, dot
+        from .trail import Trail
+        client = SidecarClient(home, timeout=8)
+        tr, private, eid = Trail(home, client), bool(payload.get("private")), str(payload.get("id", ""))[:40]
+        if path == "/api/focus/trail":
+            return {**tr.state(private), "goals": [g["text"] for g in judge.store.day()["goals"]]}
+        if path == "/api/focus/trail_day":
+            return tr.day(str(payload.get("day", "")))
+        if path == "/api/focus/trail_add":
+            svc = IntentService(self._main_db(), client, home=home)
+            def hidden(text, vec):
+                if svc.listed(text)["verdict"] == "block":
+                    return True
+                seeds, own = svc._seeds(), svc._labels()
+                return _knn(vec, own["bad"] + seeds["bad"]) - _knn(vec, own["ok"] + seeds["ok"]) > DEFAULT_MARGIN
+            out = tr.add(payload.get("text", ""), str(payload.get("surface", "")), str(payload.get("place", "")),
+                         key=str(payload.get("key", ""))[:200], private=private, hidden=hidden)
+            return {**out, **tr.state(private)}
+        if path == "/api/focus/trail_none":      # the focus check is off or did not answer
+            tr.mark(eid, "none", private=private)
+        elif path == "/api/focus/trail_drop":
+            tr.drop(eid)
+        elif path == "/api/focus/trail_clear":
+            return {"cleared": tr.clear(str(payload.get("day", "")))}
+        elif path == "/api/focus/trail_calm":
+            tr.calm(private)
+        elif path == "/api/focus/park":
+            row = ParkingLotService(self._main_db()).park(str(payload.get("text", "")), source=str(payload.get("source") or "popup")[:20])
+            return {"id": row["id"], "open": len(ParkingLotService(self._main_db()).pending())}
+        else:
+            return None
+        return tr.state(private)
+
     def _focus_route(self, method, path, payload):
         from .focus import FocusJudge, llm_status
         from .semantic import SidecarUnavailable
@@ -361,6 +405,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if self.ledger is not None:
                     try: self.ledger.record("focus_" + what, source_adapter=src, observed=obs, action_taken=what)
                     except Exception: pass
+            if path.startswith("/api/focus/trail") or path == "/api/focus/park":
+                out = self._trail_route(path, payload, home, judge)
+                return self._send(200, {"ok": True, **out}) if out is not None else self._send(404, {"error": "unknown endpoint"})
             if (method == "GET" and path == "/api/focus") or path == "/api/focus/get":
                 return self._send(200, day())
             if path == "/api/focus/add":
@@ -384,6 +431,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/api/focus/correct":
                 st.correct(str(payload.get("text_sha256", ""))[:64], bool(payload.get("on_focus")))
                 log("correction", {"on_focus": bool(payload.get("on_focus"))})
+                if payload.get("trail_id"):
+                    from .trail import Trail
+                    Trail(home).mark(str(payload["trail_id"])[:40], "on" if payload.get("on_focus") else "off", private=bool(payload.get("private")))
                 return self._send(200, {"ok": True})
             if path in ("/api/focus/judge", "/api/focus/test"):
                 surface = str(payload.get("surface", ""))[:20]
@@ -395,12 +445,22 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 else:
                     res = judge.judge(text, str(payload.get("kind", surface or "text"))[:20], record=path.endswith("judge"),
                                       extra={"title": str(payload.get("title", ""))[:200]} if payload.get("title") else None)
-                out = {"ok": True, **res}
+                out = {"ok": True, "trail_goals": [g["text"] for g in st.day()["goals"]], **res}
                 if path.endswith("judge") and surface in ("chat", "search", "youtube"):
                     out.update(judge.track(surface, res, key=str(payload.get("key", ""))[:200], seconds=int(payload.get("seconds") or 0)))
+                if payload.get("trail_id"):
+                    from .intent import IntentService
+                    from .trail import Trail
+                    tr, eid, private = Trail(home, judge.client), str(payload["trail_id"])[:40], bool(payload.get("private"))
+                    clean = lambda t: IntentService(self._main_db(), judge.client, home=home).listed(t)["verdict"] != "block"
+                    points = [p for p in res.get("points") or [] if clean(p)]
+                    if payload.get("reply") and not points and clean(str(payload["reply"])):
+                        points = tr.points(payload["reply"], res.get("topic") or "")
+                    tr.mark(eid, res["verdict"], res.get("closest_goal", ""), res["text_sha256"], res.get("topic", ""), points, private)
+                    out["trail"] = tr.state(private)
                 return self._send(200, out)
         except SidecarUnavailable as e:
-            return self._send(503, {"error": "local model not running: " + str(e)})
+            return self._send(503, {"error": "the local model is busy, it did not answer in time" if "timed out" in str(e) else "the local model is not running"})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
@@ -447,8 +507,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path in ("/vidura", "/vidura/"):
-            return True   # the video feed page
+        if path in ("/vidura", "/vidura/", "/trail", "/trail/"):
+            return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
         if path.startswith("/api/chat/") or path.startswith("/api/intent/") or path.startswith("/api/youtube/") or path.startswith("/api/focus"):
@@ -725,8 +785,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
             self._send(200, snap["policy"] or {
                 "enforce": False, "reason": "no active policy (dormant)"})
-        elif path in ("/vidura", "/vidura/"):
-            self._send_bytes(200, (dashboard_dir / "vidura.html").read_bytes(), "text/html; charset=utf-8")
+        elif path in ("/vidura", "/vidura/", "/trail", "/trail/"):
+            self._send_bytes(200, (dashboard_dir / (path.strip("/") + ".html")).read_bytes(), "text/html; charset=utf-8")
             return
         elif path == "/api/vidura/home":
             self._vidura_home(path, {})
