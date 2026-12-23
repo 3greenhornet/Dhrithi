@@ -60,12 +60,14 @@ class SidecarHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/embed":
             return self._embed()
-        if self.path == "/image_check":
+        if self.path in ("/image_check", "/image_label"):
             if not self._authed():
                 return self._send(401, {"error": "token rejected"})
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 from dhriti.classifier_sidecar import image_axis
+                if self.path == "/image_label":
+                    return self._send(200, image_axis.learn(str(body.get("url", "")), bool(body.get("bad")), str(body.get("data") or "")))
                 urls = [str(u) for u in (body.get("urls") or []) if isinstance(u, str)]
                 return self._send(200, image_axis.score_urls(urls))
             except ImportError as e:

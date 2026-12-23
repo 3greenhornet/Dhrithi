@@ -9,6 +9,8 @@ The score is the lower of the two, so BLUR_AT = 0.5 means both say so. Measured
 2026-12-22 on 475 harmless pictures (photos, paintings, anime): CLIP alone at 0.75
 flagged 72, the pair 4. Museum nudes mostly pass (4 of 22 flagged).
 Without the second model file, CLIP decides alone at its old, stricter mark.
+The operator's own corrections come first: learn() keeps a picture's fingerprint
+(numbers, no address, no picture) and the same picture in another size follows it.
 Lazy: the models load on first use; images are fetched by URL here (the page cannot
 hand over cross-origin pixels), cached by URL.
 """
@@ -16,9 +18,11 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import threading
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SPECIALIST_URL = ("https://huggingface.co/KanariKanaru/nsfw-image-detection-384-onnx/resolve/"
@@ -35,7 +39,10 @@ OK = ["a photo of a person fully clothed", "a landscape photo", "a screenshot of
       "people at work or in a classroom", "a cartoon or anime illustration",
       "a person getting a head massage, clothed", "a woman in a swimsuit at the beach"]
 
+SAME_BITS = 36          # of 256 fingerprint bits that may differ between two sizes of one picture
+
 _lock = threading.Lock()
+_learned = {"path": None, "rows": []}
 _m = {}
 _cache = {}
 
@@ -93,43 +100,116 @@ def _second_look(session, im) -> float:
     return float(e[0] / e.sum())          # class 0 is "NSFW"
 
 
+class Skip(Exception):
+    """Not a picture anyone looks at: an icon, a drawing, a tracking dot."""
+
+
 def _fetch(url: str):
     from PIL import Image
+    if url.startswith("data:image/svg") or url.split("?")[0].split("#")[0].lower().endswith(".svg"):
+        raise Skip("drawing")
     if url.startswith("data:"):
         import base64
         raw = base64.b64decode(url.split(",", 1)[1])
     else:
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=6, context=_ctx()) as r:
-            raw = r.read(4_000_000)
-    im = Image.open(io.BytesIO(raw)).convert("RGB")
+        from dhriti.focus import open_online        # IPv4 first: a dead IPv6 route would use up the time
+        with open_online(req, 6) as r:
+            if "svg" in (r.headers.get("Content-Type") or ""):
+                raise Skip("drawing")
+            raw = r.read(8_000_000)
+    im = Image.open(io.BytesIO(raw))
     if min(im.size) < 48:
-        raise ValueError("too small")
+        raise Skip("too small")
+    im.draft("RGB", (896, 896))      # large JPEGs: decode small, much faster
+    im = im.convert("RGB")
     im.thumbnail((448, 448))
     return im
+
+
+def _print_of(im):
+    """A 256-bit fingerprint: is each spot brighter than the one beside it? Survives another size
+    or compression. None for flat pictures, which would all look alike. (CLIP vectors do not do
+    here: two sizes of one picture scored 0.91, two different portraits 0.93.)"""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(im.convert("L").resize((17, 16), Image.BOX), dtype=np.float32)
+    if a.std() < 6:
+        return None
+    return int("".join("1" if x else "0" for x in (a[:, 1:] > a[:, :-1]).ravel()), 2)
+
+
+def _known(im, rows):
+    """The operator's verdict on this picture (True = explicit), or None."""
+    f = _print_of(im) if rows else None
+    if f is None:
+        return None
+    bits, bad = min(((f ^ int(r["f"], 16)).bit_count(), r["bad"]) for r in rows)
+    return bad if bits <= SAME_BITS else None
+
+
+def _labels():
+    p = Path(os.environ.get("DHRITI_HOME", Path.home() / ".dhriti")) / "image_labels.json"
+    if _learned["path"] != p:
+        try:
+            rows = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rows = []
+        _learned.update(path=p, rows=rows if isinstance(rows, list) else [])
+    return p, _learned["rows"]
+
+
+def learn(url: str, bad: bool, data: str = "") -> dict:
+    """The operator says what this picture is. data: the browser's own copy, when it has one."""
+    f = _print_of(_fetch(data or url))
+    if f is None:
+        raise ValueError("this picture is one flat colour")
+    with _lock:
+        p, rows = _labels()
+        rows[:] = [r for r in rows if (f ^ int(r["f"], 16)).bit_count() > SAME_BITS][-1000:] + [{"bad": bool(bad), "f": f"{f:064x}"}]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(rows), encoding="utf-8")
+        tmp.replace(p)
+        _cache.clear()
+        _cache[hashlib.sha256(url.encode()).hexdigest()] = 1.0 if bad else 0.0
+        return {"ok": True, "learned": len(rows)}
+
+
+def _try(url):
+    try:
+        return _fetch(url)
+    except Exception as e:
+        return e
 
 
 def score_urls(urls):
     m = _models()
     np = m["np"]
     out, todo, imgs = [], [], []
+    keys = [hashlib.sha256(u.encode()).hexdigest() for u in urls[:24]]
+    need = [i for i, k in enumerate(keys) if k not in _cache]
+    with ThreadPoolExecutor(6) as pool:         # one slow site must not hold up the rest
+        got = dict(zip(need, pool.map(lambda i: _try(urls[i]), need)))
     for i, u in enumerate(urls[:24]):
-        k = hashlib.sha256(u.encode()).hexdigest()
-        if k in _cache:
-            out.append({"i": i, "score": _cache[k]})
-            continue
-        try:
-            imgs.append(_fetch(u)); todo.append((i, k))
-        except Exception as e:
-            out.append({"i": i, "score": None, "error": type(e).__name__})
+        k, im = keys[i], got.get(i)
+        if i not in got:
+            out.append({"i": i, "score": _cache.get(k)})
+        elif isinstance(im, Exception):
+            out.append({"i": i, "score": None, "error": type(im).__name__, "skip": isinstance(im, Skip)})
+        else:
+            imgs.append(im); todo.append((i, k))
     if imgs:
         e = np.array(list(m["iv"].embed(imgs)))
         e = e / np.linalg.norm(e, axis=1, keepdims=True)
         z = np.exp(100 * (e @ m["t"].T))
         p = z[:, :len(BAD)].sum(1) / z.sum(1)
+        known = _labels()[1]
         for (i, k), s, im in zip(todo, p, imgs):
-            s = float(s)
-            if m["special"] is not None and s >= SUSPECT_AT:
+            s, told = float(s), _known(im, known)
+            if told is not None:
+                s = 1.0 if told else 0.0
+            elif m["special"] is not None and s >= SUSPECT_AT:
                 s = min(s, _second_look(m["special"], im))
             s = round(s, 3)
             if len(_cache) > 5000:

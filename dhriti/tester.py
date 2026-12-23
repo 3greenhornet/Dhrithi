@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 import sys
 import threading
 import uuid
@@ -325,6 +326,11 @@ class TesterError(ValueError):
     pass
 
 
+def _place(url: str) -> str:
+    """Site and page, never what was searched for."""
+    return re.split(r"[?#]", str(url or ""), maxsplit=1)[0][:200]
+
+
 class TesterStore:
     def __init__(self, home: Path, ledger=None):
         self.home = Path(home)
@@ -576,7 +582,7 @@ class TesterStore:
     # ---------------------------------------------------------- watch log
     def add_watch(self, feature: str, what: str, url: str = "") -> dict:
         row = {"ts": _now(), "feature": feature if feature in FEATURE_IDS else "general",
-               "what": (what or "")[:300], "url": (url or "")[:500]}
+               "what": (what or "")[:300], "url": _place(url)}
         with _LOCK:
             self.home.mkdir(parents=True, exist_ok=True)
             with self.watch_path.open("a", encoding="utf-8") as fh:
@@ -584,6 +590,15 @@ class TesterStore:
         return row
 
     def watch_log(self, limit: int = 200) -> list:
+        with _LOCK:         # rows from before 2026-12-24 hold whole addresses, searches included: cut them once
+            try:
+                rows = self._read_jsonl(self.watch_path)
+                if any(r.get("url", "") != _place(r.get("url", "")) for r in rows):
+                    tmp = self.watch_path.with_suffix(".tmp")
+                    tmp.write_text("".join(json.dumps({**r, "url": _place(r.get("url", ""))}) + "\n" for r in rows), encoding="utf-8")
+                    tmp.replace(self.watch_path)
+            except OSError:
+                pass
         return list(reversed(self._read_jsonl(self.watch_path)[-limit:]))
 
     def set_extension_status(self, status: dict) -> dict:

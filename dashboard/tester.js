@@ -120,6 +120,7 @@
       const meta = el("div", { class: "meta" },
         el("span", { text: `${counts[f.id] || 0} watch event(s) today` }),
         el("button", { type: "button", text: "Note about this", onclick: () => focusNote(f.id) }),
+        f.id === "image_blur" && STATE.pictures ? el("span", { text: `today: ${STATE.pictures.checked} checked, ${STATE.pictures.blurred} blurred, ${STATE.pictures.skipped} icons skipped, ${STATE.pictures.failed} could not be checked${STATE.pictures.why.length ? " (" + STATE.pictures.why.join(", ") + ")" : ""}${STATE.pictures.wrong_blur + STATE.pictures.missed ? `, ${STATE.pictures.wrong_blur + STATE.pictures.missed} corrected by you` : ""}` }) : null,
         level !== f.default ? el("button", { type: "button", text: `↺ default (${f.default})`, onclick: () => changeLevel(f.id, f.default) }) : null,
       );
       list.appendChild(el("div", { class: "feature" + (unavailable ? " unavailable" : ""), id: "feat-" + f.id },

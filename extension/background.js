@@ -96,6 +96,22 @@ async function refreshTester() {
   } catch (_) { /* best effort */ }
 }
 
+// A picture as the browser itself loads it, made small: for sites that refuse Dhriti's own download.
+async function pictureData(url) {
+  try {
+    const r = await fetch(url, { credentials: "include", cache: "force-cache", signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return "";
+    const b = await r.blob();
+    if (/svg/.test(b.type)) return "data:image/svg+xml,";      // a drawing: counted as skipped
+    const bmp = await createImageBitmap(b), k = Math.min(1, 448 / Math.max(bmp.width, bmp.height));
+    const c = new OffscreenCanvas(Math.max(1, Math.round(bmp.width * k)), Math.max(1, Math.round(bmp.height * k)));
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+    const bytes = new Uint8Array(await (await c.convertToBlob({ type: "image/jpeg", quality: 0.85 })).arrayBuffer());
+    let s = ""; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return "data:image/jpeg;base64," + btoa(s);
+  } catch (_) { return ""; }
+}
+
 // Watch-mode observations: batched, deduped, posted to the tester log.
 let watchQueue = [];
 let watchTimer = null;
@@ -401,7 +417,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg && msg.type === "tester_watch") {
-    queueWatch(msg.feature || "general", msg.what || "", msg.url || (sender.tab && sender.tab.url) || "");
+    const priv = !!(sender.tab && sender.tab.incognito);     // a private window's sites go into no log
+    queueWatch(msg.feature || "general", priv ? "in a private window" : msg.what || "", priv ? "" : msg.url || (sender.tab && sender.tab.url) || "");
     sendResponse({ ok: true });
     return false;
   }
@@ -409,13 +426,35 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
       try {
-        const r = await fetch(base + "/api/intent/images", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ urls: msg.urls || [], host: msg.host || "", level: msg.level || "" }) });
-        const d = await r.json();
+        const host = sender.tab.incognito ? "" : msg.host || "";
+        const post = async (path, body) => (await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+        const d = await post("/api/intent/images", { urls: msg.urls || [], host, level: msg.level || "", last: !!msg.last });
+        // a site that refuses Dhriti's own download: use the copy the browser may load
+        if (d.ok && (d.again || []).length) {
+          const own = await Promise.all(d.again.map((i) => pictureData(msg.urls[i])));
+          const have = d.again.map((i, k) => ({ i, data: own[k] })).filter((x) => x.data);
+          if (have.length < d.again.length) await post("/api/intent/image_failed", { n: d.again.length - have.length });
+          for (let k = 0; k < have.length; k += 4) {
+            const part = have.slice(k, k + 4), e = await post("/api/intent/images", { urls: part.map((x) => x.data), host, level: msg.level || "", second: true, last: true });
+            for (const x of e.results || []) { const at = d.results.find((y) => y.i === part[x.i].i); if (at) at.score = x.score; }
+          }
+        }
         if (d.ok && msg.level === "watch" && (d.results || []).some((x) => (x.score || 0) >= d.blur_at))
-          queueWatch("image_blur", `would blur explicit images on ${msg.host}`, msg.host || "");
+          queueWatch("image_blur", host ? `would blur explicit images on ${host}` : "would blur explicit images", host);
         sendResponse(d);
       } catch (_) { sendResponse({ ok: false }); }
+    })();
+    return true;
+  }
+  if (msg && msg.type === "IMG_MARK" && sender.tab) {
+    (async () => {
+      const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+      try {
+        const r = await fetch(base + "/api/intent/image_mark", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: msg.url, bad: !!msg.bad, data: await pictureData(msg.url) }) });
+        const d = await r.json();
+        sendResponse(r.ok ? d : { ok: false, error: daemonError(d.error, r.status) });
+      } catch (_) { sendResponse({ ok: false, error: "Dhriti's background program is not running" }); }
     })();
     return true;
   }
@@ -907,7 +946,26 @@ async function ensureConnected(reason) {
 }
 chrome.runtime.onStartup.addListener(() => ensureConnected("browser start"));
 chrome.alarms.create("dhriti-connect", { periodInMinutes: 1 });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") { ensureConnected("check"); selfUpdate(); } });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") ensureConnected("check").then(updateDaemon).then(selfUpdate); });
+// Newer code was committed: restart the background program, so nobody has to press Kill Daemon.
+// Never while a session runs, never without a launcher that can start it again, at most every 10 minutes.
+async function updateDaemon() {
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  const post = (p) => fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(5000) });
+  try {
+    const r = await post("/api/tester/version"), old = r.status === 404;      // 404: started before it could answer this
+    const v = old ? {} : await r.json();
+    if (!old && (!v.stale || v.busy)) return;
+    const { dhriti_restarted_at: last = 0 } = await chrome.storage.local.get("dhriti_restarted_at");
+    if (Date.now() - last < 600000) return;
+    const host = await chrome.runtime.sendNativeMessage("com.dhriti.host", { cmd: "status" });
+    if (!host || !host.ok) return;
+    await chrome.storage.local.set({ dhriti_restarted_at: Date.now() });
+    await post(old ? "/api/daemon/stop" : "/api/tester/restart");
+    await new Promise((res) => setTimeout(res, 6000));
+    await ensureConnected("update");
+  } catch (_) {}
+}
 
 // Self-update: the daemon fingerprints the extension folder; when the files
 // change, the extension reloads itself (and re-injects open tabs on install),
@@ -1121,7 +1179,7 @@ function tellPill(tabId, st) {
   chrome.tabs.sendMessage(tabId, { type: "TRAIL", st: trailNow.get(tabId) }, () => void chrome.runtime.lastError);
 }
 // The extension updates itself, the running daemon does not: say so instead of "unknown endpoint".
-const daemonError = (e, status) => (e === "unknown endpoint" ? "Dhriti was updated and must restart: press Kill Daemon on the dashboard and wait a minute" : e || "HTTP " + status);
+const daemonError = (e, status) => (e === "unknown endpoint" ? "Dhriti was updated and is restarting itself, about two minutes" : e || "HTTP " + status);
 async function focusPost(path, body) {
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
   let r;

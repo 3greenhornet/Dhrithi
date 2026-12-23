@@ -106,6 +106,23 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _restart(self):
+        """Stop this program and its model program; the extension's launcher starts both again."""
+        import os, subprocess, sys, threading, time
+        def go():
+            time.sleep(0.4)
+            port = os.environ.get("DHRITI_SIDECAR_PORT", "8765")
+            if sys.platform == "win32":
+                try:
+                    subprocess.run(["powershell", "-NoProfile", "-Command",
+                                    f"Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Where-Object {{ $_.CommandLine -like '*dhriti.cli sidecar*--port {port}*' }} | "
+                                    "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=8)
+                except Exception:
+                    pass
+            os._exit(0)
+        threading.Thread(target=go, daemon=True).start()
+
     def _handle_shutdown(self):
         """Cleanly terminates the daemon and sidecar processes upon operator request."""
         accept = self.headers.get("Accept", "")
@@ -295,6 +312,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, ts.add(site) if path.endswith("_add") else ts.remove(site) if path.endswith("_remove") else ts.state())
             if path == "/api/intent/images":
                 import json as _j, os as _os, urllib.request as _u
+                from .image_stats import ImageStats, sort_out
+                stats, second = ImageStats(home), bool(payload.get("second"))
                 urls = [str(x) if len(str(x)) < 150_000 else "" for x in (payload.get("urls") or [])][:24]   # keep positions: results are matched by index
                 tok = (home / "bridge_token").read_text(encoding="utf-8").strip()
                 req = _u.Request(f"http://127.0.0.1:{_os.environ.get('DHRITI_SIDECAR_PORT', '8765')}/image_check", data=_j.dumps({"urls": urls}).encode(), method="POST",
@@ -303,7 +322,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     with _u.urlopen(req, timeout=60) as r:
                         d = _j.loads(r.read())
                 except Exception as e:
-                    return self._send(503, {"ok": False, "error": f"image model not reachable: {e}"})
+                    if payload.get("last"):         # the page has stopped trying
+                        stats.add(failed={"model": len(urls)})
+                    return self._send(503, {"ok": False, "error": f"image model not reachable: {type(e).__name__}"})
+                n = sort_out(d.get("results", []), d.get("blur_at", 0.75), len(urls))
+                stats.add(n["checked"], n["blurred"], n["skipped"], n["failed"] if second else None)
+                d["again"] = [] if second else n["again"]
                 hits = [x for x in d.get("results", []) if (x.get("score") or 0) >= d.get("blur_at", 0.75)]
                 if hits and self.ledger is not None:   # counts and host only, never the image URLs
                     try:
@@ -313,6 +337,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
                                            action_taken=str(payload.get("level", ""))[:10])
                     except Exception:
                         pass
+                return self._send(200, d)
+            if path == "/api/intent/image_failed":      # nobody could load these, not even the browser
+                from .image_stats import ImageStats
+                ImageStats(home).add(failed={"load": max(0, min(24, int(payload.get("n") or 0)))})
+                return self._send(200, {"ok": True})
+            if path == "/api/intent/image_mark":        # the operator: this picture was judged wrongly
+                import json as _j, os as _os, urllib.request as _u
+                from .image_stats import ImageStats
+                bad = bool(payload.get("bad"))
+                req = _u.Request(f"http://127.0.0.1:{_os.environ.get('DHRITI_SIDECAR_PORT', '8765')}/image_label", method="POST",
+                                 data=_j.dumps({"url": str(payload.get("url", ""))[:150_000], "bad": bad, "data": str(payload.get("data") or "")[:400_000]}).encode(),
+                                 headers={"Content-Type": "application/json", "X-Dhriti-Token": (home / "bridge_token").read_text(encoding="utf-8").strip()})
+                try:
+                    with _u.urlopen(req, timeout=40) as r:
+                        d = _j.loads(r.read())
+                except Exception:
+                    return self._send(503, {"ok": False, "error": "the picture model did not answer"})
+                ImageStats(home).add(missed=int(bad), wrong_blur=int(not bad))
                 return self._send(200, d)
             if path == "/api/intent/listed":
                 res = svc.listed(str(payload.get("text", "")), str(payload.get("host", ""))[:253])
@@ -583,7 +625,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
         store = self._tester_store()
         query = parse_qs(urlparse(self.path).query)
         if path == "/api/tester/state":
-            self._send(200, store.state())
+            from .image_stats import ImageStats
+            self._send(200, {**store.state(), "pictures": ImageStats(store.home).day()})
         elif path == "/api/tester/notes":
             self._send(200, {"ok": True, "notes": store.notes()})
         elif path == "/api/tester/notes.md":
@@ -633,13 +676,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
             elif path == "/api/tester/ext_version":
                 # fingerprint of the extension folder: the extension reloads itself when it changes,
                 # so the operator never has to visit brave://extensions after an update
-                import hashlib as _h
-                ext = Path(__file__).resolve().parent.parent / "extension"
-                hh = _h.sha256()
-                for f in sorted(ext.glob("*")):
-                    if f.is_file() and f.suffix in (".js", ".html", ".css", ".json"):
-                        st = f.stat(); hh.update(f"{f.name}:{st.st_size}:{int(st.st_mtime)}".encode())
-                self._send(200, {"ok": True, "version": hh.hexdigest()[:16]})
+                from .version import EXTENSION
+                self._send(200, {"ok": True, "version": EXTENSION})
+            elif path in ("/api/tester/version", "/api/tester/restart"):
+                # an update applies itself: the extension asks every minute and restarts this program when
+                # newer code was committed, never while a session runs
+                from .version import state
+                run = self._main_db().query_one("SELECT 1 FROM session WHERE state IN ('ARMING','ACTIVE')")
+                v = state(busy=bool(run))
+                go = path.endswith("restart") and v["stale"] and not v["busy"]
+                self._send(200, {"ok": True, **v, "restarting": go})
+                if go:
+                    self._restart()
             elif path == "/api/tester/notes":
                 self._send(200, {"ok": True, "note": store.add_note(
                     payload.get("text", ""), payload.get("kind", "bug"),

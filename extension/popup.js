@@ -18,7 +18,7 @@
     if (!r.ok) throw new Error(j.error || "Dhriti did not answer properly (" + r.status + ").");
     return j;
   };
-  const why = (e) => (e.message === "unknown endpoint" ? "Dhriti was updated: press Kill Daemon on the dashboard and wait a minute." : e.name === "TypeError" ? "Dhriti's background program is not running." : e.message);
+  const why = (e) => (e.message === "unknown endpoint" ? "Dhriti was updated and is restarting itself, about two minutes." : e.name === "TypeError" ? "Dhriti's background program is not running." : e.message);
   const say = (id, text, ok) => { $(id).textContent = text; $(id).classList.toggle("ok", !!ok); };
   const show = (url) => { chrome.tabs.create({ url }); window.close(); };
 
@@ -114,6 +114,24 @@
     if (v && await site({ type: "TIMED_ADD", site: v })) $("site").value = "";
   });
 
+  // ------------------------------------------------------------- pictures
+  async function pictures() {
+    let st; try { st = await api("/api/tester/state"); } catch (e) { return $("pics").replaceChildren(why(e)); }
+    const p = st.pictures, off = st.settings.features.image_blur === "off";
+    if (!p) return $("pics").replaceChildren("Not counted yet.");
+    const some = p.checked + p.failed > 0;
+    $("pics").replaceChildren(off ? "The picture check is off in Settings." : !some ? "None yet." : `${p.checked} checked, ${p.blurred} blurred.`,
+      p.failed ? mk("span", { className: "sub branch", textContent: `${p.failed} could not be checked: ${p.why.join(", ")}.` }) : "");
+    $("pic-wrong").hidden = off;
+  }
+  $("pic-wrong").addEventListener("click", async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    chrome.tabs.sendMessage(tab.id, { type: "IMG_PICK" }, { frameId: 0 }, (r) => {
+      if (chrome.runtime.lastError || !r) return say("pic-msg", "Pictures are not checked on this page.");
+      if (r.ok) window.close(); else say("pic-msg", "Not possible: " + r.error + ".");
+    });
+  });
+
   // ------------------------------------------------------------ more: this page
   async function more() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -168,6 +186,6 @@
     health("Everything is working");
   }
 
-  loadPower(); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); check(false);
+  loadPower(); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); pictures(); check(false);
   setInterval(loadSites, 15000);
 })();
