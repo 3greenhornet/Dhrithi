@@ -349,7 +349,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
         return self._send(404, {"error": "unknown endpoint"})
 
-    def _trail_route(self, path, payload, home, judge):
+    def _trail_route(self, path, payload, home, judge, links_on=False):
         """The trail of searches, chats and videos (dhriti/trail.py)."""
         from .intent import DEFAULT_MARGIN, IntentService, _knn
         from .review import ParkingLotService
@@ -369,9 +369,25 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 seeds, own = svc._seeds(), svc._labels()
                 return _knn(vec, own["bad"] + seeds["bad"]) - _knn(vec, own["ok"] + seeds["ok"]) > DEFAULT_MARGIN
             out = tr.add(payload.get("text", ""), str(payload.get("surface", "")), str(payload.get("place", "")),
-                         key=str(payload.get("key", ""))[:200], private=private, hidden=hidden)
+                         key=str(payload.get("key", ""))[:200], private=private, hidden=hidden,
+                         came_from=str(payload.get("came_from", ""))[:40], online=links_on and not private)
             return {**out, **tr.state(private)}
-        if path == "/api/focus/trail_none":      # the focus check is off or did not answer
+        if path == "/api/focus/trail_link":      # waits for the answer; the pill's gear turns meanwhile
+            out = {}
+            if links_on and not private:
+                from .focus import DEFAULT_ENV_FILE
+                from .trail_links import ask_groq
+                env, svc = judge.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), IntentService(self._main_db(), client, home=home)
+                out = tr.link_waiting(lambda p: ask_groq(env, p), clean=lambda t: svc.listed(t)["verdict"] != "block")
+            return {**out, **tr.state(private)}
+        if path == "/api/focus/trail_relink":
+            tr.relink(eid, str(payload.get("parent", ""))[:40], private)
+        elif path == "/api/focus/trail_branch":
+            tr.set_branch(eid, private, **{k: payload[k] for k in ("flag", "said", "worth") if k in payload})
+        elif path == "/api/focus/trail_time":
+            tr.spent(eid, float(payload.get("s") or 0), private)
+            return {}
+        elif path == "/api/focus/trail_none":      # the focus check is off or did not answer
             tr.mark(eid, "none", private=private)
         elif path == "/api/focus/trail_drop":
             tr.drop(eid)
@@ -406,7 +422,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     try: self.ledger.record("focus_" + what, source_adapter=src, observed=obs, action_taken=what)
                     except Exception: pass
             if path.startswith("/api/focus/trail") or path == "/api/focus/park":
-                out = self._trail_route(path, payload, home, judge)
+                out = self._trail_route(path, payload, home, judge, links_on=lv.get("trail_links", "on") == "on")
                 return self._send(200, {"ok": True, **out}) if out is not None else self._send(404, {"error": "unknown endpoint"})
             if (method == "GET" and path == "/api/focus") or path == "/api/focus/get":
                 return self._send(200, day())

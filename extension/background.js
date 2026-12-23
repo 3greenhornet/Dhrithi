@@ -38,7 +38,7 @@ const TESTER_KEY = "dhriti_tester";
 const TESTER_DEFAULTS = {
   site_blocking: "watch", images_exile: "on", adult_query_filter: "watch",
   surface_suppression: "watch", search_escape: "watch", checklist_overlay: "on",
-  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on",
+  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on",
 };
 const NEVER_BLOCK_FALLBACK = ["chatgpt.com", "chat.openai.com", "claude.ai",
   "gemini.google.com", "chat.deepseek.com", "127.0.0.1", "localhost"];
@@ -372,10 +372,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
       try {
-        const body = { ...(msg.body || {}), private: !!(sender.tab && sender.tab.incognito) };   // private windows leave no stored trail
+        const came_from = msg.path === "/api/focus/trail_add" && sender.tab ? clickedFrom(sender.tab.url) : "";
+        const body = { ...(msg.body || {}), ...(came_from ? { came_from } : {}), private: !!(sender.tab && sender.tab.incognito) };   // private windows leave no stored trail
         const r = await fetch(base + msg.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const d = await r.json().catch(() => ({}));
-        if (msg.path === "/api/focus/trail_add" && d.entry && sender.tab) await rememberPlace(d.entry.id, sender.tab.url);
+        if (msg.path === "/api/focus/trail_add" && d.entry && sender.tab) { setTabEntry(sender.tab.id, d.entry.id); await rememberPlace(d.entry.id, sender.tab.url); }
         sendResponse(r.ok ? d : { ok: false, error: daemonError(d.error, r.status) });
       } catch (_) { sendResponse({ ok: false, error: "daemon unreachable" }); }
     })();
@@ -1136,6 +1137,42 @@ async function rememberPlace(id, url) {
   for (const k of Object.keys(u).slice(0, -40)) delete u[k];
   await chrome.storage.session.set({ trail_urls: u });
 }
+// Which entry each tab is on: a search or chat, and the pages opened from it until an address is
+// typed there. The pill sends the seconds a page was really in front; they count for that entry.
+const tabEntry = new Map();
+const tabEntryReady = chrome.storage.session.get("trail_tabs").then(({ trail_tabs: t = {} }) => { for (const [k, v] of Object.entries(t)) if (!tabEntry.has(+k)) tabEntry.set(+k, v); }).catch(() => {});
+function setTabEntry(tabId, id) {
+  if (id) tabEntry.set(tabId, id); else tabEntry.delete(tabId);
+  chrome.storage.session.set({ trail_tabs: Object.fromEntries(tabEntry) }).catch(() => {});
+}
+chrome.webNavigation.onCreatedNavigationTarget.addListener(async (d) => { await tabEntryReady; if (tabEntry.has(d.sourceTabId) && !tabEntry.has(d.tabId)) setTabEntry(d.tabId, tabEntry.get(d.sourceTabId)); });
+chrome.webNavigation.onCommitted.addListener((d) => {
+  if (d.frameId === 0 && /^(typed|auto_bookmark|start_page|keyword)$/.test(d.transitionType) && !searchQueryOf(d.url) && !/forward_back/.test((d.transitionQualifiers || []).join())) setTabEntry(d.tabId, "");
+});
+chrome.tabs.onRemoved.addListener((tabId) => setTabEntry(tabId, ""));
+// A click on a link to a search or a video is evidence: no model has to guess what led there.
+const trailClicks = [];
+const targetOf = (url) => {
+  try { const u = new URL(url); if (/(^|\.)youtube\.com$/.test(u.hostname) && u.searchParams.get("v")) return "v:" + u.searchParams.get("v"); } catch (_) { return ""; }
+  const sq = searchQueryOf(url);
+  return sq && sq.q ? "q:" + sq.q : "";
+};
+function clickedFrom(url) {
+  const t = targetOf(url), c = t && trailClicks.find((x) => x.t === t && Date.now() - x.at < 90000);   // a video is entered only after it played a while
+  return c ? c.from : "";
+}
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (!msg || !sender.tab || (msg.type !== "TRAIL_CLICK" && msg.type !== "TRAIL_TIME")) return false;
+  tabEntryReady.then(() => {
+    const id = tabEntry.get(sender.tab.id);
+    if (!id) return;
+    if (msg.type === "TRAIL_TIME") return focusPost("/api/focus/trail_time", { id, s: msg.s, private: !!sender.tab.incognito });
+    const t = targetOf(msg.href);
+    if (t.startsWith("v:") && !/^\/(results|watch)/.test(new URL(sender.tab.url).pathname)) return;   // YouTube's own front page led there, not the last search
+    if (t && t !== targetOf(sender.tab.url)) { trailClicks.unshift({ t, from: id, at: Date.now() }); trailClicks.length = Math.min(trailClicks.length, 20); }
+  });
+  return false;
+});
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg && msg.type === "TRAIL_PULL") { reply((sender.tab && trailNow.get(sender.tab.id)) || {}); return false; }
   if (!msg || msg.type !== "TRAIL_GO") return false;
@@ -1170,8 +1207,8 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   let id = "";
   if (pill) {   // first the topic (local, quick), then the slower comparison with the goals
     tell({ phase: "reading" });
-    const a = await focusPost("/api/focus/trail_add", { text: sq.q, surface, key, place: st.place, private: priv });
-    if (a.entry) { id = a.entry.id; await rememberPlace(id, url); }
+    const a = await focusPost("/api/focus/trail_add", { text: sq.q, surface, key, place: st.place, private: priv, came_from: clickedFrom(url) });
+    if (a.entry) { id = a.entry.id; setTabEntry(tabId, id); await rememberPlace(id, url); }
     tell(!a.ok ? { phase: "done", error: a.error } : a.hidden ? { phase: "done", hidden: true } : { phase: "checking", trail: a });
   }
   if (lvl === "off") { if (id) tell({ phase: "done", trail: await focusPost("/api/focus/trail_none", { id, private: priv }) }); return; }

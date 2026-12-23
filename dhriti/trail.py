@@ -1,13 +1,23 @@
-"""The trail: what the operator searched and asked, as two-word topics.
+"""The trail: what the operator searched and asked, as a tree of short names.
 
 One list for searches, AI chats and YouTube. An entry holds the time, the
 place, a topic from trail_topics (never the text itself), how far it is from
 the entry before, and whether it served a focus goal. It is shown by the
 pill (extension/focus_bar.js), the popup and the page /trail.
 
+What led to what: `parent` is the entry this one came from, `link` says how,
+`sure` is fact (the operator clicked from one to the other) | clear | maybe |
+you (corrected by hand). The browser's own evidence comes first, then the
+local model (same subject), then Groq (trail_links.py), which also gives a
+short `label` and one `guess` sentence. This file keeps the tree, the times
+and the counts; the model only proposes links. A branch is an entry without
+a parent plus everything under it; marks on a branch (`flag`, `said`) are
+stored on that first entry.
+
 - Naming is done by the local model. When FocusJudge already asked the
-  online model about a text, that answer also picks the topic: the trail
-  itself never sends anything online.
+  online model about a text, that answer also picks the topic.
+- Links: link_waiting() sends queued searches and chat questions to Groq when
+  the switch trail_links is on. Videos and private windows are never queued.
 - Text that hits the block list or reads as explicit gets no entry.
 - Private windows have a trail of their own, in memory only.
 """
@@ -25,6 +35,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .semantic import SidecarClient, dot, normalize
+from .trail_links import Busy, prompt, scrub, tidy
 from .trail_topics import TOPICS, related
 
 OTHER = "Other topic"
@@ -33,7 +44,10 @@ SURE_FROM = 0.60        # from here the online answer may not rename it: knowing
 CLOSE_FROM = 0.62       # "pandas have tails" / "pandas groupby" is 0.60 and is a jump
 GAP = 30 * 60           # a longer break starts a new trail
 JUMPS = 3               # jumps in a row, none of them on a goal, before the pill asks
-_lock, _naming = threading.RLock(), threading.Lock()
+REACH = 3 * 3600        # how far back something may still have led to a new search
+_lock, _naming, _linking = threading.RLock(), threading.Lock(), threading.Lock()
+_queue: List[str] = []            # entry ids waiting for Groq; memory only, like their texts in _live
+_wait = {"until": 0.0, "failed": 0}
 _topic_vecs: list = []
 _live: Dict[str, dict] = {}       # entry id -> {"h": text hash, "vec", "key"}; memory only
 _private: List[dict] = []
@@ -41,7 +55,9 @@ _hushed: Dict[str, float] = {}    # hashes of blocked texts; memory only
 _calm: Dict[bool, float] = {}     # private? -> when the operator answered the last reminder
 # "explain that again", "why?", "give an example": about whatever the chat was about
 FOLLOW_UP = re.compile(r"\b(it|this|that|these|those|above|again|more|examples?|continue|simpler|shorter|longer|next|yes|no|ok|okay|why|mean)\b", re.I)
-FIELDS = "id, at, surface, place, topic, step, mark, goal, points, h"
+FIELDS = "id, at, surface, place, topic, step, mark, goal, points, h, parent, also, link, sure, move, label, guess, secs, flag, said, worth"
+ADDED = {"secs": "REAL DEFAULT 0", **{k: "TEXT DEFAULT ''" for k in ("parent", "also", "link", "sure", "move", "label", "guess", "flag", "said", "worth")}}
+_ready: set = set()               # database files whose columns were checked
 
 
 def text_hash(text: str) -> str:
@@ -62,6 +78,12 @@ class Trail:
                 c.row_factory = sqlite3.Row
                 c.execute("CREATE TABLE IF NOT EXISTS trail (id TEXT PRIMARY KEY, at REAL, surface TEXT, place TEXT,"
                           " topic TEXT, step TEXT, mark TEXT, goal TEXT, points TEXT, h TEXT)")
+                if str(self.path) not in _ready:
+                    have = {r[1] for r in c.execute("PRAGMA table_info(trail)")}
+                    for k, kind in ADDED.items():
+                        if k not in have:
+                            c.execute(f"ALTER TABLE trail ADD COLUMN {k} {kind}")
+                    _ready.add(str(self.path))
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
                 c.commit()
                 return rows
@@ -73,7 +95,7 @@ class Trail:
             _private[:] = [x for x in _private if x["id"] != e["id"] and x["at"] > self.now() - 3600] + [e]
             _private.sort(key=lambda x: x["at"])
         else:
-            self._run(f"INSERT OR REPLACE INTO trail ({FIELDS}) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            self._run(f"INSERT OR REPLACE INTO trail ({FIELDS}) VALUES ({','.join('?' * len(FIELDS.split(', ')))})",
                       [json.dumps(e[k]) if k == "points" else e[k] for k in FIELDS.split(", ")])
 
     def _last(self, private: bool, n: int = 40) -> List[dict]:
@@ -133,8 +155,10 @@ class Trail:
         return "unclear" if OTHER in (topic, prev["topic"]) else "jump"
 
     # ----------------------------------------------------------- writing
-    def add(self, text: str, surface: str, place: str = "", key: str = "", private: bool = False, hidden=None) -> dict:
-        """hidden(text, vec) -> True when the text may not leave any trace here."""
+    def add(self, text: str, surface: str, place: str = "", key: str = "", private: bool = False, hidden=None,
+            came_from: str = "", online: bool = False) -> dict:
+        """hidden(text, vec) -> True when the text may not leave any trace here.
+        came_from: the entry whose page was clicked to get here. online: may be queued for Groq."""
         text = " ".join(str(text or "").split())[:1500]
         if not text:
             raise ValueError("empty text")
@@ -151,7 +175,7 @@ class Trail:
         if hidden and hidden(text, vec):
             return {"entry": None, "hidden": True}
         topic, score = self._name([vec])[0]
-        weak = False
+        weak, same = False, None
         with _lock:
             if h in _hushed:
                 return {"entry": None, "hidden": True}
@@ -162,13 +186,216 @@ class Trail:
                 same = next((e for e in reversed(last) if key and (_live.get(e["id"]) or {}).get("key") == key), None)
                 topic = same["topic"] if same else topic
             e = {"id": uuid.uuid4().hex[:12], "at": now, "surface": str(surface)[:20], "place": str(place)[:60], "topic": topic,
-                 "step": "back" if again else self._step(topic, vec, prev, now), "mark": "pending", "goal": "", "points": [], "h": ""}
-            _live[e["id"]] = {"h": h, "vec": vec, "key": key, "weak": weak, "sure": score >= SURE_FROM and not weak}
+                 "step": "back" if again else self._step(topic, vec, prev, now), "mark": "pending", "goal": "", "points": [], "h": "",
+                 "parent": "", "also": "", "link": "", "sure": "", "move": "", "label": "", "guess": "", "secs": 0, "flag": "", "said": "", "worth": ""}
+            _live[e["id"]] = {"h": h, "vec": vec, "key": key, "weak": weak, "sure": score >= SURE_FROM and not weak,
+                              "text": "" if private or surface == "youtube" else scrub(text)}
+            near = [x for x in last if now - x["at"] < REACH]
+            clicked = next((x for x in near if x["id"] == came_from), None)
+            if again:
+                e.update(parent=again["id"], link="again", sure="fact", move="deeper", label=again["label"], guess=again["guess"])
+            elif weak and same:
+                e.update(parent=same["id"], link="same chat", sure="clear", move="deeper", label=same["label"], guess=same["guess"])
+            elif clicked:
+                e.update(parent=clicked["id"], link="clicked from there", sure="fact", move="deeper" if self._near(e, clicked) else "away")
+            else:
+                self._link_here(e, near)
+            if online and _live[e["id"]]["text"] and not again and not (weak and same):
+                _queue.append(e["id"])
+                del _queue[:-12]
             while len(_live) > 300:
                 _live.pop(next(iter(_live)))
             self._save(e, private)
         return {"entry": e, "hidden": False}
 
+    # -------------------------------------------------------------- links
+    def _near(self, a: dict, b: dict) -> bool:
+        va, vb = ((_live.get(x["id"]) or {}).get("vec") for x in (a, b))
+        return (a["topic"] != OTHER and related(a["topic"], b["topic"])) or bool(va and vb and dot(va, vb) >= CLOSE_FROM)
+
+    def _link_here(self, e: dict, near: List[dict]) -> None:
+        """The local model's part: the same subject, the newest first. It cannot know that Bond drives an Aston Martin."""
+        for x in reversed(near):
+            if self._near(e, x):
+                e.update(parent=x["id"], link="same subject", sure="maybe", move="deeper")
+                if x["id"] != near[-1]["id"] and e["step"] in ("jump", "unclear"):
+                    e["step"] = "back"
+                return
+
+    def link_waiting(self, ask, clean=lambda t: True) -> dict:
+        """Send what is queued in one request. ask(prompt) -> items; clean(text) -> may be shown."""
+        with _linking:
+            now = self.now()
+            if now < _wait["until"]:
+                return {"wait": round(_wait["until"] - now)}
+            with _lock:
+                ids = [i for i in _queue if i in _live][:6]
+                rows = [r for r in self._last(False) if now - r["at"] < REACH]
+                new = [r for r in rows if r["id"] in ids]
+                if not new:
+                    _queue.clear()
+                    return {}
+                old = [r for r in rows if r["id"] not in ids and r["at"] < new[-1]["at"] and r["link"] != "again"][-14:]
+                old = [r for r in self.parked() if r["id"] not in {x["id"] for x in old}][:4] + old
+            num = {r["id"]: n for n, r in enumerate(sorted(old + new, key=lambda r: r["at"]), 1)}
+            by = {n: r for r in old + new for n in [num[r["id"]]]}
+            def row(r):
+                text = (_live.get(r["id"]) or {}).get("text") or r["label"] or r["topic"]
+                return {"n": num[r["id"]], "text": text, "from": num.get(r["parent"]) if r not in new or r["sure"] in ("fact", "you") else None,
+                        "kind": {"chat": "asked an AI", "youtube": "a video about"}.get(r["surface"], "search")}
+            said = {num[r["id"]]: r["said"] for r in old if r["said"]}
+            key = lambda r: num[r["id"]]
+            try:
+                items = ask(prompt([row(r) for r in sorted(old, key=key)], [row(r) for r in sorted(new, key=key)], said))
+            except Busy as b:
+                _wait["until"] = self.now() + b.wait
+                return {"wait": round(b.wait)}
+            except Exception as x:      # no key, no network, a broken answer: the local links stay
+                _wait["until"], _wait["failed"] = self.now() + 60, _wait["failed"] + 1
+                if _wait["failed"] >= 3:
+                    _wait["failed"] = 0
+                    _queue.clear()
+                return {"error": type(x).__name__, "wait": 60}
+            _wait["failed"] = 0
+            got = {i["n"]: i for i in items if isinstance(i.get("n"), int)}
+            with _lock:
+                for r in new:
+                    if r["id"] in _queue:
+                        _queue.remove(r["id"])
+                    if num[r["id"]] in got:
+                        self._take(r["id"], got[num[r["id"]]], num, by, clean)
+            return {"linked": len(got)}
+
+    def _take(self, eid: str, i: dict, num: dict, by: dict, clean) -> None:
+        """One proposed link. The code decides whether it can stand."""
+        e = self._get(eid, False)
+        if not e:
+            return
+        text = lambda k, w, c: (lambda s: s if s and clean(s) else "")(tidy(i.get(k), w, c))
+        e["label"], e["guess"] = (x[:1].upper() + x[1:] for x in (text("label", 4, 28), text("guess", 18, 120)))
+        older = lambda n: by[n]["id"] if isinstance(n, int) and n in by and n < num[eid] and self._get(by[n]["id"], False) else ""
+        away = i.get("move") != "deeper"
+        if e["sure"] == "fact":
+            e["move"] = "away" if away else "deeper"
+            e["link"] = text("link", 8, 48) or e["link"]
+        elif e["sure"] != "you":
+            p = older(i.get("parent")) if i.get("sure") in ("high", "medium") else ""
+            if p in ((_live.get(eid) or {}).get("not") or ()):
+                p = ""
+            e.update(parent=p, sure=("clear" if i["sure"] == "high" else "maybe") if p else "", move=("away" if away else "deeper") if p else "",
+                     link=text("link", 8, 48) if p else "")
+        if not e["parent"] and re.match(r"(started|began|moved)\b", e["guess"], re.I):
+            e["guess"] = ""         # nothing led here, so there is no line to tell
+        a = older(i.get("also"))
+        e["also"] = a if a and a != e["parent"] else ""
+        self._restep(e)
+        self._save(e, False)
+
+    def _restep(self, e: dict) -> None:
+        """A link says more than the distance between two fixed topics."""
+        if e["step"] in ("start", "same") or e["link"] == "again":
+            return
+        before = [x for x in self._last(False) if x["at"] < e["at"] and x["id"] != e["id"]]
+        path = self.path_to(e)[:-1]
+        home = bool(before) and any(self._near(e, x) for x in path)     # biryani, saffron, sql, biryani again: a return
+        if e["parent"] and (e["move"] == "deeper" or home):
+            e["step"] = "close" if before and before[-1]["id"] == e["parent"] else "back"
+        elif e["parent"] or e["step"] != "close":
+            e["step"] = "jump"
+
+    def relink(self, eid: str, parent: str = "", private: bool = False) -> None:
+        """The operator's own link; parent "" = connected to nothing."""
+        with _lock:
+            e, p = self._get(eid, private), self._get(parent, private) if parent else None
+            if not e or (parent and (not p or any(x["id"] == eid for x in self.path_to(p, private)))):
+                raise ValueError("that would put a branch under itself")
+            if e["parent"] and e["parent"] != parent and eid in _live:
+                _live[eid].setdefault("not", []).append(e["parent"])
+            e.update(parent=parent, also="", link="linked by you" if parent else "", sure="you", move=("deeper" if p and self._near(e, p) else "away") if p else "")
+            if not private:
+                self._restep(e)
+            self._save(e, private)
+
+    def path_to(self, e: dict, private: bool = False) -> List[dict]:
+        """From the first entry of the branch to this one; repeats left out."""
+        out, seen = [e], {e["id"]}
+        while out[0]["parent"] and out[0]["parent"] not in seen:
+            p = self._get(out[0]["parent"], private)
+            if not p:
+                break
+            seen.add(p["id"])
+            if out[0]["link"] == "again":
+                out[0] = {**p, "at": e["at"]} if len(out) == 1 else p
+            else:
+                out.insert(0, p)
+        return out
+
+    def branch(self, eid: str, private: bool = False) -> List[dict]:
+        """The first entry of the branch and everything under it, oldest first."""
+        e = self._get(eid, private)
+        if not e:
+            return []
+        root = self.path_to(e, private)[0]
+        rows = [dict(x) for x in _private] if private else [
+            {**r, "points": json.loads(r["points"] or "[]")} for r in self._run(f"SELECT {FIELDS} FROM trail WHERE at>=? ORDER BY at", (root["at"] - 1,))]
+        inside = {root["id"]}
+        for r in rows:              # a parent is always older than its child, except after relink
+            if r["parent"] in inside:
+                inside.add(r["id"])
+        for _ in range(3):
+            inside |= {r["id"] for r in rows if r["parent"] in inside}
+        return [r for r in rows if r["id"] in inside]
+
+    def here(self, private: bool = False) -> Optional[dict]:
+        """The branch the newest entry is on."""
+        last = self._last(private, 1)
+        if not last or self.now() - last[0]["at"] > REACH:
+            return None
+        e, path = last[0], self.path_to(last[0], private)
+        rows, root = self.branch(e["id"], private), path[0]
+        shown = [x for x, after in zip(path, path[1:] + [None]) if not after or name(after) != name(x) or after["move"] == "away"]
+        return {"root": root["id"], "path": [{"id": x["id"], "name": name(x), "mark": x["mark"], "move": x["move"]} for x in shown],
+                "steps": sum(x["move"] == "away" for x in path[1:]), "link": path[-1]["link"], "sure": path[-1]["sure"],
+                "guess": root["said"] or e["guess"], "count": sum(r["link"] != "again" for r in rows),
+                "secs": round(sum(r["secs"] or 0 for r in rows)), "flag": root["flag"]}
+
+    def set_branch(self, eid: str, private: bool = False, **what) -> List[dict]:
+        """flag: "" | purpose | parked; said: the operator's own sentence; worth: yes | no."""
+        with _lock:
+            rows = self.branch(eid, private)
+            if not rows:
+                raise ValueError("that entry is gone")
+            root = rows[0]
+            if what.get("flag") in ("", "purpose", "parked"):
+                root["flag"] = what["flag"]
+            if what.get("said") is not None:
+                root["said"] = " ".join(str(what["said"]).split())[:160]
+            self._save(root, private)
+            if what.get("worth") in ("yes", "no", ""):     # on every entry, so later branches can be compared by topic
+                for r in rows:
+                    self._save({**(root if r["id"] == root["id"] else r), "worth": what["worth"] and f"{what['worth']}:{root['id']}"}, private)
+            return self.branch(eid, private)
+
+    def parked(self) -> List[dict]:
+        rows = self._run(f"SELECT {FIELDS} FROM trail WHERE flag='parked' ORDER BY at DESC LIMIT 30")
+        return [{**r, "points": json.loads(r["points"] or "[]")} for r in rows]
+
+    def spent(self, eid: str, seconds: float, private: bool = False) -> None:
+        """Seconds the page was really in front, sent by the pill."""
+        with _lock:
+            e = self._get(eid, private)
+            if e:
+                self._save({**e, "secs": (e["secs"] or 0) + max(0.0, min(60.0, float(seconds)))}, private)
+
+    def lesson(self, topic: str) -> dict:
+        """How earlier branches that wandered to this topic were judged by the operator."""
+        n = {"yes": 0, "no": 0}
+        if topic != OTHER:
+            for r in self._run("SELECT DISTINCT worth FROM trail WHERE topic=? AND worth<>'' AND mark<>'on'", (topic,)):
+                n[r["worth"].split(":")[0]] += 1
+        return n
+
+    # ----------------------------------------------------------- marking
     def mark(self, eid: str, verdict: str, goal: str = "", h: str = "", topic: str = "", points=None, private: bool = False) -> None:
         with _lock:
             e = self._get(eid, private)
@@ -185,7 +412,7 @@ class Trail:
                 e["points"] = [p for p in e["points"] if p != (topic or e["topic"])]
             if topic in TOPICS and topic != e["topic"]:
                 e["topic"] = topic
-                if e["step"] == "back":
+                if e["step"] == "back" or e["label"] or e["sure"] in ("fact", "you"):
                     return self._save(e, private)
                 before = [x for x in self._last(private) if x["at"] < e["at"] and x["id"] != eid]
                 e["step"] = self._step(topic, (_live.get(eid) or {}).get("vec"), before[-1] if before else None, e["at"])
@@ -216,6 +443,19 @@ class Trail:
     def drop(self, eid: str) -> None:
         with _lock:
             _live.pop(eid, None)
+            if eid in _queue:
+                _queue.remove(eid)
+            for private in (True, False):       # what came from it now hangs on what it came from
+                e = self._get(eid, private) if private or self.path.exists() else None
+                for r in ([x for x in _private if x["parent"] == eid] if private else self._run(f"SELECT {FIELDS} FROM trail WHERE parent=? OR also=?", (eid, eid))) if e else []:
+                    r["points"] = r["points"] if private else json.loads(r["points"] or "[]")
+                    r["also"] = "" if r["also"] == eid else r["also"]
+                    if r["parent"] == eid:
+                        r["parent"] = e["parent"]
+                        r["link"], r["sure"] = ("", "maybe") if e["parent"] else ("", "")
+                        if not e["parent"] and not r["flag"]:
+                            r["flag"], r["said"] = e["flag"], e["said"]
+                    self._save(r, private)
             _private[:] = [x for x in _private if x["id"] != eid]
             if self.path.exists():
                 self._run("DELETE FROM trail WHERE id=?", (eid,))
@@ -242,22 +482,84 @@ class Trail:
                 if e["topic"] not in topics:
                     topics.insert(0, e["topic"])
                 jumps += e["step"] == "jump" and e["mark"] != "on"
-                if e["mark"] == "on" or e["step"] == "start":
+                if e["mark"] == "on" or e["step"] in ("start", "back"):
                     break
+        ask, why = JUMPS, {"yes": 0, "no": 0}
+        if jumps >= 2:
+            why = self.lesson(last[-1]["topic"])
+            ask += -1 if why["no"] >= 2 and why["no"] > why["yes"] else 2 if why["yes"] >= 2 and why["yes"] > why["no"] else 0
+        waiting = bool(last) and last[-1]["id"] in _queue and now >= _wait["until"]
+        calm = bool(last) and self.path_to(last[-1], private)[0]["flag"] == "purpose"
         return {"jumps": jumps, "topics": len(topics), "minutes": round((last[-1]["at"] - first["at"]) / 60) if first else 0,
-                "from": {"id": first["id"], "topic": first["topic"]} if first else None,
-                "ask": jumps >= JUMPS and last[-1]["mark"] != "pending"}
+                "from": {"id": first["id"], "topic": first["topic"], "name": name(first)} if first else None,
+                "ask": jumps >= ask and last[-1]["mark"] != "pending" and not waiting and not calm,
+                "regretted": why["no"] if ask < JUMPS else 0}
 
     def state(self, private: bool = False) -> dict:
         last = [e for e in self._last(private, 12) if self.now() - e["at"] < 3 * 3600]
-        return {"recent": last[-3:], "run": self.run(private)}
+        return {"recent": [{**e, "name": name(e)} for e in last[-3:]], "run": self.run(private), "here": self.here(private),
+                "linking": not private and bool(_queue) and self.now() >= _wait["until"]}
 
     def day(self, day: str = "") -> dict:
         day = day or _dt.date.fromtimestamp(self.now()).isoformat()
         a, b = _bounds(day)
         rows = self._run(f"SELECT {FIELDS} FROM trail WHERE at>=? AND at<? ORDER BY at", (a, b))
         days = [r["d"] for r in self._run("SELECT DISTINCT date(at,'unixepoch','localtime') AS d FROM trail ORDER BY d DESC LIMIT 400")]
-        return {"day": day, "days": days, "entries": [{**r, "points": json.loads(r["points"] or "[]")} for r in rows]}
+        rows = [{**r, "points": json.loads(r["points"] or "[]")} for r in rows]
+        return {"day": day, "days": days, "entries": rows, "branches": self._tree(rows),
+                "parked": [self._about(self.branch(r["id"])) for r in self.parked()]}
+
+    def _about(self, rows: List[dict]) -> dict:
+        """A branch in one line: rows[0] is its first entry."""
+        root, real = rows[0], [r for r in rows if r["link"] != "again"]
+        return {"id": root["id"], "name": name(root), "guess": root["said"] or next((r["guess"] for r in reversed(rows) if r["guess"]), ""),
+                "said": bool(root["said"]), "flag": root["flag"], "worth": root["worth"].split(":")[0], "count": len(real),
+                "secs": round(sum(r["secs"] or 0 for r in rows)), "start": root["at"], "end": rows[-1]["at"],
+                "last": name(real[-1])}
+
+    def _tree(self, rows: List[dict]) -> List[dict]:
+        """The day's entries as branches, the newest activity first."""
+        by = {r["id"]: r for r in rows}
+        stand = {}                              # a repeat stands for the entry it repeats
+        for r in rows:
+            stand[r["id"]] = stand.get(r["parent"], r["parent"]) if r["link"] == "again" and r["parent"] in by else r["id"]
+        nodes = {}
+        for r in rows:
+            if stand[r["id"]] != r["id"]:
+                n = nodes[stand[r["id"]]]
+                n["secs"], n["times"], n["end"] = n["secs"] + (r["secs"] or 0), n["times"] + 1, r["at"]
+                continue
+            nodes[r["id"]] = {**{k: r[k] for k in ("id", "at", "surface", "place", "topic", "mark", "goal", "points", "h", "link", "sure", "move", "secs")},
+                              "name": name(r), "end": r["at"], "times": 1, "steps": 0, "children": [], "also": "", "from": ""}
+        tops = []
+        for i, n in nodes.items():
+            r = by[i]
+            a = self._get(r["also"], False) if r["also"] else None
+            n["also"] = name(a) if a else ""
+            up = nodes.get(stand.get(r["parent"], ""))
+            if up and up is not n:
+                up["children"].append(n)
+                continue
+            tops.append(n)
+            old = self._get(r["parent"], False) if r["parent"] else None
+            n["from"] = {"name": name(old), "day": _dt.date.fromtimestamp(old["at"]).isoformat()} if old else ""
+        out = []
+        for t in tops:
+            inside, todo = [], [t]
+            while todo:
+                n = todo.pop()
+                inside.append(n)
+                for c in n["children"]:
+                    c["steps"] = n["steps"] + (c["move"] == "away")
+                todo += n["children"]
+            ids = {n["id"] for n in inside}
+            out.append({**self._about([r for r in rows if stand[r["id"]] in ids]), "top": t, "steps": max(n["steps"] for n in inside),
+                        "goal": sum(n["mark"] == "on" for n in inside)})
+        return sorted(out, key=lambda b: -b["end"])
+
+
+def name(e: dict) -> str:
+    return e.get("label") or e["topic"]
 
 
 def _bounds(day: str):

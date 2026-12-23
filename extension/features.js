@@ -33,6 +33,7 @@
     youtube_rabbit_hole: "watch",
     focus_search: "watch",
     llm_judge: "on",
+    trail_links: "on",
   };
 
   let snapshot = null;

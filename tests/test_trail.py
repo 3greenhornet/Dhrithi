@@ -36,8 +36,9 @@ class TrailCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        for s in (T._topic_vecs, T._live, T._private, T._hushed, T._calm):
+        for s in (T._topic_vecs, T._live, T._private, T._hushed, T._calm, T._queue):
             s.clear()
+        T._wait.update(until=0.0, failed=0)
         self.t = 1_800_000_000.0
         self.tr = T.Trail(Path(self.tmp.name), FakeModel(), now=lambda: self.t)
 
@@ -197,7 +198,172 @@ class TestTrail(TrailCase):
         self.assertEqual(self.tr.day()["entries"], [])
 
 
+class TestTree(TrailCase):
+    """What led to what. The model proposes; this code decides and counts."""
+
+    def bond(self):
+        ids = [self.go(x, online=True)["id"] for x in ("heat movie", "qwerty car", "biryani of actors")]
+        asked = []
+        def ask(p):
+            asked.append(p)
+            return [{"n": 1, "parent": 0, "sure": "low", "label": "James Bond", "guess": "Looking at Bond films."},
+                    {"n": 2, "parent": 1, "sure": "high", "move": "away", "link": "the DB5 is Bond\u2019s car", "label": "Aston\u2011Martin DB5", "guess": "Exploring the cars in Bond films"},
+                    {"n": 3, "parent": 2, "sure": "medium", "move": "away", "link": "supercars", "label": "Actors' cars", "also": 1}]
+        self.assertEqual(self.tr.link_waiting(ask), {"linked": 3})
+        return ids, asked[0]
+
+    def get(self, i):
+        return self.tr._get(i, False)
+
+    def test_links_names_and_one_request_for_all_that_wait(self):
+        (a, b, c), text = self.bond()
+        self.assertIn("heat movie", text)
+        self.assertEqual([self.get(x)["parent"] for x in (a, b, c)], ["", a, b])
+        self.assertEqual((self.get(b)["label"], self.get(b)["sure"], self.get(c)["sure"], self.get(c)["also"]), ("Aston-Martin DB5", "clear", "maybe", a))
+        h = self.tr.here()
+        self.assertEqual(([x["name"] for x in h["path"]], h["steps"], h["count"]), (["James Bond", "Aston-Martin DB5", "Actors' cars"], 2, 3))
+        t = self.tr.day()["branches"]
+        self.assertEqual((len(t), t[0]["name"], t[0]["guess"], t[0]["steps"]), (1, "James Bond", "Exploring the cars in Bond films", 2))
+        self.assertEqual(self.tr.link_waiting(lambda p: self.fail("nothing waits")), {})
+
+    def test_going_deeper_is_no_jump_and_back_to_the_start_ends_the_run(self):
+        (a, b, c), _ = self.bond()
+        self.assertEqual([self.get(x)["step"] for x in (b, c)], ["jump", "jump"])
+        d = self.go("tail of craig", online=True)["id"]
+        self.assertTrue(self.tr.run()["jumps"] >= 2)
+        self.tr.link_waiting(lambda p: [{"n": 4, "parent": 1, "sure": "high", "move": "deeper", "label": "Daniel Craig"}])
+        self.assertEqual(self.get(d)["step"], "back")
+        self.assertEqual(self.tr.run()["jumps"], 0)
+
+    def test_returning_to_the_start_is_no_jump_whatever_the_model_calls_it(self):
+        for x in ("biryani", "price of ipl", "left join", "biryani rice"):
+            self.go(x, online=True)
+        self.tr.link_waiting(lambda p: [{"n": 2, "parent": 1, "sure": "high", "move": "away"}, {"n": 4, "parent": 2, "sure": "high", "move": "away"}])
+        self.assertEqual(self.tr._last(False)[-1]["step"], "back")
+        self.assertFalse(self.tr.run()["ask"])
+
+    def test_follow_ups_do_not_repeat_the_name_in_the_path(self):
+        self.go("explain a left join in detail please", surface="chat", key="c")
+        self.go("explain that again", surface="chat", key="c")
+        self.assertEqual([x["name"] for x in self.tr.here()["path"]], ["SQL databases"])
+
+    def test_bad_answers_cannot_break_the_tree(self):
+        a, b = self.go("heat movie", online=True)["id"], self.go("biryani", online=True)["id"]
+        self.tr.link_waiting(lambda p: [{"n": 1, "parent": 2, "sure": "high"}, {"n": 2, "parent": 77, "sure": "high", "label": None}, {"n": "x"}, {}])
+        self.assertEqual((self.get(a)["parent"], self.get(b)["parent"]), ("", ""))
+        self.go("dolphin", online=True)
+        self.tr.link_waiting(lambda p: [{"n": 3, "parent": 1, "sure": "high", "label": "badword here"}], clean=lambda t: "badword" not in t)
+        self.assertEqual(T.name(self.tr._last(False)[-1]), "Animal facts")
+
+    def test_what_is_never_sent(self):
+        self.go("dolphin", online=False)
+        self.go("heat movie zz", surface="youtube", online=True)
+        self.go("biryani", private=True, online=False)
+        self.assertEqual(T._queue, [])
+        self.go("mail me at a.b@c.com or +91 98480 12345 about sk-abcDEF1234567890abcdef99", online=True)
+        sent = []
+        self.tr.link_waiting(lambda p: sent.append(p) or [])
+        for x in ("a.b@c.com", "98480", "abcDEF", "biryani", "heat movie zz"):
+            self.assertNotIn(x, sent[0])
+        self.assertIn("[email]", sent[0])
+        e = self.go("ipl", online=True)
+        self.tr.hush("ipl")
+        self.assertNotIn(e["id"], T._queue)
+
+    def test_groq_limit_waits_and_then_sends_the_rest(self):
+        self.go("heat movie", online=True)
+        def full(p):
+            raise T.Busy(20)
+        self.assertEqual(self.tr.link_waiting(full), {"wait": 20})
+        self.assertFalse(self.tr.state()["linking"])
+        self.tr.link_waiting(lambda p: self.fail("too early"))
+        self.go("biryani", online=True)
+        self.assertTrue(self.tr.state()["linking"])
+        self.assertEqual(self.tr.link_waiting(lambda p: [{"n": 1}, {"n": 2}]), {"linked": 2})
+
+    def test_a_request_that_keeps_failing_is_given_up(self):
+        self.go("heat movie", online=True)
+        def broken(p):
+            raise OSError("no network")
+        for _ in range(3):
+            self.assertEqual(self.tr.link_waiting(broken)["error"], "OSError")
+            self.t += 61
+        self.assertEqual((T._queue, self.tr.state()["linking"]), ([], False))
+
+    def test_a_click_is_a_fact_and_the_operators_word_is_final(self):
+        a, b = self.go("heat movie")["id"], self.go("biryani")["id"]
+        c = self.go("ipl", came_from=a, online=True)["id"]
+        self.tr.link_waiting(lambda p: [{"n": 3, "parent": 2, "sure": "high", "link": "food"}])
+        self.assertEqual((self.get(c)["parent"], self.get(c)["sure"]), (a, "fact"))
+        self.tr.relink(c, b)
+        self.assertEqual((self.get(c)["parent"], self.get(c)["sure"]), (b, "you"))
+        with self.assertRaises(ValueError):
+            self.tr.relink(b, c)
+        self.tr.relink(c, "")
+        self.assertEqual(self.get(c)["parent"], "")
+
+    def test_without_groq_the_same_subject_is_still_linked(self):
+        a = self.go("left join")["id"]
+        self.go("dolphin")
+        e = self.go("inner join")
+        self.assertEqual((e["parent"], e["sure"], e["step"]), (a, "maybe", "back"))
+
+    def test_deleting_the_start_keeps_the_rest_together(self):
+        (a, b, c), _ = self.bond()
+        self.tr.drop(b)
+        self.assertEqual(self.get(c)["parent"], a)
+        self.tr.set_branch(a, flag="parked")
+        self.tr.drop(a)
+        self.assertEqual((self.get(c)["parent"], self.get(c)["flag"]), ("", "parked"))
+
+    def test_on_purpose_is_left_alone(self):
+        (a, *_), _ = self.bond()
+        d = self.go("ipl", online=True)["id"]
+        self.assertFalse(self.tr.run()["ask"])      # the link is still being looked for
+        self.tr.link_waiting(lambda p: [{"n": 4, "parent": 3, "sure": "high", "move": "away"}])
+        self.assertTrue(self.tr.run()["ask"])
+        self.tr.set_branch(d, flag="purpose")
+        self.assertEqual(self.get(a)["flag"], "purpose")
+        self.assertFalse(self.tr.run()["ask"])
+
+    def test_answers_about_worth_move_the_reminder(self):
+        def two_jumps():
+            self.t += 4 * 3600
+            for x in ("left join", "dolphin", "heat movie"):
+                e = self.go(x)
+            return e["id"]
+        for _ in range(2):
+            i = two_jumps()
+            self.assertFalse(self.tr.run()["ask"])
+            self.tr.set_branch(i, worth="no")
+        two_jumps()
+        self.assertEqual((self.tr.run()["ask"], self.tr.run()["regretted"]), (True, 2))
+
+    def test_time_and_repeats_are_added_up(self):
+        a = self.go("left join")["id"]
+        self.go("dolphin")
+        b = self.go("left join")["id"]
+        self.tr.spent(a, 40); self.tr.spent(b, 40); self.tr.spent(b, 9999)
+        t = next(x for x in self.tr.day()["branches"] if x["top"]["id"] == a)
+        self.assertEqual((t["count"], t["top"]["times"], t["secs"], t["top"]["secs"]), (1, 2, 140, 140))
+
+    def test_a_file_from_before_the_tree_opens(self):
+        import sqlite3
+        c = sqlite3.connect(self.tr.path)
+        c.execute("CREATE TABLE trail (id TEXT PRIMARY KEY, at REAL, surface TEXT, place TEXT, topic TEXT, step TEXT, mark TEXT, goal TEXT, points TEXT, h TEXT)")
+        c.execute("INSERT INTO trail VALUES ('old',?, 'search','Google search','Movies','start','none','','[]','')", (self.t,))
+        c.commit(); c.close()
+        self.assertEqual(self.go("heat movie")["parent"], "old")
+        self.assertEqual(self.tr.day()["branches"][0]["count"], 2)
+
+
 class TestOnline(unittest.TestCase):
+    def test_links_ask_groq_and_no_one_else(self):
+        src = (ROOT / "dhriti" / "trail_links.py").read_text(encoding="utf-8")
+        self.assertIn("PROVIDERS[0]", src)
+        from dhriti.focus import PROVIDERS
+        self.assertEqual(PROVIDERS[0][0], "GROQ_API_KEY")
+
     def test_a_dead_ipv6_address_is_not_tried_first(self):
         import socket
         from unittest import mock

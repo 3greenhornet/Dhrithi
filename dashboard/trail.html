@@ -19,11 +19,13 @@
 </header>
 <main>
   <p id="sum"></p>
+  <section id="parked" aria-label="Parked branches" hidden></section>
   <div class="chips" id="show" role="group" aria-label="Show"></div>
   <p class="msg" id="msg" role="status"></p>
-  <div id="list" aria-live="polite"></div>
+  <div id="list"></div>
   <footer>
-    <p>Dhriti keeps the topic, the place and the time, never what you typed. Blocked searches and private windows are not kept.</p>
+    <p>Kept here: a short name for each entry, what led to it, the place and the time. Your full text is not kept. Blocked searches and private windows are not kept either.</p>
+    <p>To find what led to what, your searches and AI questions go to Groq with your own key. Switch it off under "Trail: what led to what" in <a href="/tester">Settings</a>.</p>
     <button type="button" id="clear" class="link" hidden>Delete this day</button>
   </footer>
 </main>

@@ -260,6 +260,17 @@ FEATURES = [
         "default": "on",
         "level_help": {"on": "Borderline cases are sent to your LLM provider."},
     },
+    {
+        "id": "trail_links",
+        "name": "Trail: what led to what",
+        "surface": "daemon · every search and AI question",
+        "what": "Your searches and AI-chat questions go to Groq (your own key) with the recent ones before them, to find which one "
+                "led to which and to name each branch. Not sent: blocked searches, private windows, AI answers, video titles. "
+                "Email addresses, links and long numbers are cut out first. Off = nothing is sent; only entries on the same subject are linked.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Searches and AI questions are sent to Groq."},
+    },
 ]
 
 FEATURE_IDS = [f["id"] for f in FEATURES]

@@ -3,11 +3,13 @@
  *
  * - Small: today's goal and the topic you are on. Drag to move, click to open.
  * - Raised: while a search, chat message or video is being worked out, and a few
- *   seconds after. Shows the last two topics --> this one, how far apart they
- *   are (solid line = close, broken line = jump) and whether this one fits a
- *   goal. The gear turns only while an answer is really outstanding.
+ *   seconds after. Shows the branch: where it started --> what led here --> this
+ *   one (solid line = same subject, broken line = the subject changed) and
+ *   whether it fits a goal. The gear turns only while an answer is outstanding.
  * - After several jumps in a row it stays raised and asks (dhriti/trail.py).
- * - Open: goals, park a thought, correct the last mark, the day's trail.
+ * - Open: this branch, goals, park a thought, correct the last mark, the trail.
+ * - Reports to the worker: clicks on links to searches and videos (what led to
+ *   what) and the seconds this page was really in front.
  *
  * window.__dhritiFocus.live({phase, place, ...}) is the one way in for the chat
  * and YouTube checks; searches arrive from the worker as TRAIL messages.
@@ -31,7 +33,7 @@
   const GEAR = '<svg class="gear" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.4a3.4 3.4 0 1 1 0-6.8 3.4 3.4 0 0 1 0 6.8z"/></svg>';
   const MARK = { on: ["✓", "fits a goal"], off: ["✕", "not about your goals"], unsure: ["?", "may or may not fit your goals"] };
   const STEP = { same: "same topic", close: "close", jump: "a jump", unclear: "distance not clear", start: "after a break", back: "went back" };
-  const busy = () => !!now && /^(reading|answer|checking)$/.test(now.phase) && Date.now() - now.at < 200000;
+  const busy = () => !!now && /^(reading|answer|checking|linking)$/.test(now.phase) && Date.now() - now.at < 200000;
 
   function ensure() {
     if (host && document.documentElement.contains(host)) return;
@@ -71,7 +73,8 @@
       .tp.wait{width:104px;height:28px;padding:0;background:linear-gradient(100deg,#20253d 30%,#3a4166 50%,#20253d 70%) 0 0/220% 100%;animation:load 1.1s linear infinite}
       @keyframes load{from{background-position:120% 0}to{background-position:-100% 0}}
       .ln{flex:none;width:30px;height:12px;margin:0 6px;color:#8d95b8}.ln.jump{color:#ffb27a}
-      .say{color:#c9cee3;margin-top:9px}.say:empty{display:none}
+      .guess{color:#fff;margin-top:9px;font-size:13.5px}.guess:empty{display:none}.guess.maybe::before{content:"Maybe: ";color:#a0a7c4}
+      .say{color:#c9cee3;margin-top:9px}.guess:not(:empty)+.say{margin-top:3px}.say:empty{display:none}
       .acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}.acts:empty{display:none}
       .b{background:#262c47;border:1px solid #3b4060;border-radius:999px;padding:4px 13px;font-size:12.5px}.b:hover{border-color:#b4a8fb}.b:disabled{opacity:.55;cursor:default}
       h4{font-size:12px;font-weight:400;color:#a0a7c4;margin:0 0 3px}h4:not(:first-child){margin-top:13px}
@@ -93,13 +96,14 @@
       .row input{flex:1;min-width:180px;font:inherit;font-size:14px;color:#fff;background:#1d2236;border:1px solid #3b4060;border-radius:999px;padding:7px 16px}
     </style><div class="pill">
       <div class="fold more"><div><div class="pad">
+        <div class="branch"></div>
         <h4>Goals today</h4><ul></ul><input class="goal" placeholder="Add a goal, then Enter" aria-label="Add a goal for today" maxlength="200">
         <h4>Park a thought</h4><input class="park" placeholder="Write it down for later, then Enter" aria-label="Park a thought for later" maxlength="200">
         <div class="msg" role="status"></div>
         <div class="fix"></div>
         <div class="foot"><span class="yt"></span><button type="button" class="link">Today's trail</button></div>
       </div></div></div>
-      <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
+      <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="guess"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
       <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
     </div>`;
     // the page must not react to what is typed here (YouTube shortcuts, chat boxes)
@@ -182,12 +186,13 @@
     $(".pill").classList.toggle("ok", !!(day && day.ok && all.length));
     $(".pill").classList.toggle("busy", busy());
     $(".lbl").textContent = !day ? "Focus" : !day.ok ? "Dhriti is not answering" : all.length ? "Focus: " + all[0] + (all.length > 1 ? `  +${all.length - 1}` : "") : "No goal today";
-    $(".cur").replaceChildren(...(t && Date.now() / 1000 - t.at < 1800 ? [el("span", "", t.topic), mark(t.mark)] : []));
+    $(".cur").replaceChildren(...(t && Date.now() / 1000 - t.at < 1800 ? [el("span", "", t.name || t.topic), mark(t.mark)] : []));
     if (!open) return;
     $("ul").replaceChildren(...(goals.length ? goals.map((g) => {
       const li = el("li"); const b = btn("✕", async () => { const r = await call("/api/focus/remove", { id: g.id, source: "focus_bar" }); if (r.ok) { day = r; render(); } });
       b.setAttribute("aria-label", "Remove goal " + g.text); li.append(el("span", "", g.text), b); return li;
     }) : [el("li", "", day && !day.ok ? "Not loaded: " + day.error : "None. Searches are still compared with each other.")]));
+    drawBranch();
     const yt = (day && day.today && day.today.youtube) || {}, min = (s) => Math.round((s || 0) / 60);
     $(".yt").textContent = yt.on_s || yt.off_s ? `YouTube today: ${min(yt.on_s)} min on a goal, ${min(yt.off_s)} min not` : "";
     const fix = $(".fix"); fix.replaceChildren();
@@ -198,9 +203,41 @@
       };
       const acts = el("div", "acts"); acts.style.marginTop = "4px";
       acts.append(t.mark === "on" ? btn("It does not fit my goals", (e) => set(false, e.target), "b") : btn("It fits my goal", (e) => set(true, e.target), "b"));
-      fix.append(el("h4", "", `Last: ${t.topic}, ${(MARK[t.mark] || ["", "not checked"])[1]}`), acts);
+      fix.append(el("h4", "", `Last: ${t.name || t.topic}, ${(MARK[t.mark] || ["", "not checked"])[1]}`), acts);
       fix.firstChild.style.marginTop = "13px";
     }
+  }
+
+  // ------------------------------------------------------------ this branch
+  const took = (s) => (s >= 90 ? Math.round(s / 60) + " min" : s >= 30 ? "1 min" : "");
+  const here = () => (trail && trail.here) || null;
+  const goTo = async (id, b) => {
+    const r = await send({ type: "TRAIL_GO", id });
+    if (!r.ok) { b.disabled = true; b.textContent = "That page is not remembered any more"; }
+  };
+  const flag = async (value, b, done) => {
+    const r = await call("/api/focus/trail_branch", { id: here().root, flag: value });
+    if (!r.ok) { b.textContent = "Not saved: " + r.error; return false; }
+    trail = { ...trail, ...r }; if (done) { b.disabled = true; b.textContent = done; }
+    return true;
+  };
+  function drawBranch() {
+    const box = $(".branch"), h = here(); box.replaceChildren();
+    if (!h) return;
+    const last = h.path[h.path.length - 1], acts = el("div", "acts"), again = (b) => (e) => b(e.target).then((ok) => { if (ok) render(); });
+    acts.style.marginTop = "6px";
+    if (h.path.length > 1) acts.append(btn("Back to " + h.path[0].name, (e) => goTo(h.path[0].id, e.target), "b"));
+    acts.append(btn(h.flag === "parked" ? "Unpark this branch" : "Park this branch", again((b) => flag(h.flag === "parked" ? "" : "parked", b)), "b"),
+      btn(h.flag === "purpose" ? "Exploring on purpose: on" : "Exploring on purpose", again((b) => flag(h.flag === "purpose" ? "" : "purpose", b)), "b"));
+    if (h.path.length > 1 && !/^(again|same chat)$/.test(h.link)) acts.append(btn(`${last.name} did not come from there`, again(async (b) => {
+      const r = await call("/api/focus/trail_relink", { id: last.id, parent: "" });
+      if (!r.ok) { b.textContent = "Not saved: " + r.error; return false; }
+      trail = { ...trail, ...r }; return true;
+    }), "b"));
+    const facts = [h.count > 1 ? h.count + " entries" : "", took(h.secs)].filter(Boolean).join(", ");
+    box.append(el("h4", "", "This branch"), el("div", "", h.path.map((x) => x.name).join(" → ") + (facts ? ` (${facts})` : "")));
+    if (h.guess) box.append(el("div", "msg", h.guess));
+    box.append(acts); acts.style.marginBottom = "13px";
   }
 
   // ------------------------------------------------------------- live view
@@ -211,46 +248,69 @@
     if (ms) timer = setTimeout(go, ms); else go();
   }
   function sentence(t) {
-    const r = trail.recent, prev = r[r.length - 2];
-    const a = t.mark === "on" ? "" : { back: `Back to ${t.topic}.`, same: "Same topic as before.", close: `Close to ${prev ? prev.topic : "the last one"}.`, jump: `A jump from ${prev ? prev.topic : "the last one"}.` }[t.step] || "";
+    const r = trail.recent, prev = r[r.length - 2], h = here(), from = h && h.path[h.path.length - 2];
+    const how = from && h.link && !/^(same subject|clicked from there|same chat|again)$/.test(h.link) ? ` (${h.link})` : "";
+    const a = h && h.link === "same chat" ? "Same chat, same subject." : from ? (h.sure === "maybe" ? "Maybe came from " : h.sure === "fact" ? "Opened from " : "Came from ") + from.name + how + "."
+        + (h.steps > 1 ? ` ${h.steps} changes of subject since ${h.path[0].name}.` : "")
+      : t.mark === "on" ? "" : { back: `Back to ${t.name}.`, same: "Same topic as before.", close: `Close to ${prev ? prev.name : "the last one"}.`, jump: prev ? `Not connected to ${prev.name}.` : "" }[t.step] || "";
     const b = t.mark === "on" ? `Fits "${t.goal || goalList()[0] || "your goal"}".` : t.mark === "off" ? `Not about "${goalList()[0] || "your goals"}"${goalList().length > 1 ? " or your other goals" : ""}.`
       : t.mark === "unsure" ? "Not clear if it fits your goals." : "";
     const c = (t.points || []).length ? `The answer covers: ${t.points.join(", ")}.` : "";
     return [a, b, c].filter(Boolean).join(" ");
   }
-  /** st: {phase: reading|answer|checking|done, place, query, trail, hidden, error, quiet, at} */
-  let shownId = null;
+  /** st: {phase: reading|answer|checking|linking|done, place, query, trail, hidden, error, quiet, at} */
+  let shownId = null, asked = 0;
+  // The path of the branch, at most four names: its start, then the newest. Not linked: the one before, then this.
+  function steps(fresh) {
+    const h = here(), r = (trail && trail.recent) || [];
+    if (fresh) return r.slice(-1).map((e) => ({ name: e.name || e.topic, mark: e.mark }));
+    if (h && h.path.length > 1) {
+      const p = h.path.map((x) => ({ ...x, step: x.move === "away" ? "jump" : "close" }));
+      return p.length > 4 ? [p[0], { name: "…", step: "unclear" }, ...p.slice(-2)] : p;
+    }
+    return r.slice(-2).map((e) => ({ name: e.name || e.topic, mark: e.mark, step: e.step }));
+  }
+  /** Ask for the link once the rest is known. The daemon answers when Groq has. */
+  async function findLinks(st) {
+    const n = ++asked, r = await call("/api/focus/trail_link", {});
+    if (n !== asked || !now || now.phase !== "linking") { if (r.ok && !busy()) { trail = { ...trail, ...r }; render(); } return; }
+    live({ ...st, phase: "done", trail: r.ok ? { ...r, linking: false } : { ...st.trail, linking: false } });
+  }
   async function live(st) {
     if (self.__dhriti && await self.__dhriti.level("checklist_overlay") === "off") return;
     ensure();
+    if (st.phase === "done" && !st.error && st.trail && st.trail.linking) { st = { ...st, phase: "linking" }; findLinks(st); }
     now = { at: Date.now(), ...st };
-    if (st.trail && st.trail.recent) trail = { recent: st.trail.recent, run: st.trail.run };
+    if (st.trail && st.trail.recent) trail = { recent: st.trail.recent, run: st.trail.run, here: st.trail.here };
     if (!day) day = await call("/api/focus/get", {});
-    const t = latest(), fresh = st.phase === "reading", items = ((trail && trail.recent) || []).slice(fresh ? -2 : -3);
+    const t = latest(), fresh = st.phase === "reading", items = steps(fresh), h = here();
     const kind = /search$/.test(st.place || "") ? "search" : /video$/.test(st.place || "") ? "video" : "message";
-    $(".place").textContent = st.place + (st.error ? "" : { reading: `: reading your ${kind}`, answer: ": waiting for the full answer", checking: goalList().length ? ": comparing with your goals" : ": comparing" }[st.phase] || "");
+    $(".place").textContent = st.place + (st.error ? "" : { reading: `: reading your ${kind}`, answer: ": waiting for the full answer", checking: goalList().length ? ": comparing with your goals" : ": comparing", linking: ": looking for what led here" }[st.phase] || "");
     const track = $(".track"); track.replaceChildren();
     items.forEach((e, i) => {
       if (i) track.append(line(e.step));
       const chip = el("span", "tp" + (!fresh && i === items.length - 1 && !st.hidden && !st.error ? " now" : ""));
-      chip.append(el("span", "", e.topic), mark(e.mark)); track.append(chip);
+      chip.append(el("span", "", e.name)); if (e.mark) chip.append(mark(e.mark)); track.append(chip);
     });
+    const g = $(".guess"); g.textContent = !fresh && !st.hidden && !st.error && st.phase === "done" && h ? h.guess : "";
+    g.classList.toggle("maybe", !!h && h.sure === "maybe");
     if (fresh) { if (items.length) track.append(line("start")); track.append(el("span", "tp now wait")); }
     if (!fresh && t && t.id !== shownId) { shownId = t.id; track.classList.remove("slide"); void track.offsetWidth; track.classList.add("slide"); }
     const run = (trail && trail.run) || {}, ask = st.phase === "done" && !st.quiet && !st.error && run.ask;
     $(".say").textContent = st.error ? "Not checked: " + st.error + "." : st.hidden ? "Not kept in the trail." : fresh || !t ? ""
-      : ask ? `${run.topics} topics in ${run.minutes < 1 ? "under a minute" : run.minutes + " min"}, each a jump from the last${goalList().length ? ", none on a goal" : ""}.` : sentence(t);
+      : ask ? `${run.topics} topics in ${run.minutes < 1 ? "under a minute" : run.minutes + " min"}, the subject changed ${run.jumps} times${goalList().length ? ", none on a goal" : ""}.`
+        + (run.regretted ? ` You marked ${run.regretted} earlier branches like this as not worth it.` : "") : sentence(t);
     const acts = $(".live .acts"); acts.replaceChildren();
     if (ask) {
       const calm = () => call("/api/focus/trail_calm", {});
-      acts.append(btn("Park this for later", async (e) => {
-        const text = st.query || t.topic; e.target.disabled = true;
+      const far = h && h.path.length > 1, root = far ? h.path[0] : run.from;
+      if (root && root.id !== t.id) acts.append(btn("Back to " + root.name, (e) => { calm(); goTo(root.id, e.target); }, "b"));
+      if (far) acts.append(btn("Park this branch", async (e) => { if (await flag("parked", e.target, "Parked, see Trail")) calm(); }, "b"),
+        btn("Exploring on purpose", async (e) => { if (await flag("purpose", e.target)) { calm(); lower(0); } }, "b"));
+      else acts.append(btn("Park this for later", async (e) => {
+        const text = st.query || t.name; e.target.disabled = true;
         const r = await call("/api/focus/park", { text, source: "pill" });
         e.target.textContent = r.ok ? "Parked" : "Not parked: " + r.error; if (r.ok) calm();
-      }, "b"));
-      if (run.from && run.from.topic !== t.topic) acts.append(btn("Back to " + run.from.topic, async (e) => {
-        calm(); const r = await send({ type: "TRAIL_GO", id: run.from.id });
-        if (!r.ok) { e.target.disabled = true; e.target.textContent = "That page is not remembered any more"; }
       }, "b"));
       acts.append(btn("Stay here", () => { calm(); lower(0); }, "b"));
     }
@@ -258,7 +318,7 @@
     if (open) return;
     raise(); clearTimeout(timer);
     // a long chat answer: step back to the small pill, the gear keeps turning there
-    if (!ask && st.phase !== "reading" && st.phase !== "checking") lower(st.phase === "answer" ? 5000 : 8000);
+    if (!ask && !/^(reading|checking|linking)$/.test(st.phase)) lower(st.phase === "answer" ? 5000 : 8000);
     else if (!ask) lower(30000);
   }
 
@@ -268,8 +328,12 @@
     day = await call("/api/focus/get", {});
     if (!day || !day.ok) { await new Promise((r) => setTimeout(r, 2500)); day = await call("/api/focus/get", {}); }
     const s = await call("/api/focus/trail", {});
-    if (s.ok && !busy()) trail = { recent: s.recent, run: s.run };
+    if (s.ok && !busy()) trail = { recent: s.recent, run: s.run, here: s.here };
     render();
+    if (s.ok && s.linking && !busy() && !document.hidden) {     // Groq's limit was reached earlier: try again, quietly
+      const r = await call("/api/focus/trail_link", {});
+      if (r.ok && !busy()) { trail = { recent: r.recent, run: r.run, here: r.here }; render(); }
+    }
   }
 
   // ------------------------------------------------------------- prompts
@@ -288,7 +352,7 @@
         <button class="grant">${o.grantMinutes || 10} more minutes</button>
       </div>
       <div class="row"><input class="add" value="${esc(suggest)}" aria-label="Name it as a goal" placeholder="Name it as a goal"><button class="add-btn">Make it a goal today</button></div></div>`;
-    ((trail && trail.recent) || []).forEach((e, i) => { const c = el("span", "tp"); c.append(el("span", "", e.topic), mark(e.mark)); if (i) box.querySelector(".way").append(line(e.step)); box.querySelector(".way").append(c); });
+    ((trail && trail.recent) || []).forEach((e, i) => { const c = el("span", "tp"); c.append(el("span", "", e.name || e.topic), mark(e.mark)); if (i) box.querySelector(".way").append(line(e.step)); box.querySelector(".way").append(c); });
     const done = (why) => { box.remove(); shown = null; if (o.onClose) o.onClose(why); };
     box.querySelector(".add-btn").onclick = async () => {
       const v = box.querySelector(".add").value.trim();
@@ -317,6 +381,24 @@
       prompt(o);
     }
   });
+  // What led to what: a real click on a link is better evidence than any model.
+  addEventListener("click", clickSeen, true); addEventListener("auxclick", clickSeen, true);
+  function clickSeen(e) {
+    if (!e.isTrusted || e.button > 1) return;
+    const a = e.composedPath().find((n) => n.tagName === "A" && n.href);
+    if (a && /[?&](q|v|search_query)=/.test(a.href)) send({ type: "TRAIL_CLICK", href: a.href });
+  }
+  // Time: only while this page is in front, and someone is there (or a video plays).
+  let secs = 0, seen = Date.now();
+  for (const k of ["pointermove", "keydown", "wheel", "scroll"]) addEventListener(k, () => { seen = Date.now(); }, { capture: true, passive: true });
+  const flush = () => { if (secs >= 5 && chrome.runtime && chrome.runtime.id) send({ type: "TRAIL_TIME", s: secs }); secs = 0; };
+  setInterval(() => {
+    if (document.hidden || !document.hasFocus()) return flush();
+    if (Date.now() - seen < 180000 || [...document.querySelectorAll("video")].some((v) => !v.paused && !v.ended)) secs += 5;
+    if (secs >= 20) flush();
+  }, 5000);
+  addEventListener("pagehide", flush);
+
   // the page just loaded: the worker may already be part-way through this search
   refresh().then(() => send({ type: "TRAIL_PULL" })).then((st) => { if (st && st.phase && Date.now() - st.at < 9000 && !(now && now.at >= st.at)) live(st); });
   // keep the pill honest: every 30 s while it shows an error, every minute otherwise,

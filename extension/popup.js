@@ -62,8 +62,10 @@
     s.recent.forEach((e, i) => {
       if (i) out.push(mk("span", { className: "arrow " + e.step, textContent: e.step === "jump" ? "⇢" : "→", title: e.step === "jump" ? "a jump" : e.step === "start" ? "after a break" : e.step === "unclear" ? "distance not clear" : e.step === "back" ? "went back" : "close" }));
       const m = MARK[e.mark];
-      out.push(mk("span", { className: "topic" + (i === s.recent.length - 1 ? " now" : "") }, e.topic, m ? mk("b", { className: e.mark, textContent: " " + m[0], title: m[1] }) : null));
+      out.push(mk("span", { className: "topic" + (i === s.recent.length - 1 ? " now" : "") }, e.name || e.topic, m ? mk("b", { className: e.mark, textContent: " " + m[0], title: m[1] }) : null));
     });
+    const h = s.here;
+    if (h && (h.guess || h.path.length > 1)) out.push(mk("span", { className: "sub branch", textContent: h.guess || `Started with ${h.path[0].name}.` }));
     $("trail").replaceChildren(...out);
   }
 
