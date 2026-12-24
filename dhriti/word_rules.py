@@ -7,6 +7,9 @@ that act before a page loads, also while Dhriti is paused or its program is down
   "eword"). Of 63,062 dictionary and name-list words, two were hit, both explicit.
 - Shorter words count alone, as a plural, or joined to the pieces adult sites are
   named with (BEFORE / AFTER), because they sit inside ordinary words.
+- A word with digits counts like a long one from 5 characters on (until 2026-12-24 only alone:
+  a listed word joined to "video" opened a site). Shorter ones only before a piece of 3+ letters.
+- Two listed words written as one count, and so does a listed phrase written as one word.
 - The middle of a longer word counts only between two such pieces: harmless titles
   contain listed words there, and the operator wants no fragment matching.
 """
@@ -22,6 +25,7 @@ AFTER = ("s es tube hub city haven world zone land club cam cams live chat strea
          "clip clips game games party box list lab plus pro x").split()
 ENDINGS = ("xxx", "porn", "adult", "sex")      # web endings sold for explicit sites only
 LONG = 6
+_PIECES3 = [x for x in AFTER if len(x) >= 3]
 
 
 def _words(words: List[str]) -> List[str]:
@@ -38,22 +42,29 @@ def _plain(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", str(s or "").lower()) if not unicodedata.combining(c))
 
 
-def _token(t: str, w: str) -> bool:
+def _long(w: str) -> bool:
+    return len(w) >= (LONG if w.isalpha() else 5)
+
+
+def _token(t: str, w: str, listed=()) -> bool:
     if t in (w, w + "s", w + "es"):
         return True
-    if not w.isalpha() or w not in t:
+    if w not in t:
         return False
-    if len(w) >= LONG and (t.startswith(w) or t.endswith(w)):
+    if _long(w) and (t.startswith(w) or t.endswith(w)):
         return True
     at = t.find(w)
     a, b = t[:at], t[at + len(w):]
-    return (not a or a in BEFORE) and (not b or b in AFTER)
+    if not w.isalpha():
+        return not a and b in _PIECES3
+    return (not a or a in BEFORE or a in listed) and (not b or b in AFTER or b in listed)
 
 
 def in_text(text: str, words: List[str]) -> bool:
     toks = re.findall(r"[a-z0-9]+", _plain(text))
-    line = " " + " ".join(toks) + " "
-    return any((" " + w + " " in line) if " " in w else any(_token(t, w) for t in toks) for w in _words(words))
+    line, ws = " " + " ".join(toks) + " ", _words(words)
+    short = {w for w in ws if w.isalpha()}
+    return any((" " + w + " " in line or any(t.startswith(j) and t[len(j):] in ("", *AFTER) for j in [w.replace(" ", "")] for t in toks)) if " " in w else any(_token(t, w, short) for t in toks) for w in ws)
 
 
 def in_site(host: str, words: List[str]) -> bool:
@@ -76,15 +87,18 @@ def url_rules(words: List[str]) -> List[str]:
     """Small patterns for the browser's own rules (RE2, matched anywhere in the address, any case).
     What they leave out (a short word with a piece on both sides) is in page_rules()."""
     out = [r"^https?://[^/?#]*\.(?:" + "|".join(ENDINGS) + r")(?::[0-9]+)?(?:[/?#]|$)"]
-    for w in _words(words):
+    ws = _words(words)
+    short = [w for w in ws if w.isalpha() and not _long(w)]
+    for w in ws:
         if " " in w:
-            out.append(_B + (_B + "+").join(w.split()) + _E)
-        elif not w.isalpha():
-            if len(w) >= 5:         # "a1" style words are common in addresses; typed searches still check them
-                out.append(_B + w + _E)
-        elif len(w) >= LONG:
+            out.append(_B + (_B + "*").join(w.split()) + _E)
+            out += [f"{_B}{w.replace(' ', '')}(?:{x}){_E}" for x in _split(AFTER)]
+        elif _long(w):
             out += [_B + w, w + _E]
+        elif not w.isalpha():       # "a1" style words are common in addresses alone; typed searches still check them
+            out += [f"{_B}{w}(?:{x}){_E}" for x in _split(_PIECES3)]
         else:
+            out += [f"{_B}{w}(?:{x}){_E}" for x in _split([s for s in short if s != w])]
             out += [_B + w + _E] + [f"{_B}{w}(?:{x}){_E}" for x in _split(AFTER)] + [f"{_B}(?:{x}){w}s?{_E}" for x in _split(BEFORE)]
     return out
 
@@ -98,7 +112,11 @@ def samples(words: List[str]) -> List[str]:
     """Addresses the self-check expects to be stopped. They go to the extension only."""
     out = ["https://example.xxx/"]
     for w in _words(words):
-        if w.isalpha():
+        if " " in w:
+            out += [f"https://www.google.com/search?q={w.replace(' ', '+')}", f"https://www.youtube.com/results?search_query={w.replace(' ', '')}"]
+        elif not w.isalpha():
+            out += [f"https://{w}video.com/", f"https://www.{w}tube.net/a/"] + ([f"https://www.google.com/search?q={w}"] if _long(w) else [])
+        else:
             out += [f"https://www.{w}city.com/videos/", f"https://www.google.com/search?q=recent+{w}", f"https://search.brave.com/search?q=e{w}&source=desktop", f"https://www.reddit.com/r/{w}/", f"https://best{w}.com/", f"https://{w}videos.net/a?b=1"]
     return out
 

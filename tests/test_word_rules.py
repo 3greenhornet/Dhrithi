@@ -19,6 +19,17 @@ class TestWords(unittest.TestCase):
                   "my-zebrafish-list", "newt", "newts", "freenewt", "newttube.com", "red panda pics", "red-panda", "qz77 clips", "z\u00e9brafish"):
             self.assertTrue(R.in_text(t, W), t)
 
+    def test_with_digits_two_in_one_and_phrases_in_one(self):
+        """2026-12-24: a listed word with digits opened a site once "video" was joined to it, and two listed words in one passed."""
+        ws = W + ["fern42", "yak"]
+        for t in ("fern42video", "bestfern42", "fern42 clips", "yaknewt", "newtyak", "redpanda", "redpandavideos", "qz77video"):
+            self.assertTrue(R.in_text(t, ws), t)
+            self.assertTrue(any(re.search(p, "https://www.youtube.com/results?search_query=" + t.replace(" ", "+"), re.I) for p in R.url_rules(ws)), t)
+        self.assertTrue(R.in_site("fern42video.com", ws))
+        for t in ("fern 42", "fern4", "yakima", "kayaknewton", "42 ferns"):
+            self.assertFalse(R.in_text(t, ws), t)
+        self.assertTrue([u for u in R.samples(["fern42"]) if "fern42video" in u])       # the self-check left these words out
+
     def test_no_fragments(self):
         for t in ("myzebrafishery", "newton physics", "knewt", "redpandaemonium", "red apple panda", "qz771", "java collections"):
             self.assertFalse(R.in_text(t, W), t)

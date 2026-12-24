@@ -1561,6 +1561,15 @@ async function addressCheck(d) {
 }
 chrome.webNavigation.onCommitted.addListener((d) => addressCheck(d).catch(() => {}));
 chrome.webNavigation.onHistoryStateUpdated.addListener((d) => addressCheck(d).catch(() => {}));
+// On the big sites a video's or a post's address says nothing: there a listed word in the title counts. No daemon needed.
+const TITLE_SITES = /(^|\.)(youtube\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|tumblr\.com|pinterest\.[a-z.]+)$/;
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  if (!info.title || !/^https?:/.test(tab.url || "") || !TITLE_SITES.test(new URL(tab.url).hostname)) return;
+  if (!lockedOn(await getTester(), "block_list")) return;
+  const { dhriti_word_rules: words = [], dhriti_word_full: full = [] } = await chrome.storage.local.get(["dhriti_word_rules", "dhriti_word_full"]);
+  const line = " " + info.title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "") + " ";
+  if (words.concat(full).some((re) => new RegExp(re, "i").test(line))) wallTab(tabId, "list", WORD_WHY, { f: "word" });
+});
 // ---- Timed sites ([timed_sites] in blocklist.txt) -------------------------
 // Visiting one shows timegate.html, which asks how many minutes. Open times and
 // the per-site off switch are kept here, so a stopped daemon never traps anyone.
