@@ -29,7 +29,7 @@ def places(home, word=WORD) -> set:
             continue
         b = f.read_bytes().lower()
         if word.encode() in b or word.encode("utf-16-le") in b:
-            out.add(f.name)
+            out.add(f.name.removesuffix("-wal"))        # Linux and macOS: what was written last is in a file beside it
         if zipfile.is_zipfile(f):
             with zipfile.ZipFile(f) as z:
                 out |= {f"{f.name}:{n}" for n in z.namelist() if word.encode() in z.read(n).lower()}
@@ -74,6 +74,13 @@ class TestDeletion(DhritiTestCase):
             f.write(f'{{"feature": "x", "url": "https://{w}.example/"}}\n')
 
     def test_a_marked_word_is_nowhere_afterwards(self):
+        self.nowhere()
+
+    def test_nor_with_a_write_ahead_log_while_somebody_has_it_open(self):
+        self.db.conn.execute("PRAGMA journal_mode=WAL")
+        self.nowhere()
+
+    def nowhere(self):
         import datetime as dt
         self.through_every_door(WORD)
         daily_copy.ensure(self.home, dt.date(2026, 11, 1))

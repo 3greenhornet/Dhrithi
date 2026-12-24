@@ -53,7 +53,7 @@ def main() -> int:
                     print(said[-6000:], flush=True)
                     if os.environ.get("GITHUB_ACTIONS"):
                         which = re.findall(r"^(?:FAIL|ERROR|FAILED):? .*|^\w*(?:Error|Exception)\b.*", said, re.M)[:14]
-                        print(f"::error title={name}::" + "%0A".join(x[:220].replace("%", "%25") for x in which or [said[-600:].replace(chr(10), "%0A")]), flush=True)
+                        print(f"::error title={name}::" + "%0A".join(x[:900].replace("%", "%25") for x in which or [said[-600:].replace(chr(10), "%0A")]), flush=True)
     print(f"{total} tests, {len(bad)} files with failures" + (": " + ", ".join(bad) if bad else ""))
     return 1 if bad else 0
 

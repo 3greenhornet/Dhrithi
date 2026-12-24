@@ -110,6 +110,7 @@ def emptied(path, tables=()) -> int:
                 n += c.execute(f'DELETE FROM "{t}"').rowcount
         c.commit()
         c.execute("VACUUM")
+        c.execute("PRAGMA wal_checkpoint(TRUNCATE)")        # with a write-ahead log the old pages stay in the file while somebody has it open
     finally:
         c.close()
     return n
