@@ -64,6 +64,29 @@
   const came0 = location.pathname, metas = {};      // a site that changes its page without loading keeps the first page's description
   for (const n of document.querySelectorAll("meta[content]")) metas[n.getAttribute("name") || n.getAttribute("property")] = flat(n.content);
   const tagLink = (e) => { try { const q = new URL(e.href).searchParams; return !q.has("id") && (q.has("tag") || (q.has("tags") && !/[ +]/.test(q.get("tags").trim()))); } catch (_) { return false; } };
+  // What the thing is, where a page says so itself: "Movie: ...", "director: ...", "character: ..." instead of a guess.
+  function facts() {
+    const out = new Set(), put = (k, v) => { v = flat(v); if (v && v.length < 160 && out.size < 80) out.add(k + ": " + v); }, name = (v) => (v && typeof v === "object" ? v.name : v);
+    const walk = (o, deep) => {
+      if (Array.isArray(o)) return o.slice(0, 20).forEach((x) => walk(x, deep));
+      if (!o || typeof o !== "object" || deep > 3) return;
+      const type = [].concat(o["@type"] || [])[0];
+      if (type && o.name && !/^(ListItem|ImageObject|SearchAction|WebSite|Organization|Offer|AggregateRating)$/.test(type)) put(type, o.name);
+      for (const k of ["director", "actor", "author", "creator", "character", "byArtist", "genre", "keywords", "about", "partOfSeries", "datePublished"]) for (const v of [].concat(o[k] || []).slice(0, 12)) put(k, name(v));
+      if (o["@graph"]) walk(o["@graph"], deep + 1); if (o.mainEntity) walk(o.mainEntity, deep + 1);
+    };
+    for (const s of [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 6)) try { walk(JSON.parse(s.textContent), 0); } catch (_) { /* not every site writes it well */ }
+    if (google) {
+      const t = document.querySelector('[data-attrid="title"]'), s = document.querySelector('[data-attrid="subtitle"]');
+      if (t) put(s ? flat(s.innerText) : "name", t.innerText);
+      for (const e of [...document.querySelectorAll('[data-attrid^="kc:/"]')].slice(0, 14)) { const x = flat(e.innerText); if (/^[^:]{3,30}:\s?.{2,120}$/.test(x)) out.add(x); }
+    }
+    for (const e of document.querySelectorAll("a[href]")) {       // sites that say what kind of tag it is: in the row's class or in the address
+      const row = e.closest('[class*="tag-type-"]'), k = (row && /tag-type-(\w+)/.exec(row.className) || /\/tag\/([a-z]+):/.exec(e.pathname) || /\/(character|artist|actor|director|genre|series|author)s?\/[^/]+\/?$/.exec(e.pathname) || [])[1];
+      if (k && !/^(general|metadata|deprecated)$/.test(k)) put(k, e.textContent.replace(/^\?\s*/, ""));
+    }
+    return [...out];
+  }
   function about() {
     const yt = /(^|\.)youtube\.com$/.test(location.hostname), all = (sel, n, f = (e) => flat(e.innerText || e.textContent)) => { const s = new Set(); for (const e of document.querySelectorAll(sel)) { const t = f(e); if (t && t.length > 1) s.add(t.slice(0, 600)); if (s.size >= n) break; } return [...s]; };
     const meta = (...ns) => { if (yt) return ""; for (const n of ns) { const e = document.querySelector(`meta[name="${n}"],meta[property="${n}"]`); if (e && e.content && !(location.pathname !== came0 && flat(e.content) === metas[n])) return flat(e.content); } return ""; };       // YouTube keeps the first page's
@@ -74,11 +97,32 @@
       headline: yt ? flat((document.querySelector("ytd-watch-metadata h1") || {}).innerText) : all("h1", 1)[0] || meta("og:title"),
       headings: all("h2,h3", 30), tags: [...tags].slice(0, 200), keywords: meta("keywords", "news_keywords"), type: meta("og:type"),
       by: yt ? flat((document.querySelector("ytd-watch-metadata ytd-channel-name a") || {}).textContent) : meta("author", "article:author") || all('[rel="author"]', 1)[0] || "",
-      published: meta("article:published_time"),
+      facts: facts(), published: meta("article:published_time"),
       text: yt ? "" : flat(main && main.innerText).slice(0, 12000),
       offered: all(yt ? "#video-title, ytd-watch-next-secondary-results-renderer h3, ytd-rich-item-renderer h3" : "a[href]", 200, (e) => { const t = flat(e.innerText || (e.querySelector && (e.querySelector("img[title],img[alt]") || {}).title) || (e.querySelector && (e.querySelector("img[alt]") || {}).alt) || e.title); return t.length > 11 ? t : ""; }),
     };
   }
+  // How long it stood in front, how far down you went, and of a video how much ran and what was played again.
+  const stay = { url: "", secs: 0, far: 0, ran: 0, again: 0, high: 0, told: "" };
+  function leaving() {
+    if (!stay.url || !may || CHAT.test(location.hostname)) return;
+    const detail = { secs: String(stay.secs), far: stay.far + "%", ...(stay.ran > 2 ? { "video ran": stay.ran + " s", ...(stay.again > 2 ? { "played again": stay.again + " s" } : {}) } : {}) }, now = JSON.stringify(detail);
+    if (stay.secs < 1 || now === stay.told) return;
+    stay.told = now;
+    try { chrome.runtime.sendMessage({ type: "RECORD_PAGE", url: stay.url, title: document.title, stay: true, detail }, () => void chrome.runtime.lastError); } catch (_) { /* updated meanwhile */ }
+  }
+  setInterval(() => {
+    if (!alive()) return;
+    if (location.href !== stay.url) { leaving(); Object.assign(stay, { url: location.href, secs: 0, far: 0, ran: 0, again: 0, high: 0, told: "" }); }
+    if (document.hidden || !document.hasFocus()) return;
+    stay.secs++;
+    const all = document.documentElement.scrollHeight;
+    stay.far = Math.max(stay.far, Math.min(100, Math.round((scrollY + innerHeight) / Math.max(all, 1) * 100)));
+    const v = [...document.querySelectorAll("video")].find((x) => !x.paused && x.duration > 5);
+    if (v) { stay.ran++; if (v.currentTime < stay.high - 2) stay.again++; stay.high = Math.max(stay.high, v.currentTime); }
+    if (stay.secs % 30 === 0) leaving();
+  }, 1000);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) leaving(); });
   let page0 = "", last0 = "", up = 0;
   let may = false; const ahead = () => wanted().then((y) => { may = y; }); ahead(); setInterval(ahead, 5000);      // a page that closes does not wait for an answer
   function tell() {
@@ -94,8 +138,8 @@
     if (document.hidden) return;
     if (++up === 1 || up === 5 || up === 20) tell();
   }, 1000);
-  addEventListener("pagehide", () => { if (!last0) tell(); });
-  addEventListener("pageshow", (e) => { if (e.persisted) { page0 = location.href; last0 = ""; up = 0; } });      // Back brings the page as it was: it tells again for the new step
+  addEventListener("pagehide", () => { if (!last0) tell(); leaving(); });
+  addEventListener("pageshow", (e) => { if (e.persisted) { page0 = location.href; last0 = ""; up = 0; Object.assign(stay, { secs: 0, far: 0, ran: 0, again: 0, high: 0, told: "" }); } });      // Back brings the page as it was: it tells again for the new step
 
   let href = "", id = "", front = 0, kept = "", busy = false;
   async function first() {

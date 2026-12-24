@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import List, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-KEEP_DAYS = 30
+KEEP_DAYS = 90                  # the operator, 2026-12-24: do not delete yet, it is work. finish() is the end of it, by hand
 TEXT, ANSWER, PAGE = 20000, 40000, 6000
 SAME = 1800             # the same address again within half an hour is the same visit
 _lock = threading.RLock()
@@ -279,12 +279,15 @@ class Record:
         title = "" if own(url) else cut(d.get("title"), 1500)
         if d.get("how"):
             at = min(self.now(), max(self.now() - KEEP_DAYS * 86400, float(d.get("at") or self.now())))
-            label = "" if own(came if d["how"] == "clicked" else url) else cut(d.get("label"), 1500)
+            label = "" if own(came if d["how"] in ("clicked", "copied") else url) else cut(d.get("label"), 1500)
             self.run("INSERT OR IGNORE INTO moves (id,at,private,browser,tab,how,label,came,url,title) VALUES (?,?,?,?,?,?,?,?,?,?)", (iid, at, int(private), str(d.get("browser", ""))[:20], str(d.get("tab", ""))[:20], str(d["how"])[:40], label, came, url, title))
         elif title:
             self.run("UPDATE moves SET title=? WHERE id=?", (title, iid))
-        if isinstance(d.get("detail"), dict) and not own(url) and not (d.get("how") == "clicked" and own(came)):
-            self.run("UPDATE moves SET detail=? WHERE id=?", (json.dumps(self._detail(d["detail"]), ensure_ascii=False), iid))
+        if isinstance(d.get("detail"), dict) and not own(url) and not (d.get("how") in ("clicked", "copied") and own(came)):
+            with _lock:             # how long and how far is told apart from what the page says: one does not wipe the other
+                was = self.run("SELECT detail FROM moves WHERE id=?", (iid,))
+                if was:
+                    self.run("UPDATE moves SET detail=? WHERE id=?", (json.dumps({**json.loads(was[0]["detail"] or "{}"), **self._detail(d["detail"])}, ensure_ascii=False), iid))
         return True
 
     @staticmethod
@@ -304,6 +307,8 @@ class Record:
         for x in rows:
             x["detail"] = json.loads(x["detail"] or "{}")
             x["by"] = ""
+            if x["how"] == "copied":
+                continue
             if x["how"] == "clicked":
                 clicks.append(x)
             elif x["how"] in ("link", "form", "inside the site", "new tab from a link", "redirect"):
@@ -400,7 +405,58 @@ class Record:
             self.run(f"DELETE FROM {t} WHERE {where}", args)
         if all_:
             self.run("DELETE FROM history")
+            self.run("CREATE TABLE IF NOT EXISTS mark (name TEXT PRIMARY KEY, at REAL)")
+            self.run("INSERT OR REPLACE INTO mark VALUES ('wiped', ?)", (self.now(),))       # or the browsers' own history would be copied in again
+        if self.run("SELECT name FROM sqlite_master WHERE name='path'"):
+            self.run("DELETE FROM path" if all_ else "DELETE FROM path WHERE private=1" if private else "DELETE FROM path WHERE id=?", () if all_ or private else (iid,))
         return n
+
+    def wiped(self) -> float:
+        if not self.run("SELECT name FROM sqlite_master WHERE name='mark'"):
+            return 0.0
+        return (self.run("SELECT at FROM mark WHERE name='wiped'") or [{"at": 0.0}])[0]["at"]
+
+    def finish(self) -> dict:
+        """The teaching is over: everything raw goes, here and in the copies. What stays is lessons.json (paths.py):
+        qualities and the operator's reasons, without a search, a page or a name from the record."""
+        import os
+        import tempfile
+        import zipfile
+        from .daily_copy import copies
+        gone = {"record": self.forget(all_=True), "copies": 0}
+        for name in ("chats.sqlite3", "trail.sqlite3"):
+            f = self.home / name
+            if not f.exists():
+                continue
+            c, n = sqlite3.connect(f, timeout=20), 0
+            try:
+                c.execute("PRAGMA secure_delete=ON")
+                for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
+                    n += c.execute(f'DELETE FROM "{t}"').rowcount
+                c.commit()
+                c.execute("VACUUM")
+            finally:
+                c.close()
+            gone[name.split(".")[0]] = n
+        for z in copies(self.home):
+            with zipfile.ZipFile(z) as a:
+                if not {"chats.sqlite3", "trail.sqlite3"} & set(a.namelist()):
+                    continue
+                fd, tmp = tempfile.mkstemp(dir=z.parent, suffix=".part")
+                os.close(fd)
+                with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as b:
+                    for x in a.namelist():
+                        if x not in ("chats.sqlite3", "trail.sqlite3"):
+                            b.writestr(x, a.read(x))
+            os.replace(tmp, z)
+            gone["copies"] += 1
+        with _lock:
+            c = sqlite3.connect(self.path, timeout=20)
+            try:
+                c.execute("VACUUM")
+            finally:
+                c.close()
+        return gone
 
     def score(self) -> dict:
         r = {x["verdict"]: x["n"] for x in self.run("SELECT verdict, COUNT(*) AS n FROM item WHERE verdict<>'' GROUP BY verdict")}
@@ -417,7 +473,7 @@ def trail_steps(rec: Record, iid: str, e: dict, live: dict, topics, names, befor
     from .semantic import dot
     from .trail import NAME_FROM, name
     near = sorted(((dot(live["vec"], t), n) for t, n in zip(topics, names)), reverse=True)[:3] if live.get("vec") and topics else []
-    rec.step(iid, "subject", "laptop", e["topic"], "closest of 84 fixed subjects: " + ", ".join(f"{n} {s * 100:.0f}" for s, n in near) + f" (below {NAME_FROM * 100:.0f} it is a guess)" if near else "", near[0][0] if near else None)
+    rec.step(iid, "subject", "laptop", e["topic"], "closest of 84 fixed subjects: " + ", ".join(f"{n} {s * 100:.0f}" for s, n in near) + f" (below {NAME_FROM * 100:.0f} it is a guess, and so are two that lie close together)" if near else "", near[0][0] if near else None)
     if e["kind"]:
         rec.step(iid, "kind", "laptop", KIND.get(e["kind"].rstrip("!"), e["kind"]))
     rec.step(iid, "led here", "browser" if e["sure"] == "fact" else "laptop",

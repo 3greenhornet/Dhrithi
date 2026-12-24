@@ -363,7 +363,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     Trail(home).hush(payload["text"])
                 return self._send(200, {"ok": True, **res})
             if path == "/api/intent/check":
-                res = svc.check_query(str(payload.get("query", "")), str(payload.get("engine", ""))[:40])
+                res = svc.check_query(str(payload.get("query", "")), str(payload.get("engine", ""))[:40], payload.get("private") is True)
                 from .tester import TesterStore
                 lv = TesterStore(home).load()["features"]
                 if rec := self._record(home, lv, bool(payload.get("private"))):
@@ -609,6 +609,26 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 r.say(str(p.get("id", ""))[:20], str(p.get("verdict", "")), str(p.get("said", "")))
             elif path == "/api/record/forget":
                 return self._send(200, {"ok": True, "deleted": r.forget(str(p.get("id") or "none")[:20], p.get("private") is True, p.get("all") is True)})
+            elif path == "/api/record/finish":
+                if p.get("sure") is not True:
+                    raise ValueError("not confirmed")
+                for f in ("full_record", "record_private"):
+                    TesterStore(home).set_level(f, "off", "record page")
+                return self._send(200, {"ok": True, **r.finish()})
+            elif path in ("/api/record/paths", "/api/record/path"):
+                from . import paths
+                from .intent import IntentService
+                day = str(p.get("day") or "")
+                if path == "/api/record/path":
+                    paths.answer(r, str(p.get("id", ""))[:40], day, p.get("reason"), p.get("test"))
+                svc = IntentService(self._main_db(), None, home=home)
+                bad = lambda t: svc.listed(t)["verdict"] == "block"
+                out = []
+                for x in paths.paths_on(r, day):
+                    st = [{**s, "label": "" if bad(s["label"]) else s["label"]} for s in x["steps"]]
+                    dark = any(not s["label"] for s in st)
+                    out.append({**x, "steps": st, "shared": [] if dark else [w for w in x["shared"] if not bad(w)], "hidden": dark})
+                return self._send(200, {"ok": True, "paths": out, "returning": paths.returning(r)})
             elif path != "/api/record/day":
                 return self._send(404, {"error": "unknown endpoint"})
             days, today = r.days(), _dt.date.today().isoformat()

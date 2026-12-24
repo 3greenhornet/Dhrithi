@@ -164,6 +164,8 @@ def start(home) -> None:
         while True:
             try:
                 keep(Record(home))
+                from . import paths
+                paths.keep(Record(home))
             except Exception as e:
                 print(f"ideas not worked out: {type(e).__name__}", flush=True)
             time.sleep(120)

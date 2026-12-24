@@ -9,7 +9,8 @@ from test_plumbing import DhritiTestCase
 
 from dhriti import tester
 from dhriti.browser_history import EPOCH, collect, missed, opened
-from dhriti.record import KEEP_DAYS, Record, blocked, marked
+from dhriti.browser_history import BACK
+from dhriti.record import Record, blocked, marked
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,7 +40,7 @@ class TestHistory(DhritiTestCase):
         self.visit(brave, 300, "https://www.google.com/search?q=why+is+rice+sticky&token=abc", "rice", "why is rice sticky")
         self.visit(chrome, 200, "https://news.example/a", "News")
         self.visit(chrome, 100, "https://www.mybank.example/me", "Bank")
-        self.visit(chrome, (KEEP_DAYS + 2) * 86400, "https://old.example/", "Old")
+        self.visit(chrome, (BACK + 2) * 86400, "https://old.example/", "Old")
         self.assertEqual([collect(self.r, self.base)["new"], collect(self.r, self.base)["new"]], [2, 0])
         rows = self.r.history_on()
         self.assertEqual([(x["who"], x["term"], x["title"]) for x in rows], [("Brave, Default", "why is rice sticky", "rice"), ("Chrome, Profile 1", "", "News")])

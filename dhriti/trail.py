@@ -42,7 +42,9 @@ from .trail_links import Busy, ask_prompt, keep_not, prompt, scrub, tidy
 from .trail_topics import TOPICS, related
 
 OTHER = "Other topic"
-NAME_FROM = 0.50        # below this the local model is guessing (50 sample searches, 2026-12-23)
+NAME_GAP, NAME_SURE = 0.03, 0.65     # a name of a person or a film lies a little near everything ("Physics 57, Biology 56"): then it is no subject.
+                                     # 25 ordinary searches and 20 names, 2026-12-24: nonsense 14 -> 2, wrong 3 -> 0, right stays 22
+NAME_FROM = 0.55        # below this the local model is guessing (50 sample searches, 2026-12-23)
 SURE_FROM = 0.60        # from here the online answer may not rename it: knowing the goal, it called panda tails "Data analysis"
 VIDEO_FROM = 0.58       # titles say more than searches: 17 of 22 related pairs, the strangers it joined were two coding courses (2026-12-24)
 CLOSE_FROM = 0.62       # "pandas have tails" / "pandas groupby" is 0.60 and is a jump
@@ -123,8 +125,9 @@ class Trail:
                 _topic_vecs.extend(self._topics())
         names, out = list(TOPICS), []
         for v in vecs:
-            score, i = max((dot(v, t), i) for i, t in enumerate(_topic_vecs))
-            out.append((names[i] if score >= NAME_FROM else OTHER, score))
+            (score, i), *rest = sorted(((dot(v, t), i) for i, t in enumerate(_topic_vecs)), reverse=True)[:2]
+            clear = score >= NAME_FROM and (score >= NAME_SURE or not rest or score - rest[0][0] >= NAME_GAP)
+            out.append((names[i] if clear else OTHER, score))
         return out
 
     def _topics(self) -> List[list]:

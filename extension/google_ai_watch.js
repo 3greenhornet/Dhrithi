@@ -12,10 +12,10 @@
   // chat sites are never walled (OPERATOR_OVERHAUL safety invariant); Gemini has its own watcher
   if (location.hostname === "gemini.google.com" || location.hostname.endsWith(".gemini.google.com")) return;
   const alive = () => { try { return !!chrome.runtime.id; } catch (_) { return false; } };
-  const send = (text, kind) => {
+  const send = (text, kind, q) => {
     if (!alive() || !text || text.trim().length < 3) return;
     if (kind === "google-ai-prompt") typed.set(flat(text), Date.now());
-    chrome.runtime.sendMessage({ type: "GOOGLE_AI_CHECK", text: text.slice(0, 1800), kind, url: location.href }, () => void chrome.runtime.lastError);
+    chrome.runtime.sendMessage({ type: "GOOGLE_AI_CHECK", text: text.slice(0, 1800), kind, q: q || "", url: location.href }, () => void chrome.runtime.lastError);
   };
 
   /** The messages of an AI Mode chat with their answers. Google keeps the first question in the address
@@ -71,12 +71,14 @@
     const body = document.body ? document.body.innerText : "";
     if (!aiMode && !/AI Overview|AI Mode/.test(body.slice(0, 6000))) return;
     const main = document.querySelector("[role=main]") || document.querySelector("#rcnt") || document.body;
-    const t = (main.innerText || "").replace(/\s+/g, " ").trim();
+    const turns = window.__dhritiTurns(), now = turns[turns.length - 1];       // the newest answer alone: the page above it belongs to earlier questions
+    if (now && !now.a) return;
+    const t = now ? now.a : (main.innerText || "").replace(/\s+/g, " ").trim();
     const sample = t.slice(0, 600) + " … " + t.slice(-1100);
     if (t.length < 40 || sample === lastSent) return;
     // only re-ask when the answer grew noticeably (streaming)
     if (lastSent && Math.abs(sample.length - lastSent.length) < 120 && sample.slice(-200) === lastSent.slice(-200)) return;
     lastSent = sample;
-    send(sample, "google-ai-answer");
+    send(sample, "google-ai-answer", now && now.q);
   }, 4000);
 })();

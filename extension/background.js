@@ -418,14 +418,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const u = String(msg.url || ""), bare = (x) => String(x || "").replace(/#.*$/, "");
     moveLock = moveLock.then(async () => {
       const { dhriti_where: where = {} } = await chrome.storage.session.get("dhriti_where"), now = where[sender.tab.id] || {}, w = [now, now.before].find((x) => x && x.id && bare(x.url) === bare(u));      // a page left quickly speaks after the next one has opened
-      if (w && await recording(!!sender.tab.incognito)) await keepTyped({ move: true, id: w.id, url: w.url, title: String(msg.title || ""), detail: msg.detail, private: !!sender.tab.incognito, browser: BROWSER });
+      if (w && await recording(!!sender.tab.incognito)) await keepTyped({ move: true, id: w.id, url: w.url, title: msg.stay ? "" : String(msg.title || ""), detail: msg.detail, private: !!sender.tab.incognito, browser: BROWSER });
     }).catch(() => {});
     sendResponse({ ok: true });
     return false;
   }
   if (msg && msg.type === "RECORD_TYPED" && sender.tab) {       // the raw log: never dropped, it waits here until the daemon has it
     if (msg.body && msg.body.move) {
-      if (/^https?:/.test(sender.tab.url || "")) step(sender.tab.id, () => ({ how: "clicked", at: msg.body.at, label: msg.body.label, detail: msg.body.detail, url: msg.body.url || "", came: sender.tab.url }));
+      if (/^https?:/.test(sender.tab.url || "")) step(sender.tab.id, () => ({ how: msg.body.how === "copied" ? "copied" : "clicked", at: msg.body.at, label: msg.body.label, detail: msg.body.detail, url: msg.body.url || "", came: sender.tab.url }));
       sendResponse({ ok: true });
       return false;
     }
@@ -533,7 +533,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       const t = await getTester();
       const lvl = levelOf(t, "adult_intent");
-      if (/prompt/.test(msg.kind || "")) askedIn.set(sender.tab.id, { q: String(msg.text || ""), at: Date.now() });
+      if (/prompt/.test(msg.kind || "") || (msg.q && msg.q !== (askedIn.get(sender.tab.id) || {}).q)) askedIn.set(sender.tab.id, { q: String(msg.q || msg.text || ""), at: Date.now() });
       if (t.paused && /prompt/.test(msg.kind || "")) {
         const hit = await listedHit(t, { text: String(msg.text || "") });
         if (hit) wallTab(sender.tab.id, "google ai", "Google AI check · " + hit, { f: "adult_intent", o: sender.tab.url || "", src: srcOf(hit) });
@@ -1304,6 +1304,9 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     if (hit) wallTab(tabId, sq.engine + " search", "search check · " + hit, { f: "adult_intent", q: sq.q, o: url, src: srcOf(hit) });
     return;
   }
+  // an AI chat keeps its first question in the address: once it has gone on, each message is judged by itself, never by the first
+  const said = /[?&]udm=50(&|$)/.test(url) && (askedIn.get(tabId) || {}).q;
+  if (said && said.replace(/\s+/g, " ").trim() !== sq.q.replace(/\s+/g, " ").trim()) return;
   if (blockedQueries.has(sq.q)) { wallTab(tabId, sq.engine + " search", "search check · this exact search was blocked earlier in this browser session", { f: "adult_intent", q: sq.q, o: url, ...blockedQueries.get(sq.q) }); return; }   // known-bad: no second look
   if (lastIntentQuery.get(tabId) === sq.q) return;
   lastIntentQuery.set(tabId, sq.q);

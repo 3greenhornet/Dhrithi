@@ -162,6 +162,15 @@ def spelling_guess(q: str, extra_words: List[str]) -> bool:
     return bool(re.fullmatch(r"[a-z\s]+", q.lower())) and not risky_hit(q, BLOCK_WORDS + list(extra_words))
 
 
+def _plain_marks(q: str) -> str:
+    """Lower case without the marks of an ordinary sentence. A comma, a question mark or "world's" is no disguise;
+    before, any of them sent the text to the online model (2026-12-24)."""
+    q = re.sub(r"(?<=[a-z])['\u2019](?=[a-z]{1,2}\b)", " ", q.lower())
+    q = re.sub(r"(?<!\S)[^\s\w]+|[^\s\w]+(?!\S)", " ", q)
+    q = re.sub(r"(?<=[a-z]{2})[,;:/&()-]+(?=[a-z]{2})", " ", q)
+    return " ".join(t for t in q.split() if re.search(r"[^\W\d_]", t) and not re.fullmatch(r"\d+(st|nd|rd|th|s|min|gb|mb|k)?", t))
+
+
 # ------------------------------------------------------------- LLM safety
 _llm_cache: Dict[str, dict] = {}
 
@@ -297,7 +306,8 @@ class IntentService:
         return {"verdict": "block" if why else "allow", "reason": why or "no match"}
 
     # -------------------------------------------------------------- check
-    def check_query(self, query: str, engine: str = "") -> dict:
+    def check_query(self, query: str, engine: str = "", private: bool = False) -> dict:
+        """private: from a private window. Then nothing is asked online, whatever the switches say."""
         query = (query or "").strip()[:500]
         if not query:
             raise ValueError("empty query")
@@ -331,9 +341,10 @@ class IntentService:
         # the online model is asked only when something points that way: a risky word from the list,
         # a disguise (symbols/leetspeak undone), or the local model leaning explicit. Plain searches
         # ("heat movie", margin ~0.04) never reach it.
-        disguised = clean_query(query).replace("?", "") != " ".join(query.lower().split())
+        marks = _plain_marks(query)
+        disguised = " ".join(clean_query(marks).replace("?", "").split()) != marks
         signal = bool(risky) or disguised or margin >= LLM_FROM_MARGIN
-        if not own and not word and signal and margin <= DEFAULT_MARGIN + 0.12 and self.home is not None and self._llm_on():
+        if not private and not own and not word and signal and margin <= DEFAULT_MARGIN + 0.12 and self.home is not None and self._llm_on():
             llm = ask_safety_llm(self.home, query, engine or "search")
         if plain:                                   # a correction of a similar search never frees a listed word
             verdict, reason = "block", "a word on your block list"
@@ -347,6 +358,8 @@ class IntentService:
                 verdict, reason = "block", f"your distraction topic: {topic_hit}"
         elif margin > DEFAULT_MARGIN:
             verdict, reason = "block", f"local meaning model: explicit (score {margin:.2f}, line {DEFAULT_MARGIN})"
+        elif risky and private:                     # the local model has to agree: the word alone is often harmless
+            verdict, reason = ("block", "a risky word on your list, and the meaning leans the same way") if margin >= LLM_FROM_MARGIN else ("allow", "a risky word on your list, in an ordinary meaning")
         elif risky and llm is None:
             verdict, reason = "block", "a risky word on your list, and the online check did not answer"
         elif topic_hit and topic_sim >= 0.72:

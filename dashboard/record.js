@@ -14,9 +14,9 @@
   const took = (s) => (s >= 60 ? `${Math.round(s / 60)} min in front` : s >= 1 ? `${Math.round(s)} s in front` : "");
   const WHAT = { subject: "Subject", kind: "Doing or knowing", "led here": "What led here", goal: "Goal", sentence: "In a sentence", block: "Block check" };
   const WHO = { laptop: "this laptop", groq: "Groq", browser: "the browser saw the click", list: "your block list", you: "you" };
-  const KIND = { raw: "Everything you typed", moves: "Where you went", all: "What Dhriti read", said: "Searches and AI questions", page: "Pages and videos", private: "Private windows", wrong: "Marked wrong" };
+  const KIND = { raw: "Everything you typed", moves: "Where you went", paths: "Paths", all: "What Dhriti read", said: "Searches and AI questions", page: "Pages and videos", private: "Private windows", wrong: "Marked wrong" };
   const typed = (i) => /^(search|chat|site search)$/.test(i.surface);
-  const fits = { raw: () => false, moves: () => false, all: () => true, said: typed, page: (i) => !typed(i), private: (i) => i.private, wrong: (i) => i.verdict === "wrong" };
+  const fits = { raw: () => false, moves: () => false, paths: () => false, all: () => true, said: typed, page: (i) => !typed(i), private: (i) => i.private, wrong: (i) => i.verdict === "wrong" };
   let d = null, day = "", show = "raw", last = "";
   const open = new Set();
   async function load(quiet) {
@@ -24,9 +24,11 @@
       const n = await api("record/day", { day }), s = JSON.stringify(n);
       $("msg").textContent = "";
       if (quiet && (s === last || (document.activeElement && document.activeElement.tagName === "INPUT"))) return;
-      d = n; last = s; draw();
+      d = n; last = s; if (show === "paths") await ways(); draw();
     } catch (e) { fail(e); }
   }
+  let pd = null;
+  const ways = async (path, body) => { try { pd = await api(path || "record/paths", { day: d.day, ...(body || {}) }); } catch (e) { fail(e); } };
   const act = async (path, body) => { try { await api(path, body); await load(); } catch (e) { fail(e); } };
   function draw() {
     const k = d.days.indexOf(d.day), go = (x) => { day = x; load(); };
@@ -35,12 +37,33 @@
     const t = d.items.filter(typed).length, s = d.score;
     $("sum").textContent = d.typed.length || d.items.length ? (d.typed.length ? `${d.typed.length} texts typed and sent, the last at ${time(d.typed[d.typed.length - 1].at)}. ` : "Nothing typed and sent yet. ") + `${t} searches and AI questions, ${d.items.length - t} pages and videos.` + (s.right + s.wrong ? ` You marked ${s.right} right and ${s.wrong} wrong so far.` : "") : d.on ? "Nothing recorded on this day." : "The record is switched off.";
     if (d.history) $("sum").textContent += ` The browsers' own history has ${d.history} visits on this day` + (d.missed ? `, with ${d.missed} searches the recorder missed.` : ", and no search the recorder missed.");
-    $("chips").replaceChildren(...Object.keys(KIND).map((x) => mk("button", { type: "button", className: "chip", aria: { pressed: String(show === x) }, textContent: `${KIND[x]} ${x === "raw" ? d.typed.length : x === "moves" ? d.moves.length : d.items.filter(fits[x]).length}`, onclick: () => { show = x; draw(); } })));
+    $("chips").replaceChildren(...Object.keys(KIND).map((x) => mk("button", { type: "button", className: "chip", aria: { pressed: String(show === x) }, textContent: x === "paths" ? KIND[x] : `${KIND[x]} ${x === "raw" ? d.typed.length : x === "moves" ? d.moves.length : d.items.filter(fits[x]).length}`, onclick: async () => { show = x; if (x === "paths") await ways(); draw(); } })));
     $("on").textContent = d.on ? "Stop recording" : "Start recording"; $("on").onclick = () => act("tester/feature", { id: "full_record", level: d.on ? "off" : "on" });
     $("priv").textContent = d.private ? "Stop recording private windows" : "Record private windows too"; $("priv").onclick = () => act("tester/feature", { id: "record_private", level: d.private ? "off" : "on" });
     $("wipep").onclick = () => confirm("Delete everything recorded from private windows, on every day? This cannot be undone.") && act("record/forget", { private: true });
     $("wipe").onclick = () => confirm("Delete the whole record, every day? This cannot be undone.") && act("record/forget", { all: true });
-    $("list").replaceChildren(...(show === "raw" ? d.typed.slice().reverse().map(raw) : show === "moves" ? d.moves.slice(-400).reverse().map(moved) : []), ...d.items.filter(fits[show]).reverse().map(item));
+    $("end").onclick = async () => { if (!confirm("Finish the teaching? This deletes the whole record, the copied browser history, your saved AI chats and the trail, also from the daily copies, and stops recording. What Dhriti learned from your answers stays, without searches, pages or names. This cannot be undone.")) return; try { const r = await api("record/finish", { sure: true }); await load(); $("msg").textContent = `Deleted: ${r.record} lines of the record, ${r.chats || 0} of the chats, ${r.trail || 0} of the trail, and out of ${r.copies} daily copies. Recording is off.`; } catch (e) { fail(e); } };
+    $("list").replaceChildren(...(show === "raw" ? d.typed.slice().reverse().map(raw) : show === "moves" ? d.moves.slice(-400).reverse().map(moved) : show === "paths" ? walks() : []), ...d.items.filter(fits[show]).reverse().map(item));
+  }
+  function walks() {
+    if (!pd) return [];
+    const back = pd.returning.length ? mk("p", { className: "src", textContent: "Came back on several days, tests not counted: " + pd.returning.map((x) => `${x.quality} (${x.days} days)`).join(", ") }) : null;
+    const list = pd.paths.slice().reverse().map(walk);
+    return [back, ...(list.length ? list : [mk("p", { textContent: "No path of three steps or more on this day." })])].filter(Boolean);
+  }
+  function walk(p) {
+    const say = async (b) => { await ways("record/path", { id: p.id, ...b }); draw(); };
+    const list = (w) => (w.length > 1 ? w.slice(0, -1).join(", ") + " and " + w[w.length - 1] : w[0]);
+    const you = mk("div", { className: "you" }, mk("p", { className: "src" }, p.private ? mk("span", { className: "pv", textContent: "Private window. " }) : null, `${p.n} steps until ${time(p.end)}. ` + Object.entries(p.ways).map(([k, n]) => `${n} ${k}`).join(", ")),
+      mk("h2", { textContent: p.qualities.length ? "Carried along: " + list(p.qualities) : "Nothing found that is carried along" }),
+      p.shared.length ? mk("p", { textContent: "On more than one of these pages: " + p.shared.join(", ") }) : p.hidden ? mk("p", { className: "src", textContent: "Some words are not shown here" }) : null,
+      mk("details", { open: open.has(p.id + "w"), ontoggle: (e) => { e.target.open ? open.add(p.id + "w") : open.delete(p.id + "w"); } }, mk("summary", { textContent: "The steps" }), ...p.steps.map((s) => mk("p", { textContent: `${time(s.at)}  ${s.label || "Words not shown here"}` + (s.q.length ? `  (${s.q.join(", ")})` : "") }))));
+    const own = p.reason && !p.offer.includes(p.reason) ? [p.reason] : [];
+    const ask = mk("div", { className: "why" }, mk("p", { className: "src", textContent: p.taught ? "What was it about? The first ones are your own earlier answers to paths like this." : "What was it about? Dhriti cannot see that." }),
+      mk("div", { className: "fix" }, ...[...own, ...p.offer].map((t) => mk("button", { type: "button", className: "chip", textContent: t, aria: { pressed: String(p.reason === t) }, onclick: () => say({ reason: p.reason === t ? "" : t }) })),
+        mk("input", { maxLength: 200, placeholder: "In your own words", aria: { label: "What was it about, in your own words" }, onchange: (e) => { const v = e.target.value.trim(); e.target.blur(); if (v) say({ reason: v }); } }),
+        mk("button", { type: "button", className: "chip", textContent: "This was a test", aria: { pressed: String(p.test) }, onclick: () => say({ test: !p.test }) })));
+    return mk("article", { className: "it" }, mk("span", { className: "at", textContent: time(p.start) }), you, ask);
   }
   const from = (i) => (i.led || []).length ? mk("details", { open: open.has(i.id + "led"), ontoggle: (e) => { e.target.open ? open.add(i.id + "led") : open.delete(i.id + "led"); } }, mk("summary", { textContent: "Where the words stood before" }), ...i.led.map((t) => mk("p", { textContent: t }))) : null;
   const where = (u) => { try { const x = new URL(u); return x.hostname.replace(/^www\./, "") + (x.pathname.length > 1 ? decodeURIComponent(x.pathname).slice(0, 60) : ""); } catch (_) { return ""; } };

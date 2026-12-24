@@ -3,7 +3,7 @@
 The live recorder (extension/record_typed.js) can miss something without anybody noticing; the
 browser's history cannot be fooled the same way. So the history of every profile of Brave, Chrome
 and Edge on this laptop is copied, as it is, into record.sqlite3 (table "history"), every ten
-minutes, back to KEEP_DAYS. missed() names the searches it holds and the recorder does not.
+minutes, the first time 30 days back. missed() names the searches it holds and the recorder does not.
 
 Read only: the browser's file is never changed. A private window leaves no history, so there only
 the recorder sees anything. Sign-in, bank and payment sites are left out, and of an address only
@@ -21,11 +21,11 @@ from pathlib import Path
 from typing import List
 from urllib.parse import urlsplit
 
-from .record import KEEP_DAYS, MONEY, Record, address, cut
+from .record import MONEY, Record, address, cut
 
 FOLDERS = {"Brave": "BraveSoftware/Brave-Browser/User Data", "Chrome": "Google/Chrome/User Data", "Edge": "Microsoft/Edge/User Data"}
 EPOCH = 11644473600         # the browsers count from 1601
-EVERY = 600
+EVERY, BACK = 600, 30          # days the first copy goes back
 SQL = ("SELECT v.id, v.visit_time/1000000.0-?, u.url, u.title, COALESCE((SELECT k.term FROM keyword_search_terms k WHERE k.url_id=u.id LIMIT 1),''), "
        "v.transition, COALESCE((SELECT f.url FROM visits p JOIN urls f ON f.id=p.url WHERE p.id=v.from_visit),'') "
        "FROM visits v JOIN urls u ON u.id=v.url WHERE v.visit_time>? ORDER BY v.visit_time")
@@ -49,7 +49,7 @@ def collect(rec: Record, base=None) -> dict:
     for browser, profile, f in files(base):
         who = f"{browser}, {profile}"
         last = rec.run("SELECT MAX(at) AS t FROM history WHERE who=?", (who,))[0]["t"] or 0
-        since = max(last - 60, rec.now() - KEEP_DAYS * 86400)
+        since = max(last - 60, rec.now() - BACK * 86400, rec.wiped())
         with tempfile.TemporaryDirectory(prefix="dhriti-") as d:       # the browser keeps its own file locked
             try:
                 copy = Path(d) / "h"

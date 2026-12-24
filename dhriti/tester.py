@@ -338,7 +338,7 @@ FEATURES = [
         "name": "Full record for testing",
         "surface": "searches, AI chats, videos and pages, all sites",
         "what": "Testing stage: keeps every text you type and send, in any box on any site, exactly as it is (never passwords, card numbers or codes, and nothing on sign-in, bank and payment pages), each link you click and how each page was opened, what an AI answers, and the title and first lines of pages that stand in front of you, "
-                "next to what Dhriti made of each. Stays on this laptop, is never sent to Groq from here, and goes by itself after 30 days. "
+                "next to what Dhriti made of each. Stays on this laptop, is never sent to Groq from here, and goes after 90 days at the latest, or when you finish the teaching on the page Record. "
                 "Of the pages of mail, bank, payment, message and sign-in sites only the site's name is kept. Blocked words are kept but not shown on any page.",
         "levels": ["off", "on"],
         "default": "on",
@@ -370,7 +370,7 @@ FEATURES = [
         "id": "record_private",
         "name": "Private windows in the full record",
         "surface": "private windows",
-        "what": "Also keeps what you do in private windows, marked as private, on this laptop only. Nothing from a private window goes to Groq. Off = private windows leave nothing behind.",
+        "what": "Also keeps what you do in private windows, marked as private, on this laptop only. Nothing from a private window goes online. Off = private windows leave nothing behind.",
         "levels": ["off", "on"],
         "default": "on",
         "level_help": {"on": "Can be deleted separately on the page Record."},

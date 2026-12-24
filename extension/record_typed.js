@@ -128,6 +128,13 @@
   addEventListener("click", clicked, true);
   addEventListener("auxclick", clicked, true);          // the middle button opens a new tab
 
+  // Words that were marked and copied: what seemed worth taking along.
+  addEventListener("copy", (e) => {
+    const n = e.composedPath()[0], b = box(n) || (n && n.tagName === "INPUT" ? n : null), t = clean(b && b.value !== undefined ? b.value.slice(b.selectionStart || 0, b.selectionEnd || 0) : String(getSelection()));
+    if (!on.yes || t.length < 2 || SIGN.test(location.pathname) || (b && (b.type === "password" || secret(b)))) return;
+    post({ move: true, how: "copied", at: Date.now() / 1000, label: t.slice(0, 1500), url: "", detail: {} });
+  }, true);
+
   addEventListener("pagehide", () => { for (const w of [...waiting]) sent(w); });
 
   // What came back under a long text (an AI's answer, a reply): all of it, once it stops growing.

@@ -8,3 +8,4 @@ main { max-width:1120px; }
 .fix { grid-column:2 / 4; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-top:11px; } .fix .chip { padding:3px 12px; font-size:13.5px; } .fix .chip[aria-pressed=true] { color:#141726; }
 .fix input { flex:1; min-width:180px; font:inherit; font-size:14px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 9px; }
 @media (max-width:760px) { .it { grid-template-columns:minmax(0,1fr); gap:8px; } .fix { grid-column:auto; margin-top:0; } }
+.why { min-width:0; } .why .fix { margin-top:6px; } .why .chip { text-align:left; }
