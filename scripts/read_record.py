@@ -20,9 +20,11 @@ one = lambda s, n: " ".join(str(s).split())[:n]
 print("WHAT HAPPENED, raw: typed (T) and moved between pages")
 short = lambda u: u.split("//", 1)[-1].replace("www.", "", 1)[:110]
 k = 0
-for i in sorted(Record(o.home).typed_on(o.day) + Record(o.home).moves_on(o.day), key=lambda x: x["at"]):
+for i in sorted(Record(o.home).typed_on(o.day) + Record(o.home).steps_on(o.day), key=lambda x: x["at"]):
     if "label" in i:
-        print(f"   {datetime.datetime.fromtimestamp(i['at']):%H:%M:%S}{' PRIVATE' if i['private'] else ''} tab {i['tab'][-4:]} {i['how']}: {one(i['label'] or i['title'], 160)} -> {short(i['url'])}" + (f"  (from {short(i['came'])})" if i["came"] and i["came"] != i["url"] else ""))
+        print(f"   {datetime.datetime.fromtimestamp(i['at']):%H:%M:%S}{' PRIVATE' if i['private'] else ''} tab {i['tab'][-4:]} {i['how']}: {one(i['label'] or i['title'], 160)} -> {short(i['url'])}" + (f"  (from {short(i['came'])})" if i["came"] and i["came"] != i["url"] else "") + (f"  [{i['by']}]" if i["by"] else ""))
+        for name, v in i["detail"].items():
+            print(f"        {name}: {one(' | '.join(v) if isinstance(v, list) else v, 600)}")
         continue
     k += 1
     print(f"T{k}. {datetime.datetime.fromtimestamp(i['at']):%H:%M:%S}{' PRIVATE' if i['private'] else ''} [{i['browser']}, {i['place']}, {i['how']}] {one(i['text'], 3000)}")

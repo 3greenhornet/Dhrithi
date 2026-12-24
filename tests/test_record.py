@@ -163,6 +163,22 @@ class TestMoves(RecordCase):
         self.assertEqual((self.r.forget(private=True), self.r.moves_on()), (4, []))
 
 
+class TestStepDetail(RecordCase):
+    def test_what_a_page_said_and_what_the_hand_did(self):
+        m = lambda i, how, url, came="", **k: self.r.move({"id": str(i), "at": self.t - 100 + i, "how": how, "url": url, "came": came, "browser": "Brave", "tab": "1", **k}, True)
+        m(1, "clicked", "https://b.example/2", "https://b.example/1", label="Brig", detail={"kind": "recommended on the page", "under": "Related"})
+        m(2, "link", "https://b.example/2", "https://b.example/1")
+        self.r.move({"id": "2", "url": "https://b.example/2", "detail": {"description": "A brig", "tags": ["boats", "sails", 5]}}, True)
+        self.r.typed({"id": "t", "at": self.t - 80, "how": "Enter", "text": "schooner", "url": "https://b.example/2", "browser": "Brave"}, True)
+        m(21, "inside the site", "https://b.example/3", "https://b.example/2")
+        m(50, "inside the site", "https://b.example/4", "https://b.example/3")
+        rows = self.r.steps_on()
+        self.assertEqual([x["by"] for x in rows], ["", "clicked: recommended on the page", "typed: schooner", "no click or typing seen before it"])
+        self.assertEqual(rows[1]["detail"], {"description": "A brig", "tags": ["boats", "sails"]})
+        self.r.move({"id": "m", "how": "link", "url": "https://mail.google.com/x", "detail": {"text": "a letter"}}, False)
+        self.assertEqual(self.r.steps_on()[-1]["detail"], {})
+
+
 class TestReview(RecordCase):
     def test_first_look_is_blind_and_blocked_words_are_never_printed(self):
         i = self.r.item("steel balls weapon", "search", "Google search", True, entry="e1")

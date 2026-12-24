@@ -97,7 +97,9 @@ class Record:
                           " page TEXT, secs REAL, hidden INTEGER, entry TEXT, verdict TEXT, said TEXT)")
                 c.execute("CREATE TABLE IF NOT EXISTS step (item TEXT, at REAL, what TEXT, by TEXT, said TEXT, saw TEXT, score REAL)")
                 c.execute("CREATE TABLE IF NOT EXISTS typed (id TEXT PRIMARY KEY, at REAL, private INTEGER, browser TEXT, place TEXT, how TEXT, text TEXT, url TEXT, title TEXT, after TEXT)")
-                c.execute("CREATE TABLE IF NOT EXISTS moves (id TEXT PRIMARY KEY, at REAL, private INTEGER, browser TEXT, tab TEXT, how TEXT, label TEXT, came TEXT, url TEXT, title TEXT)")
+                c.execute("CREATE TABLE IF NOT EXISTS moves (id TEXT PRIMARY KEY, at REAL, private INTEGER, browser TEXT, tab TEXT, how TEXT, label TEXT, came TEXT, url TEXT, title TEXT, detail TEXT DEFAULT '')")
+                if "detail" not in [x[1] for x in c.execute("PRAGMA table_info(moves)")]:
+                    c.execute("ALTER TABLE moves ADD COLUMN detail TEXT DEFAULT ''")
                 c.execute("CREATE INDEX IF NOT EXISTS moves_at ON moves (at)")
                 if (old := [x[1] for x in c.execute("PRAGMA table_info(history)")]) and "how" not in old:
                     c.execute("DROP TABLE history")         # the first version, a copy: read again from the browsers with how and from where
@@ -264,10 +266,43 @@ class Record:
         if d.get("how"):
             at = min(self.now(), max(self.now() - KEEP_DAYS * 86400, float(d.get("at") or self.now())))
             label = "" if own(came if d["how"] == "clicked" else url) else cut(d.get("label"), 300)
-            self.run("INSERT OR IGNORE INTO moves VALUES (?,?,?,?,?,?,?,?,?,?)", (iid, at, int(private), str(d.get("browser", ""))[:20], str(d.get("tab", ""))[:20], str(d["how"])[:40], label, came, url, title))
+            self.run("INSERT OR IGNORE INTO moves (id,at,private,browser,tab,how,label,came,url,title) VALUES (?,?,?,?,?,?,?,?,?,?)", (iid, at, int(private), str(d.get("browser", ""))[:20], str(d.get("tab", ""))[:20], str(d["how"])[:40], label, came, url, title))
         elif title:
             self.run("UPDATE moves SET title=? WHERE id=?", (title, iid))
+        if isinstance(d.get("detail"), dict) and not own(url) and not (d.get("how") == "clicked" and own(came)):
+            self.run("UPDATE moves SET detail=? WHERE id=?", (json.dumps(self._detail(d["detail"]), ensure_ascii=False), iid))
         return True
+
+    @staticmethod
+    def _detail(d: dict) -> dict:
+        """What a page said about itself, or what kind of click it was: texts and lists of texts, nothing else."""
+        out = {}
+        for k, v in list(d.items())[:20]:
+            v = [cut(x, 200) for x in v[:80] if isinstance(x, str) and x.strip()] if isinstance(v, list) else cut(v, 8000)
+            if v:
+                out[str(k)[:20]] = v
+        return out
+
+    def steps_on(self, day: str = "") -> List[dict]:
+        """The moves with their detail opened, and for each page what the hand did just before it. Worked out on reading: the rows stay raw."""
+        rows, typed = self.moves_on(day), [t for t in self.typed_on(day) if t["how"] != "address"]
+        clicks = []
+        for x in rows:
+            x["detail"] = json.loads(x["detail"] or "{}")
+            x["by"] = ""
+            if x["how"] == "clicked":
+                clicks.append(x)
+            elif x["how"] in ("link", "form", "inside the site", "new tab from a link", "redirect"):
+                same = lambda y: y["browser"] == x["browser"] and y["private"] == x["private"] and -1.5 <= x["at"] - y["at"] <= 6
+                c = next((y for y in reversed(clicks[-12:]) if same(y) and (y["tab"] == x["tab"] or y["url"] == x["url"])), None)
+                t = next((y for y in reversed(typed) if same(y) and urlsplit(y["url"]).hostname == urlsplit(x["came"] or x["url"]).hostname), None)
+                if t and (not c or t["at"] >= c["at"] - 1.5):
+                    x["by"] = "typed: " + cut(t["text"], 120)
+                elif c:
+                    x["by"] = "clicked: " + (c["detail"].get("kind") or "link")
+                else:
+                    x["by"] = "no click or typing seen before it"
+        return rows
 
     def moves_on(self, day: str = "") -> List[dict]:
         d = _dt.date.fromisoformat(day) if day else _dt.date.fromtimestamp(self.now())

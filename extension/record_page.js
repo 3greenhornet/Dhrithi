@@ -56,12 +56,49 @@
     return [meta("description") || meta("og:description"), heads.join(" | "), text.slice(0, 900)].filter(Boolean).join("\n");
   }
 
+  // A sign-in form that is folded away in a site's menu does not make the page a sign-in page.
+  const signIn = () => [...document.querySelectorAll("input[type=password]")].some((n) => n.offsetParent && n.getBoundingClientRect().width > 20);
+
+  // Everything a page says about itself, also for a page left at once: the step that opened it keeps this.
+  const TAGGED = /\/(tags?|categor(y|ies)|genres?|characters?|artists?|topics?|hashtag|series|actors?|people|studios?)\//i;
+  function about() {
+    const yt = /(^|\.)youtube\.com$/.test(location.hostname), all = (sel, n, f = (e) => flat(e.innerText || e.textContent)) => { const s = new Set(); for (const e of document.querySelectorAll(sel)) { const t = f(e); if (t && t.length > 1) s.add(t.slice(0, 200)); if (s.size >= n) break; } return [...s]; };
+    const meta = (...ns) => { if (yt) return ""; for (const n of ns) { const e = document.querySelector(`meta[name="${n}"],meta[property="${n}"]`); if (e && e.content) return flat(e.content); } return ""; };       // YouTube keeps the first page's
+    const main = document.querySelector("article, main, [role=main]") || document.body;
+    const tags = new Set([...document.querySelectorAll("a[href]")].filter((e) => e.rel.split(" ").includes("tag") || TAGGED.test(e.pathname || "") || /\btags?\b/i.test(String(e.className))).map((e) => flat(e.textContent)).filter((t) => t && t.length < 60));
+    return {
+      description: yt ? flat((document.querySelector("#description-inline-expander, #description") || {}).innerText).slice(0, 4000) : meta("description", "og:description", "twitter:description"),
+      headline: yt ? flat((document.querySelector("ytd-watch-metadata h1") || {}).innerText) : all("h1", 1)[0] || meta("og:title"),
+      headings: all("h2,h3", 30), tags: [...tags].slice(0, 80), keywords: meta("keywords", "news_keywords"), type: meta("og:type"),
+      by: yt ? flat((document.querySelector("ytd-watch-metadata ytd-channel-name a") || {}).textContent) : meta("author", "article:author") || all('[rel="author"]', 1)[0] || "",
+      published: meta("article:published_time"),
+      text: yt ? "" : flat(main && main.innerText).slice(0, 6000),
+      offered: all(yt ? "#video-title, ytd-watch-next-secondary-results-renderer h3, ytd-rich-item-renderer h3" : "a[href]", 80, (e) => { const t = flat(e.innerText || (e.querySelector && (e.querySelector("img[alt]") || {}).alt) || e.title); return t.length > 11 ? t : ""; }),
+    };
+  }
+  let page0 = "", last0 = "", up = 0;
+  let may = false; const ahead = () => wanted().then((y) => { may = y; }); ahead(); setInterval(ahead, 5000);      // a page that closes does not wait for an answer
+  function tell() {
+    if (!may || CHAT.test(location.hostname) || signIn()) return;
+    const detail = about(), now = JSON.stringify(detail);
+    if (now === last0) return;
+    last0 = now;
+    try { chrome.runtime.sendMessage({ type: "RECORD_PAGE", url: location.href, detail }, () => void chrome.runtime.lastError); } catch (_) { /* updated meanwhile */ }
+  }
+  setInterval(() => {      // soon after it opened, then once what loads late is there
+    if (!alive()) return;
+    if (location.href !== page0) { page0 = location.href; last0 = ""; up = 0; }
+    if (document.hidden) return;
+    if (++up === 1 || up === 5 || up === 20) tell();
+  }, 1000);
+  addEventListener("pagehide", () => { if (!last0) tell(); });
+
   let href = "", id = "", front = 0, kept = "", busy = false;
   async function first() {
     busy = true;
     try {
       if (!await wanted()) return;
-      const at = location.href, personal = !!document.querySelector("input[type=password]");
+      const at = location.href, personal = signIn();
       const r = await send(personal ? { url: at, personal, secs: front } : { url: at, title: document.title.replace(/^\(\d+\)\s*/, ""), page: page(), q: search(), answer: kept = answer(), secs: front });
       if (at === location.href) { id = r.id || "-"; front = 0; }
     } finally { busy = false; }

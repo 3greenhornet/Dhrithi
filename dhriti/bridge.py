@@ -586,7 +586,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 known[t] = svc.listed(t)["verdict"] == "block"
             return known[t]
         words = lambda u: " ".join(re.findall(r"[^\W_]+", u.split("//", 1)[-1]))
-        return [{**x, "hidden": True, "label": "", "came": "", "url": "", "title": ""} if bad(x["label"], x["title"], words(x["url"]), words(x["came"])) else x for x in rows]
+        return [{**x, "hidden": True, "label": "", "came": "", "url": "", "title": "", "detail": {}, "by": x["by"].split(":")[0]}
+                if bad(x["label"], x["title"], words(x["url"]), words(x["came"]), x["by"], *(str(x["detail"].get(k, "")) for k in ("description", "headline", "tags", "around")))
+                else {**x, "detail": {k: v for k, v in x["detail"].items() if k in ("kind", "under", "description", "by")}} for x in rows]
 
     def _record_route(self, path, p):
         """The page /record and the pages the extension reports."""
@@ -613,7 +615,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             day = str(p.get("day") or "") or today
             from .browser_history import missed
             rows = [x if not x["hidden"] else {**x, "blocked": blocked(x), "marked": marked(x), "text": "", "answer": "", "title": "", "url": "", "page": "", "place": "", "steps": [s for s in x["steps"] if s["what"] == "block"]} for x in r.day(day)]
-            return self._send(200, {"ok": True, "day": day, "days": sorted({*days, today}), "items": rows, "typed": self._typed_rows(r.typed_on(day)), "moves": self._move_rows(r.moves_on(day)), "history": len(r.history_on(day)), "missed": len(missed(r, day)), "score": r.score(), "on": lv.get("full_record", "on") == "on", "private": lv.get("record_private", "on") == "on"})
+            return self._send(200, {"ok": True, "day": day, "days": sorted({*days, today}), "items": rows, "typed": self._typed_rows(r.typed_on(day)), "moves": self._move_rows(r.steps_on(day)), "history": len(r.history_on(day)), "missed": len(missed(r, day)), "score": r.score(), "on": lv.get("full_record", "on") == "on", "private": lv.get("record_private", "on") == "on"})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:

@@ -83,6 +83,31 @@
     const says = /\b(send|submit|search|post|reply|comment|ask|publish|go|save|add|tweet|share|continue|next|done)\b/i.test(label.replace(/[-_]/g, " "));
     for (const [b, t] of draft) if (b.isConnected && t) maybe(b, "button", says && b.tagName === "INPUT" && !(b.form && b.form !== hit.closest("form")));
   }, true);
+  // What kind of thing it was, from where it stood on the page, with the heading above it and the words around it.
+  const RELATED = /related|recommend|similar|suggest|also (like|watch|read|search|ask)|more (like|from|videos)|up next|you (may|might)|discover|trending|popular|for you/i;
+  function kindOf(hit, path) {
+    const up = path.slice(path.indexOf(hit)).filter((n) => n.matches), inside = (sel) => up.find((n) => n.matches(sel)), u = new URL(location.href);
+    const yt = /(^|\.)youtube\.com$/.test(u.hostname), one = (s, n) => clean(s).replace(/\s+/g, " ").slice(0, n);
+    let under = "", card = hit;
+    for (const n of up.slice(0, 14)) {
+      if (n === document.body) break;
+      if ((n.innerText || "").length < 400) card = n;
+      if (!under) { const h = [...n.querySelectorAll("h1,h2,h3,h4,[role=heading]")].filter((x) => !hit.contains(x) && !x.contains(hit) && x.compareDocumentPosition(hit) & 4).pop(); if (h) under = one(h.innerText, 120); }
+    }
+    const named = up.slice(0, 10).map((n) => [n.id, String(n.className && n.className.baseVal === undefined ? n.className : ""), n.getAttribute("aria-label")].join(" ")).join(" ");
+    const search = /[?&](q|query|search|search_query|keyword|k)=/.test(u.search), link = !!hit.href;
+    const kind = inside('[role="option"],[role="listbox"]') ? "suggestion under a text box"
+      : link && (hit.rel.split(" ").includes("tag") || /\/(tags?|categor(y|ies)|genres?|characters?|artists?|topics?|hashtag|series|actors?|people|studios?)\//i.test(hit.pathname || "") || /\btags?\b/i.test(String(hit.className))) ? "tag or category"
+      : yt && inside("#related,ytd-watch-next-secondary-results-renderer") ? "recommended beside a video"
+      : yt && inside(".ytp-ce-element,.ytp-endscreen-content,.ytp-next-button,.ytp-autonav-endscreen") ? "recommended in the player"
+      : yt && link && u.pathname === "/" ? "recommended on the home page"
+      : inside("nav,header,footer,[role=navigation],[role=banner],ytd-guide-renderer") ? "menu"
+      : link && (RELATED.test(under) || RELATED.test(named)) ? "recommended on the page"
+      : link && search ? "search result"
+      : link && inside("p,blockquote,[data-message-author-role]") ? "link in the text"
+      : link ? "link on the page" : "button";
+    return { kind, under, around: one(card.innerText, 400) };
+  }
   // What was clicked: a link with its words and where it leads, or a button's name.
   let lastClick = "";
   const clicked = (e) => {
@@ -94,7 +119,9 @@
     const key = label + url + Math.floor(Date.now() / 700);
     if ((!label && !url) || key === lastClick) return;
     lastClick = key;
-    post({ move: true, at: Date.now() / 1000, label, url });
+    let detail = {}; try { detail = kindOf(hit, path); } catch (_) { /* the click itself is still kept */ }
+    if (!e.detail) detail.hand = "keyboard";
+    post({ move: true, at: Date.now() / 1000, label, url, detail });
   };
   addEventListener("click", clicked, true);
   addEventListener("auxclick", clicked, true);          // the middle button opens a new tab

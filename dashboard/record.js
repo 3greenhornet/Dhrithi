@@ -44,10 +44,10 @@
   }
   const where = (u) => { try { const x = new URL(u); return x.hostname.replace(/^www\./, "") + (x.pathname.length > 1 ? decodeURIComponent(x.pathname).slice(0, 60) : ""); } catch (_) { return ""; } };
   function moved(i) {
-    const src = mk("p", { className: "src" }, i.private ? mk("span", { className: "pv", textContent: "Private window. " }) : null, [i.browser, i.how].filter(Boolean).join(", "));
+    const src = mk("p", { className: "src" }, i.private ? mk("span", { className: "pv", textContent: "Private window. " }) : null, [i.browser, i.how, i.by, (i.detail || {}).kind, (i.detail || {}).under && "under \"" + i.detail.under + "\""].filter(Boolean).join(", "));
     const h = mk("h2", { textContent: i.hidden ? "Saved. Words not shown here" : (i.how === "clicked" ? i.label : i.title) || where(i.url) || i.how });
     const to = i.hidden ? "" : [i.url && (i.how === "clicked" ? "leads to " : "") + where(i.url), i.came && i.came !== i.url && (i.how === "clicked" ? "on " : "from ") + where(i.came)].filter(Boolean).join(", ");
-    return mk("article", { className: "it" }, mk("span", { className: "at", textContent: time(i.at) }), mk("div", { className: "you" }, src, h, to ? mk("p", { className: "src", textContent: to }) : null),
+    return mk("article", { className: "it" }, mk("span", { className: "at", textContent: time(i.at) }), mk("div", { className: "you" }, src, h, to ? mk("p", { className: "src", textContent: to }) : null, (i.detail || {}).description ? mk("p", { textContent: i.detail.description.slice(0, 220) }) : null),
       mk("div", { className: "fix" }, mk("button", { type: "button", className: "link", textContent: "Delete", onclick: () => act("record/forget", { id: i.id }) })));
   }
   const HOW = { Enter: "sent with Enter", button: "sent with a button", form: "sent with a form", address: "searched from the address bar or a link" };

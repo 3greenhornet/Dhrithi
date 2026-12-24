@@ -52,24 +52,12 @@
     f.src = new URL("/favicon.ico", target).href;
     document.body.append(f);
   });
+  const testing = /[?&]test=1&/.test(location.search.slice(0, at));
   function held(row) {
     $("site").textContent = site; document.querySelector(".foot").hidden = true; $("chips").hidden = true;
     document.querySelector("label").hidden = true; $("min").hidden = true; $("min").required = false;
     const b = $("go"); b.type = "button";
-    if (/[?&]test=1&/.test(location.search.slice(0, at))) {
-      $("fact").textContent = "Testing: Dhriti would only mark this page, and noted it. Its part in Windows still refuses the address, until that part is updated once. An open browser follows up to 15 minutes later.";
-      b.textContent = "Update the Windows part";
-      b.onclick = async () => {
-        $("msg").textContent = "Windows asks for permission.";
-        try {
-          const r = await (await fetch("http://127.0.0.1:7311/api/tester/guard_install", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json();
-          if (!r.ok) return fail(r.error || "the installer did not start");
-        } catch (_) { return fail("Dhriti's background program is not running"); }
-        b.textContent = "Try the page again"; b.onclick = go;
-      };
-      return;
-    }
-    if (row && row.waiting) {
+    if (row && row.waiting && !testing) {
       $("fact").textContent = "Dhriti's lock in Windows still holds this site from before it was moved to the sites that ask for time.";
       b.textContent = "Release it";
       b.onclick = async () => {
@@ -85,7 +73,7 @@
       };
       return;
     }
-    $("fact").textContent = "Dhriti does not block this site. The browser still uses an older copy of the Windows rules, which it renews about every 15 minutes. This page goes on by itself once the site is allowed.";
+    $("fact").textContent = (testing ? "Testing: Dhriti only marks this site, and noted it. " : "Dhriti does not block this site. ") + "The browser still uses an older copy of the Windows rules, which it renews about every 15 minutes. This page goes on by itself once the site is allowed.";
     $("msg").classList.add("plain");
     $("msg").textContent = "To renew it now: open the browser's rules page and press \"Reload policies\" there.";
     b.textContent = "Open the rules page";
@@ -104,7 +92,7 @@
     const row = (st.sites || []).find((s) => s.site === st.here);
     if (isHeld) {
       site = row ? row.site : new URL(target).hostname.replace(/^www\./, "");
-      if ((row && row.waiting) || /[?&]test=1&/.test(location.search.slice(0, at))) return held(row);
+      if (row && row.waiting && !testing) return held(row);
       return refused().then((no) => (no ? held(row) : goOn(row)));
     }
     if (!row) { $("site").textContent = "This site is not on the timed list"; $("form").hidden = true; $("off").hidden = true; return; }
