@@ -33,12 +33,13 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from .constants import DEFAULT_HOME
 from .semantic import SidecarClient, SidecarUnavailable, dot, normalize
 from .trail_topics import TOPICS
 
 ON, OFF = 0.58, 0.48          # bge-base, evaluated 2026-12-09 on on/off-plan prompts
 DEFAULT_LIMITS = {"chat_in_a_row": 3, "search_in_a_row": 2, "youtube_minutes": 3, "grant_minutes": 10, "grants_per_day": 2}
-DEFAULT_ENV_FILE = r"C:\claude.env\intel-ice-workspace\repointel-ai-2\.env"
+DEFAULT_ENV_FILE = str(DEFAULT_HOME / ".env")      # keys of its own, outside the repo and never in the daily copy
 _lock = threading.Lock()
 _vec_cache: Dict[str, list] = {}
 _llm_cache: Dict[str, dict] = {}
