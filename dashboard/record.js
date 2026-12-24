@@ -42,21 +42,22 @@
     $("wipe").onclick = () => confirm("Delete the whole record, every day? This cannot be undone.") && act("record/forget", { all: true });
     $("list").replaceChildren(...(show === "raw" ? d.typed.slice().reverse().map(raw) : show === "moves" ? d.moves.slice(-400).reverse().map(moved) : []), ...d.items.filter(fits[show]).reverse().map(item));
   }
+  const from = (i) => (i.led || []).length ? mk("details", { open: open.has(i.id + "led"), ontoggle: (e) => { e.target.open ? open.add(i.id + "led") : open.delete(i.id + "led"); } }, mk("summary", { textContent: "Where the words stood before" }), ...i.led.map((t) => mk("p", { textContent: t }))) : null;
   const where = (u) => { try { const x = new URL(u); return x.hostname.replace(/^www\./, "") + (x.pathname.length > 1 ? decodeURIComponent(x.pathname).slice(0, 60) : ""); } catch (_) { return ""; } };
   function moved(i) {
     const src = mk("p", { className: "src" }, i.private ? mk("span", { className: "pv", textContent: "Private window. " }) : null, [i.browser, i.how, i.by, (i.detail || {}).kind, (i.detail || {}).under && "under \"" + i.detail.under + "\""].filter(Boolean).join(", "));
     const h = mk("h2", { textContent: i.hidden ? "Saved. Words not shown here" : (i.how === "clicked" ? i.label : i.title) || where(i.url) || i.how });
     const to = i.hidden ? "" : [i.url && (i.how === "clicked" ? "leads to " : "") + where(i.url), i.came && i.came !== i.url && (i.how === "clicked" ? "on " : "from ") + where(i.came)].filter(Boolean).join(", ");
-    return mk("article", { className: "it" }, mk("span", { className: "at", textContent: time(i.at) }), mk("div", { className: "you" }, src, h, to ? mk("p", { className: "src", textContent: to }) : null, (i.detail || {}).description ? mk("p", { textContent: i.detail.description.slice(0, 220) }) : null),
+    return mk("article", { className: "it" }, mk("span", { className: "at", textContent: time(i.at) }), mk("div", { className: "you" }, src, h, to ? mk("p", { className: "src", textContent: to }) : null, (i.detail || {}).description ? mk("p", { textContent: i.detail.description.slice(0, 220) }) : null, from(i)),
       mk("div", { className: "fix" }, mk("button", { type: "button", className: "link", textContent: "Delete", onclick: () => act("record/forget", { id: i.id }) })));
   }
-  const HOW = { Enter: "sent with Enter", button: "sent with a button", form: "sent with a form", address: "searched from the address bar or a link" };
+  const HOW = { Enter: "sent with Enter", button: "sent with a button", form: "sent with a form", "seen in the chat": "seen in the chat", address: "searched from the address bar or a link" };
   function raw(i) {
     const src = mk("p", { className: "src" }, i.private ? mk("span", { className: "pv", textContent: "Private window. " }) : null, [i.browser, i.place, HOW[i.how]].filter(Boolean).join(", "));
     const h = mk("h2", { textContent: i.hidden ? `Saved in full, ${i.size} characters. Words not shown here` : i.text });
     if (i.text.length > 420) { h.onclick = () => h.classList.toggle("all"); h.style.cursor = "pointer"; h.title = "Show all or less"; }
     const back = i.after ? mk("details", { open: open.has(i.id), ontoggle: (e) => { e.target.open ? open.add(i.id) : open.delete(i.id); } }, mk("summary", { textContent: `What came back, ${i.kept} characters` }), mk("p", { textContent: i.after })) : i.kept ? mk("p", { className: "src", textContent: `What came back is saved, ${i.kept} characters, not shown here` }) : null;
-    return mk("article", { className: "it" }, mk("span", { className: "at", textContent: time(i.at) }), mk("div", { className: "you" }, src, h, back),
+    return mk("article", { className: "it" }, mk("span", { className: "at", textContent: time(i.at) }), mk("div", { className: "you" }, src, h, back, from(i)),
       mk("div", { className: "fix" }, mk("button", { type: "button", className: "link", textContent: "Delete", onclick: () => act("record/forget", { id: i.id }) })));
   }
   function item(i) {

@@ -418,7 +418,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const u = String(msg.url || ""), bare = (x) => String(x || "").replace(/#.*$/, "");
     moveLock = moveLock.then(async () => {
       const { dhriti_where: where = {} } = await chrome.storage.session.get("dhriti_where"), now = where[sender.tab.id] || {}, w = [now, now.before].find((x) => x && x.id && bare(x.url) === bare(u));      // a page left quickly speaks after the next one has opened
-      if (w && await recording(!!sender.tab.incognito)) await keepTyped({ move: true, id: w.id, url: w.url, detail: msg.detail, private: !!sender.tab.incognito, browser: BROWSER });
+      if (w && await recording(!!sender.tab.incognito)) await keepTyped({ move: true, id: w.id, url: w.url, title: String(msg.title || ""), detail: msg.detail, private: !!sender.tab.incognito, browser: BROWSER });
     }).catch(() => {});
     sendResponse({ ok: true });
     return false;
@@ -1349,7 +1349,7 @@ function typedStore(change) {
   typedLock = typedLock.then(async () => {
     const { dhriti_typed: q = [] } = await chrome.storage.local.get("dhriti_typed"), n = change(q);
     // the browser gives this storage 10 MB: in a long queue the older pages lose their body text, never what was typed or clicked
-    const keep = n.slice(-3000).map((x, i, all) => (i < all.length - 150 && x.detail && x.detail.text ? { ...x, detail: { ...x.detail, text: "", offered: [] } } : x));
+    const keep = n.slice(-3000).map((x, i, all) => (i < all.length - 40 && x.detail && x.detail.text ? { ...x, detail: { ...x.detail, text: "", offered: [] } } : x));
     await chrome.storage.local.set({ dhriti_typed: keep });
   }).catch(() => {});
   return typedLock;
@@ -1401,7 +1401,9 @@ function opened(d, inPage) {
   step(d.tabId, (where) => {
     const was = where[d.tabId] || {}, id = moveId();
     if (inPage && (was.url || "").replace(/#.*$/, "") === url.replace(/#.*$/, "")) return null;       // only a mark inside the page changed
-    where[d.tabId] = { url, id, before: was.id ? { url: was.url, id: was.id } : null };
+    const place = (u) => u.replace(/[?#].*$/, "");
+    if (inPage && was.id && place(was.url || "") === place(url) && !/[?&](q|query|search|search_query|tags?|v|page)=/.test(url) && Date.now() - (was.t || 0) < 60000) { was.url = url; was.t = Date.now(); return null; }      // a picture viewer changes the address many times on one page
+    where[d.tabId] = { url, id, t: Date.now(), before: was.id ? { url: was.url, id: was.id } : null };
     const how = wall ? "stopped by Dhriti" : q.includes("forward_back") ? "back or forward" : was.opener ? "new tab from a link" : q.includes("client_redirect") || q.includes("server_redirect") && d.transitionType === "link" ? "redirect" : inPage ? "inside the site" : HOW_OPENED[d.transitionType] || d.transitionType || "";
     return { id, how, url, came: was.url || was.opener || "" };
   });

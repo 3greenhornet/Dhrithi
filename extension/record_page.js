@@ -25,7 +25,7 @@
   async function chat(secs) {      // only the messages that are new or whose answer grew
     const all = turns(), news = all.filter((x) => told[x.i + x.q] !== x.a.length);
     if (!all.length || (!news.length && !secs)) return;
-    const r = await send({ url: location.href, of: id, first: (new URLSearchParams(location.search).get("mtid") || "") + all[0].q, turns: news.length ? news : [all[all.length - 1]], secs });
+    const r = await send({ url: location.href, of: id, first: (new URLSearchParams(location.search).get("mtid") || "") + all[0].q, turns: (news.length ? news : [all[all.length - 1]]).map((x) => ({ ...x, fresh: Object.keys(told).length > 0 })), secs });
     if (r.ok) for (const x of news) told[x.i + x.q] = x.a.length;
   }
 
@@ -40,7 +40,7 @@
     if (aiMode()) return turns().length ? "" : flat((document.querySelector("[role=main]") || document.body).innerText).slice(0, 20000);      // message by message where they can be told apart
     const h = [...document.querySelectorAll("h1,h2,[role=heading],strong,div")].find((e) => /^AI Overview$/i.test(flat(e.textContent)));
     let box = h; while (box && box.parentElement && flat(box.innerText).length < 160) box = box.parentElement;
-    return box ? flat(box.innerText).slice(0, 3000) : "";
+    return box ? flat(box.innerText).slice(0, 20000) : "";
   }
   function page() {
     const meta = (n) => (document.querySelector(`meta[name="${n}"],meta[property="${n}"]`) || {}).content || "";
@@ -61,19 +61,22 @@
 
   // Everything a page says about itself, also for a page left at once: the step that opened it keeps this.
   const TAGGED = /\/(tags?|categor(y|ies)|genres?|characters?|artists?|topics?|hashtag|series|actors?|people|studios?)\//i;
+  const came0 = location.pathname, metas = {};      // a site that changes its page without loading keeps the first page's description
+  for (const n of document.querySelectorAll("meta[content]")) metas[n.getAttribute("name") || n.getAttribute("property")] = flat(n.content);
+  const tagLink = (e) => { try { const q = new URL(e.href).searchParams; return !q.has("id") && (q.has("tag") || (q.has("tags") && !/[ +]/.test(q.get("tags").trim()))); } catch (_) { return false; } };
   function about() {
-    const yt = /(^|\.)youtube\.com$/.test(location.hostname), all = (sel, n, f = (e) => flat(e.innerText || e.textContent)) => { const s = new Set(); for (const e of document.querySelectorAll(sel)) { const t = f(e); if (t && t.length > 1) s.add(t.slice(0, 200)); if (s.size >= n) break; } return [...s]; };
-    const meta = (...ns) => { if (yt) return ""; for (const n of ns) { const e = document.querySelector(`meta[name="${n}"],meta[property="${n}"]`); if (e && e.content) return flat(e.content); } return ""; };       // YouTube keeps the first page's
+    const yt = /(^|\.)youtube\.com$/.test(location.hostname), all = (sel, n, f = (e) => flat(e.innerText || e.textContent)) => { const s = new Set(); for (const e of document.querySelectorAll(sel)) { const t = f(e); if (t && t.length > 1) s.add(t.slice(0, 600)); if (s.size >= n) break; } return [...s]; };
+    const meta = (...ns) => { if (yt) return ""; for (const n of ns) { const e = document.querySelector(`meta[name="${n}"],meta[property="${n}"]`); if (e && e.content && !(location.pathname !== came0 && flat(e.content) === metas[n])) return flat(e.content); } return ""; };       // YouTube keeps the first page's
     const main = document.querySelector("article, main, [role=main]") || document.body;
-    const tags = new Set([...document.querySelectorAll("a[href]")].filter((e) => e.rel.split(" ").includes("tag") || TAGGED.test(e.pathname || "") || /\btags?\b/i.test(String(e.className))).map((e) => flat(e.textContent)).filter((t) => t && t.length < 60));
+    const tags = new Set([...document.querySelectorAll("a[href]")].filter((e) => e.rel.split(" ").includes("tag") || TAGGED.test(e.pathname || "") || tagLink(e) || /\btags?\b/i.test(String(e.className))).map((e) => flat(e.textContent)).filter((t) => t && t.length > 1 && t.length < 80));
     return {
-      description: yt ? flat((document.querySelector("#description-inline-expander, #description") || {}).innerText).slice(0, 4000) : meta("description", "og:description", "twitter:description"),
+      description: yt ? [...document.querySelectorAll("ytd-watch-metadata #description, #description-inline-expander, ytd-text-inline-expander")].map((e) => flat(e.textContent)).sort((a, b) => b.length - a.length)[0] || "" : meta("description", "og:description", "twitter:description"),
       headline: yt ? flat((document.querySelector("ytd-watch-metadata h1") || {}).innerText) : all("h1", 1)[0] || meta("og:title"),
-      headings: all("h2,h3", 30), tags: [...tags].slice(0, 80), keywords: meta("keywords", "news_keywords"), type: meta("og:type"),
+      headings: all("h2,h3", 30), tags: [...tags].slice(0, 200), keywords: meta("keywords", "news_keywords"), type: meta("og:type"),
       by: yt ? flat((document.querySelector("ytd-watch-metadata ytd-channel-name a") || {}).textContent) : meta("author", "article:author") || all('[rel="author"]', 1)[0] || "",
       published: meta("article:published_time"),
-      text: yt ? "" : flat(main && main.innerText).slice(0, 6000),
-      offered: all(yt ? "#video-title, ytd-watch-next-secondary-results-renderer h3, ytd-rich-item-renderer h3" : "a[href]", 80, (e) => { const t = flat(e.innerText || (e.querySelector && (e.querySelector("img[alt]") || {}).alt) || e.title); return t.length > 11 ? t : ""; }),
+      text: yt ? "" : flat(main && main.innerText).slice(0, 12000),
+      offered: all(yt ? "#video-title, ytd-watch-next-secondary-results-renderer h3, ytd-rich-item-renderer h3" : "a[href]", 200, (e) => { const t = flat(e.innerText || (e.querySelector && (e.querySelector("img[title],img[alt]") || {}).title) || (e.querySelector && (e.querySelector("img[alt]") || {}).alt) || e.title); return t.length > 11 ? t : ""; }),
     };
   }
   let page0 = "", last0 = "", up = 0;
@@ -83,7 +86,7 @@
     const detail = about(), now = JSON.stringify(detail);
     if (now === last0) return;
     last0 = now;
-    try { chrome.runtime.sendMessage({ type: "RECORD_PAGE", url: location.href, detail }, () => void chrome.runtime.lastError); } catch (_) { /* updated meanwhile */ }
+    try { chrome.runtime.sendMessage({ type: "RECORD_PAGE", url: location.href, title: document.title, detail }, () => void chrome.runtime.lastError); } catch (_) { /* updated meanwhile */ }
   }
   setInterval(() => {      // soon after it opened, then once what loads late is there
     if (!alive()) return;
@@ -92,6 +95,7 @@
     if (++up === 1 || up === 5 || up === 20) tell();
   }, 1000);
   addEventListener("pagehide", () => { if (!last0) tell(); });
+  addEventListener("pageshow", (e) => { if (e.persisted) { page0 = location.href; last0 = ""; up = 0; } });      // Back brings the page as it was: it tells again for the new step
 
   let href = "", id = "", front = 0, kept = "", busy = false;
   async function first() {

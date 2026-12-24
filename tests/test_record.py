@@ -179,6 +179,58 @@ class TestStepDetail(RecordCase):
         self.assertEqual(self.r.steps_on()[-1]["detail"], {})
 
 
+class TestIdeas(RecordCase):
+    def setUp(self):
+        super().setUp()
+        from dhriti import ideas
+        self.i = ideas
+        m = lambda i, at, how, url, **k: self.r.move({"id": i, "at": self.t - 900 + at, "how": how, "url": url, "came": "https://b.example/", "browser": "Brave", "tab": "1", **k}, True)
+        m("p1", 0, "link", "https://b.example/1", detail={"tags": ["red sails", "harbour"], "text": "An old brig, blade works"})
+        m("c1", 60, "clicked", "https://b.example/2", label="red sails", detail={"kind": "tag or category"})
+        m("c2", 61, "clicked", "https://b.example/2", label="2", detail={"kind": "link on the page"})
+        m("c3", 62, "clicked", "https://b.example/3", label="Next >", detail={"kind": "link on the page"})
+        m("c4", 63, "clicked", "https://b.example/4", label="blue keel", detail={"kind": "link on the page"})
+        for i, at, text in (("t1", 120, "harbour lantern_maker"), ("t2", 300, "do you know the harbour with quiet foghorn music"), ("t3", 400, "lantern_maker")):
+            self.r.typed({"id": i, "at": self.t - 900 + at, "how": "Enter", "text": text, "url": "https://b.example/2", "browser": "Brave"}, True)
+        self.i.keep(self.r)
+        self.got = self.i.ideas_on(self.r)
+
+    def test_clicked_seen_own_and_new(self):
+        say = lambda k: [(o["term"], o["how"], o["what"]) for o in self.got[k]]
+        self.assertEqual(say("c1"), [("red sails", "clicked", "tag on a page")])
+        self.assertNotIn("c3", self.got)
+        self.assertEqual(self.i.say(self.got["c4"][0], self.t), "first seen on the page where it was clicked")
+        self.assertNotIn("c2", self.got)                    # a page number is no idea
+        self.assertEqual(say("t1"), [("harbour", "seen", "tag on a page"), ("lantern maker", "new", "")])
+        self.assertEqual(say("t2"), [("harbour", "seen", "tag on a page"), ("quiet foghorn music", "new", "")])
+        self.assertEqual(say("t3"), [("lantern maker", "own", "typed")])
+        src = self.i.sources(self.r)
+        self.assertEqual([(o["term"], o["how"]) for o in self.i.terms("about the blade runner", self.t, src)], [("blade runner", "new")])
+        self.assertEqual(self.i.say(self.got["t1"][0], self.t - 780), "seen before: tag on a page, 2 min before")
+
+    def test_nothing_twice_a_normal_window_does_not_tell_of_a_private_one_and_deleting_deletes(self):
+        self.assertEqual(self.i.keep(self.r), 0)
+        self.r.typed({"id": "t4", "at": self.t - 100, "how": "Enter", "text": "red sails", "url": "https://c.example/", "browser": "Brave"}, False)
+        self.i.keep(self.r)
+        self.assertEqual([o["how"] for o in self.i.ideas_on(self.r)["t4"]], ["new"])
+        self.r.forget("t1")
+        self.assertEqual(self.r.run("SELECT * FROM idea WHERE row='t1'"), [])
+
+    def test_the_message_the_box_did_not_report(self):
+        turn = lambda q, i, **k: {"url": "https://www.google.com/search?udm=50&q=boats", "of": "x", "first": "f", "turns": [{"i": i, "q": q, "a": "An answer", **k}]}
+        self.r.seen(turn("an older message", 1), True)
+        self.r.seen(turn("which boats", 2, fresh=True), True)
+        self.r.seen(turn("which boats", 2, fresh=True), True)
+        self.assertEqual([x["text"] for x in self.r.typed_on() if x["how"] == "seen in the chat"], ["which boats"])
+
+
+class TestAddress(RecordCase):
+    def test_what_page_it_was_stays_and_keys_go(self):
+        self.assertEqual(address("https://a.example/index.php?page=post&tags=red+boat&token=abc&utm_source=x"), "https://a.example/index.php?page=post&tags=red+boat")
+        self.assertEqual(address("https://a.example/art/1407-1424567890"), "https://a.example/art/1407-1424567890")
+        self.assertIn("[left out]", cut("4111 1111 1111 1111", 99))
+
+
 class TestReview(RecordCase):
     def test_first_look_is_blind_and_blocked_words_are_never_printed(self):
         i = self.r.item("steel balls weapon", "search", "Google search", True, entry="e1")

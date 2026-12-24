@@ -35,12 +35,14 @@ from typing import List, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 KEEP_DAYS = 30
-TEXT, ANSWER, PAGE = 6000, 20000, 1500
+TEXT, ANSWER, PAGE = 20000, 40000, 6000
 SAME = 1800             # the same address again within half an hour is the same visit
 _lock = threading.RLock()
 _pruned: dict = {}
 _SECRET = re.compile(r"\b(?:sk|gsk|pk|ghp|gho|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{12,}|(?<!\d)(?:\d[ -]?){13,19}(?!\d)|\beyJ[\w-]{10,}\.[\w-]+\.[\w-]+")
-_PARAMS = {"q", "query", "search", "search_query", "v", "list", "k", "keyword", "udm", "tbm", "p"}
+# Of the part after ? everything stays (it says which page of a site it was), but not what may sign someone in or only follows a visitor.
+_KEYS = re.compile(r"token|secret|passw|pwd|session|(^|_)sid$|auth|signature|(^|_)sig$|api_?key|(^|_)key$|^code$|^state$|nonce|csrf|otp|e?mail|phone|credential|^(ei|ved|sca_esv|gs_lp|gs_lcrp|sxsrf|iflsig|oq|aqs|sclient|biw|bih|dpr|pp|si|fbclid|gclid|gbraid|wbraid|srsltid|mstk|csuir|cs|atvm|fir|vet)$|^utm_", re.I)
+_LONG = re.compile(r"^(?=.*\d)(?=.*[A-Za-z])[\w-]{32,}$")
 # only the name of these is kept, nothing of what they show
 PERSONAL = re.compile(r"(^|\.)(accounts\.google\.com|mail\.|outlook\.|web\.whatsapp\.com|web\.telegram\.org|messages\.google\.com|paypal\.|paytm\.|phonepe\.|razorpay\.|digilocker\.|incometax\.)|bank|passport|uidai|login\.|signin\.|auth\.", re.I)
 # not even what is typed there
@@ -48,13 +50,23 @@ MONEY = re.compile(r"(^|\.)(accounts\.google\.com|paypal\.|paytm\.|phonepe\.|raz
 FIELDS = "id, at, private, surface, place, text, answer, title, url, page, secs, hidden, entry, verdict, said"
 
 
+def _hide(m) -> str:
+    """A long number is left out only when it adds up like a card number: the number of a picture or a post stays."""
+    d = re.sub(r"\D", "", m[0])
+    if re.fullmatch(r"[\d -]+", m[0]):
+        total = sum(sum(divmod(int(c) * (1 + i % 2), 10)) for i, c in enumerate(reversed(d)))
+        if total % 10:
+            return m[0]
+    return "[left out]"
+
+
 def cut(s, n: int) -> str:
     s = re.sub(r"[ \t\r\f\v\u00a0]+", " ", str(s or ""))
-    return _SECRET.sub("[left out]", re.sub(r"\s*\n\s*", "\n", s).strip())[:n]
+    return _SECRET.sub(_hide, re.sub(r"\s*\n\s*", "\n", s).strip())[:n]
 
 
 def address(url: str) -> str:
-    """An address without what may sign someone in: of the part after ? only what was searched."""
+    """An address without what may sign someone in: of the part after ? not the keys."""
     try:
         u = urlsplit(str(url or "")[:4000])
     except ValueError:
@@ -63,8 +75,8 @@ def address(url: str) -> str:
         return ""
     if PERSONAL.search(u.hostname or ""):
         return f"{u.scheme}://{u.hostname}/"
-    q = urlencode([(k, v[:300]) for k, v in parse_qsl(u.query) if k in _PARAMS])
-    return cut(f"{u.scheme}://{u.hostname}{u.path}" + (f"?{q}" if q else ""), 700)
+    q = urlencode([(k, v[:300]) for k, v in parse_qsl(u.query) if not _KEYS.search(k) and not _LONG.match(v)][:20])
+    return cut(f"{u.scheme}://{u.hostname}{u.path}" + (f"?{q}" if q else ""), 2000)
 
 
 def wanted(levels: Optional[dict], private: bool) -> bool:
@@ -118,6 +130,8 @@ class Record:
                     c.execute("DELETE FROM typed WHERE at<?", (old,))
                     c.execute("DELETE FROM history WHERE at<?", (old,))
                     c.execute("DELETE FROM moves WHERE at<?", (old,))
+                    if c.execute("SELECT 1 FROM sqlite_master WHERE name='idea'").fetchone():
+                        c.execute("DELETE FROM idea WHERE at<?", (old,))
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
                 c.commit()
                 return rows
@@ -226,7 +240,7 @@ class Record:
                 return ""
             host = (urlsplit(url).hostname or "").replace("www.", "", 1)
             own = bool(d.get("personal")) or bool(PERSONAL.search(host))
-            title, page, q = ("", "", "") if own else (cut(d.get("title"), 300), cut(d.get("page"), PAGE), cut(d.get("q"), TEXT))
+            title, page, q = ("", "", "") if own else (cut(d.get("title"), 1500), cut(d.get("page"), PAGE), cut(d.get("q"), TEXT))
             if own:
                 url = f"https://{host}/"
             hidden = not own and listed(" ".join((q, title, page)), host)
@@ -262,10 +276,10 @@ class Record:
         if came and MONEY.search(site(came)):
             came = ""
         own = lambda u: bool(PERSONAL.search(site(u)))
-        title = "" if own(url) else cut(d.get("title"), 300)
+        title = "" if own(url) else cut(d.get("title"), 1500)
         if d.get("how"):
             at = min(self.now(), max(self.now() - KEEP_DAYS * 86400, float(d.get("at") or self.now())))
-            label = "" if own(came if d["how"] == "clicked" else url) else cut(d.get("label"), 300)
+            label = "" if own(came if d["how"] == "clicked" else url) else cut(d.get("label"), 1500)
             self.run("INSERT OR IGNORE INTO moves (id,at,private,browser,tab,how,label,came,url,title) VALUES (?,?,?,?,?,?,?,?,?,?)", (iid, at, int(private), str(d.get("browser", ""))[:20], str(d.get("tab", ""))[:20], str(d["how"])[:40], label, came, url, title))
         elif title:
             self.run("UPDATE moves SET title=? WHERE id=?", (title, iid))
@@ -278,7 +292,7 @@ class Record:
         """What a page said about itself, or what kind of click it was: texts and lists of texts, nothing else."""
         out = {}
         for k, v in list(d.items())[:20]:
-            v = [cut(x, 200) for x in v[:80] if isinstance(x, str) and x.strip()] if isinstance(v, list) else cut(v, 8000)
+            v = [cut(x, 600) for x in v[:200] if isinstance(x, str) and x.strip()] if isinstance(v, list) else cut(v, 12000)
             if v:
                 out[str(k)[:20]] = v
         return out
@@ -334,6 +348,9 @@ class Record:
                     self.run(f"INSERT INTO item ({FIELDS}) VALUES ({','.join('?' * 15)})", (iid, self.now() + i / 1000, int(private), "chat", "", q, "", "", url, "", 0, 0, "", "", ""))
             self.run("UPDATE item SET surface='chat', place='Google AI', answer=CASE WHEN ?<>'' THEN ? ELSE answer END, hidden=MAX(hidden,?) WHERE id=?", (a, a, int(bool(listed(q + " " + a, ""))), iid))
             last = iid
+            if a and x is d["turns"][-1] and x.get("fresh") and not self.run("SELECT id FROM typed WHERE text=? AND private=? AND at>?", (q, int(private), self.now() - 900)):
+                # it stands in the chat, so it was sent; the box did not say so (a button drawn by the page, dictation)
+                self.typed({"id": "c" + iid, "text": q, "how": "seen in the chat", "url": d.get("url", ""), "after": a}, private)
         if last and secs:
             self.run("UPDATE item SET secs=secs+? WHERE id=?", (secs, last))
         return last
@@ -376,6 +393,8 @@ class Record:
         n = self.run(f"SELECT COUNT(*) AS n FROM item WHERE {where}", args)[0]["n"]
         self.run(f"DELETE FROM step WHERE item IN (SELECT id FROM item WHERE {where})", args)
         self.run(f"DELETE FROM item WHERE {where}", args)
+        if self.run("SELECT name FROM sqlite_master WHERE name='idea'"):
+            self.run("DELETE FROM idea" if all_ else f"DELETE FROM idea WHERE row IN (SELECT id FROM typed WHERE {where}) OR row IN (SELECT id FROM moves WHERE {where})", () if all_ else tuple(args) * 2)
         for t in ("typed", "moves"):
             n += self.run(f"SELECT COUNT(*) AS n FROM {t} WHERE {where}", args)[0]["n"]
             self.run(f"DELETE FROM {t} WHERE {where}", args)

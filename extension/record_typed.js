@@ -26,12 +26,13 @@
   }
   const secrets = new WeakSet();
   function secret(b) {
-    if (secrets.has(b)) return true;
+    if (secrets.has(b) || SIGN.test(location.pathname)) return true;
     const names = ["name", "id", "autocomplete", "placeholder", "aria-label"].map((a) => b.getAttribute(a) || "").join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ");
     const yes = SECRET.test(names) || !!(b.form && b.form.querySelector('input[type="password"]'));
     if (yes) secrets.add(b);
     return yes;
   }
+  const SIGN = /(^|[\/_-])(log[-_]?(in|on)|sign[-_]?(in|up|on)|register|password|recover|_sisu|sso|oauth2?|auth)([\/_.-]|$)/i;       // a user name has no name of its own on such a page
   const read = (b) => clean(b.value !== undefined ? b.value : b.innerText);
 
   const draft = new Map();      // box -> what stands in it, unsent
@@ -84,6 +85,7 @@
     for (const [b, t] of draft) if (b.isConnected && t) maybe(b, "button", says && b.tagName === "INPUT" && !(b.form && b.form !== hit.closest("form")));
   }, true);
   // What kind of thing it was, from where it stood on the page, with the heading above it and the words around it.
+  const tagLink = (e) => { try { const q = new URL(e.href).searchParams; return !q.has("id") && !/^\d*$/.test((e.textContent || "").trim()) && (q.has("tag") || (q.has("tags") && !/[ +]/.test(q.get("tags").trim()))); } catch (_) { return false; } };
   const RELATED = /related|recommend|similar|suggest|also (like|watch|read|search|ask)|more (like|from|videos)|up next|you (may|might)|discover|trending|popular|for you/i;
   function kindOf(hit, path) {
     const up = path.slice(path.indexOf(hit)).filter((n) => n.matches), inside = (sel) => up.find((n) => n.matches(sel)), u = new URL(location.href);
@@ -97,7 +99,7 @@
     const named = up.slice(0, 10).map((n) => [n.id, String(n.className && n.className.baseVal === undefined ? n.className : ""), n.getAttribute("aria-label")].join(" ")).join(" ");
     const search = /[?&](q|query|search|search_query|keyword|k)=/.test(u.search), link = !!hit.href;
     const kind = inside('[role="option"],[role="listbox"]') ? "suggestion under a text box"
-      : link && (hit.rel.split(" ").includes("tag") || /\/(tags?|categor(y|ies)|genres?|characters?|artists?|topics?|hashtag|series|actors?|people|studios?)\//i.test(hit.pathname || "") || /\btags?\b/i.test(String(hit.className))) ? "tag or category"
+      : link && (hit.rel.split(" ").includes("tag") || /\/(tags?|categor(y|ies)|genres?|characters?|artists?|topics?|hashtag|series|actors?|people|studios?)\//i.test(hit.pathname || "") || /\btags?\b/i.test(String(hit.className)) || tagLink(hit)) ? "tag or category"
       : yt && inside("#related,ytd-watch-next-secondary-results-renderer") ? "recommended beside a video"
       : yt && inside(".ytp-ce-element,.ytp-endscreen-content,.ytp-next-button,.ytp-autonav-endscreen") ? "recommended in the player"
       : yt && link && u.pathname === "/" ? "recommended on the home page"
@@ -106,7 +108,7 @@
       : link && search ? "search result"
       : link && inside("p,blockquote,[data-message-author-role]") ? "link in the text"
       : link ? "link on the page" : "button";
-    return { kind, under, around: one(card.innerText, 400) };
+    return { kind, under, around: one(card.innerText, 1200) };
   }
   // What was clicked: a link with its words and where it leads, or a button's name.
   let lastClick = "";
@@ -115,7 +117,7 @@
     const path = e.composedPath(), hit = path.find((n) => n.matches && n.matches("a[href],area[href]")) || path.find((n) => n.matches && n.matches('button,[role="button"],[role="link"],[role="tab"],[role="option"],[role="menuitem"],[type="submit"],summary'));
     if (!hit || /^dhriti-/.test(hit.id || "")) return;
     const pic = hit.querySelector && hit.querySelector("img[alt]"), url = /^https?:/.test(hit.href || "") ? hit.href : "";
-    const label = clean(hit.innerText || hit.getAttribute("aria-label") || hit.title || (pic && pic.alt) || hit.value || "").replace(/\s+/g, " ").slice(0, 300);
+    const label = clean(hit.innerText || hit.getAttribute("aria-label") || hit.title || (pic && pic.alt) || hit.value || "").replace(/\s+/g, " ").slice(0, 1500);
     const key = label + url + Math.floor(Date.now() / 700);
     if ((!label && !url) || key === lastClick) return;
     lastClick = key;
@@ -134,11 +136,12 @@
     let last = "", same = 0, told = "";
     const iv = setInterval(() => {
       if (!alive()) return clearInterval(iv);
-      const all = flat(document.body && document.body.innerText), i = all.lastIndexOf(mark), t = i < 0 ? "" : all.slice(i + flat(q).length).trim().slice(0, 20000);
-      same = t && t === last ? same + 1 : 0; last = t;
-      if (t.length > 40 && t !== told && (same >= 3 || Date.now() - t0 > 170000)) { told = t; post({ id, after: t }); }
-      if (same >= 12 || Date.now() - t0 > 180000) clearInterval(iv);
-    }, 1000);
+      const all = flat(document.body && document.body.innerText), i = all.lastIndexOf(mark), t = i < 0 ? "" : all.slice(i + flat(q).length).trim().slice(0, 40000);
+      const busy = !!document.querySelector('[data-testid="stop-button"],button[aria-label*="Stop" i],[aria-busy="true"][data-message-author-role],.result-streaming');      // it still thinks or writes
+      same = t && t === last && !busy ? same + 1 : 0; last = t;
+      if (t.length > 40 && t !== told && (same >= 2 || told.length * 1.5 < t.length && t.length > 400)) { told = t; post({ id, after: t }); }
+      if (same >= 45 || Date.now() - t0 > 1800000) clearInterval(iv);
+    }, 2000);
     addEventListener("pagehide", () => { if (last.length > 40 && last !== told) post({ id, after: last }); }, { once: true });
   }
 

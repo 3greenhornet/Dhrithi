@@ -614,8 +614,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             days, today = r.days(), _dt.date.today().isoformat()
             day = str(p.get("day") or "") or today
             from .browser_history import missed
+            from .ideas import ideas_on, say
+            got = ideas_on(r, day)
+            led = lambda x: [("" if x.get("hidden") else o["term"] + ": ") + say(o, x["at"]) for o in got.get(x["id"], [])][:12]
             rows = [x if not x["hidden"] else {**x, "blocked": blocked(x), "marked": marked(x), "text": "", "answer": "", "title": "", "url": "", "page": "", "place": "", "steps": [s for s in x["steps"] if s["what"] == "block"]} for x in r.day(day)]
-            return self._send(200, {"ok": True, "day": day, "days": sorted({*days, today}), "items": rows, "typed": self._typed_rows(r.typed_on(day)), "moves": self._move_rows(r.steps_on(day)), "history": len(r.history_on(day)), "missed": len(missed(r, day)), "score": r.score(), "on": lv.get("full_record", "on") == "on", "private": lv.get("record_private", "on") == "on"})
+            return self._send(200, {"ok": True, "day": day, "days": sorted({*days, today}), "items": rows, "typed": [{**x, "led": led(x)} for x in self._typed_rows(r.typed_on(day))], "moves": [{**x, "led": led(x)} for x in self._move_rows(r.steps_on(day))], "history": len(r.history_on(day)), "missed": len(missed(r, day)), "score": r.score(), "on": lv.get("full_record", "on") == "on", "private": lv.get("record_private", "on") == "on"})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
