@@ -3,6 +3,7 @@
 It starts empty and knows nobody. What it goes by, strongest first:
   a word of the person   set by hand, never overwritten
   a fact                 a click, or the words stood on a page that was open (dhriti/ideas.py)
+  one chat               messages of the same AI chat pull towards each other, without the minutes between them counting
   a weighing             every recent step is a candidate and "none of them" is one too; the shares add up to 1
   the world              only where the weighing is not clear: a name of one stands in the article about the other (dhriti/knowledge.py)
 
@@ -33,7 +34,7 @@ STATE, LEAD = 0.6, 0.25     # stated from this share on, and this far ahead of t
 TYPED = ("search", "ask", "chat")
 ASKS = re.compile(r"^\W*(who|what|whats|when|where|why|how|which|is|are|was|were|does|do|did|can|could|will|would|should|has|have|tell me|explain)\b|\?", re.I)
 # Set once on 112 steps whose origin a reader had named (scripts/replay_observer.py), the same for everybody; judged on 119 others.
-WEIGHTS: Dict[str, float] = {"none": 2.4, "seen": 3.0, "same": 4.0, "name": 3.0, "near": 6.0, "stands_out": 1.0, "quality": 0.3, "asks": 0.3, "before": 2.0, "minutes": -0.7, "surface": 0.2, "music": -2.0, "apart": -0.3}
+WEIGHTS: Dict[str, float] = {"none": 2.4, "seen": 3.0, "same": 4.0, "name": 3.0, "near": 6.0, "stands_out": 1.0, "quality": 0.3, "asks": 0.3, "before": 2.0, "minutes": -0.7, "surface": 0.2, "music": -2.0, "apart": -0.3, "chat": 3.5}
 
 
 def words(text: str) -> List[str]:
@@ -86,11 +87,12 @@ class Links:
     def compare(self, old: dict, new: dict, mean: float, place: int) -> dict:
         share, both = self.common(old, new)
         near = dot(old["vec"], new["vec"]) if old.get("vec") is not None and new.get("vec") is not None else None
-        mins = max(0.0, (new["at"] - old["last"]) / 60)
+        chat = bool(new.get("chat")) and new.get("chat") == old.get("chat")         # said in the same AI chat: time between does not part them
+        mins = 0.0 if chat else max(0.0, (new["at"] - old["last"]) / 60)
         f = {"seen": float(old["id"] in new.get("saw", ())), "same": float(old["text"].lower() == new["text"].lower()), "name": share,
              "near": max(0.0, near - 0.5) * 2 if near is not None else 0.0, "stands_out": max(0.0, near - mean) * 4 if near is not None else 0.0,
              "quality": min(2, len(set(old["q"]) & set(new["q"]))) / 2, "asks": float(bool(ASKS.search(new["text"])) and share > 0), "before": float(place == 0), "minutes": math.log1p(mins) * (1 - HOLDS * share),
-             "surface": float(old["surface"] == new["surface"]), "music": float((old["kind"] == "music") != (new["kind"] == "music")), "apart": float(mins > 30)}
+             "surface": float(old["surface"] == new["surface"]), "music": float((old["kind"] == "music") != (new["kind"] == "music")), "apart": float(mins > 30), "chat": float(chat)}
         return {"f": f, "words": both, "near": near}
 
     def candidates(self, s: dict) -> list:
@@ -233,6 +235,8 @@ class Links:
             return "offered", both
         if f["name"] >= 0.3:
             return "name", both
+        if f.get("chat"):
+            return "chat", both
         shared = [q for q in old["q"] if q in new["q"]]
         if shared and (m["near"] or 0) < 0.68:
             return "quality", shared[:2]
@@ -246,6 +250,8 @@ class Links:
             return "new" if now and s["at"] - now["last"] < 1800 else "start"
         if now is not None and parent["line"] != now["line"]:
             return "return"
+        if m["f"].get("chat") and ((m["near"] or 0) >= 0.5 or len(s["text"].split()) < 10):     # a short remark in a chat is about the chat
+            return "on"
         return "on" if m["f"]["name"] >= 0.3 or (m["near"] or 0) >= 0.62 or m["f"]["same"] else "jump"
 
     def take(self, s: dict) -> None:

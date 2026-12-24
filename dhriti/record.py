@@ -419,6 +419,15 @@ class Record:
     def forget(self, iid: str = "", private: bool = False, all_: bool = False) -> int:
         from .observer import Observer
         Observer(self.home).forget(private, all_, iid)           # its notebook holds the same words
+        if (self.home / "chats.sqlite3").exists():
+            from .chats import Chats
+            ch = Chats(self.home)
+            if private or all_:
+                ch.forget_private()
+            elif iid:
+                for x in self.run("SELECT text, entry FROM item WHERE id=? UNION SELECT text, '' FROM typed WHERE id=?", (iid, iid)):
+                    for u in ch.run("SELECT id FROM unit WHERE h=? OR id=?", (ch._h(x["text"]), x["entry"])):
+                        ch.drop(u["id"])
         where, args = ("1=1", ()) if all_ else ("private=1", ()) if private else ("id=?", (iid,))
         n = self.run(f"SELECT COUNT(*) AS n FROM item WHERE {where}", args)[0]["n"]
         self.run(f"DELETE FROM step WHERE item IN (SELECT id FROM item WHERE {where})", args)

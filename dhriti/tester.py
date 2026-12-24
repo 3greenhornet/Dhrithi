@@ -328,7 +328,7 @@ FEATURES = [
         "name": "AI chats kept for checking",
         "surface": "the page Chats",
         "what": "Testing stage: keeps each question with its answer (the first 6000 characters) on this laptop, with how it was read, why and what it was compared with, so you can check and correct it. "
-                "Answers never leave this laptop. Private windows, listed words and explicit text are not kept there (the full record has its own switches). Off = only the reading is kept, not the words.",
+                "Answers never leave this laptop. Private chats are included when \"Private windows in the full record\" is on; they are read on this laptop only. Listed words and explicit text are not shown there. Off = only the reading is kept, not the words.",
         "levels": ["off", "on"],
         "default": "off",
         "level_help": {"on": "Each chat, or all of them, can be deleted on the page Chats."},

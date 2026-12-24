@@ -38,7 +38,8 @@
   const PLACE = { "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "claude.ai": "Claude", "gemini.google.com": "Gemini", "chat.deepseek.com": "DeepSeek", "copilot.microsoft.com": "Copilot", "grok.com": "Grok", "www.meta.ai": "Meta AI", "chat.mistral.ai": "Mistral", "poe.com": "Poe", "duck.ai": "Duck.ai" }[host] || host;
   // A new chat gets its own address only after the first message: keep one key across that change.
   // Until then the key is its own: with the bare address every new chat became one and the same (2026-12-24).
-  const NEW = /^\/(new|app|chat)?$/, fresh = () => `${host}/new-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  // ChatGPT now gives a passing address (/c/local-...) before the real one: that is still the new chat (2026-12-25).
+  const NEW = /^\/(new|app|chat)?$|\/local-/, fresh = () => `${host}/new-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   let chatKey = NEW.test(thread()) ? fresh() : host + thread(), chatAt = thread(), wasKey = "";
   const chat = () => {
     const t = thread();
@@ -178,8 +179,10 @@
     // Judge the exchange, not the prompt: a short "I don't understand" is
     // on focus when the answer is about the goal. One reply never acts;
     // only several off-focus replies does (limit on the tester page).
-    const node = SITE.bot ? await waitReply(before) : null;
-    const reply = node ? (node.innerText || node.textContent || "").slice(0, 20000) : SITE.bot ? "" : await textAfter(text);
+    // Sites rename the parts of their pages (ChatGPT did): when the known mark is nowhere, what stands after the question counts.
+    const byText = SITE.bot ? new Promise((r) => setTimeout(() => r(!document.querySelector(SITE.bot)), 6000)) : Promise.resolve(true), wait = byText.then((lost) => (lost ? textAfter(text) : null));
+    const node = SITE.bot ? await Promise.race([waitReply(before), wait.then((t) => (t === null ? new Promise(() => {}) : null))]) : null;
+    const reply = node ? (node.innerText || node.textContent || "").slice(0, 20000) : (await wait) || "";
     keep(reply);
     if (lv === "off" && !watching) return;
     if (id) live({ phase: "checking", trail: kept });

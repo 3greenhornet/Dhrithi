@@ -10,6 +10,7 @@ from typing import Dict, List, Optional
 from urllib.parse import parse_qs, urlsplit
 
 from .record import PERSONAL, Record
+from .talks import WAIT, chat_of
 
 SAME = 43200            # the same thing within half a day is one step
 SKIP = re.compile(r"(^|\.)(accounts|mail|myaccount|myactivity|payments|pay)\.|(^|\.)localhost$|^127\.", re.I)
@@ -105,6 +106,13 @@ def steps(rec: Record, day: str = "") -> List[dict]:
             at_url[(x["private"], x["url"])] = s
         elif x["how"] == "clicked" and x["id"] not in of_row:
             of_row[x["id"]] = at_url.get((x["private"], x["came"] or x["url"]))
+    for s in out:                           # what was said in one chat belongs to one chat; a new one gets its address a little later
+        if s["kind"] in ("ask", "chat"):
+            k = chat_of(s["url"])
+            if k == "?":
+                h = (urlsplit(s["url"]).hostname or "").replace("www.", "", 1)
+                k = next((c for at, typed, x in rows if typed and bool(x["private"]) == s["private"] and 0 <= at - s["at"] <= WAIT and (c := chat_of(x["url"])) not in ("", "?") and c.startswith(h)), "")
+            s["chat"] = k
     # where the words stood before (dhriti/ideas.py worked it out from the pages themselves)
     if rec.run("SELECT 1 FROM sqlite_master WHERE name='idea'"):
         ids = {i: s for i, s in of_row.items() if s and s["kind"] in ("search", "ask")}

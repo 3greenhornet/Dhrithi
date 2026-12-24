@@ -550,7 +550,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .record import Record
                 Record(home).forget(Record(home).of(eid) or "none")
             from .chats import Chats
-            Chats(home).run("DELETE FROM unit WHERE id=?", (eid,))
+            Chats(home).drop(eid)
         elif path == "/api/focus/trail_clear":
             return {"cleared": tr.clear(str(payload.get("day", "")))}
         elif path == "/api/focus/trail_calm":
@@ -777,7 +777,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if any(not u["line"] for u in ch.units(conv)):       # the tab was closed before its last message was placed
                 try:
                     ch.here(conv)
-                    Trail(home, client).from_chat(ch.view(conv))
+                    if not ch.view(conv)["private"]:
+                        Trail(home, client).from_chat(ch.view(conv))
                 except SidecarUnavailable:
                     pass
             v = ch.view(conv)
@@ -820,7 +821,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .review import ParkingLotService
                 clean = self._chat_hidden(home, client)[1]
                 day = lambda t: _dt.date.fromtimestamp(t).isoformat() if t else ""
-                texts = [(u["q"], day(u["at"]), "asked in " + u["place"]) for u in Chats(home).run("SELECT u.q, u.at, c.place FROM unit u JOIN conv c ON c.id=u.conv WHERE u.q<>'' ORDER BY c.last, u.n")] if (home / "chats.sqlite3").exists() else []
+                texts = [(u["q"], day(u["at"]), "asked in " + u["place"]) for u in Chats(home).run("SELECT u.q, u.at, c.place FROM unit u JOIN conv c ON c.id=u.conv WHERE u.q<>'' AND c.private=0 ORDER BY c.last, u.n")] if (home / "chats.sqlite3").exists() else []
                 texts += [(r["question"] or "", str(r["created_at"] or "")[:10], "a parked thought") for r in ParkingLotService(self._main_db()).pending()]
                 texts += [(r.get("note") or "", day(r["at"]), "written about a goal") for r in MyDay(home).focus.finished()]
                 return self._send(200, {"ok": True, "found": bs.found(texts, clean)})

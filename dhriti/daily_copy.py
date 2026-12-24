@@ -43,6 +43,12 @@ def ensure(home, today: Optional[_dt.date] = None) -> Path:
                     a, b = sqlite3.connect(p.as_uri() + "?mode=ro", uri=True, timeout=20), sqlite3.connect(copy)
                     try:
                         a.backup(b)
+                        if p.name == "chats.sqlite3" and "private" in {r[1] for r in b.execute("PRAGMA table_info(conv)")}:      # private chats are in no copy
+                            for t in ("unit", "line", "reading"):
+                                b.execute(f"DELETE FROM {t} WHERE conv IN (SELECT id FROM conv WHERE private=1)")
+                            b.execute("DELETE FROM conv WHERE private=1")
+                            b.commit()
+                            b.execute("VACUUM")
                     finally:
                         a.close(); b.close()
                     z.write(copy, p.name)

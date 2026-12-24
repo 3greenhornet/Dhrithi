@@ -28,7 +28,7 @@ from .semantic import SidecarClient, SidecarUnavailable, from_blob, normalize, t
 from .steps import steps
 
 EVERY, SETTLE, PATIENCE = 120, 50, 900          # a step is read when its page has settled; without the model after 15 min
-COLS = "id, at, last, private, kind, surface, text, says, url, led, saw, self, vec, parent, share, sure, line, bridge, words, move, interest, hand, other"
+COLS = "id, at, last, private, kind, surface, text, says, url, led, saw, self, vec, parent, share, sure, line, bridge, words, move, interest, hand, other, chat"
 _lock = threading.RLock()
 _mind: dict = {}            # one mind per home, rebuilt from the notebook at the start
 
@@ -52,6 +52,8 @@ class Observer:
                           " parent TEXT, share REAL, sure TEXT, line TEXT, bridge TEXT, words TEXT, move TEXT, interest TEXT, hand TEXT)")
                 if "other" not in [x[1] for x in c.execute("PRAGMA table_info(step)")]:
                     c.execute("ALTER TABLE step ADD COLUMN other TEXT DEFAULT '[]'")
+                if "chat" not in {r[1] for r in c.execute("PRAGMA table_info(step)")}:
+                    c.execute("ALTER TABLE step ADD COLUMN chat TEXT DEFAULT ''")
                 c.execute("CREATE TABLE IF NOT EXISTS was (step TEXT, at REAL, parent TEXT, sure TEXT, bridge TEXT, by TEXT)")
                 c.execute("CREATE INDEX IF NOT EXISTS step_at ON step (at)")
                 c.execute("CREATE TABLE IF NOT EXISTS kept (id TEXT PRIMARY KEY, what TEXT, vec BLOB)")
@@ -163,9 +165,9 @@ class Observer:
             got = m["links"].read(s)
             full = {**m["links"].steps[s["id"]], "day": _day(s["at"])}
             iid = "" if s.get("self") else m["interests"].add(full, got)
-            self.run(f"INSERT OR REPLACE INTO step ({COLS}) VALUES ({','.join('?' * 23)})",
+            self.run(f"INSERT OR REPLACE INTO step ({COLS}) VALUES ({','.join('?' * 24)})",
                      (s["id"], s["at"], s.get("last") or s["at"], int(bool(s["private"])), s["kind"], s["surface"], s["text"], s.get("says", ""), "" if s["private"] else s.get("url", ""), s.get("led", ""), json.dumps(s.get("saw") or []),
-                      int(bool(s.get("self"))), to_blob(s["vec"]) if s.get("vec") else None, got["parent"], got["share"], got["sure"], got["line"], got["bridge"], json.dumps(got["words"], ensure_ascii=False), got["move"], iid, s.get("hand"), json.dumps(got.get("other") or [])))
+                      int(bool(s.get("self"))), to_blob(s["vec"]) if s.get("vec") else None, got["parent"], got["share"], got["sure"], got["line"], got["bridge"], json.dumps(got["words"], ensure_ascii=False), got["move"], iid, s.get("hand"), json.dumps(got.get("other") or []), s.get("chat", "")))
             if s["kind"] != "music":
                 for w, before, why in m["links"].explains(full, got["line"]):
                     self._joins(m, w, before, why, s["id"])
@@ -290,6 +292,22 @@ def _think(home, lv: dict, db) -> None:
         pass
 
 
+def _chats(home, lv: dict, db) -> None:
+    """The page Chats, kept in step with the raw log: whole chats with their answers (talks.py)."""
+    if db is None or lv.get("chat_record", "off") != "on":
+        return
+    from .intent import IntentService, reads_explicit
+    from .talks import follow
+    client = SidecarClient(home, timeout=40)
+    svc = IntentService(db, client, home=home)
+    def hidden(t, answer=False):
+        return svc.listed(t)["verdict"] == "block" or (not answer and reads_explicit(svc, normalize(client.embed([t[:1500]], kind="plain")[0]), True))
+    try:
+        follow(home, client, hidden, private=lv.get("record_private", "off") == "on")
+    except (SidecarUnavailable, OSError):
+        pass                                        # the local model is asleep: next time
+
+
 def start(home, db=None) -> None:
     def go():
         from .record import wanted
@@ -301,6 +319,8 @@ def start(home, db=None) -> None:
                 if wanted(lv, False) and lv.get("observer", "on") == "on":
                     Observer(home).tick()
                     _think(home, lv, db)
+                if wanted(lv, False):
+                    _chats(home, lv, db)
             except Exception as e:
                 print(f"observer: {type(e).__name__}", flush=True)
             time.sleep(EVERY)

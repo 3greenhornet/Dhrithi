@@ -35,7 +35,7 @@
     $("sum").textContent = !n ? "No chat recorded yet." : seen ? `You checked ${many(seen, "exchange", "exchanges")}: ${s.right} read right, ${s.wrong} read wrong.` : "Check how each exchange was read. Right, or move it to where it belongs.";
     const g = (list.left || [])[0]; if (g) $("sum").append(mk("small", { textContent: ` Groq answers ${g.of} requests a day on your key, ${g.left} were left ${when(g.at)}.` }));
     $("list").replaceChildren(...list.chats.map((c) => mk("button", { type: "button", aria: { current: String(c.id === id) }, onclick: () => { id = c.id; history.replaceState(null, "", "#" + id); load(); scrollTo(0, 0); } },
-      mk("b", { textContent: c.lines[0] || "Not read yet" }), mk("span", { className: "w", textContent: `${c.place}, ${many(c.count, "exchange", "exchanges")}${c.lines.length > 1 ? `, ${c.lines.length} subjects` : ""}, ${when(c.last)}` }))));
+      mk("b", { textContent: c.lines[0] || "Not read yet" }), mk("span", { className: "w", textContent: `${c.private ? "Private window, " : ""}${c.place}, ${many(c.count, "exchange", "exchanges")}${c.lines.length > 1 ? `, ${c.lines.length} subjects` : ""}, ${when(c.last)}` }))));
     $("power").textContent = list.on ? "Stop keeping the words of chats" : "Keep chats for checking";
     $("power").onclick = () => act("/api/tester/feature", { id: "chat_record", level: list.on ? "off" : "on" });
     $("wipe").hidden = !n; $("wipe").onclick = () => confirm("Delete every kept chat and how it was read? The daily copy keeps it for up to 7 days.") && act("/api/chats/forget", { all: true });
@@ -55,10 +55,13 @@
         box.append(mk("span", { className: "w", textContent: `${many(l.messages.length, "exchange", "exchanges")} (${spans(l.messages)})${by[l.up] ? `, grew out of ${by[l.up].name}` : ""}${l.hand ? ", named by you" : { high: "", medium: ", fairly sure", low: ", unsure" }[l.sure]}` }));
         return box;
       }),
-      mk("p", { className: "because" }, `${WHO[chat.reader] || ""}. `, quietly("Read again", (e) => act("/api/chats/read", { conv: id }, e.target)), " ", quietly("Delete this chat", () => confirm("Delete this chat and how it was read? The chat in " + chat.place + " itself stays.") && act("/api/chats/forget", { conv: id }))));
+      mk("p", { className: "because" }, `${WHO[chat.reader] || ""}. `, chat.private ? "Private: read on this laptop only, never sent." : quietly("Read again", (e) => act("/api/chats/read", { conv: id }, e.target)), " ", quietly("Delete this chat", () => confirm("Delete this chat and how it was read? The chat in " + chat.place + " itself stays.") && act("/api/chats/forget", { conv: id }))));
+    if (chat.said) head.append(mk("p", { textContent: chat.said }));
+    const kin = ((list.chats.find((c) => c.id === id) || {}).kin || []).map((k) => list.chats.find((c) => c.id === k)).filter(Boolean);
+    if (kin.length) head.append(mk("p", {}, "The same matter in other chats: ", ...kin.flatMap((c, i) => [i ? ", " : "", quietly(`${c.lines[0] || c.place} (${when(c.last)})`, () => { id = c.id; history.replaceState(null, "", "#" + id); load(); scrollTo(0, 0); })])));
     let before = 0;
     const xs = chat.units.map((u) => {
-      if (u.hidden) return mk("section", { className: "x", id: "u" + u.n }, mk("p", { className: "because", textContent: `${u.n}. Not kept: it holds a listed word or explicit text.` }));
+      if (u.hidden) return mk("section", { className: "x", id: "u" + u.n }, mk("p", { className: "because", textContent: `${u.n}. Words not shown: it holds a listed word or explicit text.${by[u.line] && L.length > 1 ? ` It belongs to ${by[u.line].name}.` : ""}` }));
       const l = by[u.line], turn = before && before !== u.line; before = u.line;
       const q = mk("blockquote", { className: open.has(u.id) ? "" : "cut", textContent: u.q || "The words were not kept." });
       const sel = mk("select", { aria: { label: `Exchange ${u.n} belongs to` }, onchange: (e) => { const v = e.target.value; e.target.blur(); if (v) act("/api/chats/move", { id: u.id, line: v === "new" ? 0 : +v }); } }, mk("option", { value: "", textContent: "Wrong, it belongs to" }),

@@ -13,8 +13,9 @@ Order of trust: corrected by hand > Groq > this laptop.
 
 Measured 2026-12-24 on 12 labelled chats (tests/chat_samples.py): the old reading by
 distance had 1 of 12 right, this laptop alone 4, Groq's reading 9. Judge changes there,
-not on one example. Private windows never get here; a listed word or explicit text
-leaves only a gap ("not kept").
+not on one example. Since 2026-12-25 the chats are kept in step with the raw log (talks.py, sync()), which has the answers and
+knows which messages are one chat. Private chats are included when `record_private` is on, marked `private`, and never read
+online. A listed word or explicit text is not shown; in a private chat such a message is still placed.
 """
 from __future__ import annotations
 
@@ -34,9 +35,11 @@ WINDOW = 14             # newest messages in one reading; older lines are repres
 COLLECT, QUIET = 3, 120
 KEEP_TEXT = 6000        # characters of a question or an answer
 NEAR, FAR, SHORT = 0.50, 0.45, 9        # this laptop's reading, tuned on the six DEV chats
+KIN = 0.85              # two whole chats this close are about the same matter
 BACK = 0.60             # a "new" line after an aside this close to an earlier one is a return to it
 _lock = threading.RLock()
 _vecs: Dict[str, tuple] = {}
+_synced: Dict[tuple, tuple] = {}     # what of a chat was already brought over
 _words: Dict[str, str] = {}         # questions of this run when their words are not kept
 
 
@@ -62,7 +65,8 @@ _RETURN = re.compile(r"^\W*(?:(?:ok|okay|so|and|but|anyway|anyways|now)[\s,.]+)*
 
 def own_words(text: str, n: int = 34) -> str:
     """A name in the operator's own words, in their order: leaving out a small word like "not" turns it around."""
-    text = " ".join(str(text or "").split())
+    text = re.sub(r"https?://\S+", "", str(text or ""))
+    text = " ".join(text.split())
     out = ""
     for w in (_LEAD.sub("", text) or text).split():
         if out and len(out) + len(w) + 1 > n:
@@ -99,10 +103,15 @@ class Chats:
             try:
                 c.row_factory = sqlite3.Row
                 c.execute("CREATE TABLE IF NOT EXISTS conv (id TEXT PRIMARY KEY, place TEXT, start REAL, last REAL, reader TEXT, note TEXT, upto INTEGER)")
+                if "private" not in {r[1] for r in c.execute("PRAGMA table_info(conv)")}:
+                    c.execute("ALTER TABLE conv ADD COLUMN private INTEGER DEFAULT 0")
+                    c.execute("ALTER TABLE conv ADD COLUMN said TEXT DEFAULT ''")
+                    c.execute("ALTER TABLE conv ADD COLUMN mid TEXT DEFAULT ''")
                 c.execute("CREATE TABLE IF NOT EXISTS unit (id TEXT PRIMARY KEY, conv TEXT, n INTEGER, at REAL, q TEXT, a TEXT, h TEXT, hidden INTEGER, line INTEGER,"
                           " about TEXT, why TEXT, reader TEXT, score REAL, seen TEXT, hand INTEGER, said TEXT)")
                 c.execute("CREATE TABLE IF NOT EXISTS line (conv TEXT, line INTEGER, name TEXT, aim TEXT, changed TEXT, up INTEGER, sure TEXT, hand INTEGER, PRIMARY KEY (conv, line))")
                 c.execute("CREATE TABLE IF NOT EXISTS reading (conv TEXT, at REAL, upto INTEGER, reader TEXT, lines TEXT)")
+                c.execute("CREATE TABLE IF NOT EXISTS gone (id TEXT PRIMARY KEY)")       # deleted here: not brought back from the raw log
                 c.execute("CREATE INDEX IF NOT EXISTS unit_conv ON unit (conv, n)")
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
                 c.commit()
@@ -123,7 +132,7 @@ class Chats:
         with _lock:
             have = self.units(conv)
             if not self.run("SELECT id FROM conv WHERE id=?", (conv,)):
-                self.run("INSERT INTO conv VALUES (?,?,?,?,?,?,?)", (conv, place, now, now, "", "", 0))
+                self.run("INSERT INTO conv (id, place, start, last, reader, note, upto) VALUES (?,?,?,?,?,?,?)", (conv, place, now, now, "", "", 0))
             known, n = {u["h"]: u for u in have}, max((u["n"] for u in have), default=0)
             old = [x for x in earlier or [] if isinstance(x, dict) and len(flat(x.get("q"))) >= 2][-60:]
             fresh = [x for x in old if self._h(x["q"]) not in known]
@@ -143,6 +152,76 @@ class Chats:
                     self._put(eid, conv, n + 1, now, q, "", keep, hidden)
                 self.run("UPDATE conv SET last=?, place=? WHERE id=?", (now, place, conv))
         return conv
+
+    def sync(self, c: dict, hidden=lambda t, answer=False: False) -> bool:
+        """One chat of the raw log (talks.gather): its messages, their order and answers are taken over; what was decided about them stays."""
+        from .wants import of, sum_up
+        conv, sig = conv_id(c["key"]), (len(c["units"]), sum(len(u["a"]) for u in c["units"]))
+        if _synced.get((str(self.path), conv)) == sig:
+            return False
+        gone = {r["id"] for r in self.run("SELECT id FROM gone")}
+        c = {**c, "units": [u for u in c["units"] if self._h(u["q"]) not in gone and conv + self._h(u["q"]) not in gone]}
+        if conv in gone or not c["units"]:
+            return False
+        by = {self._h(u["q"]): u for u in c["units"]}
+        with _lock:
+            now = c["units"][-1]["at"]
+            new = not self.run("SELECT id FROM conv WHERE id=?", (conv,))
+            if new:
+                self.run("INSERT INTO conv (id, place, start, last, reader, note, upto, private) VALUES (?,?,?,?,?,?,?,?)", (conv, c["place"], c["units"][0]["at"], now, "", "", 0, int(c["private"])))
+            for r in self.run("SELECT DISTINCT u.conv FROM unit u JOIN conv k ON k.id=u.conv WHERE u.conv<>? AND k.private=? AND u.h<>'' AND u.id IN (%s)" % ",".join("?" * len(c["units"])), (conv, int(c["private"]), *[u["entry"] for u in c["units"]])):
+                self._merge(r["conv"], conv)
+            for r in self.run("SELECT id FROM conv WHERE id<>? AND private=? AND place=? AND start BETWEEN ? AND ?", (conv, int(c["private"]), c["place"], c["units"][0]["at"] - 60, now + 86400)):
+                hs = {u["h"] for u in self.units(r["id"])}
+                if hs and hs <= set(by):            # a copy: the same chat opened again
+                    self._merge(r["id"], conv)
+            have = {u["h"]: u for u in self.units(conv) if u["h"]}
+            named = {u["id"] for u in self.units(conv)}
+            for h, x in by.items():
+                u = have.get(h)
+                if u:
+                    self.run("UPDATE unit SET at=? WHERE id=?", (x["at"], u["id"]))
+                    if len(x["a"]) > len(u["a"]) and not u["hidden"]:
+                        self._answer(u["id"], x["a"], hidden)
+                elif x["entry"] not in named:       # one the trail kept as hidden has no mark to know it by, only its id
+                    self._put(x["entry"] or hashlib.sha256(f"{conv}{h}".encode()).hexdigest()[:12], conv, 0, x["at"], x["q"], x["a"], True, (lambda t, answer=False: True) if x["hidden"] else hidden)
+            for h, x in by.items():                 # in a private chat what is not shown is still placed, on this laptop
+                uid = x["entry"] or hashlib.sha256(f"{conv}{h}".encode()).hexdigest()[:12]
+                if c["private"]:
+                    _words[uid] = x["q"]
+            us = sorted(self.units(conv), key=lambda u: (u["at"], u["n"]))
+            if [u["n"] for u in us] != list(range(1, len(us) + 1)):
+                self.run("UPDATE conv SET upto=0 WHERE id=?", (conv,))
+                for n, u in enumerate(us, 1):
+                    self.run("UPDATE unit SET n=? WHERE id=?", (n, u["id"]))
+            self.run("UPDATE conv SET start=?, last=MAX(last,?) WHERE id=?", (us[0]["at"], now, conv))
+        self.here(conv)
+        want = of(self.client, [u["q"] for u in c["units"]])
+        said = sum_up([{**u, "want": w} for u, w in zip(c["units"], want)])["said"]
+        vs = [_vecs[u["id"]][1] for u in self.units(conv) if u["id"] in _vecs]
+        if not vs:
+            vs = [normalize(v) for v in self.client.embed([f"{gist(u['q'], 500)} {u['a'][:700]}" for u in c["units"][:12]], kind="plain")]
+        mid = normalize([sum(x) / len(vs) for x in zip(*vs)])
+        self.run("UPDATE conv SET said=?, mid=? WHERE id=?", (said, json.dumps([round(x, 5) for x in mid]), conv))
+        _synced[(str(self.path), conv)] = sig
+        return True
+
+    def _merge(self, a: str, b: str) -> None:
+        """What was kept as a chat of its own is part of another one. Decisions by hand stay with their messages."""
+        top, have = max([0, *self.lines(b)]), {u["h"]: u for u in self.units(b) if u["h"]}
+        for u in self.units(a):
+            if u["h"] and u["h"] in have:
+                self.run("DELETE FROM unit WHERE id=?", (u["id"] if not u["hand"] else have[u["h"]]["id"],))
+        self.run("UPDATE unit SET conv=?, line=CASE WHEN line>0 THEN line+? ELSE 0 END WHERE conv=?", (b, top, a))
+        self.run("UPDATE line SET conv=?, line=line+? WHERE conv=?", (b, top, a))
+        self.run("DELETE FROM reading WHERE conv=?", (a,))
+        self.run("DELETE FROM conv WHERE id=?", (a,))
+        self.run("UPDATE conv SET upto=0 WHERE id=?", (b,))
+
+    def kin(self) -> Dict[str, List[str]]:
+        """Chats about the same matter: {id: [ids]}. Private ones only among themselves."""
+        cs = [(c["id"], c["private"], json.loads(c["mid"])) for c in self.run("SELECT id, private, mid FROM conv WHERE mid<>'' ORDER BY last DESC LIMIT 200")]
+        return {a: [b for b, q, w in cs if b != a and q == p and len(v) == len(w) and dot(v, w) >= KIN] for a, p, v in cs}
 
     def rekey(self, was: str, key: str) -> None:
         """A new chat got its address: what was kept under its first, own key belongs to it."""
@@ -183,7 +262,7 @@ class Chats:
     def due(self) -> str:
         """A chat worth a request now. A free Groq key has 100 a day, so exchanges are collected: read when three wait,
         or when the chat has been quiet for two minutes. Until then this laptop's reading stands."""
-        r = self.run("SELECT c.id, c.last, (SELECT COUNT(*) FROM unit u WHERE u.conv=c.id AND u.hidden=0 AND u.n>c.upto) AS new FROM conv c WHERE c.last>? ORDER BY c.last DESC", (self.now() - 12 * 3600,))
+        r = self.run("SELECT c.id, c.last, (SELECT COUNT(*) FROM unit u WHERE u.conv=c.id AND u.hidden=0 AND u.n>c.upto) AS new FROM conv c WHERE c.last>? AND c.private=0 ORDER BY c.last DESC", (self.now() - 12 * 3600,))
         return next((x["id"] for x in r if x["new"] >= COLLECT or (x["new"] and self.now() - x["last"] > QUIET)), "")
 
     def of(self, eid: str) -> str:
@@ -213,8 +292,8 @@ class Chats:
 
     def here(self, conv: str) -> None:
         """This laptop's reading of what has none yet: the closest exchange of each line."""
-        us = [u for u in self.units(conv) if not u["hidden"] and self.text(u)]
-        c = self.run("SELECT upto FROM conv WHERE id=?", (conv,))
+        c = self.run("SELECT upto, private FROM conv WHERE id=?", (conv,))
+        us = [u for u in self.units(conv) if self.text(u) and (not u["hidden"] or c and c[0]["private"])]
         for u in us:                # its own earlier guess, made before the answer was there, is made again
             if u["reader"] == "laptop" and not u["hand"] and u["n"] > (c[0]["upto"] if c else 0):
                 u["line"] = 0
@@ -251,13 +330,15 @@ class Chats:
         self.run("UPDATE unit SET line=?, about=?, why=?, reader=?, score=?, seen=? WHERE id=?", (u["line"], u["about"], u["why"], u["reader"], u["score"], u["seen"], u["id"]))
 
     def _name_here(self, conv: str) -> None:
-        have = self.lines(conv)
-        for u in self.units(conv):
+        have, us = self.lines(conv), self.units(conv)
+        for u in us:
             if u["line"] in have and have[u["line"]] and have[u["line"]]["sure"] == "low" and not have[u["line"]]["aim"] and not have[u["line"]]["hand"]:
                 have.pop(u["line"])         # named by this laptop: named again, the line may start elsewhere now
             if u["line"] and u["line"] not in have:
                 have[u["line"]] = {}
-                self.run("INSERT OR REPLACE INTO line VALUES (?,?,?,?,?,?,?,?)", (conv, u["line"], own_words(self.text(u)) or "No name yet", "", "", 0, "low", 0))
+                mine = [x for x in us if x["line"] == u["line"] and not x["hidden"]]
+                u = next((x for x in mine if len(self.text(x).split()) > 3), mine[0] if mine else u)
+                self.run("INSERT OR REPLACE INTO line VALUES (?,?,?,?,?,?,?,?)", (conv, u["line"], ("" if u["hidden"] else own_words(self.text(u))) or ("Words not shown" if u["hidden"] else "No name yet"), "", "", 0, "low", 0))
         for n in set(have) - {u["line"] for u in self.units(conv)}:
             self.run("DELETE FROM line WHERE conv=? AND line=? AND hand=0", (conv, n))
 
@@ -275,7 +356,7 @@ class Chats:
         self.here(conv)
         us = [u for u in self.units(conv) if not u["hidden"] and self.text(u)]
         c = self.run("SELECT * FROM conv WHERE id=?", (conv,))
-        if not us or not c or c[0]["upto"] >= us[-1]["n"]:
+        if not us or not c or c[0]["private"] or c[0]["upto"] >= us[-1]["n"]:       # a private chat is never read online
             return False
         shown = self.window(us)
         got = ask(ask_prompt([(u["n"], gist(self.text(u))) for u in shown]))
@@ -386,7 +467,18 @@ class Chats:
             raise ValueError("a name is needed")
         self.run("UPDATE line SET name=?, hand=1 WHERE conv=? AND line=?", (name, conv, line))
 
+    def drop(self, uid: str) -> None:
+        """One message, deleted by the person."""
+        for u in self.run("SELECT conv, h FROM unit WHERE id=?", (uid,)):
+            self.run("INSERT OR IGNORE INTO gone VALUES (?)", (u["conv"] + u["h"],))
+        self.run("DELETE FROM unit WHERE id=?", (uid,))
+
+    def forget_private(self) -> None:
+        for c in self.run("SELECT id FROM conv WHERE private=1"):
+            self.forget(c["id"])
+
     def forget(self, conv: str = "") -> int:
+        self.run("INSERT OR IGNORE INTO gone SELECT id FROM conv" + (" WHERE id=?" if conv else ""), (conv,) if conv else ())
         n = len(self.run("SELECT id FROM unit" + (" WHERE conv=?" if conv else ""), (conv,) if conv else ()))
         for t, k in (("unit", "conv"), ("line", "conv"), ("reading", "conv"), ("conv", "id")):
             self.run(f"DELETE FROM {t}" + (f" WHERE {k}=?" if conv else ""), (conv,) if conv else ())
@@ -408,15 +500,16 @@ class Chats:
             if key != last:
                 hist.append({"at": r["at"], "upto": r["upto"], "reader": r["reader"], "lines": now})
             last = key
-        return {**c[0], "count": len(us), "lines": [{**{k: l[k] for k in ("line", "name", "aim", "changed", "up", "sure", "hand")}, "messages": [u["n"] for u in us if u["line"] == n]} for n, l in sorted(lines.items(), key=lambda x: min([u["n"] for u in us if u["line"] == x[0]] or [0]))],
+        return {**{k: v for k, v in c[0].items() if k != "mid"}, "count": len(us), "lines": [{**{k: l[k] for k in ("line", "name", "aim", "changed", "up", "sure", "hand")}, "messages": [u["n"] for u in us if u["line"] == n]} for n, l in sorted(lines.items(), key=lambda x: min([u["n"] for u in us if u["line"] == x[0]] or [0]))],
                 "units": [{**{k: u[k] for k in ("id", "n", "at", "q", "a", "hidden", "line", "about", "why", "reader", "score", "hand", "said")}, "seen": json.loads(u["seen"])} for u in us], "history": hist[-30:]}
 
     def list(self, n: int = 60) -> List[dict]:
         out = []
+        kin = self.kin()
         for c in self.run("SELECT * FROM conv ORDER BY last DESC LIMIT ?", (n,)):
             us, lines = self.units(c["id"]), self.lines(c["id"])
             size = {k: sum(u["line"] == k for u in us) for k in lines}
-            out.append({"id": c["id"], "place": c["place"], "last": c["last"], "start": c["start"], "count": len(us), "reader": c["reader"], "lines": [lines[k]["name"] for k in sorted(size, key=lambda k: -size[k])]})
+            out.append({"id": c["id"], "place": c["place"], "last": c["last"], "start": c["start"], "count": len(us), "reader": c["reader"], "private": bool(c["private"]), "kin": kin.get(c["id"], []), "lines": [lines[k]["name"] for k in sorted(size, key=lambda k: -size[k])]})
         return out
 
     def score(self) -> dict:
