@@ -51,6 +51,11 @@ class Thoughts:
         """All versions of a line's sentence, the newest first."""
         return [{**r, "steps": json.loads(r["steps"]), "others": json.loads(r["others"])} for r in self.o.run("SELECT * FROM thought WHERE line=? ORDER BY at DESC, rowid DESC", (line,))]
 
+    def failed(self) -> str:
+        """Why the last request gave nothing, "" when a later one went through."""
+        r = self.o.run("SELECT name, at FROM mark WHERE name LIKE 'failed %' ORDER BY at DESC LIMIT 1")
+        return r[0]["name"][7:] if r and not self.o.run("SELECT 1 FROM mark WHERE name LIKE 'asked %' AND at>? LIMIT 1", (r[0]["at"],)) else ""
+
     def say(self, line: str, words: str) -> None:
         """The person's own words for it, or "" for "that is not it"."""
         if not self.o.run("SELECT 1 FROM step WHERE id=?", (line,)):

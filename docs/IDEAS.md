@@ -94,7 +94,7 @@ wins the exam on this kind of laptop. That keeps the idea alive when the tool ch
 | Qwen3-Embedding, Nomic, multilingual models | `test` 2 for mixed languages. The small multilingual one is worse on the 30 pairs |
 | Cross-encoder rerankers | the small one was tested: worse. The larger multilingual one (0.6 GB): `test` 2, low hopes, since it judges whether a text answers a question, not whether two things belong together |
 | Full-text search and rank fusion | `test` 2, for finding something from weeks ago |
-| Wikidata | `no` as a live service: it would learn each name looked up. `have` instead: an offline copy of the Simple English Wikipedia (`dhriti/knowledge.py`) |
+| Wikidata | `no` as a live service: it would learn each name looked up. `have` instead: an offline copy of the Simple English Wikipedia (`dhriti/knowledge.py`). The full English one was built and measured on 2026-12-25 (2 million articles, 5.3 GB): 13 of 30 unseen pairs against 11, one invented where the small one invents none, 3 to 5 times slower: `no` |
 | Training a model of our own | `no`: private text would end up inside a model |
 | Fitting weights by machine | tried 2026-12-24: 79% against 80% by hand. Again when there are 1000 free labels (section 6) |
 | Multiple hypothesis tracking (radar) | `do` 2 in small: keep the two or three best origins and decide when more is known |

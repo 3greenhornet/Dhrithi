@@ -127,6 +127,19 @@ class Observer:
         except SidecarUnavailable:
             return None
 
+    def reread(self, why: str) -> bool:
+        """Once after a change in how steps are read: everything noticed is read again from the record. Not when the person corrected something."""
+        if self.run("SELECT 1 FROM mark WHERE name=?", (f"reread {why}",)):
+            return False
+        self.run("INSERT OR REPLACE INTO mark VALUES (?,?)", (f"reread {why}", self.now()))
+        if self.run("SELECT 1 FROM step WHERE hand IS NOT NULL LIMIT 1") or self.run("SELECT 1 FROM thought WHERE by IN ('you','no') LIMIT 1") or self.run("SELECT 1 FROM kept LIMIT 1"):
+            return False
+        with _lock:
+            for t in ("step", "was", "thought"):
+                self.run(f"DELETE FROM {t}")
+            _mind.pop(str(self.path), None)
+        return True
+
     def tick(self) -> int:
         """Take in what is new. Says how many steps that were."""
         born, old = self.born(), self.now() - KEEP_DAYS * 86400
@@ -284,12 +297,20 @@ def _think(home, lv: dict, db) -> None:
     client = SidecarClient(home, timeout=20)
     svc, env = IntentService(db, client, home=home), FocusStore(home).day()["llm"]["env_file"]
     hidden = lambda t: svc.listed(t)["verdict"] == "block" or reads_explicit(svc, normalize(client.embed([t[:1500]], kind="plain")[0]), True)
+    o, why = Observer(home), ""
     try:
-        Thoughts(Observer(home)).think(lambda p: ask_whole(env, p, 25), hidden)
+        Thoughts(o).think(lambda p: ask_whole(env, p, 25), hidden)
     except Busy as b:
-        _wait["until"] = time.time() + min(b.wait, 300)
-    except (OSError, ValueError, LookupError, SidecarUnavailable):      # no net, no key, the local model asleep: later
-        pass
+        _wait["until"], why = time.time() + min(b.wait, 300), "Groq's limit is reached"
+    except SidecarUnavailable:
+        why = "the local model did not answer"
+    except LookupError:
+        why = "there is no Groq key"
+    except (OSError, ValueError) as e:              # no net, or an answer that cannot be read: later again, but never silently
+        why = f"Groq did not answer properly ({getattr(e, 'code', '') or type(e).__name__})"
+    if why:
+        o.run("DELETE FROM mark WHERE name LIKE 'failed %'")
+        o.run("INSERT OR REPLACE INTO mark VALUES (?,?)", (f"failed {why}", time.time()))
 
 
 def _chats(home, lv: dict, db) -> None:
@@ -317,6 +338,7 @@ def start(home, db=None) -> None:
             try:
                 lv = TesterStore(home).load()["features"]
                 if wanted(lv, False) and lv.get("observer", "on") == "on":
+                    Observer(home).reread("chats hold together")
                     Observer(home).tick()
                     _think(home, lv, db)
                 if wanted(lv, False):

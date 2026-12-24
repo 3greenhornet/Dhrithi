@@ -19,6 +19,22 @@ class TestThought(unittest.TestCase):
         self.answer = {"items": [{"line": 1, "rests_on": [1, 3], "seems": "Finding out how bees winter", "sure": "high", "others": ["starting a hive", "finding out how bees winter"]}]}
         self.go(st(0, "bee hive in winter"), st(1, "SECRET TITLE bee hive", kind="video", led="s0"), st(2, "honey from the bee hive in winter"))
 
+    def test_a_failure_is_told_until_a_later_request_goes_through(self):
+        self.assertEqual(self.th.failed(), "")
+        self.o.run("INSERT INTO mark VALUES ('failed there is no Groq key', ?)", (self.t,))
+        self.assertEqual(self.th.failed(), "there is no Groq key")
+        self.o.run("INSERT INTO mark VALUES ('asked later', ?)", (self.t + 60,))
+        self.assertEqual(self.th.failed(), "")
+
+    def test_reading_again_happens_once_and_never_over_a_correction(self):
+        self.o.run("UPDATE step SET hand='s0' WHERE id='s2'")
+        self.assertFalse(self.o.reread("a"))
+        self.assertEqual(len(self.o.run("SELECT id FROM step")), 3)
+        self.o.run("UPDATE step SET hand=NULL")
+        self.assertFalse(self.o.reread("a"))            # tried once already
+        self.assertTrue(self.o.reread("b"))
+        self.assertEqual(self.o.run("SELECT id FROM step"), [])
+
     def go(self, *ss):
         for s in ss:
             self.o._read(self.o.mind(), {"private": False, "says": "", "url": "", "saw": [], "led": "", **s})

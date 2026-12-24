@@ -686,7 +686,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
             lv = TesterStore(home).load()["features"]
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
-                                    "knows": o.knows(private), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "lines": lines, "interests": ints, "ways": o.ways(private)})
+                                    "knows": o.knows(private), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "lines": lines, "interests": ints, "ways": o.ways(private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
