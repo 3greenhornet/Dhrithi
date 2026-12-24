@@ -9,7 +9,7 @@
  * chrome.storage.local["dhriti_tester"]. If the daemon has never been
  * reached, the DEFAULTS below apply (keep in sync with dhriti/tester.py;
  * tests/test_tester_kit.py checks it). A local pause (popup switch) or a
- * paused master turns every feature off.
+ * paused master turns every feature off, except the ones that only watch.
  */
 (() => {
   "use strict";
@@ -37,7 +37,12 @@
     self_check: "on",
     evening_summary: "on",
     parked_return: "on",
+    springboard: "on",
+    screen_time: "on",
   };
+
+  // Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).
+  const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time"];
 
   let snapshot = null;
   const listeners = new Set();
@@ -102,7 +107,7 @@
     /** Effective level of one feature for this page right now. */
     async level(id) {
       const s = snapshot || await load();
-      if (s.paused) return "off";
+      if (s.paused && !THROUGH_PAUSE.includes(id)) return "off";
       return s.features[id] || DEFAULTS[id] || "off";
     },
 

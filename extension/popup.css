@@ -5,7 +5,7 @@
 :root { color-scheme: dark; --bg: #141726; --panel: #1d2236; --line: rgba(160, 167, 196, .2); --ink: #fff; --soft: #c9cee3; --mut: #a0a7c4; --acc: #b4a8fb; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; width: 340px; background: var(--bg); color: var(--ink); font: 14px/1.45 "Arvo", Georgia, serif; }
+body { margin: 0; width: 340px; max-width: 100%; box-sizing: border-box; background: var(--bg); color: var(--ink); font: 14px/1.45 "Arvo", Georgia, serif; }
 header, section, details, footer { padding: 14px 18px; border-top: 1px solid var(--line); }
 header { border-top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px; }
 h1 { font-size: 20px; margin: 0; }
@@ -20,12 +20,13 @@ li { display: flex; align-items: center; gap: 10px; min-height: 36px; }
 li > span, li > label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 label { display: flex; align-items: center; gap: 10px; cursor: pointer; } label input { accent-color: #6d5bd6; width: 17px; height: 17px; margin: 0; flex: none; }
 label b { font-weight: 400; display: block; }
+.sw { min-height: 40px; } .sw .sub { display: block; }
 .x { background: none; border: 0; color: var(--mut); padding: 6px; line-height: 1; } .x:hover { color: var(--ink); }
 input:not([type=checkbox]) { width: 100%; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
 input::placeholder { color: var(--mut); }
 .msg { color: #ffb4b4; font-size: 12.5px; margin-top: 6px; } .msg:empty { display: none; } .msg.ok { color: var(--soft); }
 .link { background: none; border: 0; padding: 0; color: var(--acc); } .link:hover { text-decoration: underline; }
-nav { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
+nav { display: grid; grid-template-columns: repeat(5, auto); border-top: 1px solid var(--line); }
 nav button { background: none; border: 0; border-left: 1px solid var(--line); padding: 10px 2px; color: var(--soft); font-size: 13px; } nav button:first-child { border-left: 0; } nav button:hover { background: var(--panel); color: var(--ink); }
 #trail { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; } #trail .branch { flex-basis: 100%; } #pics .branch { display: block; }
 .topic { color: var(--mut); font-size: 13px; } .topic.now { color: var(--ink); font-size: 14px; } .topic .on { color: #7fe0b3; } .topic .off { color: #ff9d9d; } .topic .unsure { color: #ffcf8a; }

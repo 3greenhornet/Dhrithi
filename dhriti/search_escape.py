@@ -85,6 +85,17 @@ class SearchEscapeDetector:
                 "oldest_unopened_days": oldest_days})
         return escapes
 
+    def note(self, query: str, host: str = "") -> bool:
+        """One search as it happens: only which saved subject it matches is kept, not the words.
+        The browser's event log no longer carries searches (2026-12-24), so detect() finds only old ones."""
+        category, count, oldest = self._join(" ".join(str(query or "").split())[:200])
+        if category is None:
+            return False
+        now = to_iso(self.clock.now_utc())
+        self.db.insert("search_escape", {"computed_at": now, "search_at": now, "search_query": f"a search about {category}", "search_host": host[:60],
+                                         "matched_category": category, "unopened_count": count, "oldest_unopened_days": oldest})
+        return True
+
     def _join(self, query: str):
         """Match the query to an unopened-item category via the
         classifier's keywords; return (category, unopened_count,

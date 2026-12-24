@@ -38,8 +38,10 @@ const TESTER_KEY = "dhriti_tester";
 const TESTER_DEFAULTS = {
   site_blocking: "watch", images_exile: "on", adult_query_filter: "watch",
   surface_suppression: "watch", search_escape: "watch", checklist_overlay: "on",
-  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on",
+  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on", springboard: "on", screen_time: "on",
 };
+// Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).
+const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time"];
 const NEVER_BLOCK_FALLBACK = ["chatgpt.com", "chat.openai.com", "claude.ai",
   "gemini.google.com", "chat.deepseek.com", "127.0.0.1", "localhost"];
 
@@ -55,7 +57,7 @@ async function getTester() {
 }
 
 function levelOf(t, id) {
-  if (t.paused) return "off";
+  if (t.paused && !THROUGH_PAUSE.includes(id)) return "off";
   return t.features[id] || TESTER_DEFAULTS[id] || "off";
 }
 
@@ -384,7 +386,7 @@ async function closeBlockedTabs(policy) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg && msg.type === "DAEMON_CALL" && (["/api/youtube/hop", "/api/intent/label"].includes(msg.path) || /^\/api\/focus\/[a-z_]+$/.test(msg.path || ""))) {
+  if (msg && msg.type === "DAEMON_CALL" && (["/api/youtube/hop", "/api/intent/label"].includes(msg.path) || /^\/api\/(focus\/[a-z_]+|screen\/resumed?)$/.test(msg.path || ""))) {
     (async () => {
       const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
       try {
@@ -399,6 +401,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg && (msg.type === "CHAT_CHECK" || msg.type === "CHAT_LABEL")) {
+    if (sender.tab && sender.tab.incognito) { sendResponse({ ok: false, error: "private window" }); return false; }      // no log of it
     // chat watcher: page -> daemon (loopback). Never blocks anything.
     (async () => {
       const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
@@ -1247,6 +1250,28 @@ async function focusPost(path, body) {
   const j = await r.json().catch(() => ({}));
   return r.ok ? j : { ok: false, error: daemonError(j.error, r.status) };
 }
+// Screen time (dhriti/screen_time.py): the daemon sees which window is in front, only the browser knows the tab.
+// A private window says no more than that it is private. In split mode it has a worker of its own.
+const BROWSER = ((navigator.userAgentData || {}).brands || []).map((b) => b.brand).join().replace(/.*(Brave|Edge|Google Chrome).*/, "$1");
+let tabTimer = 0;
+function reportTab() {
+  clearTimeout(tabTimer);
+  tabTimer = setTimeout(async () => {
+    try {
+      if (levelOf(await getTester(), "screen_time") !== "on") return;
+      const win = await chrome.windows.getLastFocused(), [tab] = win.focused ? await chrome.tabs.query({ active: true, windowId: win.id }) : [];
+      if (!tab) return;
+      await tabEntryReady;
+      const u = new URL(tab.url || "about:blank"), base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+      focusPost("/api/screen/tab", tab.incognito ? { private: true } : { browser: { Brave: "brave", Edge: "msedge", "Google Chrome": "chrome" }[BROWSER] || "", title: tab.title || "", sound: !!tab.audible,
+        site: u.origin === base ? "Dhriti" : /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, "") : "", entry: tabEntry.get(tab.id) || "" });
+    } catch (_) { /* the window closed meanwhile */ }
+  }, 250);
+}
+chrome.tabs.onActivated.addListener(reportTab);
+chrome.windows.onFocusChanged.addListener((id) => { if (id !== chrome.windows.WINDOW_ID_NONE) reportTab(); });
+chrome.tabs.onUpdated.addListener((id, c, tab) => { if (tab.active && (c.title || c.url || c.audible !== undefined)) reportTab(); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") reportTab(); });      // the daemon may have restarted
 // "Back to ..." needs the address: kept in memory by the browser, gone when it closes, never sent to the daemon.
 async function rememberPlace(id, url) {
   const { trail_urls: u = {} } = await chrome.storage.session.get("trail_urls");
@@ -1261,6 +1286,7 @@ const tabEntryReady = chrome.storage.session.get("trail_tabs").then(({ trail_tab
 function setTabEntry(tabId, id) {
   if (id) tabEntry.set(tabId, id); else tabEntry.delete(tabId);
   chrome.storage.session.set({ trail_tabs: Object.fromEntries(tabEntry) }).catch(() => {});
+  reportTab();
 }
 chrome.webNavigation.onCreatedNavigationTarget.addListener(async (d) => { await tabEntryReady; if (tabEntry.has(d.sourceTabId) && !tabEntry.has(d.tabId)) setTabEntry(d.tabId, tabEntry.get(d.sourceTabId)); });
 chrome.webNavigation.onCommitted.addListener((d) => {
@@ -1294,6 +1320,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg && msg.type === "TRAIL_PULL") { reply((sender.tab && trailNow.get(sender.tab.id)) || {}); return false; }
   if (!msg || msg.type !== "TRAIL_GO") return false;
   (async () => {
+    if (msg.page === "day") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" }); return reply({ ok: true }); }
     if (msg.page === "trail") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/trail" + (/^\d{4}-\d\d-\d\d$/.test(msg.day || "") ? "#" + msg.day : "") }); return reply({ ok: true }); }
     if (msg.page === "search") {     // a parked thought: look it up with the search engine this tab uses
       const at = { bing: "https://www.bing.com/search?q=", duckduckgo: "https://duckduckgo.com/?q=", brave: "https://search.brave.com/search?q=" }[(searchQueryOf((sender.tab || {}).url || "") || {}).engine] || "https://www.google.com/search?q=";
@@ -1320,7 +1347,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   lastFocusQuery.set(tabId, sq.q);
   const t = await getTester();
   const aiMode = sq.engine === "google" && /[?&]udm=50(&|$)/.test(url);
-  const lvl = levelOf(t, aiMode ? "chat_guard" : "focus_search"), pill = levelOf(t, "checklist_overlay") !== "off";
+  const lvl = levelOf(t, aiMode ? "chat_guard" : "focus_search"), pill = levelOf(t, "checklist_overlay") !== "off" && levelOf(t, "springboard") !== "off";
   if (lvl === "off" && !pill) return;
   const surface = aiMode ? "chat" : "search", key = "tab" + tabId, priv = !!tab.incognito;
   const st = { place: aiMode ? "Google AI" : ENGINE[sq.engine] + " search", query: sq.q };

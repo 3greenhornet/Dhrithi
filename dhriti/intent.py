@@ -214,6 +214,23 @@ def _knn(p, pool, k=3) -> float:
     return sum(sims) / len(sims) if sims else 0.0
 
 
+# Questions about building or wanting a block are not explicit. Only for what is said to an AI chat:
+# in the search check these examples would let through 9 more of 39 explicit test searches.
+ABOUT_BLOCKING = ["build a browser extension that blocks adult websites", "how to block explicit content on my laptop", "detect and blur explicit images in an app",
+                  "a parental control app that filters adult sites", "how to stop watching adult content", "false positives in a content filter for explicit words"]
+
+
+def reads_explicit(svc, vec, chat: bool = False) -> bool:
+    """The local model's guess, for what may stand in the trail and in screen time. No online question."""
+    seeds, own = svc._seeds(), svc._labels()
+    ok = own["ok"] + seeds["ok"]
+    if chat:
+        if "about" not in _seed_cache:
+            _seed_cache["about"] = [normalize(v) for v in svc.client.embed(ABOUT_BLOCKING, kind="plain")]
+        ok = ok + _seed_cache["about"]
+    return _knn(vec, own["bad"] + seeds["bad"]) - _knn(vec, ok) > DEFAULT_MARGIN
+
+
 class IntentService:
     def __init__(self, db, client: SidecarClient, ledger=None, home=None):
         self.db, self.client, self.ledger, self.home = db, client, ledger, home

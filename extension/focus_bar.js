@@ -27,7 +27,7 @@
   });
   const call = (path, body) => send({ type: "DAEMON_CALL", path, body: body || {} });
 
-  let host, root, day = null, open = false, trail = null, now = null, timer = null, sticky = false, pos = { right: 14, bottom: 14 };
+  let host, root, day = null, open = false, trail = null, now = null, timer = null, sticky = false, watching = true, pos = { right: 14, bottom: 14 };
   const $ = (q) => root.querySelector(q);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -92,6 +92,7 @@
         background:#141726;border:1px solid #4a4478;border-radius:14px;padding:14px 18px;font:14px/1.45 system-ui,sans-serif;color:#fff;box-shadow:0 8px 26px rgba(0,0,0,.38)}
       .card{max-width:560px;width:100%}.pt{font-size:23px;line-height:1.3;margin-bottom:8px}.banner .pt{font-size:16px;margin-bottom:3px}.why{color:#c9cee3}
       .way{display:flex;flex-wrap:wrap;align-items:center;margin:16px 0 4px}.banner .way{display:none}
+      .sw{display:flex;gap:10px;align-items:center;margin-bottom:13px;color:#c9cee3}.sw .b{flex:none}.sw .b[aria-checked=true]{background:#b4a8fb;border-color:#b4a8fb;color:#141726}
       .row{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}.banner .row{margin-top:10px}.row+.row{border-top:1px solid #2b3050;padding-top:16px}.banner .row+.row{border:0;padding:0}
       .row button{background:#262c47;border:1px solid #3b4060;border-radius:999px;padding:7px 17px;font-size:14px}.row button:hover{border-color:#b4a8fb}.row button:disabled{opacity:.55}
       .row button.main{background:#fff;border-color:#fff;color:#141726}
@@ -99,12 +100,13 @@
     </style><div class="pill">
       <div class="fold more"><div><div class="pad">
         <div class="check"></div>
+        <div class="sw"><button type="button" class="b watch" role="switch"></button><span class="swt"></span></div>
         <div class="branch"></div>
         <h4>Goals today</h4><ul></ul><input class="goal" placeholder="Add a goal, then Enter" aria-label="Add a goal for today" maxlength="200">
         <h4>Park a thought</h4><input class="park" placeholder="Write it down for later, then Enter" aria-label="Park a thought for later" maxlength="200">
         <div class="msg" role="status"></div>
         <div class="fix"></div>
-        <div class="foot"><span class="yt"></span><button type="button" class="link">Today's trail</button></div>
+        <div class="foot"><span class="yt"></span><span><button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Your day</button></span></div>
       </div></div></div>
       <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="guess"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
       <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
@@ -143,7 +145,12 @@
       const text = e.target.value.trim();
       if (e.key === "Enter" && text && await park(text)) e.target.value = "";
     });
-    $(".link").onclick = () => send({ type: "TRAIL_GO", page: "trail" });
+    $(".trailp").onclick = () => send({ type: "TRAIL_GO", page: "trail" });
+    $(".dayp").onclick = () => send({ type: "TRAIL_GO", page: "day" });
+    $(".watch").onclick = async () => {      // the one switch for all of it; blocking is not touched
+      const to = watching ? "off" : "on", r = await send({ type: "TESTER_SET", id: "springboard", level: to });
+      say(r.ok ? "" : "Not saved: Dhriti's background program is not running."); refresh();
+    };
     document.documentElement.appendChild(host);
     dock();
   }
@@ -186,6 +193,8 @@
   function render() {
     ensure();
     const goals = (day && day.goals) || [], all = goalList(), t = latest();
+    $(".watch").textContent = "Springboard watch: " + (watching ? "on" : "off"); $(".watch").setAttribute("aria-checked", String(watching));
+    $(".swt").textContent = watching ? "" : "Searches, chats and videos are not followed.";
     $(".pill").classList.toggle("ok", !!(day && day.ok && all.length && !(day.check || []).length));
     $(".pill").classList.toggle("busy", busy());
     $(".lbl").textContent = !day ? "Focus" : !day.ok ? "Dhriti is not answering" : all.length ? "Focus: " + all[0] + (all.length > 1 ? `  +${all.length - 1}` : "") : "No goal today";
@@ -269,6 +278,14 @@
         return notice("Daily check", broken.map((x) => x.name).join(", ") + (broken.length > 1 ? " do not work" : ": not working"), broken.map((x) => x.say[0].toUpperCase() + x.say.slice(1)).join(". ") + ".", [...checkAgain().childNodes, shut("Close")]);
       }
     }
+    if (free() && !(chrome.extension && chrome.extension.inIncognitoContext) && self.__dhriti && await self.__dhriti.level("screen_time") !== "off") {
+      const r = await call("/api/screen/resume", {}), b = r.ok && r.resume;
+      if (b && free()) {
+        await call("/api/screen/resumed", { id: b.id });
+        return notice("Before the break", b.name, `${long(b.secs)}${b.where !== b.name ? " in " + b.where : ""}. The break was ${long(b.gap)}.`,
+          [...(b.entry ? [btn("Open it", (e) => goTo(b.entry, e.target), "b")] : []), btn("Your day", () => { send({ type: "TRAIL_GO", page: "day" }); sticky = false; lower(0); }, "b"), shut("Close")], 30000);
+      }
+    }
     if (trail && trail.evening && free() && !(location.hostname === "127.0.0.1" && location.pathname === "/trail")) {     // that page shows it already
       const r = await call("/api/focus/trail_evening", {}), s = r.ok && r.short;
       trail.evening = false;
@@ -297,7 +314,10 @@
   function sentence(t) {
     const r = trail.recent, prev = r[r.length - 2], h = here(), from = h && h.path[h.path.length - 2];
     const how = from && h.link && !/^(same subject|clicked from there|same chat|again)$/.test(h.link) ? ` (${h.link})` : "";
-    const a = h && h.link === "same chat" ? "Same chat, same subject." : from ? (h.sure === "maybe" ? "Maybe came from " : h.sure === "fact" ? "Opened from " : "Came from ") + from.name + how + "."
+    const k = trail.talk, n = k && (k.turns > 1 ? `the last ${k.turns} answers` : "the answer before");
+    const a = k ? (k.rel === "on" ? `Compared with ${n}: the same subject${k.about ? `, ${k.about}` : ""}.` : k.rel === "back" ? `Back to where this chat began${k.began ? `, ${k.began}` : ""}.`
+        : `${n[0].toUpperCase() + n.slice(1)} ${k.turns > 1 ? "were" : "was"} about ${k.about || "something else"}. This is another subject.`)
+      : h && h.link === "same chat" ? "Same chat, same subject." : from ? (h.sure === "maybe" ? "Maybe came from " : h.sure === "fact" ? "Opened from " : "Came from ") + from.name + how + "."
         + (h.steps > 1 ? ` ${h.steps} changes of subject since ${h.path[0].name}.` : "")
       : t.mark === "on" ? "" : { back: `Back to ${t.name}.`, same: "Same topic as before.", close: `Close to ${prev ? prev.name : "the last one"}.`, jump: prev ? `Not connected to ${prev.name}.` : "" }[t.step] || "";
     const b = t.mark === "on" ? `Fits "${t.goal || goalList()[0] || "your goal"}".` : t.mark === "off" ? `Not about "${goalList()[0] || "your goals"}"${goalList().length > 1 ? " or your other goals" : ""}.`
@@ -324,15 +344,15 @@
     live({ ...st, phase: "done", trail: r.ok ? { ...r, linking: false } : { ...st.trail, linking: false } });
   }
   async function live(st) {
-    if (self.__dhriti && await self.__dhriti.level("checklist_overlay") === "off") return;
+    if (self.__dhriti && (await self.__dhriti.level("checklist_overlay") === "off" || await self.__dhriti.level("springboard") === "off")) return;
     ensure();
     if (st.phase === "done" && !st.error && st.trail && st.trail.linking) { st = { ...st, phase: "linking" }; findLinks(st); }
     now = { at: Date.now(), ...st };
-    if (st.trail && st.trail.recent) trail = { recent: st.trail.recent, run: st.trail.run, here: st.trail.here, back: st.trail.back, evening: st.trail.evening };
+    if (st.trail && st.trail.recent) trail = { recent: st.trail.recent, run: st.trail.run, here: st.trail.here, talk: st.trail.talk, back: st.trail.back, evening: st.trail.evening };
     if (!day) day = await call("/api/focus/get", {});
     const t = latest(), fresh = st.phase === "reading", items = steps(fresh), h = here();
     const kind = /search$/.test(st.place || "") ? "search" : /video$/.test(st.place || "") ? "video" : "message";
-    $(".place").textContent = st.place + (st.error ? "" : { reading: `: reading your ${kind}`, answer: ": waiting for the full answer", checking: goalList().length ? ": comparing with your goals" : ": comparing", linking: ": looking for what led here" }[st.phase] || "");
+    $(".place").textContent = st.place + (st.error ? "" : { reading: `: reading your ${kind}` + (st.turns ? st.turns > 1 ? ` and the last ${st.turns} answers` : " and the answer before it" : ""), answer: ": waiting for the full answer", checking: goalList().length ? ": comparing with your goals" : ": comparing", linking: ": looking for what led here" }[st.phase] || "");
     const track = $(".track"); track.replaceChildren();
     items.forEach((e, i) => {
       if (i) track.append(line(e.step));
@@ -377,8 +397,10 @@
     if (lv === "off" || !(chrome.runtime && chrome.runtime.id)) { if (host) host.remove(); host = null; root = null; return; }   // switched off, or orphaned after an extension reload
     day = await call("/api/focus/get", {});
     if (!day || !day.ok) { await new Promise((r) => setTimeout(r, 2500)); day = await call("/api/focus/get", {}); }
-    const s = await call("/api/focus/trail", {});
-    if (s.ok && !busy()) trail = { recent: s.recent, run: s.run, here: s.here, back: s.back, evening: s.evening };
+    watching = !self.__dhriti || await self.__dhriti.level("springboard") !== "off";
+    const s = watching ? await call("/api/focus/trail", {}) : {};
+    if (!watching) trail = now = null;
+    if (s.ok && !busy()) trail = { recent: s.recent, run: s.run, here: s.here, talk: s.talk, back: s.back, evening: s.evening };
     render();
     if (s.ok && s.linking && !busy() && !document.hidden) {     // Groq's limit was reached earlier: try again, quietly
       const r = await call("/api/focus/trail_link", {});

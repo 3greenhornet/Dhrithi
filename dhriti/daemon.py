@@ -29,6 +29,7 @@ import json
 import os
 import signal
 import socket
+import threading
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -435,6 +436,10 @@ class Daemon:
         signal.signal(signal.SIGTERM, self._handle_signal)
         signal.signal(signal.SIGINT, self._handle_signal)
         self._publish()
+        self._ended = threading.Event()
+        if max_ticks is None:
+            from . import screen_time
+            screen_time.start(self.home, self.db, self._ended, quiet=self._quiet_hour_active)
         ticks = 0
         try:
             while not self._stop:
@@ -452,6 +457,8 @@ class Daemon:
         self._stop = True
 
     def _shutdown(self):
+        if getattr(self, "_ended", None):
+            self._ended.set()
         self.ledger.record("daemon_stopping", observed={
             "clean": True})
         day = self.days.get(self._local_today())

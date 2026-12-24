@@ -25,7 +25,7 @@ from pathlib import Path
 NAMES = {
     "list": "Your block list", "address": "Listed words in addresses", "images": "Image search block", "private": "Private windows", "words": "Listed words in searches",
     "model": "Local model", "search": "Search check", "pictures": "Picture check", "trail": "Trail", "data": "Saved data",
-    "online": "Groq connection", "guard": "Windows lock",
+    "backup": "Copy of your data", "screen": "Screen time", "online": "Groq connection", "guard": "Windows lock",
 }
 FROM_BROWSER = ("list", "address", "images", "private")
 AGAIN, LATER = 180, 3600        # seconds to the next try: after the first failure, after that
@@ -230,6 +230,30 @@ class SelfCheck:
                 c.close()
             n += 1
         return f"{n} files are intact"
+
+    def _backup(self) -> str:
+        import zipfile
+        from .daily_copy import KEEP, copies, ensure
+        try:
+            p = ensure(self.home)
+            with zipfile.ZipFile(p) as z:
+                if z.testzip() or not z.namelist():
+                    raise Broken("today's copy of your data is damaged")
+        except (OSError, sqlite3.Error, zipfile.BadZipFile) as x:
+            raise Broken(f"your data could not be copied ({type(x).__name__})")
+        return f"today's copy is made, {len(copies(self.home))} of the last {KEEP} days kept"
+
+    def _screen(self) -> str:
+        from .screen_time import Windows
+        if self._level("screen_time") != "on":
+            raise Skip("switched off")
+        if os.name != "nt":
+            raise Skip("only on Windows")
+        w = Windows()
+        if w.idle() < 0:
+            raise Broken("the time without a key or mouse cannot be read")
+        w.front()
+        return "the window in front can be read"
 
     def _online(self) -> str:
         from .focus import DEFAULT_ENV_FILE, FocusStore, _env_keys, open_online

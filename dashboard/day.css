@@ -1,0 +1,19 @@
+/* Your day: on top of trail.css. One subject at a time is lit in the ribbon, so no colour has to be looked up. */
+main { max-width:900px; }
+section { margin-bottom:34px; } section > h2 { margin-bottom:10px; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:34px; }
+.strip { position:relative; height:46px; background:var(--panel); border-radius:10px; overflow:hidden; }
+.strip i { position:absolute; top:0; bottom:0; min-width:2px; background:var(--rail); }
+.strip i.lit { background:var(--acc); }
+.hours { position:relative; height:22px; color:var(--mut); font-size:12.5px; font-variant-numeric:tabular-nums; } .hours span { position:absolute; top:4px; transform:translateX(-50%); }
+.lit-name { margin:0 0 8px; color:var(--soft); font-size:14.5px; } .lit-name b { color:var(--acc); }
+.item { position:relative; } .item > button:first-child { display:block; width:100%; text-align:left; background:none; border:0; border-radius:8px; padding:7px 10px; margin-left:-10px; }
+.item > button:first-child:hover, .item > button[aria-pressed=true] { background:var(--panel); }
+.item .t { display:flex; justify-content:space-between; gap:12px; margin-bottom:5px; } .item .t span:first-child { overflow-wrap:anywhere; }
+.item .rl i { background:var(--rail); } .item > button[aria-pressed=true] .rl i { background:var(--acc); }
+.item .not { position:absolute; right:92px; top:9px; opacity:0; background:var(--panel); padding:0 6px; } .item:hover .not, .item .not:focus-visible { opacity:1; }
+.b { display:grid; grid-template-columns:52px minmax(0,1fr) 84px; gap:0 16px; padding:8px 0; border-top:1px solid var(--line); align-items:baseline; } .b:first-child { border-top:0; }
+.b .at { padding:0; } .b p { margin:0; color:var(--mut); font-size:14px; overflow-wrap:anywhere; } .b .w { text-align:right; }
+.fact { margin:0; padding:9px 0; border-top:1px solid var(--line); } .fact:first-child { border-top:0; } .fact small { display:block; color:var(--mut); font-size:13.5px; }
+@media (hover:none) { .item .not { opacity:1; } }
+@media (max-width:620px) { .two { grid-template-columns:1fr; gap:0; } .b { grid-template-columns:44px minmax(0,1fr) auto; gap:0 10px; } }

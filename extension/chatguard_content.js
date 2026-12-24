@@ -86,6 +86,24 @@
     n.parentNode.insertBefore(card, n);
   }
 
+  // ------------------------------------------------ the chat so far
+  // The first exchange and the last four as they stand on the page, without the question just sent.
+  // They go to the daemon on this laptop, are compared there and dropped (dhriti/chat_context.py).
+  function talk(text) {
+    const all = [...document.querySelectorAll([SITE.user, SITE.bot].filter(Boolean).join(",") || "x-none")].filter((n) => !SITE.bot || !(n.parentElement && n.parentElement.closest(SITE.bot)));
+    const mine = (n) => !!SITE.user && n.matches(SITE.user), asked = all.some(mine), pairs = [];
+    for (const n of all) {
+      if (mine(n)) pairs.push({ q: n, a: [] });
+      else if (asked && pairs.length) pairs[pairs.length - 1].a.push(n);
+      else if (!asked) pairs.push({ q: null, a: [n] });        // a site whose questions cannot be told apart: the answers alone
+    }
+    const flat = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max), now = flat(text, 80);
+    const read = (p) => ({ q: p.q ? flat(p.q.textContent, 300) : "", a: flat(p.a.map((n) => n.textContent).join(" "), 700) });
+    const is = (p) => p && p.q && (flat(p.q.innerText || p.q.textContent, 400).includes(now) || !p.a.length);
+    if (is(pairs[pairs.length - 1])) pairs.pop();
+    return { first: pairs.length ? read(pairs[0]) : null, last: pairs.slice(-4).map(read) };
+  }
+
   // -------------------------------------------------- detect prompts sent
   const recent = new Map();
   async function onPrompt(text) {
@@ -95,16 +113,17 @@
     const key = text.slice(0, 200);
     if (recent.has(key) && Date.now() - recent.get(key) < 15000) return;
     recent.set(key, Date.now());
-    const lv = await level();
-    if (lv === "off") return;
+    const lv = await level(), watching = !!window.__dhritiFocus && !!self.__dhriti && await self.__dhriti.level("springboard") !== "off" && await self.__dhriti.level("checklist_overlay") !== "off";
+    if (lv === "off" && !watching) return;
     const before = lastBot(), tkey = chat(), F = window.__dhritiFocus;
     const live = (x) => { if (F) F.live({ place: PLACE, query: text, ...x }); };
     const daemon = (path, body) => new Promise((r) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path, body }, (a) => { void chrome.runtime.lastError; r(a || { ok: false, error: "no reply" }); }));
-    ask("CHAT_CHECK", { prompt: text, host, thread: thread() });   // counts for the dashboard
+    if (lv !== "off") ask("CHAT_CHECK", { prompt: text, host, thread: thread() });   // counts for the dashboard
     let id = "", kept = null;
-    if (F && (!self.__dhriti || await self.__dhriti.level("checklist_overlay") !== "off")) {
-      live({ phase: "reading" });
-      kept = await daemon("/api/focus/trail_add", { text, surface: "chat", place: PLACE, key: tkey });
+    if (watching) {
+      const context = talk(text);
+      live({ phase: "reading", turns: context.last.length });
+      kept = await daemon("/api/focus/trail_add", { text, surface: "chat", place: PLACE, key: tkey, context });
       id = kept.entry ? kept.entry.id : "";
       live(!kept.ok ? { phase: "done", error: kept.error } : kept.hidden ? { phase: "done", hidden: true } : { phase: "answer", trail: kept });
     }
@@ -114,10 +133,10 @@
     const node = await waitReply(before);
     const reply = node ? (node.innerText || node.textContent || "").slice(0, 6000) : "";
     if (id) live({ phase: "checking", trail: kept });
-    const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: "chat", key: tkey, trail_id: id, reply: id ? reply : "" });
+    const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: lv === "off" ? "trail" : "chat", key: tkey, trail_id: id, reply: id ? reply : "" });
     if (id) live(j.ok ? { phase: "done", trail: j.trail, quiet: j.action === "remind" || j.granted }
       : { phase: "done", error: j.error, trail: await daemon("/api/focus/trail_none", { id }) });
-    if (!j || !j.ok || j.action !== "remind") return;
+    if (lv === "off" || !j || !j.ok || j.action !== "remind") return;
     if (lv === "on" && node) fold(node, j);
     if (F) F.prompt({ mode: "banner", surface: "chat", title: `${j.tracker.off_in_a_row} answers in a row, not about your goals`,
       why: "The chat is not blocked.", onFocusHash: j.text_sha256, grantMinutes: 20, backLabel: "Dismiss" });

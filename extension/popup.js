@@ -25,7 +25,7 @@
   // ------------------------------------------------------------- on / paused
   function power(paused) {
     $("power").textContent = paused ? "Dhriti is paused" : "Dhriti is on";
-    $("power-note").textContent = "Your locked list (sites and words) and image search stay blocked. Blur, page checks and focus are off.";
+    $("power-note").textContent = "Your locked list (sites and words) and image search stay blocked. Blur, page checks and focus limits are off. Watching goes on.";
     $("power-note").hidden = !paused;
     $("power-btn").textContent = paused ? "Turn on" : "Pause";
     $("power-btn").classList.toggle("go", paused);
@@ -51,7 +51,20 @@
     const text = $("goal").value.trim(); if (!text) return;
     try { await goals(await api("/api/focus/add", { text, source: "popup" })); $("goal").value = ""; } catch (err) { say("goal-msg", "Not added. " + why(err)); }
   });
-  for (const [id, path] of [["go-dash", "/dashboard"], ["go-trail", "/trail"], ["go-videos", "/vidura"], ["go-settings", "/tester"]]) $(id).addEventListener("click", () => show(BASE + path));
+  for (const [id, path] of [["go-dash", "/dashboard"], ["go-day", "/day"], ["go-trail", "/trail"], ["go-videos", "/vidura"], ["go-settings", "/tester"]]) $(id).addEventListener("click", () => show(BASE + path));
+
+  // ------------------------------------------------- the two that only watch
+  async function watching() {
+    let st; try { st = await api("/api/tester/state"); } catch (e) { return say("sw-msg", why(e)); }
+    for (const id of ["springboard", "screen_time"]) {
+      const box = $("sw-" + id); box.checked = st.settings.features[id] === "on";
+      box.onchange = async () => { const r = await ask({ type: "TESTER_SET", id, level: box.checked ? "on" : "off" }); say("sw-msg", r.ok ? "" : "Not saved: Dhriti's background program is not running."); if (!r.ok) box.checked = !box.checked; trail(); };
+    }
+    try {
+      const d = await api("/api/screen/day", {}), m = Math.round(d.secs / 60);
+      if (d.on && m) $("screen-now").textContent = `today ${m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`}` + (d.topics[0] ? `, most on ${d.topics[0].name}` : "");
+    } catch (_) {}
+  }
 
   // -------------------------------------------------------- where you are
   const MARK = { on: ["✓", "fits a goal"], off: ["✕", "not about your goals"], unsure: ["?", "not clear if it fits"] };
@@ -194,6 +207,6 @@
     health("Everything is working");
   }
 
-  loadPower(); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); pictures(); check(false);
+  loadPower(); watching(); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); pictures(); check(false);
   setInterval(loadSites, 15000);
 })();

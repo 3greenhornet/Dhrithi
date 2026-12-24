@@ -34,6 +34,7 @@ import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from .chat_context import read
 from .semantic import SidecarClient, dot, normalize
 from .trail_links import Busy, prompt, scrub, tidy
 from .trail_topics import TOPICS, related
@@ -157,9 +158,10 @@ class Trail:
 
     # ----------------------------------------------------------- writing
     def add(self, text: str, surface: str, place: str = "", key: str = "", private: bool = False, hidden=None,
-            came_from: str = "", online: bool = False) -> dict:
+            came_from: str = "", online: bool = False, context=None) -> dict:
         """hidden(text, vec) -> True when the text may not leave any trace here.
-        came_from: the entry whose page was clicked to get here. online: may be queued for Groq."""
+        came_from: the entry whose page was clicked to get here. online: may be queued for Groq.
+        context: the chat's first and last exchanges as they stand on the page (chat_context.py)."""
         text = " ".join(str(text or "").split())[:1500]
         if not text:
             raise ValueError("empty text")
@@ -177,12 +179,23 @@ class Trail:
             return {"entry": None, "hidden": True}
         topic, score = self._name([vec])[0]
         weak, same = False, None
+        talk = read(self.client, text, context, vec) if surface == "chat" and context else None
+        about = began = OTHER
+        if talk:
+            names = [t for t, _ in self._name(talk["vecs"][::-1] + [talk["first"]])]        # the newest first
+            about = next((t for t in names[:-1] if t not in (OTHER, "Small talk")), OTHER)
+            began = names[-1] if names[-1] not in (OTHER, "Small talk") else about
         with _lock:
             if h in _hushed:
                 return {"entry": None, "hidden": True}
             last = self._last(private)
             prev = last[-1] if last else None
-            if surface == "chat" and (topic in (OTHER, "Small talk") or (len(text.split()) <= 8 and FOLLOW_UP.search(text))):
+            if talk:
+                same = next((e for e in reversed(last) if key and (_live.get(e["id"]) or {}).get("key") == key), None)
+                if talk["rel"] == "on" and topic != (same["topic"] if same else about) and (score < SURE_FROM or topic == "Small talk"):
+                    topic = same["topic"] if same else about         # a short question inside a chat has the chat's subject
+                weak = topic == OTHER
+            elif surface == "chat" and (topic in (OTHER, "Small talk") or (len(text.split()) <= 8 and FOLLOW_UP.search(text))):
                 weak = True        # the answer may still name it better: see mark()
                 same = next((e for e in reversed(last) if key and (_live.get(e["id"]) or {}).get("key") == key), None)
                 topic = same["topic"] if same else topic
@@ -195,13 +208,24 @@ class Trail:
             clicked = next((x for x in near if x["id"] == came_from), None)
             if again:
                 e.update(parent=again["id"], link="again", sure="fact", move="deeper", label=again["label"], guess=again["guess"])
+            elif talk and same:
+                gone, home = talk["rel"] == "away", talk["rel"] == "back"
+                up = next((x for x in last if (_live.get(x["id"]) or {}).get("key") == key), same) if home else same
+                e.update(parent=up["id"], link="same chat", sure="clear", move="away" if gone else "deeper",
+                         step="jump" if gone else "back" if home or prev["id"] != same["id"] else "same" if topic == same["topic"] else "close")
+                if not gone and topic == up["topic"]:
+                    e.update(label=up["label"], guess=up["guess"])
+            elif talk and talk["rel"] == "away":
+                e.update(step="jump")          # the chat is older than the trail: nothing here to link it to
             elif weak and same:
                 e.update(parent=same["id"], link="same chat", sure="clear", move="deeper", label=same["label"], guess=same["guess"])
             elif clicked:
                 e.update(parent=clicked["id"], link="clicked from there", sure="fact", move="deeper" if self._near(e, clicked) else "away")
             else:
                 self._link_here(e, near)
-            if online and _live[e["id"]]["text"] and not again and not (weak and same):
+            if talk:
+                _live[e["id"]].update(fixed=bool(same) or talk["rel"] == "away", talk={"rel": talk["rel"], "turns": talk["turns"], "about": "" if about == OTHER else about, "began": "" if began == OTHER else began})
+            if online and _live[e["id"]]["text"] and not again and not e["label"] and not (weak and same):
                 _queue.append(e["id"])
                 del _queue[:-12]
             while len(_live) > 300:
@@ -279,6 +303,8 @@ class Trail:
         if e["sure"] == "fact":
             e["move"] = "away" if away else "deeper"
             e["link"] = text("link", 8, 48) or e["link"]
+        elif (_live.get(eid) or {}).get("fixed"):
+            pass            # the whole conversation was read here; Groq saw only the questions
         elif e["sure"] != "you":
             p = older(i.get("parent")) if i.get("sure") in ("high", "medium") else ""
             if p in ((_live.get(eid) or {}).get("not") or ()):
@@ -289,7 +315,8 @@ class Trail:
             e["guess"] = ""         # nothing led here, so there is no line to tell
         a = older(i.get("also"))
         e["also"] = a if a and a != e["parent"] else ""
-        self._restep(e)
+        if not (_live.get(eid) or {}).get("fixed"):
+            self._restep(e)
         self._save(e, False)
 
     def _restep(self, e: dict) -> None:
@@ -413,7 +440,7 @@ class Trail:
                 e["points"] = [p for p in e["points"] if p != (topic or e["topic"])]
             if topic in TOPICS and topic != e["topic"]:
                 e["topic"] = topic
-                if e["step"] == "back" or e["label"] or e["sure"] in ("fact", "you"):
+                if (_live.get(eid) or {}).get("fixed") or e["step"] == "back" or e["label"] or e["sure"] in ("fact", "you"):
                     return self._save(e, private)
                 before = [x for x in self._last(private) if x["at"] < e["at"] and x["id"] != eid]
                 e["step"] = self._step(topic, (_live.get(eid) or {}).get("vec"), before[-1] if before else None, e["at"])
@@ -426,8 +453,8 @@ class Trail:
             return []
         lines = lines[::max(1, len(lines) // 10)][:10]
         n: Dict[str, int] = {}
-        for t, _ in self._name([normalize(v) for v in self.client.embed(lines, kind="plain")]):
-            if t not in (OTHER, "Small talk"):
+        for t, score in self._name([normalize(v) for v in self.client.embed(lines, kind="plain")]):
+            if t not in (OTHER, "Small talk") and (score >= SURE_FROM or len(lines) >= 5):      # one or two lines: a guess is not a fact
                 n[t] = n.get(t, 0) + 1
         need = 2 if len(lines) >= 5 else 1
         return [t for t in sorted(n, key=lambda t: -n[t]) if n[t] >= need and t != main][:3]
@@ -500,6 +527,7 @@ class Trail:
         last = [e for e in self._last(private, 12) if self.now() - e["at"] < 3 * 3600]
         return {"recent": [{**e, "name": name(e)} for e in last[-3:]], "run": self.run(private), "here": self.here(private),
                 "linking": not private and bool(_queue) and self.now() >= _wait["until"],
+                "talk": (_live.get(last[-1]["id"]) or {}).get("talk") if last else None,
                 "back": (_live.get(last[-1]["id"]) or {}).get("back") if last and not private else None,
                 "evening": not private and self._evening_due()}
 

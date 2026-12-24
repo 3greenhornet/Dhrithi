@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import re
 import os
 import socket
 import threading
@@ -270,7 +271,7 @@ def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: floa
         "nostalgia and unrelated curiosity are not relevant.\n"
         'Reply with JSON only: {"relevant": true|false, "why": "<= 12 words", '
         '"topic": "the closest topic from the list, copied exactly"'
-        + (', "points": ["2 or 3 things the answer covers, two words each"]' if kind == "chat" else "") + "}")
+        + "}")
     for k, url, model in PROVIDERS:
         if not keys.get(k):
             continue
@@ -352,7 +353,7 @@ class FocusJudge:
             ck = hashlib.sha256((h + "|" + "|".join(goals)).encode()).hexdigest()
             ans = _llm_cache.get(ck)
             if ans is None:
-                ans = ask_llm(self.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), goals, text, kind)
+                ans = ask_llm(self.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), goals, self._to_send(text, kind), kind)
                 if ans is not None:
                     _llm_cache[ck] = ans
             if ans is None:
@@ -361,6 +362,14 @@ class FocusJudge:
                 res.update(verdict="on" if ans["relevant"] else "off", by="llm:" + ans["provider"], why=ans["why"],
                            topic=ans.get("topic", ""), points=ans.get("points") or [])
         return self._out(res, record, extra)
+
+    def _to_send(self, text: str, kind: str) -> str:
+        """What may leave this laptop: of a chat the question, and only the names of the answer's topics."""
+        from .trail import Trail
+        from .trail_links import scrub
+        asked, sep, reply = text.partition(" Assistant: ") if kind == "chat" else (text, "", "")
+        names = Trail(self.home, self.client).points("\n".join(re.split(r"(?<=[.!?:;])\s+", reply)), "") if reply.strip() else []
+        return scrub(asked) + (f" (asked an AI; the answer is about {', '.join(names)})" if names else "")
 
     def _out(self, res: dict, record: bool, extra: Optional[dict]) -> dict:
         res = {**res, **(extra or {})}

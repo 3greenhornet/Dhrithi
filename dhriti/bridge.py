@@ -394,7 +394,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def _trail_route(self, path, payload, home, judge, links_on=False, lv=None):
         """The trail of searches, chats and videos (dhriti/trail.py)."""
-        from .intent import DEFAULT_MARGIN, IntentService, _knn
+        from .intent import IntentService, reads_explicit
         from .review import ParkingLotService
         from .semantic import SidecarClient, dot
         from .trail import Trail
@@ -406,15 +406,22 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return tr.day(str(payload.get("day", "")))
         if path == "/api/focus/trail_add":
             svc = IntentService(self._main_db(), client, home=home)
+            chat = payload.get("surface") == "chat"
+            named = chat and svc.listed(payload.get("text", ""))["verdict"] == "block"
             def hidden(text, vec):
-                if svc.listed(text)["verdict"] == "block":
-                    return True
-                seeds, own = svc._seeds(), svc._labels()
-                return _knn(vec, own["bad"] + seeds["bad"]) - _knn(vec, own["ok"] + seeds["ok"]) > DEFAULT_MARGIN
+                # a chat may be about blocking and name a listed word: its topic is kept here, its words go nowhere
+                return (not chat and svc.listed(text)["verdict"] == "block") or reads_explicit(svc, vec, chat)
             out = tr.add(payload.get("text", ""), str(payload.get("surface", "")), str(payload.get("place", "")),
                          key=str(payload.get("key", ""))[:200], private=private, hidden=hidden,
-                         came_from=str(payload.get("came_from", ""))[:40], online=links_on and not private)
+                         came_from=str(payload.get("came_from", ""))[:40], online=links_on and not private and not named,
+                         context=payload.get("context"))
             e = out["entry"]
+            if e and not private and payload.get("surface") == "search" and (lv or {}).get("search_escape") != "off":
+                from .search_escape import SearchEscapeDetector
+                try:
+                    SearchEscapeDetector(self._main_db(), {}).note(payload.get("text", ""), str(payload.get("place", "")))
+                except Exception:       # a weekly count must never cost the trail its entry
+                    pass
             if e and not private and (lv or {}).get("parked_return", "on") == "on":
                 from .parked_return import Parked
                 from .trail import _live
@@ -472,6 +479,36 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return None
         return tr.state(private)
 
+    def _screen_route(self, path, payload):
+        """Screen time (dhriti/screen_time.py): what the extension says about the tab in front, and the page Your day."""
+        import time as _t
+        from .screen_time import ScreenTime, tab_seen
+        from .tester import TesterStore
+        home = self.home or Path.home() / ".dhriti"
+        payload = payload or {}
+        try:
+            st, on = ScreenTime(home), TesterStore(home).load()["features"].get("screen_time") == "on"
+            if path == "/api/screen/tab":
+                if on:
+                    tab_seen(payload, _t.time())
+                return self._send(200, {"ok": True})
+            if path == "/api/screen/resume":
+                return self._send(200, {"ok": True, "resume": st.resume() if on else None})
+            if path == "/api/screen/resumed":
+                st.settings(resumed=str(payload.get("id", ""))[:40])
+                return self._send(200, {"ok": True})
+            if path == "/api/screen/skip":
+                st.skip(payload.get("what", ""), bool(payload.get("on", True)))
+            elif path == "/api/screen/clear":
+                st.clear(str(payload.get("day", "")))
+            elif path != "/api/screen/day":
+                return self._send(404, {"error": "unknown endpoint"})
+            return self._send(200, {"ok": True, "on": on, **st.day(str(payload.get("day", "")))})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+
     def _focus_route(self, method, path, payload):
         from .focus import FocusJudge, llm_status
         from .semantic import SidecarUnavailable
@@ -527,11 +564,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 surface = str(payload.get("surface", ""))[:20]
                 text = str(payload.get("text", ""))
                 pl = str(payload.get("list_id", ""))
+                if payload.get("private"):
+                    judge.llm_enabled = False           # nothing from a private window leaves this laptop
+                elif judge.llm_enabled and surface != "youtube":
+                    from .intent import IntentService as _I
+                    if _I(self._main_db(), None, home=home).listed(text)["verdict"] == "block":
+                        judge.llm_enabled = False       # nor a listed word
                 if surface == "youtube" and pl and any(p["id"] == pl for p in st.day()["playlists"]):
                     res = {"verdict": "on", "by": "your playlist", "why": "video is in a focus playlist", "score": None, "kind": "youtube",
                            "text_sha256": "", "goals": len(st.day()["goals"])}
                 else:
-                    res = judge.judge(text, str(payload.get("kind", surface or "text"))[:20], record=path.endswith("judge"),
+                    res = judge.judge(text, str(payload.get("kind", surface or "text"))[:20], record=path.endswith("judge") and not payload.get("private"),
                                       extra={"title": str(payload.get("title", ""))[:200]} if payload.get("title") else None)
                 out = {"ok": True, "trail_goals": [g["text"] for g in st.day()["goals"]], **res}
                 if path.endswith("judge") and surface in ("chat", "search", "youtube"):
@@ -595,11 +638,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path in ("/vidura", "/vidura/", "/trail", "/trail/"):
+        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/"):
             return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
-        if path.startswith("/api/chat/") or path.startswith("/api/intent/") or path.startswith("/api/youtube/") or path.startswith("/api/focus"):
+        if path.startswith("/api/chat/") or path.startswith("/api/intent/") or path.startswith("/api/youtube/") or path.startswith("/api/focus") or path.startswith("/api/screen/"):
             return True   # chat watcher: loopback-only, called by the extension's service worker
         if path in ("/tester", "/tester/", "/tester.js", "/tester.css") or path.startswith("/api/tester/"):
             return True   # beta tester kit: loopback-only, operator's own machine
@@ -891,7 +934,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
             self._send(200, snap["policy"] or {
                 "enforce": False, "reason": "no active policy (dormant)"})
-        elif path in ("/vidura", "/vidura/", "/trail", "/trail/"):
+        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/"):
             self._send_bytes(200, (dashboard_dir / (path.strip("/") + ".html")).read_bytes(), "text/html; charset=utf-8")
             return
         elif path == "/api/vidura/home":
@@ -1330,6 +1373,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         elif path.startswith("/api/focus/"):
             self._focus_route("POST", path, payload)
+            return
+        if path.startswith("/api/screen/"):
+            self._screen_route(path, payload)
             return
         elif path.startswith("/api/intent/") or path.startswith("/api/youtube/") or path == "/api/vidura/semantic/classify":
             self._intent_route("POST", path, payload)

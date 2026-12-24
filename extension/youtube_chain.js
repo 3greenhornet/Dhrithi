@@ -100,9 +100,10 @@
     if (played < TICK) return;
     const secs = Math.round(played); played = 0;
     const lv = await level();
-    if (lv === "off") return;
     const m = meta(), F = window.__dhritiFocus, place = "YouTube video";
-    if (id !== trailed.vid && F && D && await D.level("checklist_overlay") !== "off") {   // one trail entry per video
+    const watching = !!F && !!D && await D.level("checklist_overlay") !== "off" && await D.level("springboard") !== "off";
+    if (lv === "off" && !watching) return;
+    if (id !== trailed.vid && watching) {   // one trail entry per video
       trailed = { vid: id, id: "" };
       F.live({ phase: "reading", place, query: m.title });
       const a = await call("/api/focus/trail_add", { text: m.title, surface: "youtube", place, key: id });
@@ -110,6 +111,10 @@
       F.live(!a.ok ? { phase: "done", place, error: a.error || "no reply" } : a.hidden ? { phase: "done", place, hidden: true } : { phase: "checking", place, query: m.title, trail: a });
     }
     const entry = trailed.id; trailed.id = "";   // the first judgement marks it
+    if (lv === "off") {      // the minutes are not judged now, only where the video came from
+      if (entry) F.live({ phase: "done", place, query: m.title, trail: await call("/api/focus/trail_none", { id: entry }) });
+      return;
+    }
     last = await call("/api/focus/judge", { text: m.title + (m.channel ? " — channel: " + m.channel : ""), title: m.title,
       kind: "youtube", surface: "youtube", seconds: secs, list_id: params().get("list") || "", trail_id: entry });
     if (entry && F) F.live(last.ok ? { phase: "done", place, query: m.title, trail: last.trail, quiet: last.action === "remind" || last.granted } : { phase: "done", place, error: last.error || "no reply" });

@@ -254,9 +254,9 @@ FEATURES = [
         "id": "llm_judge",
         "name": "LLM second opinion",
         "surface": "daemon · borderline judgements only",
-        "what": "When the local model is unsure whether something serves today's focus, the text and your goals "
+        "what": "When the local model is unsure whether something serves today's focus, the search, title or question and your goals "
                 "go to an LLM with your own key (Groq, then OpenRouter, then OpenAI, from the env file named on the "
-                "tester page). The answer also picks the two-word topic for the trail. Answers are cached. Off = local model only.",
+                "tester page). Not sent: AI answers (only the names of their topics), private windows, listed words. The reply also picks the two-word topic for the trail. Answers are cached. Off = local model only.",
         "levels": ["off", "on"],
         "default": "on",
         "level_help": {"on": "Borderline cases are sent to your LLM provider."},
@@ -302,7 +302,31 @@ FEATURES = [
         "default": "on",
         "level_help": {"on": "Shows a parked thought when its subject comes up."},
     },
+    {
+        "id": "springboard",
+        "name": "Springboard watch",
+        "surface": "the pill · searches, AI chats, videos",
+        "what": "Follows where your searches, AI questions and videos lead, with or without a goal: the turning gear, the trail and the question after several jumps. "
+                "In ChatGPT, Claude, Gemini and DeepSeek it reads the last four answers on the page to tell going deeper from going away. "
+                "The answers stay on this laptop and are not kept. Never blocks; a pause of the blocking does not stop it.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Watching. Also switched in the pill and the popup."},
+    },
+    {
+        "id": "screen_time",
+        "name": "Screen time by subject",
+        "surface": "daemon · the window in front (Windows)",
+        "what": "Which program or site was in front, for how long, on what subject and what led there, on the page Your day. "
+                "Window titles and addresses are never kept, private windows are not recorded, nothing leaves this laptop. A pause of the blocking does not stop it.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Looks every 5 seconds while you are at the laptop."},
+    },
 ]
+
+# Watching, not blocking: a pause leaves these running (same list in features.js and background.js).
+THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time")
 
 FEATURE_IDS = [f["id"] for f in FEATURES]
 NOTE_KINDS = ("bug", "annoying", "idea", "works", "question")
