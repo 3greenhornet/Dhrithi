@@ -18,7 +18,7 @@ Five words, used strictly: **planned** (only written down) · **partly** (some o
 | Your day (`/day`) | tested | Time as audience, asking, handing work to an AI, or in an editor, exercise or document. It cannot see whether something came out of it |
 | Convictions and promises (`/word`) | tested | Convictions block nothing. A promise closes only the sites the person named, for the time they named |
 | Full record (`/record`) | tested | For teaching only, **off unless switched on**. Everything goes at once with "Finish the teaching"; `tests/test_deletion.py` searches every file for what was in it |
-| Blocking: own list, image search, explicit pages | works | Right now in testing mode on the author's laptop: marks instead of blocks |
+| Blocking: own list, image search, explicit pages | works | Right now in testing mode on the author's laptop: marks instead of blocks ([why, and how to turn it back on](docs/SWITCHES.md)) |
 | Saved videos (`/vidura`) | works | Rows per goal; brings saved things back |
 | Contracts, sessions, day window, hash chain | tested | The first version of Dhriti (v0.3 to v0.7), still in the core |
 | Suggestions | planned | On purpose the last thing to be built |

@@ -37,3 +37,4 @@ summary { color: var(--mut); cursor: pointer; font-size: 13px; } details[open] s
 footer { display: block; } #pics { margin-top: 6px; }
 #health { flex: 1; font-size: 13px; color: var(--soft); } #health.bad { color: #ffcf8a; } #health button { display: block; margin-top: 6px; color: var(--ink); }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+#testing-btn { margin-top:6px; }

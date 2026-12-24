@@ -23,9 +23,11 @@
   const show = (url) => { chrome.tabs.create({ url }); window.close(); };
 
   // ------------------------------------------------------------- on / paused
+  let marks = false, isPaused = false;
   function power(paused) {
+    isPaused = paused;
     $("power").textContent = paused ? "Dhriti is paused" : "Dhriti is on";
-    $("power-note").textContent = "Your locked list (sites and words) and image search stay blocked. Blur, page checks and focus limits are off. Watching goes on.";
+    $("power-note").textContent = marks ? "Focus reminders are off. Watching and marking go on." : "Your locked list (sites and words) and image search stay blocked. Blur, page checks and focus limits are off. Watching goes on.";
     $("power-note").hidden = !paused;
     $("power-btn").textContent = paused ? "Turn on" : "Pause";
     $("power-btn").classList.toggle("go", paused);
@@ -59,9 +61,23 @@
   });
   for (const [id, path] of [["go-dash", "/dashboard"], ["go-day", "/day"], ["go-trail", "/trail"], ["go-videos", "/vidura"], ["go-settings", "/tester"]]) $(id).addEventListener("click", () => show(BASE + path));
 
+  // testing mode: one button puts every block back. Undo only right here; later the switch is in Settings.
+  function testing(on, undo) {
+    marks = on; power(isPaused);
+    $("testing").hidden = !on && !undo;
+    $("testing-say").textContent = on ? "Testing: Dhriti marks pages and blocks nothing." : "Blocking is on, with the settings you had before.";
+    $("testing-btn").textContent = on ? "Turn blocking on" : "Undo";
+    $("testing-btn").onclick = async () => {
+      const r = await ask({ type: "TESTER_SET", id: "mark_only", level: on ? "off" : "on" });
+      say("testing-msg", r.ok ? "" : "Not changed: Dhriti's background program is not running.");
+      if (r.ok) testing(!on, on);
+    };
+  }
+
   // ------------------------------------------------- the two that only watch
   async function watching() {
     let st; try { st = await api("/api/tester/state"); } catch (e) { return say("sw-msg", why(e)); }
+    testing(st.settings.features.mark_only === "on", false);
     $("rec").hidden = st.settings.features.full_record !== "on";
     for (const id of ["springboard", "screen_time"]) {
       const box = $("sw-" + id); box.checked = st.settings.features[id] === "on";
@@ -215,6 +231,6 @@
     health("Everything is working");
   }
 
-  loadPower(); watching(); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); pictures(); check(false);
+  loadPower().then(watching); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); pictures(); check(false);
   setInterval(loadSites, 15000);
 })();

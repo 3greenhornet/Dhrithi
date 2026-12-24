@@ -1,6 +1,6 @@
 # Plan: from recording to understanding
 
-Read this first in a new session, then `CLAUDE.md` for the part you touch. State: 2026-12-24.
+Read this first in a new session, then `CLAUDE.md` for the part you touch. State: 2026-12-25.
 This file is public: nothing from anybody's record belongs in it.
 
 ## What Dhriti is for
@@ -18,7 +18,7 @@ a customer and does not code: plain words, no menus of technical choices.
 | Paths by what is carried along (`paths.py`) | works; tried on one tested day and four ordinary days of history |
 | Reasons | asked on `/record`, learned in `lessons.json`, one lesson so far |
 | The observer (`steps.py`, `links.py`, `interests.py`, `observer.py`, page `/noticed`) | first version, started empty on 2026-12-24. On 119 unseen labelled steps: 89% right, 93% where it commits (best simple method 84%). Does not feed the trail or the pill yet |
-| Testing mode (`mark_only`) | on: blocks are marks only |
+| Testing mode (`mark_only`) | on: blocks are marks only. Why, and how to turn blocking back on: `docs/SWITCHES.md` |
 | Trail, chats, goals, screen time | work; the trail still uses fixed subjects and its own links. Next: it reads from the observer (stage 3) |
 
 ## Rules that were learned the hard way
@@ -31,6 +31,21 @@ a customer and does not code: plain words, no menus of technical choices.
 6. No locks, waits or required steps that were not asked for.
 7. The record is temporary. No copies left behind, nothing of it in the repository, tests or commit messages, nothing private online.
 8. Build in a git worktree, run the suite, merge, check that the running version is the new one.
+
+## For the next AI
+
+You are the designer, builder and tester here, not somebody who waits for orders. The operator tells you like a customer what is wrong or wished for.
+
+1. Read this file, `docs/SWITCHES.md` (what is off and why), `docs/IDEAS.md` section 2 (what the operator decided), then `git log -15`.
+2. If something looks broken or missing, look in `SWITCHES.md` first: it may be off on purpose. Do not "repair" a decision.
+3. If you think a decision is wrong, say so with your reason and ask. Do not change it silently, and do not just agree either.
+4. Test like somebody who uses it, also in a browser that was already open. Say what you did not test. "Works on one example" is not a result.
+5. Say what is not done before what is. Plain, short words. List problems you notice without being asked.
+6. Record as you go: numbers in this file, decisions in `IDEAS.md`, switches in `SWITCHES.md`, how the code works in `CLAUDE.md`. Then merge and push.
+
+**Next, proposed on 2026-12-25 and not yet agreed:** one small switchboard for all online requests, with one shared daily budget and no question asked twice
+(four pieces of code call the models today, one of them counts), several Groq models since each has its own daily limit, Groq only for the person's texts
+(the goal check and the check for disguised words can still fall back to OpenRouter or OpenAI when Groq fails), and unclear links settled in the same request as the sentence. After that stage 3.
 
 ## Stages
 
