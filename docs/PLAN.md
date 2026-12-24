@@ -33,6 +33,9 @@ a customer and does not code: plain words, no menus of technical choices.
 
 ## Stages
 
+Stages 2 to 4 in detail, with formulas, measures and order of work: `docs/UNDERSTANDING.md`. The aim is how people
+move between ideas, for any person, not a profile of one.
+
 **1. Stable (now).** No new features. The operator uses it normally for two or three days.
 Done when: the self-check is clean, `missed()` stays at 0, and a reading of one full day finds no kind of thing that was on the screen and is not in the record.
 
@@ -44,7 +47,7 @@ Done when: there is a table of the two readings and the operator has corrected b
   - names that link two things through a third (actor, composer, maker): use `facts`
   - boredom: many short looks without a shared name or quality should be called that, not a path
   - words of `QUALITIES` in other languages
-Done when: on days not used for tuning, at least 8 of 10 paths are ones the operator calls right, and wrong reasons are never stated as facts.
+Done when: the measures in `UNDERSTANDING.md` section 5 are met on days not used for tuning (200 steps, not 10), and wrong reasons are never stated as facts.
 
 **4. Put it to use.** The trail and the pill speak of paths instead of subjects: at most one short question a day, only for a path that is clear. Goals are compared with what is carried, not with the subject alone.
 Done when: a week passes in which the operator finds the questions worth answering.
@@ -56,6 +59,7 @@ Done when: a normal day has no wrong block and every block says why.
 
 ## Known gaps
 
+- The copied browser history often lacks where a video was opened from: `opener_visit` is not read (step A).
 - What an address bar suggests, and what other programs than the browser show, is not seen.
 - Pictures are known only by their words and tags.
 - ChatGPT answers that take minutes and YouTube descriptions were fixed on 2026-12-24 and not yet seen on a real day.

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-**New session: read `docs/PLAN.md` first** (where things stand, the stages, the rules learned). If you have the operator's memory files, read `how-the-operator-reads-people` too.
+**New session: read `docs/PLAN.md` first** (where things stand, the stages, the rules learned). The design for following a train of thought (stages 2-4) is `docs/UNDERSTANDING.md`; its section 3 says what exists. If you have the operator's memory files, read `how-the-operator-reads-people` too.
 
 ## What this is
 
