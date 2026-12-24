@@ -1,0 +1,10 @@
+/* The record: your words on the left, Dhriti's reading on the right. On top of trail.css. */
+main { max-width:1120px; }
+.it { display:grid; grid-template-columns:52px minmax(0,1fr) minmax(0,1fr); gap:0 22px; padding:18px 0; border-top:1px solid var(--line); }
+.it .at { text-align:left; } .you { min-width:0; } .it h2 { font-size:17px; font-weight:400; white-space:pre-wrap; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; } .it h2.all { display:block; }
+.src { margin:0 0 3px; color:var(--mut); font-size:13.5px; overflow-wrap:anywhere; } .src .pv { color:var(--amb); }
+.you details { margin-top:7px; font-size:14.5px; color:var(--soft); } summary { cursor:pointer; color:var(--mut); font-size:13.5px; } .you details p { margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.it dl { margin:0; background:var(--panel); border-radius:12px; padding:12px 16px; min-width:0; align-self:start; font-size:14.5px; } .it dt { color:var(--mut); font-size:13px; margin-top:9px; } .it dt:first-child { margin-top:0; } .it dd { margin:0; overflow-wrap:anywhere; } .it dd small { display:block; color:var(--mut); font-size:13px; }
+.fix { grid-column:2 / 4; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin-top:11px; } .fix .chip { padding:3px 12px; font-size:13.5px; } .fix .chip[aria-pressed=true] { color:#141726; }
+.fix input { flex:1; min-width:180px; font:inherit; font-size:14px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 9px; }
+@media (max-width:760px) { .it { grid-template-columns:minmax(0,1fr); gap:8px; } .fix { grid-column:auto; margin-top:0; } }

@@ -88,7 +88,13 @@
         "*://chat.openai.com/*",
         "*://gemini.google.com/*",
         "*://chat.deepseek.com/*",
-        "*://claude.ai/*"
+        "*://claude.ai/*",
+        "*://copilot.microsoft.com/*",
+        "*://grok.com/*",
+        "*://*.meta.ai/*",
+        "*://chat.mistral.ai/*",
+        "*://poe.com/*",
+        "*://duck.ai/*"
       ],
       "js": [
         "features.js",
@@ -157,6 +163,17 @@
       "js": [
         "features.js",
         "google_ai_watch.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "features.js",
+        "record_page.js"
       ],
       "run_at": "document_idle",
       "all_frames": false

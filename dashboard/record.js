@@ -1,0 +1,58 @@
+/* record.js: what you did, word for word, next to what Dhriti made of it (dhriti/record.py). */
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const mk = (tag, props, ...kids) => { const { aria = {}, ...p } = props || {}, e = Object.assign(document.createElement(tag), p); for (const k in aria) e.setAttribute("aria-" + k, aria[k]); e.append(...kids.filter(Boolean)); return e; };
+  const api = async (path, body) => {
+    const r = await fetch("/api/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Dhriti did not answer (" + r.status + ")");
+    return j;
+  };
+  const fail = (e) => { $("msg").textContent = e.name === "TypeError" ? "Dhriti's background program is not running." : e.message; };
+  const time = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const took = (s) => (s >= 60 ? `${Math.round(s / 60)} min in front` : s >= 1 ? `${Math.round(s)} s in front` : "");
+  const WHAT = { subject: "Subject", kind: "Doing or knowing", "led here": "What led here", goal: "Goal", sentence: "In a sentence", block: "Block check" };
+  const WHO = { laptop: "this laptop", groq: "Groq", browser: "the browser saw the click", list: "your block list", you: "you" };
+  const KIND = { all: "Everything", said: "Searches and AI questions", page: "Pages and videos", private: "Private windows", wrong: "Marked wrong" };
+  const typed = (i) => /^(search|chat|site search)$/.test(i.surface);
+  const fits = { all: () => true, said: typed, page: (i) => !typed(i), private: (i) => i.private, wrong: (i) => i.verdict === "wrong" };
+  let d = null, day = "", show = "all", last = "";
+  const open = new Set();
+  async function load(quiet) {
+    try {
+      const n = await api("record/day", { day }), s = JSON.stringify(n);
+      $("msg").textContent = "";
+      if (quiet && (s === last || (document.activeElement && document.activeElement.tagName === "INPUT"))) return;
+      d = n; last = s; draw();
+    } catch (e) { fail(e); }
+  }
+  const act = async (path, body) => { try { await api(path, body); await load(); } catch (e) { fail(e); } };
+  function draw() {
+    const k = d.days.indexOf(d.day), go = (x) => { day = x; load(); };
+    $("day").textContent = new Date(d.day + "T12:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    $("prev").disabled = k <= 0; $("next").disabled = k < 0 || k >= d.days.length - 1; $("prev").onclick = () => go(d.days[k - 1]); $("next").onclick = () => go(d.days[k + 1]);
+    const t = d.items.filter(typed).length, s = d.score;
+    $("sum").textContent = d.items.length ? `${t} searches and AI questions, ${d.items.length - t} pages and videos.` + (s.right + s.wrong ? ` You marked ${s.right} right and ${s.wrong} wrong so far.` : "") : d.on ? "Nothing recorded on this day." : "The record is switched off.";
+    $("chips").replaceChildren(...Object.keys(KIND).map((x) => mk("button", { type: "button", className: "chip", aria: { pressed: String(show === x) }, textContent: `${KIND[x]} ${d.items.filter(fits[x]).length}`, onclick: () => { show = x; draw(); } })));
+    $("on").textContent = d.on ? "Stop recording" : "Start recording"; $("on").onclick = () => act("tester/feature", { id: "full_record", level: d.on ? "off" : "on" });
+    $("priv").textContent = d.private ? "Stop recording private windows" : "Record private windows too"; $("priv").onclick = () => act("tester/feature", { id: "record_private", level: d.private ? "off" : "on" });
+    $("wipep").onclick = () => confirm("Delete everything recorded from private windows, on every day? This cannot be undone.") && act("record/forget", { private: true });
+    $("wipe").onclick = () => confirm("Delete the whole record, every day? This cannot be undone.") && act("record/forget", { all: true });
+    $("list").replaceChildren(...d.items.filter(fits[show]).reverse().map(item));
+  }
+  function item(i) {
+    const src = mk("p", { className: "src" }, i.private ? mk("span", { className: "pv", textContent: "Private window. " }) : null, i.hidden ? "Blocked" : [i.place || (i.url && new URL(i.url).hostname), took(i.secs)].filter(Boolean).join(", "));
+    const fold = (name, text) => text ? mk("details", { open: open.has(i.id + name), ontoggle: (e) => { e.target.open ? open.add(i.id + name) : open.delete(i.id + name); } }, mk("summary", { textContent: name }), mk("p", { textContent: text })) : null;
+    const h = mk("h2", { textContent: i.hidden ? "Words not shown here" : i.text || i.title || i.url || "No words" });
+    if (i.text.length > 420) { h.onclick = () => h.classList.toggle("all"); h.style.cursor = "pointer"; h.title = "Show all or less"; }
+    const you = mk("div", { className: "you" }, src, h, i.text && i.title && i.title !== i.text ? mk("p", { className: "src", textContent: "Page: " + i.title }) : null, fold(i.surface === "search" ? "Google's AI answer" : "The answer", i.answer), fold(i.surface === "search" ? "What was found" : "First lines of the page", i.page));
+    const read = mk("dl", {}, ...(i.steps.length ? i.steps.flatMap((s) => [mk("dt", { textContent: `${WHAT[s.what] || s.what}, by ${WHO[s.by] || s.by}` }), mk("dd", { textContent: s.said }, s.saw ? mk("small", { textContent: s.saw }) : null)]) : [mk("dd", { textContent: typed(i) || i.surface === "youtube" ? "Not read by Dhriti." : "Only recorded. Dhriti does not read pages for their subject." })]));
+    const say = (verdict, said) => act("record/say", { id: i.id, verdict, said: said || "" });
+    const chip = (v, t) => mk("button", { type: "button", className: "chip", textContent: t, aria: { pressed: String(i.verdict === v) }, onclick: () => say(i.verdict === v ? "" : v, i.said) });
+    const why = i.verdict === "wrong" ? mk("input", { value: i.said, maxLength: 400, placeholder: "What was it really? (optional)", aria: { label: "What was it really" }, onchange: (e) => { const v = e.target.value; e.target.blur(); say("wrong", v); } }) : null;
+    return mk("article", { className: "it" }, mk("span", { className: "at", textContent: time(i.at) }), you, read,
+      mk("div", { className: "fix" }, i.steps.length ? chip("right", "Right") : null, i.steps.length ? chip("wrong", "Wrong") : null, why, mk("button", { type: "button", className: "link", textContent: "Delete", onclick: () => act("record/forget", { id: i.id }) })));
+  }
+  load(); setInterval(() => { if (!document.hidden) load(true); }, 10000);
+})();

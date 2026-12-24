@@ -35,14 +35,23 @@
   const thread = () => location.pathname.replace(/\/+$/, "") || "/";
 
   document.querySelectorAll("#dhriti-chatwatch").forEach((n) => n.remove());   // box of an older version
-  const PLACE = { "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "claude.ai": "Claude", "gemini.google.com": "Gemini", "chat.deepseek.com": "DeepSeek" }[host] || host;
+  const PLACE = { "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "claude.ai": "Claude", "gemini.google.com": "Gemini", "chat.deepseek.com": "DeepSeek", "copilot.microsoft.com": "Copilot", "grok.com": "Grok", "www.meta.ai": "Meta AI", "chat.mistral.ai": "Mistral", "poe.com": "Poe", "duck.ai": "Duck.ai" }[host] || host;
   // A new chat gets its own address only after the first message: keep one key across that change.
-  let chatKey = host + thread(), chatAt = thread();
+  // Until then the key is its own: with the bare address every new chat became one and the same (2026-12-24).
+  const NEW = /^\/(new|app|chat)?$/, fresh = () => `${host}/new-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  let chatKey = NEW.test(thread()) ? fresh() : host + thread(), chatAt = thread(), wasKey = "";
   const chat = () => {
     const t = thread();
-    if (t !== chatAt) { if (!/^\/(new|app)?$/.test(chatAt)) chatKey = host + t; chatAt = t; }
+    if (t !== chatAt) {
+      wasKey = "";
+      if (NEW.test(t)) chatKey = fresh();
+      else { if (NEW.test(chatAt) && Date.now() - lastSent < 60000) wasKey = chatKey; chatKey = host + t; }      // the new chat got its address
+      chatAt = t;
+    }
     return chatKey;
   };
+  let lastSent = 0;
+  setInterval(chat, 1000);       // the address must be noticed when it comes, not at the next message
 
   // ------------------------------------------------------ fold an answer
   function lastBot() {
@@ -66,6 +75,18 @@
         stable = len > 0 && len === last && !streaming ? stable + 1 : 0;
         last = len;
         if (stable >= 3) { clearInterval(iv); resolve(n); }
+      }, 700);
+    });
+  }
+  // A site whose answers have no known mark: what stands after the question once it stops growing.
+  function textAfter(q) {
+    const flat = (s) => String(s || "").replace(/\s+/g, " "), mark = flat(q).trim().slice(0, 60);
+    return new Promise((resolve) => {
+      const t0 = Date.now(); let last = "", stable = 0;
+      const iv = setInterval(() => {
+        const all = flat((document.querySelector("main") || document.body).innerText), i = all.lastIndexOf(mark), t = i < 0 ? "" : all.slice(i + flat(q).trim().length).trim();
+        stable = t.length > 20 && t === last ? stable + 1 : 0; last = t;
+        if (stable >= 4 || Date.now() - t0 > 120000) { clearInterval(iv); resolve(t.slice(0, 6000)); }
       }, 700);
     });
   }
@@ -107,6 +128,21 @@
   /** For the pill's "Read this whole chat": what stands on the page now, nothing sent to the chat. */
   window.__dhritiChat = () => ({ key: chat(), place: PLACE, all: talk("\u0000").all });
 
+  // An older chat that is opened goes into the full record as it stands, each exchange once (dhriti/record.py).
+  let stood = { at: "", n: 0, same: 0, done: "" };
+  setInterval(async () => {
+    try { if (!chrome.runtime.id) return; } catch (_) { return; }
+    if (document.hidden || !SITE.user || stood.done === location.href) return;
+    const n = document.querySelectorAll(SITE.user + "," + SITE.bot).length;
+    stood = stood.at === location.href && stood.n === n ? { ...stood, same: stood.same + 1 } : { ...stood, at: location.href, n, same: 0 };
+    if (!n || stood.same < 3 || Date.now() - lastSent < 60000) return;      // still loading, or a live message that is kept by itself
+    stood.done = location.href;
+    const D = self.__dhriti;
+    if (!D || await D.level("full_record") !== "on" || (chrome.extension.inIncognitoContext && await D.level("record_private") !== "on")) return;
+    const all = talk("\u0000").all.filter((x) => x.a);
+    if (all.length) chrome.runtime.sendMessage({ type: "RECORD_SEEN", body: { chat: all, place: PLACE, url: location.href } }, () => void chrome.runtime.lastError);
+  }, 2000);
+
   // -------------------------------------------------- detect prompts sent
   const recent = new Map();
   async function onPrompt(text) {
@@ -116,9 +152,14 @@
     const key = text.slice(0, 200);
     if (recent.has(key) && Date.now() - recent.get(key) < 15000) return;
     recent.set(key, Date.now());
+    chat(); lastSent = Date.now();
     const lv = await level(), watching = !!window.__dhritiFocus && !!self.__dhriti && await self.__dhriti.level("springboard") !== "off" && await self.__dhriti.level("checklist_overlay") !== "off";
-    if (lv === "off" && !watching) return;
-    const before = lastBot(), tkey = chat(), F = window.__dhritiFocus;
+    const D = self.__dhriti, recording = !!D && await D.level("full_record") === "on" && (!chrome.extension.inIncognitoContext || await D.level("record_private") === "on");
+    if (lv === "off" && !watching && !recording) return;
+    // the full record: the question at once, the answer when it stands, whether or not the model answers
+    const keep = (answer) => { if (recording) try { chrome.runtime.sendMessage({ type: "RECORD_SEEN", body: { said: text, place: PLACE, url: location.href, answer } }, () => void chrome.runtime.lastError); } catch (_) { /* updated meanwhile */ } };
+    if (!watching) keep("");
+    const before = lastBot(), tkey = chat(), was = wasKey, F = window.__dhritiFocus;
     const live = (x) => { if (F) F.live({ place: PLACE, query: text, ...x }); };
     const daemon = (path, body) => new Promise((r) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path, body }, (a) => { void chrome.runtime.lastError; r(a || { ok: false, error: "no reply" }); }));
     if (lv !== "off") ask("CHAT_CHECK", { prompt: text, host, thread: thread() });   // counts for the dashboard
@@ -126,7 +167,7 @@
     if (watching) {
       const context = talk(text);
       live({ phase: "reading", turns: context.last.length });
-      const body = { text, surface: "chat", place: PLACE, key: tkey, context };
+      const body = { text, surface: "chat", place: PLACE, key: tkey, was, context };
       kept = await daemon("/api/focus/trail_add", body);
       for (let i = 0; i < 6 && kept.error === "daemon unreachable"; i++) {     // it restarts itself after an update: a message sent just then must not be lost
         await new Promise((r) => setTimeout(r, 5000)); kept = await daemon("/api/focus/trail_add", body);
@@ -137,8 +178,10 @@
     // Judge the exchange, not the prompt: a short "I don't understand" is
     // on focus when the answer is about the goal. One reply never acts;
     // only several off-focus replies does (limit on the tester page).
-    const node = await waitReply(before);
-    const reply = node ? (node.innerText || node.textContent || "").slice(0, 6000) : "";
+    const node = SITE.bot ? await waitReply(before) : null;
+    const reply = node ? (node.innerText || node.textContent || "").slice(0, 6000) : SITE.bot ? "" : await textAfter(text);
+    keep(reply);
+    if (lv === "off" && !watching) return;
     if (id) live({ phase: "checking", trail: kept });
     const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: lv === "off" ? "trail" : "chat", key: tkey, trail_id: id, reply: id ? reply : "" });
     if (id) live(j.ok ? { phase: "done", trail: j.trail, quiet: j.action === "remind" || j.granted }

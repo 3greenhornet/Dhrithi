@@ -144,6 +144,16 @@ class Chats:
                 self.run("UPDATE conv SET last=?, place=? WHERE id=?", (now, place, conv))
         return conv
 
+    def rekey(self, was: str, key: str) -> None:
+        """A new chat got its address: what was kept under its first, own key belongs to it."""
+        a, b = conv_id(was), conv_id(key)
+        with _lock:
+            if a == b or not self.run("SELECT id FROM conv WHERE id=?", (a,)) or self.run("SELECT id FROM conv WHERE id=?", (b,)):
+                return
+            self.run("UPDATE conv SET id=? WHERE id=?", (b, a))
+            for t in ("unit", "line", "reading"):
+                self.run(f"UPDATE {t} SET conv=? WHERE conv=?", (b, a))
+
     @staticmethod
     def _h(q: str) -> str:
         return hashlib.sha256(re.sub(r"\W+", "", str(q).lower())[:300].encode()).hexdigest()[:16]      # the page and the text box differ in spaces and marks

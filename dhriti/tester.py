@@ -328,10 +328,30 @@ FEATURES = [
         "name": "AI chats kept for checking",
         "surface": "the page Chats",
         "what": "Testing stage: keeps each question with its answer (the first 6000 characters) on this laptop, with how it was read, why and what it was compared with, so you can check and correct it. "
-                "Answers never leave this laptop. Private windows, listed words and explicit text are not kept. Off = only the reading is kept, not the words.",
+                "Answers never leave this laptop. Private windows, listed words and explicit text are not kept there (the full record has its own switches). Off = only the reading is kept, not the words.",
         "levels": ["off", "on"],
         "default": "on",
         "level_help": {"on": "Each chat, or all of them, can be deleted on the page Chats."},
+    },
+    {
+        "id": "full_record",
+        "name": "Full record for testing",
+        "surface": "searches, AI chats, videos and pages, all sites",
+        "what": "Testing stage: keeps word for word what you search, what you ask an AI and what it answers, and the title and first lines of pages that stand in front of you, "
+                "next to what Dhriti made of each. Stays on this laptop, is never sent to Groq from here, and goes by itself after 30 days. "
+                "Of mail, bank, payment, message and sign-in pages only the site's name is kept. Blocked words are kept but not shown on any page.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "See and delete it on the page Record."},
+    },
+    {
+        "id": "record_private",
+        "name": "Private windows in the full record",
+        "surface": "private windows",
+        "what": "Also keeps what you do in private windows, marked as private, on this laptop only. Nothing from a private window goes to Groq. Off = private windows leave nothing behind.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Can be deleted separately on the page Record."},
     },
     {
         "id": "screen_time",
@@ -366,7 +386,7 @@ FEATURES = [
 ]
 
 # Watching, not blocking: a pause leaves these running (same list in features.js and background.js).
-THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "screen_time", "pack_curious", "goal_return")
+THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "screen_time", "pack_curious", "goal_return")
 
 FEATURE_IDS = [f["id"] for f in FEATURES]
 NOTE_KINDS = ("bug", "annoying", "idea", "works", "question")

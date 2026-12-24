@@ -1,0 +1,75 @@
+/*
+ * record_page.js: what stood in front of you, for the full record (tester switches
+ * full_record and record_private; dhriti/record.py, page /record).
+ *
+ * A page counts after four seconds in front. Its title, headings and first lines go to the
+ * daemon on this laptop only, on Google also the AI answer and the titles found. Nothing you
+ * type is read here except a search that stands in the address. A page with a password box,
+ * and mail, bank and message pages, are named and not read.
+ */
+(() => {
+  "use strict";
+  if (window.__dhritiRecord || window.top !== window || !/^https?:$/.test(location.protocol) || /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+  window.__dhritiRecord = true;
+  const alive = () => { try { return !!chrome.runtime.id; } catch (_) { return false; } };
+  const wanted = async () => alive() && !!self.__dhriti && await self.__dhriti.level("full_record") === "on" &&
+    (!chrome.extension.inIncognitoContext || await self.__dhriti.level("record_private") === "on");
+  const send = (body) => new Promise((r) => { try { chrome.runtime.sendMessage({ type: "RECORD_SEEN", body }, (a) => { void chrome.runtime.lastError; r(a || {}); }); } catch (_) { r({}); } });
+  const flat = (s) => String(s || "").replace(/\s+/g, " ").trim();
+  const CHAT = /(^|\.)(chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|chat\.deepseek\.com|copilot\.microsoft\.com|grok\.com|meta\.ai|chat\.mistral\.ai|poe\.com|duck\.ai)$/;      // chatguard_content.js records these
+  const google = /(^|\.)google\.[a-z.]+$/.test(location.hostname);
+  const aiMode = () => google && /[?&]udm=50(&|$)/.test(location.search);
+
+  function search() {
+    const u = new URL(location.href);
+    if (/youtube\.com$/.test(u.hostname) && u.pathname !== "/results") return "";
+    for (const k of ["q", "query", "search_query", "search", "keyword", "k"]) { const v = u.searchParams.get(k); if (v && v.trim().length > 1 && !/^https?:/.test(v)) return v.trim().slice(0, 1000); }
+    return "";
+  }
+  function answer() {      // Google's AI: AI Mode is the whole page, an overview stands above the results
+    if (!google || !/^\/search/.test(location.pathname)) return "";
+    if (aiMode()) return flat((document.querySelector("[role=main]") || document.body).innerText).slice(0, 6000);
+    const h = [...document.querySelectorAll("h1,h2,[role=heading],strong,div")].find((e) => /^AI Overview$/i.test(flat(e.textContent)));
+    let box = h; while (box && box.parentElement && flat(box.innerText).length < 160) box = box.parentElement;
+    return box ? flat(box.innerText).slice(0, 3000) : "";
+  }
+  function page() {
+    const meta = (n) => (document.querySelector(`meta[name="${n}"],meta[property="${n}"]`) || {}).content || "";
+    if (google && search()) return [...document.querySelectorAll("a h3")].slice(0, 8).map((h) => flat(h.innerText)).filter(Boolean).join("\n");
+    if (/youtube\.com$/.test(location.hostname)) {
+      if (search()) return [...document.querySelectorAll("#video-title")].slice(0, 8).map((n) => flat(n.textContent)).filter(Boolean).join("\n");
+      const c = document.querySelector("ytd-watch-metadata ytd-channel-name a"), d = document.querySelector("#description-inline-expander, #description");
+      return [c && "Channel: " + flat(c.textContent), d && flat(d.innerText).slice(0, 500)].filter(Boolean).join("\n");
+    }
+    const main = document.querySelector("article, main, [role=main]") || document.body, seen = new Set();
+    const heads = [...document.querySelectorAll("h1,h2,h3")].map((h) => flat(h.innerText)).filter((t) => t.length > 2 && !seen.has(t) && seen.add(t)).slice(0, 8);
+    let text = ""; for (const p of main.querySelectorAll("p")) { const t = flat(p.innerText); if (t.length > 40) text += t + "\n"; if (text.length > 900) break; }
+    return [meta("description") || meta("og:description"), heads.join(" | "), text.slice(0, 900)].filter(Boolean).join("\n");
+  }
+
+  let href = "", id = "", front = 0, kept = "", busy = false;
+  async function first() {
+    busy = true;
+    try {
+      if (!await wanted()) return;
+      const at = location.href, personal = !!document.querySelector("input[type=password]");
+      const r = await send(personal ? { url: at, personal, secs: front } : { url: at, title: document.title.replace(/^\(\d+\)\s*/, ""), page: page(), q: search(), answer: kept = answer(), secs: front });
+      if (at === location.href) { id = r.id || "-"; front = 0; }
+    } finally { busy = false; }
+  }
+  async function more() {
+    const secs = front; front = 0;
+    if (!id || id === "-" || !await wanted()) return;
+    const a = answer(), grew = a && a !== kept;
+    if (secs || grew) { if (grew) kept = a; send({ id, secs, ...(grew ? { answer: a } : {}) }); }
+  }
+  setInterval(() => {
+    if (!alive() || CHAT.test(location.hostname)) return;
+    if (location.href !== href) { if (href) more(); href = location.href; id = ""; front = 0; kept = ""; }
+    if (document.hidden || !document.hasFocus()) return;
+    front++;
+    if (!id && front >= 4 && !busy) first(); else if (id && front >= 20) more();
+  }, 1000);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) more(); });
+  addEventListener("pagehide", () => more());
+})();

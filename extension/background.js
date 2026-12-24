@@ -38,10 +38,10 @@ const TESTER_KEY = "dhriti_tester";
 const TESTER_DEFAULTS = {
   site_blocking: "watch", images_exile: "on", adult_query_filter: "watch",
   surface_suppression: "watch", search_escape: "watch", checklist_overlay: "on",
-  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on", springboard: "on", guidance: "on", chat_record: "on", screen_time: "on", pack_curious: "on", goal_return: "on",
+  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on", springboard: "on", guidance: "on", chat_record: "on", full_record: "on", record_private: "on", screen_time: "on", pack_curious: "on", goal_return: "on",
 };
 // Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).
-const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "screen_time", "pack_curious", "goal_return"];
+const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "screen_time", "pack_curious", "goal_return"];
 const NEVER_BLOCK_FALLBACK = ["chatgpt.com", "chat.openai.com", "claude.ai",
   "gemini.google.com", "chat.deepseek.com", "127.0.0.1", "localhost"];
 
@@ -391,13 +391,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
       try {
         const came_from = msg.path === "/api/focus/trail_add" && sender.tab ? clickedFrom(sender.tab.url) : "";
-        const body = { ...(msg.body || {}), ...(came_from ? { came_from } : {}), private: !!(sender.tab && sender.tab.incognito) };   // private windows leave no stored trail
+        const body = { ...(msg.body || {}), ...(came_from ? { came_from } : {}), ...(msg.path === "/api/focus/trail_add" && sender.tab ? { url: sender.tab.url } : {}), private: !!(sender.tab && sender.tab.incognito) };   // private windows leave no stored trail
         const r = await fetch(base + msg.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const d = await r.json().catch(() => ({}));
         if (msg.path === "/api/focus/trail_add" && d.entry && sender.tab) { setTabEntry(sender.tab.id, d.entry.id); await rememberPlace(d.entry.id, sender.tab.url); }
         sendResponse(r.ok ? d : { ok: false, error: daemonError(d.error, r.status) });
       } catch (_) { sendResponse({ ok: false, error: "daemon unreachable" }); }
     })();
+    return true;
+  }
+  if (msg && msg.type === "RECORD_SEEN" && sender.tab) {        // the full record (dhriti/record.py): this laptop only
+    focusPost("/api/record/seen", { ...(msg.body || {}), private: !!sender.tab.incognito }).then(sendResponse);
     return true;
   }
   if (msg && (msg.type === "CHAT_CHECK" || msg.type === "CHAT_LABEL")) {
@@ -509,7 +513,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       let res;
       try {
         const r = await fetch(base + "/api/intent/check", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: String(msg.text || ""), engine: String(msg.kind || "google-ai") }) });
+          body: JSON.stringify({ query: String(msg.text || ""), engine: String(msg.kind || "google-ai"), private: !!sender.tab.incognito, url: sender.tab.url || "" }) });
         res = await r.json();
         if (!r.ok) return sendResponse({ ok: false });
       } catch (_) { return sendResponse({ ok: false }); }
@@ -1191,6 +1195,14 @@ chrome.webNavigation.onCommitted.addListener(async (d) => {
   if (cleanHosts.size > 2000) cleanHosts.clear();
   cleanHosts.set(host, Date.now());
 });
+// For the full record: every wall that was shown, whichever rule did it. Its words stay out of every page.
+chrome.webNavigation.onCommitted.addListener(async (d) => {
+  if (d.frameId !== 0 || !d.url.startsWith(chrome.runtime.getURL("blocked.html"))) return;
+  try {
+    const p = new URL(d.url).searchParams, t = await chrome.tabs.get(d.tabId);
+    focusPost("/api/record/seen", { wall: String(p.get("r") || p.get("f") || "blocked").slice(0, 300), url: p.get("o") || "", label: String(p.get("u") || "").slice(0, 200), private: !!t.incognito });
+  } catch (_) { /* the tab is gone */ }
+});
 const lastIntentQuery = new Map();   // tabId -> query (avoid rechecking on every update)
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   const url = info.url || (info.status === "loading" ? tab.url : null);
@@ -1213,7 +1225,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   let res;
   try {
     const r = await fetch(base + "/api/intent/check", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: sq.q, engine: sq.engine }) });
+      body: JSON.stringify({ query: sq.q, engine: sq.engine, private: !!tab.incognito, url }) });
     res = await r.json();
     if (!r.ok) throw new Error(res.error || r.status);
   } catch (e) {
@@ -1322,6 +1334,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     if (msg.page === "day") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" + (/^\d{4}-\d\d-\d\d$/.test(msg.day || "") ? "#" + msg.day : "") }); return reply({ ok: true }); }
     if (msg.page === "trail") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/trail" + (/^\d{4}-\d\d-\d\d$/.test(msg.day || "") ? "#" + msg.day : "") }); return reply({ ok: true }); }
+    if (msg.page === "record") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/record" }); return reply({ ok: true }); }
     if (msg.page === "word") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/word" }); return reply({ ok: true }); }
     if (msg.page === "chats") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/chats" + (/^[0-9a-f]{16}$/.test(msg.conv || "") ? "#" + msg.conv : "") }); return reply({ ok: true }); }
     if (msg.page === "search") {     // a parked thought: look it up with the search engine this tab uses
@@ -1341,6 +1354,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 // judged here too, as a chat thread keyed by the tab.
 const ENGINE = { google: "Google", bing: "Bing", duckduckgo: "DuckDuckGo", brave: "Brave", youtube: "YouTube" };
 const lastFocusQuery = new Map();
+// Tab numbers start again with the browser: without the session's own mark two days' Google AI threads became one chat.
+async function tabKey(tabId) {
+  let { session_mark: m } = await chrome.storage.session.get("session_mark");
+  if (!m) { m = crypto.randomUUID().slice(0, 8); await chrome.storage.session.set({ session_mark: m }); }
+  return "tab" + tabId + "." + m;
+}
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   const url = info.url || (info.status === "loading" ? tab.url : null);
   if (!url || url.startsWith(chrome.runtime.getURL(""))) return;
@@ -1351,13 +1370,13 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   const aiMode = sq.engine === "google" && /[?&]udm=50(&|$)/.test(url);
   const lvl = levelOf(t, aiMode ? "chat_guard" : "focus_search"), pill = levelOf(t, "checklist_overlay") !== "off" && levelOf(t, "springboard") !== "off";
   if (lvl === "off" && !pill) return;
-  const surface = aiMode ? "chat" : "search", key = "tab" + tabId, priv = !!tab.incognito;
+  const surface = aiMode ? "chat" : "search", key = await tabKey(tabId), priv = !!tab.incognito;
   const st = { place: aiMode ? "Google AI" : ENGINE[sq.engine] + " search", query: sq.q };
   const tell = (x) => { if (pill && lastFocusQuery.get(tabId) === sq.q) tellPill(tabId, { ...st, ...x }); };
   let id = "";
   if (pill) {   // first the topic (local, quick), then the slower comparison with the goals
     tell({ phase: "reading" });
-    const a = await focusPost("/api/focus/trail_add", { text: sq.q, surface, key, place: st.place, private: priv, came_from: clickedFrom(url) });
+    const a = await focusPost("/api/focus/trail_add", { text: sq.q, surface, key, place: st.place, private: priv, url, came_from: clickedFrom(url) });
     if (a.entry) { id = a.entry.id; setTabEntry(tabId, id); await rememberPlace(id, url); }
     tell(!a.ok ? { phase: "done", error: a.error } : a.hidden ? { phase: "done", hidden: true } : { phase: "checking", trail: a });
   }
@@ -1407,7 +1426,7 @@ async function pageCheck(tab, msg) {
   let res;
   try {
     const r = await fetch(base + "/api/intent/check", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: msg.text, engine: "page" }) });
+      body: JSON.stringify({ query: msg.text, engine: "page", private: !!tab.incognito, url: msg.url }) });
     res = await r.json();
     if (!r.ok) throw new Error(res.error || r.status);
   } catch (_) { return msg.level === "on" ? byList({ ok: false }) : { ok: false }; }

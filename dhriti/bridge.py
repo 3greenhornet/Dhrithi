@@ -364,6 +364,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, **res})
             if path == "/api/intent/check":
                 res = svc.check_query(str(payload.get("query", "")), str(payload.get("engine", ""))[:40])
+                from .tester import TesterStore
+                if rec := self._record(home, TesterStore(home).load()["features"], bool(payload.get("private"))):
+                    try:
+                        rec.checked(str(payload.get("query", "")), res, bool(payload.get("private")), str(payload.get("engine", ""))[:40], str(payload.get("url", "")))
+                    except Exception as x:
+                        print(f"not recorded: {type(x).__name__}: {x}", flush=True)
                 if res["verdict"] == "block":
                     Trail(home).hush(payload["query"])   # a blocked search leaves nothing in the trail
                 return self._send(200, {"ok": True, **res})
@@ -411,11 +417,37 @@ class BridgeHandler(BaseHTTPRequestHandler):
             def hidden(text, vec):
                 # a chat may be about blocking and name a listed word: its topic is kept here, its words go nowhere
                 return (not chat and svc.listed(text)["verdict"] == "block") or reads_explicit(svc, vec, chat)
-            out = tr.add(payload.get("text", ""), str(payload.get("surface", "")), str(payload.get("place", "")),
-                         key=str(payload.get("key", ""))[:200], private=private, hidden=hidden,
-                         came_from=str(payload.get("came_from", ""))[:40], online=links_on and not private and not named,
-                         context=payload.get("context"))
+            if chat and payload.get("was") and payload.get("key"):
+                from .chats import Chats
+                tr.rekey(str(payload["was"])[:200], str(payload["key"])[:200], private)
+                if not private:
+                    Chats(home, client).rekey(str(payload["was"])[:200], str(payload["key"])[:200])
+            rec = self._record(home, lv, private)
+            def keep(entry="", hid=False):
+                return rec.item(payload.get("text", ""), str(payload.get("surface", ""))[:20], str(payload.get("place", ""))[:60], private, str(payload.get("url", "")), entry,
+                                title=payload.get("text", "") if payload.get("surface") == "youtube" else "", hidden=hid)
+            try:
+                out = tr.add(payload.get("text", ""), str(payload.get("surface", "")), str(payload.get("place", "")),
+                             key=str(payload.get("key", ""))[:200], private=private, hidden=hidden,
+                             came_from=str(payload.get("came_from", ""))[:40], online=links_on and not private and not named,
+                             context=payload.get("context"))
+            except Exception as x:
+                if rec and str(payload.get("text", "")).strip():       # the reading failed, the words are kept
+                    rec.step(keep(), "subject", "laptop", f"not read: {'the local model did not answer' if 'idecar' in type(x).__name__ else type(x).__name__}")
+                raise
             e = out["entry"]
+            if rec:
+                try:
+                    known, iid = bool(e and rec.of(e["id"])), keep(e["id"] if e else "", not e or named)
+                    if not e:
+                        rec.step(iid, "block", "laptop", "not followed: a listed word, or it reads as explicit")
+                    if e and not known:
+                        from .record import trail_steps
+                        from .trail import TOPICS, _live, _topic_vecs
+                        before = [x for x in tr._last(private) if x["at"] < e["at"] and x["id"] != e["id"]]
+                        trail_steps(rec, iid, e, _live.get(e["id"]) or {}, _topic_vecs, list(TOPICS), before[-1] if before else None, tr._get(e["parent"], private) if e["parent"] else None)
+                except Exception as x:      # the record must never cost the trail its entry
+                    print(f"not recorded: {type(x).__name__}: {x}", flush=True)
             if e and chat and not private and payload.get("key"):
                 from .chats import Chats
                 ctx = payload.get("context") if isinstance(payload.get("context"), dict) else {}
@@ -487,7 +519,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .trail_links import ask_groq
                 env, svc = judge.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), IntentService(self._main_db(), client, home=home)
                 ask, clean = lambda p: ask_groq(env, p), lambda t: svc.listed(t)["verdict"] != "block"
-                out = tr.link_waiting(ask, clean=clean)
+                rec = self._record(home, lv, False)
+                def note(e, said, after, shown):
+                    if not rec or not after:
+                        return
+                    up = after["parent"] and tr._get(after["parent"], False)
+                    from .trail import name
+                    saw = "it was shown: " + " / ".join(f"{n}. {t}" for n, t in sorted(shown.items()))
+                    rec.step(rec.of(e), "led here", "groq", (f"from \"{name(up)}\": {after['link']}" if up else "nothing led here"), saw)
+                    rec.step(rec.of(e), "sentence", "groq", f"{after['label'] or '(no name)'}: {after['guess'] or '(no sentence)'}")
+                out = tr.link_waiting(ask, clean=clean, note=note)
                 tr.name_question(ask, clean)
             return {**out, **tr.state(private)}
         if path == "/api/focus/trail_relink":
@@ -499,8 +540,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return {}
         elif path == "/api/focus/trail_none":      # the focus check is off or did not answer
             tr.mark(eid, "none", private=private)
+            if rec := self._record(home, lv, private):
+                rec.step(rec.of(eid), "goal", "laptop", "not compared with a goal")
         elif path == "/api/focus/trail_drop":
             tr.drop(eid)
+            if (home / "record.sqlite3").exists():
+                from .record import Record
+                Record(home).forget(Record(home).of(eid) or "none")
             from .chats import Chats
             Chats(home).run("DELETE FROM unit WHERE id=?", (eid,))
         elif path == "/api/focus/trail_clear":
@@ -513,6 +559,39 @@ class BridgeHandler(BaseHTTPRequestHandler):
         else:
             return None
         return tr.state(private)
+
+    @staticmethod
+    def _record(home, lv, private):
+        """The full record, or None where its switches are off (dhriti/record.py)."""
+        from .record import Record, wanted
+        return Record(home) if wanted(lv, private) else None
+
+    def _record_route(self, path, p):
+        """The page /record and the pages the extension reports."""
+        import datetime as _dt
+        from .record import Record
+        from .tester import TesterStore
+        home, p = self.home or Path.home() / ".dhriti", p or {}
+        try:
+            lv, r = TesterStore(home).load()["features"], Record(home)
+            if path == "/api/record/seen":
+                from .intent import IntentService
+                rec, svc = self._record(home, lv, bool(p.get("private"))), IntentService(self._main_db(), None, home=home)
+                return self._send(200, {"ok": True, "id": rec.seen(p, bool(p.get("private")), lambda t, h: svc.listed(t)["verdict"] == "block" or svc.listed("", h)["verdict"] == "block") if rec else ""})
+            if path == "/api/record/say":
+                r.say(str(p.get("id", ""))[:20], str(p.get("verdict", "")), str(p.get("said", "")))
+            elif path == "/api/record/forget":
+                return self._send(200, {"ok": True, "deleted": r.forget(str(p.get("id") or "none")[:20], p.get("private") is True, p.get("all") is True)})
+            elif path != "/api/record/day":
+                return self._send(404, {"error": "unknown endpoint"})
+            days, today = r.days(), _dt.date.today().isoformat()
+            day = str(p.get("day") or "") or today
+            rows = [x if not x["hidden"] else {**x, "text": "", "answer": "", "title": "", "url": "", "page": "", "place": "", "steps": [s for s in x["steps"] if s["what"] == "block"]} for x in r.day(day)]
+            return self._send(200, {"ok": True, "day": day, "days": sorted({*days, today}), "items": rows, "score": r.score(), "on": lv.get("full_record", "on") == "on", "private": lv.get("record_private", "on") == "on"})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": f"{type(e).__name__}: {e}"})
 
     def _chat_hidden(self, home, client):
         """What of an AI chat may not be kept: a listed word anywhere, an explicit question."""
@@ -787,6 +866,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if payload.get("reply") and payload.get("trail_id") and not payload.get("private"):     # first of all: the check below may fail
                     from .chats import Chats
                     Chats(home, judge.client).answer(str(payload["trail_id"])[:40], str(payload["reply"]), lv.get("chat_record", "on") == "on", self._chat_hidden(home, judge.client)[0])
+                rec = self._record(home, lv, bool(payload.get("private"))) if payload.get("trail_id") else None
+                if rec and payload.get("reply"):
+                    rec.answer(str(payload["trail_id"])[:40], str(payload["reply"]))
                 pl = str(payload.get("list_id", ""))
                 if payload.get("private"):
                     judge.llm_enabled = False           # nothing from a private window leaves this laptop
@@ -813,6 +895,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         points = tr.points(payload["reply"], res.get("topic") or "")
                     tr.mark(eid, res["verdict"], res.get("closest_goal", ""), res["text_sha256"], res.get("topic", ""), points, private)
                     out["trail"] = tr.state(private)
+                    if rec:
+                        rec.step(rec.of(eid), "goal", "laptop" if "local" in str(res.get("by", "")) or not st.day()["goals"] else str(res.get("by", ""))[:20],
+                                 "no goal set" if res["verdict"] == "no_focus" else f"{res['verdict']}: {res.get('why', '')}", f"closest goal: {res['closest_goal']}" if res.get("closest_goal") else "", res.get("score"))
                 return self._send(200, out)
         except SidecarUnavailable as e:
             return self._send(503, {"error": "the local model is busy, it did not answer in time" if "timed out" in str(e) else "the local model is not running"})
@@ -856,7 +941,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
-        if path.startswith(("/api/chats/", "/api/word/", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
+        if path.startswith(("/api/chats/", "/api/record/", "/api/word/", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
             return False
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = (self.headers.get("X-Dhriti-Token") == self.token) or (token_param == self.token)
@@ -870,7 +955,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/word", "/word/") or path.startswith(("/api/chats/", "/api/word/")):
+        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/word", "/word/") or path.startswith(("/api/chats/", "/api/record/", "/api/word/")):
             return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
@@ -1166,7 +1251,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
             self._send(200, snap["policy"] or {
                 "enforce": False, "reason": "no active policy (dormant)"})
-        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/word", "/word/"):
+        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/word", "/word/"):
             self._send_bytes(200, (dashboard_dir / (path.strip("/") + ".html")).read_bytes(), "text/html; charset=utf-8")
             return
         elif path == "/api/vidura/home":
@@ -1608,6 +1693,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if path.startswith("/api/chats/"):
             self._chats_route(path, payload)
+            return
+        if path.startswith("/api/record/"):
+            self._record_route(path, payload)
             return
         if path.startswith("/api/word/"):
             self._word_route(path, payload)

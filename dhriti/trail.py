@@ -248,6 +248,15 @@ class Trail:
             self._save(e, private)
         return {"entry": e, "hidden": False}
 
+    def rekey(self, was: str, key: str, private: bool) -> None:
+        a, b = conv_id(was), conv_id(key)
+        with _lock:
+            for x in _private if private else ():
+                if x["chat"] == a:
+                    x["chat"] = b
+            if not private:
+                self._run("UPDATE trail SET chat=? WHERE chat=?", (b, a))
+
     def _of_chat(self, chat: str, private: bool) -> Optional[dict]:
         if private:
             return next((dict(x) for x in reversed(_private) if x["chat"] == chat), None)
@@ -312,7 +321,7 @@ class Trail:
                     e["step"] = "back"
                 return
 
-    def link_waiting(self, ask, clean=lambda t: True) -> dict:
+    def link_waiting(self, ask, clean=lambda t: True, note=lambda eid, said, after, shown: None) -> dict:
         """Send what is queued in one request. ask(prompt) -> items; clean(text) -> may be shown."""
         with _linking:
             now = self.now()
@@ -355,6 +364,7 @@ class Trail:
                         _queue.remove(r["id"])
                     if num[r["id"]] in got:
                         self._take(r["id"], got[num[r["id"]]], num, by, clean)
+                        note(r["id"], got[num[r["id"]]], self._get(r["id"], False), {num[x["id"]]: row(x)["text"] for x in old + new})
             return {"linked": len(got)}
 
     def name_question(self, ask, clean=lambda t: True) -> None:

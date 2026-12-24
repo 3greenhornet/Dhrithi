@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · record</title>
+<link rel="stylesheet" href="/trail.css">
+<link rel="stylesheet" href="/record.css">
+</head>
+<body>
+<header class="top">
+  <h1>Record</h1>
+  <span class="days"><button type="button" id="prev" aria-label="Day before">‹</button><span id="day"></span><button type="button" id="next" aria-label="Day after">›</button></span>
+  <a class="plain" href="/day">Your day</a>
+  <a class="plain" href="/trail">Trail</a>
+  <a class="plain" href="/chats">Chats</a>
+  <a class="plain" href="/word">Your word</a>
+  <a class="plain" href="/dashboard">Dashboard</a>
+</header>
+<main>
+  <p id="sum"></p>
+  <div class="chips" id="chips"></div>
+  <p class="msg" id="msg" role="status"></p>
+  <div id="list"></div>
+  <footer>
+    <p>Left: what you typed or opened, word for word. Right: what Dhriti made of it, step by step. Kept on this laptop only, for 30 days, and not in the daily copy.</p>
+    <p>Of mail, bank, payment, message and sign-in pages only the site's name is kept. Of what was blocked no words are shown here.</p>
+    <p><button type="button" class="link" id="on"></button> &nbsp; <button type="button" class="link" id="priv"></button> &nbsp; <button type="button" class="link" id="wipep">Delete everything from private windows</button> &nbsp; <button type="button" class="link" id="wipe">Delete the whole record</button></p>
+  </footer>
+</main>
+<script src="/record.js"></script>
+</body>
+</html>
