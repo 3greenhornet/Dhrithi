@@ -19,7 +19,7 @@ a customer and does not code: plain words, no menus of technical choices.
 | Reasons | asked on `/record`, learned in `lessons.json`, one lesson so far |
 | The observer (`steps.py`, `links.py`, `interests.py`, `observer.py`, page `/noticed`) | first version, started empty on 2026-12-24. On 119 unseen labelled steps: 89% right, 93% where it commits (best simple method 84%). Does not feed the trail or the pill yet |
 | Testing mode (`mark_only`) | on: blocks are marks only |
-| Trail, chats, goals, screen time | work; the trail still uses fixed subjects and its own links. Next: it reads from the observer (`UNDERSTANDING.md` 6, G) |
+| Trail, chats, goals, screen time | work; the trail still uses fixed subjects and its own links. Next: it reads from the observer (stage 3) |
 
 ## Rules that were learned the hard way
 
@@ -34,34 +34,67 @@ a customer and does not code: plain words, no menus of technical choices.
 
 ## Stages
 
-Stages 2 to 4 in detail, with formulas, measures and order of work: `docs/UNDERSTANDING.md`. The aim is how people
-move between ideas, for any person, not a profile of one.
-Dhriti itself starts empty, like a new butler, and learns by noticing. Reading histories is for designing and testing only.
+Rewritten 2026-12-24 after an outside review and a check of its claims. Every idea and its verdict: `docs/IDEAS.md`; section 2
+there lists what the operator decided, which no review overrules. Details of the machine: `docs/UNDERSTANDING.md`.
+Dhriti starts empty and learns by noticing. Each stage is used for real before the next one counts as done.
 
-**1. Stable (now).** No new features. The operator uses it normally for two or three days.
-Done when: the self-check is clean, `missed()` stays at 0, and a reading of one full day finds no kind of thing that was on the screen and is not in the record.
+```mermaid
+flowchart LR
+  A[What happened<br/>record] --> B[Steps<br/>one list]
+  B --> C[Three likely origins<br/>on the laptop]
+  C -->|a click, or clear| E[Links]
+  C -->|open question| D[Reasoner<br/>knows the world]
+  D -->|a proposal| F[Check<br/>is it possible, is it proven]
+  F --> E
+  C -->|nothing fits| W[Waiting]
+  W -->|later steps explain it| E
+  E --> S[A sentence for each line<br/>with its versions]
+  S --> C
+  E --> I[Interests over weeks]
+  S --> V[Tree, threads, pill]
+  I --> V
+  V --> G[Suggestions, last]
+```
 
-**2. Blind reading.** On the operator's word: read those days with `scripts/read_record.py --words --ideas`, without `--readings` and without `paths`. Write down the paths, what is carried, and what is only passing time. Then compare with `/record` > Paths.
-Done when: there is a table of the two readings and the operator has corrected both.
+**1. Repairs.** Small and certain.
+  - automatic tests on GitHub green: install pytest there, then read what is still red
+  - asking an AI to make something is asking; an open editor is "open"; add "handed over to an AI" and "unknown"
+  - the old table with search text goes, and "Finish" is proven with a marked word in every file and copy
+  - recording off for new installations; nothing changes for the operator
+  - a table of what each source sees and does not see; README as it is today
+Done when: tests green on Windows and Linux, the marked word is found nowhere, and a made-up day of asking without doing shows no "made".
 
-**3. Correct the method.** Group the differences into kinds. Known candidates:
-  - a quality that only the person knows (no page says it): let the answer to a path add it to the thing
-  - names that link two things through a third (actor, composer, maker): use `facts`
-  - boredom: many short looks without a shared name or quality should be called that, not a path
-  - words of `QUALITIES` in other languages
-Done when: the measures in `UNDERSTANDING.md` section 5 are met on days not used for tuning (200 steps, not 10), replayed from empty, and wrong reasons are never stated as facts.
+**2. The running thought.** The operator's idea and the largest gap: 1 of 30 links that need knowledge.
+  - the local model picks three possible origins (the right one is among them 29 of 30 times); clear cases stop there
+  - only an open question goes to a reasoner, with those three and the sentence of their line. It proposes; code checks
+  - reasoners compared on the same pairs: a local one of about 2.5 GB, and the online one within the present agreement. Private windows: local or none
+  - each line has a sentence, the steps it rests on, up to two other explanations, and its versions
+  - what fits nowhere waits and is looked at again; what an answer or page brought up counts only once the person takes it up
+  - every call is noted: why, how long, whether it changed anything
+Done when: on 30 new pairs at least 20 are found and at most 2 invented; the ordinary exam is not worse than 89%; the sentence helps to foretell the next step (`IDEAS.md` 7.2); no page waits for it.
 
-**4. Put it to use.** The trail and the pill speak of paths instead of subjects: at most one short question a day, only for a path that is clear. Goals are compared with what is carried, not with the subject alone.
-Done when: a week passes in which the operator finds the questions worth answering.
+**3. One mind, one tree.** Trail, pill and paths read from the observer; the old link logic is removed after a week side by side.
+  The tree: five or six branches, each opens into its own, with time spent, "also from", what Dhriti thought before, and merge, split, correct.
+Done when: a normal week without two parts saying different things, and the operator finds a branch from yesterday without help.
 
-**5. Blocking again.** Turn the testing mode off, after going through the marks: which were right, which were not. Explicit checks use the local model in private windows.
-Done when: a normal day has no wrong block and every block says why.
+**4. Weeks.** Join interests kept in two pieces; repeated sequences; own rhythm; thinking at rest.
+Done when: the person recognises 8 of their 10 largest interests, and none twice.
 
-**6. The end of the teaching.** The operator presses "Finish the teaching" on `/record`. The raw record, chats and trail go, the lessons stay. Remind them of the browsers' own history and of old AI conversations, which Dhriti cannot delete.
+**5. The guide, last.** Silence, show, ask (one a day at most), suggest. One kind at a time, with a time of rest after each. Promises stay the only thing that holds.
+Done when: over two weeks the person finds most of them worth it. If not: back to silence.
+
+**6. Blocking again.** After going through the marks: which were right, which were not. Done when: a normal day has no wrong block and every block says why.
+
+**7. The end of the teaching.** The operator presses "Finish the teaching" on `/record`. Remind them of the browsers' own history and of old AI conversations, which Dhriti cannot delete.
+
+**8. Another person, from empty.** Before that: consent, store rules, a second look at everything that goes online.
+
+Meanwhile the operator uses it normally. Blind reading stays the rule for every change: real days first, own reading, then compare.
 
 ## Known gaps
 
-- The copied browser history often lacks where a video was opened from: `opener_visit` is not read (step A).
+- Links that only knowledge of the world gives are not seen by the observer: 1 of 30 (`scripts/check_knowledge.py`), stage 2.
+- Asking an AI to make something counts as making; so does an open editor or terminal (stage 1).
 - What an address bar suggests, and what other programs than the browser show, is not seen.
 - Pictures are known only by their words and tags.
 - ChatGPT answers that take minutes and YouTube descriptions were fixed on 2026-12-24 and not yet seen on a real day.
