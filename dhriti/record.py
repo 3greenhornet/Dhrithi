@@ -394,6 +394,8 @@ class Record:
         self.run("UPDATE item SET verdict=?, said=? WHERE id=?", (verdict, cut(said, 500), iid))
 
     def forget(self, iid: str = "", private: bool = False, all_: bool = False) -> int:
+        from .observer import Observer
+        Observer(self.home).forget(private, all_, iid)           # its notebook holds the same words
         where, args = ("1=1", ()) if all_ else ("private=1", ()) if private else ("id=?", (iid,))
         n = self.run(f"SELECT COUNT(*) AS n FROM item WHERE {where}", args)[0]["n"]
         self.run(f"DELETE FROM step WHERE item IN (SELECT id FROM item WHERE {where})", args)

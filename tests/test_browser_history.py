@@ -50,6 +50,15 @@ class TestHistory(DhritiTestCase):
     def test_how_a_page_was_opened(self):
         self.assertEqual([opened(x) for x in (0x30000000, 0x32000001, 0x01000000, -2147483648, 0x30000005, 0x30000007)], ["link", "address bar", "back or forward", "redirect", "search in the address bar", "form"])
 
+    def test_a_page_opened_in_a_new_tab_names_its_source(self):
+        d = "BraveSoftware/Brave-Browser/User Data/Default"
+        self.visit(d, 300, "https://a.example/list", "List")
+        self.visit(d, 200, "https://a.example/one", "One")
+        c = sqlite3.connect(self.base / d / "History")
+        c.execute("ALTER TABLE visits ADD COLUMN opener_visit INTEGER DEFAULT 0"); c.execute("UPDATE visits SET opener_visit=1 WHERE id=2"); c.commit(); c.close()
+        collect(self.r, self.base)
+        self.assertEqual([x["came"] for x in self.r.history_on()], ["", "https://a.example/list"])
+
     def test_a_copy_of_the_first_version_is_read_again(self):
         c = sqlite3.connect(self.r.path); c.execute("CREATE TABLE history (id TEXT PRIMARY KEY, at REAL, who TEXT, term TEXT, title TEXT, url TEXT)"); c.commit(); c.close()
         self.visit("Google/Chrome/User Data/Default", 60, "https://a.example/", "A")

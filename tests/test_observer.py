@@ -1,0 +1,296 @@
+"""The observer (steps.py, links.py, interests.py, observer.py) on invented people. No model: vectors are made by hand."""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from dhriti import observer as ob  # noqa: E402
+from dhriti.interests import Interests  # noqa: E402
+from dhriti.links import Links, alike  # noqa: E402
+from dhriti.record import Record  # noqa: E402
+from dhriti.semantic import SidecarUnavailable, normalize  # noqa: E402
+from dhriti.steps import read, steps  # noqa: E402
+
+T0 = 1793600000.0
+SUBJECTS = {"beekeeping": "bee hive honey apiary swarm queen", "trains": "train railway locomotive steam station", "bread": "bread sourdough flour oven dough", "chess": "chess gambit opening endgame bishop"}
+
+
+def vec(text):
+    """A made-up meaning: one direction for each subject, and a little of everything."""
+    t = text.lower()
+    return normalize([1.0 + 6.0 * sum(w in t for w in ws.split()) for ws in SUBJECTS.values()] + [1.5] * 4)
+
+
+class Model:
+    def __init__(self, on=True):
+        self.on = on
+
+    def embed(self, texts, kind="plain"):
+        if not self.on:
+            raise SidecarUnavailable("asleep")
+        return [vec(t) for t in texts]
+
+
+def st(n, text, at=None, kind="search", surface="Google", **more):
+    return {"id": f"s{n}", "at": T0 + (n * 60 if at is None else at), "kind": kind, "surface": surface, "text": text, "vec": vec(text), **more}
+
+
+class LinkTests(unittest.TestCase):
+    def walk(self, *ss):
+        k = Links()
+        return k, [k.read(s) for s in ss]
+
+    def test_the_first_step_is_a_start_and_nothing_is_asked(self):
+        _, r = self.walk(st(0, "how do bees make honey"))
+        self.assertEqual((r[0]["parent"], r[0]["move"]), ("", "start"))
+        self.assertNotIn("why", r[0])
+
+    def test_same_subject_goes_on(self):
+        _, r = self.walk(st(0, "bee hive in winter", kind="video", surface="YouTube"), st(1, "how much honey does a hive give"))
+        self.assertEqual((r[1]["parent"], r[1]["move"]), ("s0", "on"))
+        self.assertEqual(r[1]["line"], "s0")
+        self.assertEqual(r[1]["bridge"], "question")
+
+    def test_something_unrelated_is_simply_new(self):
+        _, r = self.walk(st(0, "bee hive in winter"), st(1, "honey from the hive"), st(2, "sicilian opening gambit", at=2400))
+        self.assertEqual(r[2]["parent"], "")
+        self.assertEqual(r[2]["line"], "s2")
+
+    def test_a_click_is_a_fact(self):
+        _, r = self.walk(st(0, "bee hive in winter"), st(1, "the old steam locomotive", kind="video", led="s0"))
+        self.assertEqual((r[1]["parent"], r[1]["sure"], r[1]["bridge"]), ("s0", "fact", "found"))
+        _, r = self.walk(st(0, "bee hive in winter", kind="video"), st(1, "the old steam locomotive", kind="video", led="s0"))
+        self.assertEqual(r[1]["bridge"], "offered")
+
+    def test_the_word_of_the_person_stands_above_a_click(self):
+        _, r = self.walk(st(0, "bee hive in winter"), st(1, "the old steam locomotive", led="s0", hand=""))
+        self.assertEqual((r[1]["parent"], r[1]["sure"]), ("", "you"))
+
+    def test_a_misspelled_name_is_the_same_name(self):
+        self.assertGreater(alike("karjakin", "karyakin"), 0.8)
+        self.assertEqual(alike("train", "brain"), 0)
+        self.assertEqual(alike("1984", "1985"), 0)
+        k = Links()
+        a, b = k.prepare(st(0, "Sergey Karjakin")), k.prepare(st(1, "karyakin story"))
+        self.assertGreater(k.common(a, b)[0], 0.3)
+
+    def test_back_to_an_earlier_line_is_a_return(self):
+        _, r = self.walk(st(0, "bee hive in winter"), st(1, "sourdough bread oven", at=3000), st(2, "flour for sourdough bread", at=3060), st(3, "honey from the bee hive in winter", at=3120))
+        self.assertEqual((r[3]["parent"], r[3]["move"], r[3]["line"]), ("s0", "return", "s0"))
+
+    def test_private_and_ordinary_never_meet(self):
+        _, r = self.walk(st(0, "bee hive in winter", private=True), st(1, "bee hive in winter"))
+        self.assertEqual(r[1]["parent"], "")
+
+    def test_shares_add_up_and_none_is_always_among_them(self):
+        k, _ = self.walk(st(0, "bee hive"), st(1, "steam train"))
+        got = k.shares(k.prepare(st(2, "honey")))
+        self.assertAlmostEqual(sum(x[0] for x in got), 1.0)
+        self.assertEqual(sum(x[1] is None for x in got), 1)
+
+    def test_works_without_the_model(self):
+        k = Links()
+        k.read({**st(0, "Karjakin against Caruana"), "vec": None})
+        self.assertEqual(k.read({**st(1, "karjakin caruana game explained"), "vec": None})["parent"], "s0")
+
+
+    def test_a_long_line_does_not_win_by_its_length(self):
+        got = [(0.3, None, None)] + [(0.05, {"id": str(i), "line": "long"}, None) for i in range(14)]
+        self.assertEqual(Links.weigh(got)["parent"], "")
+        self.assertEqual(Links.weigh([(0.3, None, None)] + [(0.14, {"id": str(i), "line": "x"}, None) for i in range(5)])["parent"], "0")
+
+
+class InterestTests(unittest.TestCase):
+    def grow(self, days):
+        """days: {day number: [texts]}"""
+        k, i, n = Links(), Interests(), 0
+        for d, texts in days.items():
+            for t in texts:
+                s = k.prepare(st(n, t, at=d * 86400 + n))
+                i.add({**s, "day": d})
+                n += 1
+        return i
+
+    def only(self, i, today):
+        got = i.seen(today)
+        self.assertEqual(len(got), 1, got)
+        return got[0]
+
+    def test_one_look_is_no_interest(self):
+        self.assertEqual(self.grow({1: ["bee hive"]}).seen(1), [])
+
+    def test_going_further_in(self):
+        x = self.only(self.grow({1: ["bee hive honey"], 2: ["bee hive queen marking"], 4: ["bee hive swarm varroa treatment"]}), 4)
+        self.assertEqual((x["stage"], x["days"]), ("deepening", 3))
+
+    def test_going_back_for_what_it_is(self):
+        self.assertEqual(self.only(self.grow({d: ["steam train station"] for d in (1, 3, 5, 7)}), 8)["stage"], "shelf")
+
+    def test_asleep_only_when_its_rhythm_is_known(self):
+        self.assertNotEqual(self.only(self.grow({1: ["bee hive"], 2: ["bee hive honey"]}), 60)["stage"], "asleep")
+        four = {d: ["bee hive honey"] for d in (1, 3, 5, 7)}
+        self.assertEqual(self.only(self.grow(four), 40)["stage"], "asleep")
+        self.assertEqual(self.only(self.grow({**four, 40: ["bee hive honey"]}), 41)["stage"], "awake again")
+
+    def test_two_subjects_stay_two(self):
+        i = self.grow({1: ["bee hive honey", "chess opening gambit"], 2: ["bee hive queen", "chess endgame bishop"]})
+        self.assertEqual(len(i.seen(2)), 2)
+
+
+class NotebookTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.home, self.t = Path(self.tmp.name), T0
+        self.rec = Record(self.home, lambda: self.t)
+        self.ob = ob.Observer(self.home, lambda: self.t, Model())
+        self.n = 0
+        self.ob.born()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def go(self, url, title, how="link", came="", private=False, wait=60):
+        self.n += 1
+        self.t += wait
+        self.rec.move({"id": f"m{self.n}", "how": how, "url": url, "title": title, "came": came, "tab": "1", "browser": "b"}, private)
+        self.rec.move({"id": f"m{self.n}", "title": title, "url": url}, private)
+        return f"m{self.n}"
+
+    def test_starts_empty_and_says_so(self):
+        self.assertEqual(self.ob.tick(), 0)
+        self.assertEqual(self.ob.knows()["stage"], "new")
+        self.assertEqual((self.ob.lines(), self.ob.interests()), ([], []))
+
+    def test_what_was_there_before_it_came_is_not_looked_at(self):
+        self.ob.run("DELETE FROM mark")
+        self.go("https://www.google.com/search?q=bee+hive", "x")
+        self.t += 100
+        self.assertEqual(self.ob.tick(), 0)
+        self.go("https://www.google.com/search?q=bee+hive+honey", "x")
+        self.t += 100
+        self.assertEqual(self.ob.tick(), 1)
+
+    def test_what_is_too_old_goes(self):
+        self.go("https://www.google.com/search?q=bee+hive", "x")
+        self.t += 100
+        self.ob.tick()
+        self.t += 91 * 86400
+        self.ob.tick()
+        self.assertEqual(self.ob.run("SELECT COUNT(*) AS n FROM step")[0]["n"], 0)
+
+    def test_a_day_becomes_lines(self):
+        a = "https://www.google.com/search?q=bee+hive+in+winter"
+        self.go(a, "x", "search in the address bar")
+        self.go("https://hives.example/winter", "Bee hive care in winter", came=a)
+        self.go("https://www.youtube.com/results?search_query=sicilian+opening+gambit", "x", "form", wait=2400)
+        self.t += 100
+        self.assertEqual(self.ob.tick(), 3)
+        self.assertEqual(self.ob.tick(), 0)
+        ls = self.ob.lines()
+        self.assertEqual([len(x["steps"]) for x in ls], [1, 2])
+        self.assertEqual(ls[1]["steps"][1]["sure"], "fact")
+        self.assertEqual(ls[1]["steps"][1]["from"], "bee hive in winter")
+
+    def test_a_jump_is_a_line_of_its_own_with_where_it_came_from(self):
+        a, b = "https://www.google.com/search?q=bee+hive", "https://rail.example/x"
+        self.go(a, "x")
+        self.go(b, "Steam locomotive at the station", came=a)
+        self.go("https://rail.example/y", "Steam train through the station", came=b)
+        self.t += 100
+        self.ob.tick()
+        ls = self.ob.lines()
+        self.assertEqual([len(x["steps"]) for x in ls], [2, 1])
+        self.assertEqual((ls[0]["steps"][0]["move"], ls[0]["steps"][0]["from"]), ("jump", "bee hive"))
+
+    def test_the_notebook_is_the_memory(self):
+        self.go("https://www.google.com/search?q=bee+hive", "x")
+        self.go("https://www.google.com/search?q=bee+hive+honey", "x")
+        self.t += 100
+        self.ob.tick()
+        before = self.ob.interests()
+        ob._mind.clear()                        # the daemon was started again
+        self.assertEqual(self.ob.interests(), before)
+        self.assertEqual(len(before), 1 if before else 0)
+
+    def test_a_correction_stays_and_what_follows_is_read_again(self):
+        self.go("https://www.google.com/search?q=bee+hive", "x")
+        b = self.go("https://www.google.com/search?q=bee+hive+honey", "x")
+        c = self.go("https://www.google.com/search?q=bee+hive+honey+queen", "x")
+        self.t += 100
+        self.ob.tick()
+        self.ob.correct(b, "")
+        got = {s["id"]: s for x in self.ob.lines() for s in x["steps"]}
+        self.assertEqual((got[b]["sure"], got[b]["line"]), ("you", b))
+        self.assertEqual(got[c]["line"], b)
+        with self.assertRaises(ValueError):
+            self.ob.correct(b, c)
+
+    def test_waits_for_the_model_but_not_for_ever(self):
+        self.ob.client = Model(False)
+        self.go("https://www.google.com/search?q=bee+hive", "x")
+        self.t += 100
+        self.assertEqual(self.ob.tick(), 0)
+        self.t += ob.PATIENCE
+        self.assertEqual(self.ob.tick(), 1)
+
+    def test_private_is_apart_and_goes_with_its_record(self):
+        self.go("https://www.google.com/search?q=bee+hive", "x", private=True)
+        self.go("https://www.google.com/search?q=bee+hive", "x")
+        self.t += 100
+        self.ob.tick()
+        self.assertEqual(sum(len(x["steps"]) for x in self.ob.lines()), 1)
+        self.assertEqual(self.ob.run("SELECT url FROM step WHERE private=1")[0]["url"], "")
+        self.rec.forget(private=True)
+        self.assertEqual((len(self.ob.lines(private=True)), len(self.ob.lines())), (0, 1))
+        self.rec.forget(all_=True)
+        self.assertEqual(self.ob.run("SELECT COUNT(*) AS n FROM step")[0]["n"], 0)
+
+    def test_what_is_a_step(self):
+        self.assertIsNone(read("https://accounts.google.com/x", "Sign in"))
+        self.assertIsNone(read("https://mail.google.com/mail/u/0/x", "Inbox"))
+        self.assertEqual(read("https://www.google.com/search?q=bees&udm=50", ""), ("ask", "Google AI", "bees"))
+        self.assertEqual(read("https://www.youtube.com/watch?v=1", "(3) Hives - YouTube"), ("video", "YouTube", "Hives"))
+
+    def test_a_reload_is_one_step_and_a_word_seen_is_a_link(self):
+        u = "https://hives.example/a"
+        self.go(u, "Bee hive")
+        self.go(u, "Bee hive", "back or forward")
+        self.go(u, "Bee hive")
+        self.assertEqual(len(steps(self.rec)), 1)
+        self.assertEqual(len(steps(self.rec)[0]["again"]), 2)
+
+    def test_the_page_never_shows_a_listed_word(self):
+        import urllib.request
+        from dhriti.bridge import BridgeServer, BridgeState
+        from dhriti.db import Database
+        from dhriti.ledger import Ledger
+        (self.home / "blocklist.txt").write_text("[words]\nquibblewort\n", encoding="utf-8")
+        self.go("https://www.google.com/search?q=quibblewort+garden", "x")
+        self.go("https://www.google.com/search?q=bee+hive", "x")
+        self.t += 100
+        self.ob.tick()
+        db = Database(self.home / "dhriti.sqlite3")
+        srv = BridgeServer("127.0.0.1", 0, "t" * 20, BridgeState(), ledger=Ledger(db), home=self.home)
+        srv.start()
+        try:
+            url = f"http://127.0.0.1:{srv.port_bound}"
+            import datetime
+            body = json.dumps({"day": datetime.date.fromtimestamp(self.t).isoformat()}).encode()
+            raw = urllib.request.urlopen(urllib.request.Request(url + "/api/observer/view", body, {"Content-Type": "application/json"})).read().decode()
+            self.assertNotIn("quibblewort", raw)
+            d = json.loads(raw)
+            self.assertEqual(sorted(s.get("hidden", False) for x in d["lines"] for s in x["steps"]), [False, True])
+            self.assertIn(b"noticed.js", urllib.request.urlopen(url + "/noticed").read())
+        finally:
+            srv.stop()
+            db.close()
+
+    def test_not_in_the_daily_copy(self):
+        from dhriti.daily_copy import SKIP
+        self.assertIn(self.ob.path.name, SKIP)
+
+
+if __name__ == "__main__":
+    unittest.main()

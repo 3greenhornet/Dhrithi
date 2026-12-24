@@ -17,8 +17,9 @@ a customer and does not code: plain words, no menus of technical choices.
 | Where an idea came from (`ideas.py`) | works; address bar suggestions of the browser cannot be seen |
 | Paths by what is carried along (`paths.py`) | works; tried on one tested day and four ordinary days of history |
 | Reasons | asked on `/record`, learned in `lessons.json`, one lesson so far |
+| The observer (`steps.py`, `links.py`, `interests.py`, `observer.py`, page `/noticed`) | first version, started empty on 2026-12-24. On 119 unseen labelled steps: 89% right, 93% where it commits (best simple method 84%). Does not feed the trail or the pill yet |
 | Testing mode (`mark_only`) | on: blocks are marks only |
-| Trail, chats, goals, screen time | work; the trail still uses fixed subjects and does not know paths |
+| Trail, chats, goals, screen time | work; the trail still uses fixed subjects and its own links. Next: it reads from the observer (`UNDERSTANDING.md` 6, G) |
 
 ## Rules that were learned the hard way
 

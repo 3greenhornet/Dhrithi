@@ -1,7 +1,7 @@
 """One copy a day of what Dhriti has stored, the last seven kept: <home>/backups/.
 
 It guards against a damaged file, not against a lost laptop: the copies are on the
-same disk. (backup.py is the manual copy of the main database, made before a migration.) Models and what can be computed again are left out, and so is the token. The full record (record.py) is not copied either: deleted there means deleted.
+same disk. (backup.py is the manual copy of the main database, made before a migration.) Models and what can be computed again are left out, and so is the token. The full record (record.py) and the notebook of the observer (observer.py) are not copied either: deleted there means deleted.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Optional
 
 KEEP = 7
-SKIP = {"trail_topics.json", "bridge_token", "daemon.lock", "extension_last_seen", "record.sqlite3"}
+SKIP = {"trail_topics.json", "bridge_token", "daemon.lock", "extension_last_seen", "record.sqlite3", "observer.sqlite3"}
 NAME = re.compile(r"^dhriti-\d{4}-\d\d-\d\d\.zip$")
 _lock = threading.Lock()
 

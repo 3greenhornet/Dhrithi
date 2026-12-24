@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · noticed</title>
+<link rel="stylesheet" href="/trail.css">
+<link rel="stylesheet" href="/noticed.css">
+</head>
+<body>
+<header class="top">
+  <h1>Noticed</h1>
+  <span class="days"><button type="button" id="prev" aria-label="Day before">‹</button><span id="day"></span><button type="button" id="next" aria-label="Day after">›</button></span>
+  <a class="plain" href="/day">Your day</a>
+  <a class="plain" href="/trail">Trail</a>
+  <a class="plain" href="/chats">Chats</a>
+  <a class="plain" href="/word">Your word</a>
+  <a class="plain" href="/record">Record</a>
+  <a class="plain" href="/dashboard">Dashboard</a>
+</header>
+<main>
+  <p id="sum"></p>
+  <p class="msg" id="msg" role="status"></p>
+  <div class="chips" id="chips"></div>
+  <section id="shape" hidden>
+    <h2>How the day went</h2>
+    <p class="hint">Each thread is one line of thought, from left to right. Filled: you typed it. Ring: opened or watched. Amber: a new line starts. Dashed: not sure.</p>
+    <div class="map" id="map" tabindex="0" role="region" aria-label="How the day went, a picture of the list below"></div>
+  </section>
+  <section id="linesec"><h2 id="lh">Lines of thought</h2><div id="lines"></div></section>
+  <section id="intsec" hidden><h2>What you come back to</h2><div id="ints"></div></section>
+  <section id="waysec" hidden><h2>What carries you onward</h2><p class="hint" id="wayhint"></p><div id="ways"></div></section>
+  <footer>
+    <p>Dhriti started here with nothing and only knows what it has seen since. It reads on this laptop, asks nobody online, and nothing on this page blocks or suggests anything.</p>
+    <p>A step with no visible cause is new, and a line starts there. Where Dhriti is wrong, say where the step came from. Your word stays.</p>
+    <p>Kept as long as the record, 90 days at most. Deleting the record deletes this too. The switch is "The observer" in <a href="/tester">Settings</a>.</p>
+  </footer>
+</main>
+<script src="/noticed.js"></script>
+</body>
+</html>

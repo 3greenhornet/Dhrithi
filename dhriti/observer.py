@@ -1,0 +1,213 @@
+"""The observer: it comes into the house knowing nothing, notices, and slowly gets to know how somebody moves.
+
+Every two minutes it takes the new steps out of the record (steps.py), reads where each came from (links.py) and
+what it belongs to (interests.py), and writes that into its own notebook, <home>/observer.sqlite3. It is never fed
+a history. It keeps to itself: nothing here blocks, asks, notifies or suggests.
+
+The notebook lives as long as the record: 90 days at most, not in the daily copy, deleted with it. Private windows
+are kept apart from the rest and never named beside it. A correction by hand stands above everything else.
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import json
+import sqlite3
+import threading
+import time
+from collections import Counter
+from pathlib import Path
+from typing import List, Optional
+
+from .interests import RHYTHM, Interests
+from .links import Links
+from .record import KEEP_DAYS, Record
+from .semantic import SidecarClient, SidecarUnavailable, from_blob, normalize, to_blob
+from .steps import steps
+
+EVERY, SETTLE, PATIENCE = 120, 50, 900          # a step is read when its page has settled; without the model after 15 min
+COLS = "id, at, last, private, kind, surface, text, says, url, led, saw, self, vec, parent, share, sure, line, bridge, words, move, interest, hand"
+_lock = threading.RLock()
+_mind: dict = {}            # one mind per home, rebuilt from the notebook at the start
+
+
+def _day(at: float) -> int:
+    return _dt.date.fromtimestamp(at).toordinal()
+
+
+class Observer:
+    def __init__(self, home, now=time.time, client=None):
+        self.home, self.now = Path(home), now
+        self.path, self.client = self.home / "observer.sqlite3", client
+
+    def run(self, sql: str, args=()) -> List[dict]:
+        with _lock:
+            c = sqlite3.connect(self.path, timeout=10)
+            try:
+                c.row_factory = sqlite3.Row
+                c.execute("PRAGMA secure_delete=ON")
+                c.execute("CREATE TABLE IF NOT EXISTS step (id TEXT PRIMARY KEY, at REAL, last REAL, private INTEGER, kind TEXT, surface TEXT, text TEXT, says TEXT, url TEXT, led TEXT, saw TEXT, self INTEGER, vec BLOB,"
+                          " parent TEXT, share REAL, sure TEXT, line TEXT, bridge TEXT, words TEXT, move TEXT, interest TEXT, hand TEXT)")
+                c.execute("CREATE INDEX IF NOT EXISTS step_at ON step (at)")
+                c.execute("CREATE TABLE IF NOT EXISTS mark (name TEXT PRIMARY KEY, at REAL)")
+                rows = [dict(r) for r in c.execute(sql, args).fetchall()]
+                c.commit()
+                return rows
+            finally:
+                c.close()
+
+    def born(self) -> float:
+        """When it came into the house. What the record holds from before that is not looked at."""
+        self.run("INSERT OR IGNORE INTO mark VALUES ('born', ?)", (self.now(),))
+        return self.run("SELECT at FROM mark WHERE name='born'")[0]["at"]
+
+    # ------------------------------------------------------------ the mind
+    def mind(self) -> dict:
+        k = str(self.path)
+        with _lock:
+            if k not in _mind:
+                _mind[k] = m = {"links": Links(), "interests": Interests()}
+                for r in self.run(f"SELECT {COLS} FROM step ORDER BY at"):
+                    self._put(m, r)
+            return _mind[k]
+
+    @staticmethod
+    def _put(m: dict, r: dict) -> None:
+        """A step from the notebook, as it was read then."""
+        s = m["links"].prepare({**r, "private": bool(r["private"]), "saw": json.loads(r["saw"] or "[]"), "vec": list(from_blob(r["vec"])) if r["vec"] else None})
+        s["line"], s["day"] = r["line"], _day(r["at"])
+        m["links"].take(s)
+        if not r["self"]:
+            m["interests"].add(s, into=r["interest"])
+
+    def _vectors(self, texts: List[str]) -> Optional[list]:
+        try:
+            return [normalize(v) for v in (self.client or SidecarClient(self.home, timeout=40)).embed([t[:300] for t in texts])]
+        except SidecarUnavailable:
+            return None
+
+    def tick(self) -> int:
+        """Take in what is new. Says how many steps that were."""
+        born, old = self.born(), self.now() - KEEP_DAYS * 86400
+        if self.run("SELECT 1 FROM step WHERE at<? LIMIT 1", (old,)):
+            with _lock:
+                self.run("DELETE FROM step WHERE at<?", (old,))
+                _mind.pop(str(self.path), None)
+        rec, n = Record(self.home, self.now), 0
+        from . import ideas
+        ideas.keep(rec)                                     # where the words stood before: steps.py needs it
+        last = self.run("SELECT MAX(at) AS t FROM step")[0]["t"] or born
+        day, today = _dt.date.fromtimestamp(last), _dt.date.fromtimestamp(self.now())
+        while day <= today:
+            n += self._day_in([s for s in steps(rec, day.isoformat()) if s["at"] >= born])
+            day += _dt.timedelta(days=1)
+        return n
+
+    def _day_in(self, ss: List[dict]) -> int:
+        have = {r["id"]: r["last"] for r in self.run("SELECT id, last FROM step")}
+        new = [s for s in ss if s["id"] not in have and s["at"] < self.now() - SETTLE]
+        m = self.mind()
+        for s in ss:
+            if s["id"] in have and s["last"] > have[s["id"]] + 20:
+                self.run("UPDATE step SET last=? WHERE id=?", (s["last"], s["id"]))
+                with _lock:
+                    m["links"].again(s["id"], s["last"])
+        vec = self._vectors([s["text"] for s in new]) if new else []
+        n = 0
+        for i, s in enumerate(new):
+            if vec is None and self.now() - s["at"] < PATIENCE:
+                break                                       # the model is still waking up: in this order, a little later
+            self._read(m, {**s, "vec": vec[i] if vec else None})
+            n += 1
+        return n
+
+    def _read(self, m: dict, s: dict) -> None:
+        with _lock:
+            got = m["links"].read(s)
+            full = {**m["links"].steps[s["id"]], "day": _day(s["at"])}
+            iid = "" if s.get("self") else m["interests"].add(full, got)
+            self.run(f"INSERT OR REPLACE INTO step ({COLS}) VALUES ({','.join('?' * 22)})",
+                     (s["id"], s["at"], s.get("last") or s["at"], int(bool(s["private"])), s["kind"], s["surface"], s["text"], s.get("says", ""), "" if s["private"] else s.get("url", ""), s.get("led", ""), json.dumps(s.get("saw") or []),
+                      int(bool(s.get("self"))), to_blob(s["vec"]) if s.get("vec") else None, got["parent"], got["share"], got["sure"], got["line"], got["bridge"], json.dumps(got["words"], ensure_ascii=False), got["move"], iid, s.get("hand")))
+
+    # ------------------------------------------------------------ the person's word
+    def correct(self, sid: str, parent: str) -> None:
+        """Where a step really came from: another step before it, or "" for new. What came after is read again."""
+        me = self.run("SELECT * FROM step WHERE id=?", (sid,))
+        if not me:
+            raise ValueError("that step is gone")
+        if parent and not self.run("SELECT 1 FROM step WHERE id=? AND private=? AND at<?", (parent, me[0]["private"], me[0]["at"])):
+            raise ValueError("it can only come from a step before it")
+        with _lock:
+            self.run("UPDATE step SET hand=? WHERE id=?", (parent, sid))
+            later = self.run(f"SELECT {COLS} FROM step WHERE at>=? ORDER BY at", (me[0]["at"],))
+            self.run("DELETE FROM step WHERE at>=?", (me[0]["at"],))
+            _mind.pop(str(self.path), None)
+            m = self.mind()
+            for r in later:
+                self._read(m, {**r, "private": bool(r["private"]), "saw": json.loads(r["saw"] or "[]"), "vec": list(from_blob(r["vec"])) if r["vec"] else None})
+
+    def forget(self, private: bool = False, all_: bool = False, sid: str = "") -> None:
+        if not self.path.exists():
+            return
+        with _lock:
+            self.run("DELETE FROM step" if all_ else "DELETE FROM step WHERE private=1" if private else "DELETE FROM step WHERE id=?", () if all_ or private else (sid,))
+            _mind.pop(str(self.path), None)
+
+    # ------------------------------------------------------------ what it can say
+    def knows(self, private: bool = False) -> dict:
+        """How well it knows the house by now, and what is needed for the next stage."""
+        rows = self.run("SELECT at FROM step WHERE private=? ORDER BY at", (int(private),))
+        days = {_day(r["at"]) for r in rows}
+        span = _day(self.now()) - min(days) + 1 if days else 0
+        with _lock:
+            again = sum(len(i["days"]) >= RHYTHM for i in self.mind()["interests"].all.values() if i["private"] == private)
+        at = "new" if len(days) < 3 else "noticing" if not again else "recognising" if span < 21 else "rhythm"
+        return {"stage": at, "steps": len(rows), "days": len(days), "span": span, "again": again}
+
+    def lines(self, day: str = "", private: bool = False) -> List[dict]:
+        """The lines of thought of a day, each with its steps and what carried from one to the next. A jump begins a
+        line of its own here, with the step it came from: a long evening is one chain, but not one thought."""
+        d = _dt.date.fromisoformat(day) if day else _dt.date.fromtimestamp(self.now())
+        a, b = (_dt.datetime.combine(d + _dt.timedelta(days=n), _dt.time()).timestamp() for n in (0, 1))
+        rows = self.run(f"SELECT {COLS} FROM step WHERE at>=? AND at<? AND private=? ORDER BY at", (a, b, int(private)))
+        text = {r["id"]: r["text"] for r in rows}
+        for r in self.run("SELECT id, text FROM step WHERE id IN (SELECT parent FROM step WHERE at>=? AND at<?)", (a, b)):
+            text.setdefault(r["id"], r["text"])
+        out: dict = {}
+        own: dict = {}
+        for r in rows:
+            r.pop("vec"), r.pop("says")
+            r["words"], r["private"], r["from"] = json.loads(r["words"] or "[]"), bool(r["private"]), text.get(r["parent"], "")
+            own[r["id"]] = r["id"] if r["move"] == "jump" or r["parent"] not in own else own[r["parent"]]
+            out.setdefault(own[r["id"]], []).append(r)
+        return sorted(({"id": k, "start": v[0]["at"], "end": max(x["last"] for x in v), "older": bool(v[0]["parent"]), "steps": v} for k, v in out.items()), key=lambda x: -x["end"])
+
+    def interests(self, private: bool = False) -> List[dict]:
+        with _lock:
+            today, m = _day(self.now()), self.mind()["interests"]
+            return [{**i, "on": [today - d for d in m.all[i["id"]]["days"] if today - d < 28]} for i in m.seen(today, private)]
+
+    def days(self, private: bool = False) -> List[str]:
+        return sorted({_dt.date.fromtimestamp(r["at"]).isoformat() for r in self.run("SELECT at FROM step WHERE private=?", (int(private),))})
+
+    def ways(self, private: bool = False) -> dict:
+        """What carries this person from one thing to the next, counted over everything seen. Only what was stated."""
+        got = Counter(r["bridge"] for r in self.run("SELECT bridge FROM step WHERE parent<>'' AND sure<>'maybe' AND private=? AND kind<>'music'", (int(private),)))
+        new = self.run("SELECT COUNT(*) AS n FROM step WHERE parent='' AND private=? AND kind<>'music'", (int(private),))[0]["n"]
+        return {"ways": dict(got.most_common()), "new": new, "all": sum(got.values()) + new}
+
+
+def start(home) -> None:
+    def go():
+        from .record import wanted
+        from .tester import TesterStore
+        time.sleep(75)
+        while True:
+            try:
+                lv = TesterStore(home).load()["features"]
+                if wanted(lv, False) and lv.get("observer", "on") == "on":
+                    Observer(home).tick()
+            except Exception as e:
+                print(f"observer: {type(e).__name__}", flush=True)
+            time.sleep(EVERY)
+    threading.Thread(target=go, daemon=True, name="dhriti-observer").start()

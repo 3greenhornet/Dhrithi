@@ -367,6 +367,16 @@ FEATURES = [
         "level_help": {"on": "What was cleared in the browser stays in the record until you delete the whole record."},
     },
     {
+        "id": "observer",
+        "name": "The observer",
+        "surface": "the page Noticed",
+        "what": "Follows what led to what: which search, video or page came from which, where a new line of thought starts, and over the days what you come back to. "
+                "It started with nothing and knows only what it has seen since. Works from the full record, on this laptop, asks nobody online, blocks and suggests nothing.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"off": "Notes nothing new. What it has stays until the record is deleted.", "on": "Its notes go when the record goes."},
+    },
+    {
         "id": "record_private",
         "name": "Private windows in the full record",
         "surface": "private windows",
@@ -408,7 +418,7 @@ FEATURES = [
 ]
 
 # Watching, not blocking: a pause leaves these running (same list in features.js and background.js).
-THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "screen_time", "pack_curious", "goal_return")
+THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "observer", "screen_time", "pack_curious", "goal_return")
 
 FEATURE_IDS = [f["id"] for f in FEATURES]
 NOTE_KINDS = ("bug", "annoying", "idea", "works", "question")

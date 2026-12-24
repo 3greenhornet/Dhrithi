@@ -442,8 +442,10 @@ class Daemon:
             screen_time.start(self.home, self.db, self._ended, quiet=self._quiet_hour_active)
             from . import browser_history
             from . import ideas
+            from . import observer
             browser_history.start(self.home)
             ideas.start(self.home)
+            observer.start(self.home)
         ticks = 0
         try:
             while not self._stop:

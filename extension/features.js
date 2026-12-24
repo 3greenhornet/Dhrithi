@@ -42,7 +42,7 @@
     chat_record: "on",
     full_record: "on",
     record_private: "on",
-    record_history: "on",
+    record_history: "on", observer: "on",
     mark_only: "off",
     screen_time: "on",
     pack_curious: "on",
@@ -50,7 +50,7 @@
   };
 
   // Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).
-  const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "screen_time", "pack_curious", "goal_return"];
+  const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "observer", "screen_time", "pack_curious", "goal_return"];
 
   const MARKED = ["adult_intent", "page_check"];
   const SEEN = ["site_blocking", "image_blur", "incognito_close", "close_blocked_tabs", "adult_query_filter"];

@@ -27,8 +27,9 @@ FOLDERS = {"Brave": "BraveSoftware/Brave-Browser/User Data", "Chrome": "Google/C
 EPOCH = 11644473600         # the browsers count from 1601
 EVERY, BACK = 600, 30          # days the first copy goes back
 SQL = ("SELECT v.id, v.visit_time/1000000.0-?, u.url, u.title, COALESCE((SELECT k.term FROM keyword_search_terms k WHERE k.url_id=u.id LIMIT 1),''), "
-       "v.transition, COALESCE((SELECT f.url FROM visits p JOIN urls f ON f.id=p.url WHERE p.id=v.from_visit),'') "
+       "v.transition, COALESCE((SELECT f.url FROM visits p JOIN urls f ON f.id=p.url WHERE p.id=COALESCE(NULLIF(v.from_visit,0), {opener})),'') "
        "FROM visits v JOIN urls u ON u.id=v.url WHERE v.visit_time>? ORDER BY v.visit_time")
+# a page opened in a new tab names its source as opener_visit; older browsers do not have that column
 HOW = {0: "link", 1: "address bar", 2: "bookmark", 5: "search in the address bar", 6: "start page", 7: "form", 8: "reload"}
 
 
@@ -56,7 +57,8 @@ def collect(rec: Record, base=None) -> dict:
                 shutil.copyfile(f, copy)
                 c = sqlite3.connect(copy)
                 try:
-                    rows = c.execute(SQL, (EPOCH, (since + EPOCH) * 1e6)).fetchall()
+                    has = "opener_visit" in [x[1] for x in c.execute("PRAGMA table_info(visits)")]
+                    rows = c.execute(SQL.format(opener="v.opener_visit" if has else "0"), (EPOCH, (since + EPOCH) * 1e6)).fetchall()
                 finally:
                     c.close()
             except (OSError, sqlite3.Error):

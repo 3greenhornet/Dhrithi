@@ -1,0 +1,120 @@
+"""One clean list of steps out of the raw record: what was searched, asked, watched or opened, in its order.
+
+It only reads. A reload, a way back or a look at a tab that was open already is the same step once more, not a new
+one. Something a site started by itself is marked: it was not chosen. Sign-in, bank and mail pages are no steps.
+"""
+from __future__ import annotations
+
+import re
+from typing import Dict, List, Optional
+from urllib.parse import parse_qs, urlsplit
+
+from .record import PERSONAL, Record
+
+SAME = 43200            # the same thing within half a day is one step
+SKIP = re.compile(r"(^|\.)(accounts|mail|myaccount|myactivity|payments|pay)\.|(^|\.)localhost$|^127\.", re.I)
+AI = re.compile(r"chatgpt\.com|claude\.ai|gemini\.google|chat\.deepseek|chat\.z\.ai|chat\.qwen|perplexity\.ai|copilot\.microsoft", re.I)
+EMPTY = {"chatgpt", "claude", "google gemini", "deepseek", "new chat", "new tab", "qwen", "youtube", "youtube music", "google", "blocked by cold turkey", "google keep", "google docs", "dhriti"}
+OPENED = ("link", "form", "inside the site", "new tab from a link", "redirect", "search in the address bar", "bookmark", "address bar", "other")
+AGAIN = ("back or forward", "switched to this tab", "came back to the browser", "reload")
+
+
+def read(url: str, title: str) -> Optional[tuple]:
+    """An address as a step: (kind, surface, text), or None for what is no step."""
+    try:
+        u = urlsplit(url)
+    except ValueError:
+        return None
+    h, q = (u.hostname or "").replace("www.", "", 1), parse_qs(u.query)
+    t = " ".join(re.sub(r"^\(\d+\) ", "", title or "").split())
+    if not h or not u.scheme.startswith("http") or SKIP.search(h) or PERSONAL.search(h):
+        return None
+    said = lambda k: " ".join((q.get(k) or [""])[0].split())
+    if h.endswith("youtube.com"):
+        if u.path == "/results":
+            return ("search", "YouTube", said("search_query")) if said("search_query") else None
+        if u.path.startswith(("/watch", "/shorts")):
+            t = re.sub(r" - YouTube$", "", t)
+            music = h.startswith("music.") or t.endswith("| YouTube Music")
+            t = re.sub(r" \| YouTube Music$", "", t)
+            return None if t.lower() in EMPTY or not t else ("music" if music else "video", "YouTube", t)
+        return None
+    if re.match(r"google\.", h) and u.path == "/search":
+        m = (q.get("udm") or q.get("tbm") or [""])[0]
+        return ("ask" if m == "50" else "search", "Google AI" if m == "50" else "Google Images" if m in ("2", "isch") else "Google", said("q")) if said("q") else None
+    if h in ("bing.com", "duckduckgo.com", "search.brave.com") and said("q"):
+        return "search", h, said("q")
+    if AI.search(h):
+        return ("chat", h, t) if len(u.path) > 6 and t.lower() not in EMPTY else None
+    if re.match(r"google\.", h) or t.lower() in EMPTY:
+        return None
+    return ("page", h, t) if t and len(u.path) > 1 else None
+
+
+def steps(rec: Record, day: str = "") -> List[dict]:
+    """The steps of a day from the raw log, oldest first, each with the times it was looked at again."""
+    out: List[dict] = []
+    seen: Dict[tuple, dict] = {}
+    at_url: Dict[tuple, dict] = {}          # the step an address belongs to
+    of_row: Dict[str, dict] = {}            # the step a raw row belongs to
+
+    def put(row, got, by="", came="", **more):
+        kind, surface, text = got
+        k = (row["private"], kind, surface, text.lower()[:300])
+        s = seen.get(k)
+        if s and row["at"] - s["last"] < SAME:
+            if row["at"] - s["last"] > 20:
+                s["again"].append(row["at"])
+            s["last"] = max(s["last"], row["at"])
+        else:
+            led = at_url.get((row["private"], came)) if came and kind in ("video", "music", "page") else None
+            s = seen[k] = {"id": row["id"], "at": row["at"], "last": row["at"], "private": bool(row["private"]), "kind": kind, "surface": surface, "text": text[:600], "says": "", "again": [], "url": row["url"],
+                           "led": led["id"] if led and led is not s and not by.startswith("typed") else "", "saw": [], "self": False, **more}
+            out.append(s)
+        of_row[row["id"]] = s
+        return s
+
+    rows = [(x["at"], 1, x) for x in rec.steps_on(day)] + [(x["at"], 0, x) for x in rec.typed_on(day) if x["how"] != "address"]
+    for _, typed, x in sorted(rows, key=lambda r: (r[0], r[1])):
+        if not typed:
+            h = (urlsplit(x["url"]).hostname or "").replace("www.", "", 1)
+            if not h or SKIP.search(h) or PERSONAL.search(h) or len(x["text"].strip()) < 2:
+                continue
+            got = read(x["url"], "")
+            text = " ".join(x["text"].split())
+            if AI.search(h) or (got and got[0] == "ask") or x["how"] == "seen in the chat":
+                got = ("ask", "Google AI" if h.startswith("google.") else h, text)
+            elif h.startswith("google."):
+                got = ("search", got[1] if got else "Google", text)
+            else:
+                got = ("search", "YouTube" if h.endswith("youtube.com") else h, text)
+            put(x, got)
+            continue
+        if x["how"] in AGAIN:
+            s = at_url.get((x["private"], x["url"]))
+            if s and x["at"] - s["last"] > 20:
+                s["again"].append(x["at"])
+                s["last"] = x["at"]
+            continue
+        got = read(x["url"], x["title"]) if x["how"] in OPENED else None
+        if got:
+            by = x["by"]
+            s = put(x, got, by, x["came"], self=x["how"] == "inside the site" and got[0] in ("video", "music") and by.startswith("no click"))
+            d = x["detail"]
+            s["says"] = s["says"] or " , ".join([str(d.get("description", ""))[:300], *[str(t) for t in (d.get("tags") or [])[:30]]]).strip(" ,")
+            at_url[(x["private"], x["url"])] = s
+        elif x["how"] == "clicked" and x["id"] not in of_row:
+            of_row[x["id"]] = at_url.get((x["private"], x["came"] or x["url"]))
+    # where the words stood before (dhriti/ideas.py worked it out from the pages themselves)
+    if rec.run("SELECT 1 FROM sqlite_master WHERE name='idea'"):
+        ids = {i: s for i, s in of_row.items() if s and s["kind"] in ("search", "ask")}
+        src = {x["id"]: x for x in rec.day(day)}
+        for i, s in ids.items():
+            for o in rec.run("SELECT source, term FROM idea WHERE row=? AND how='seen' AND source<>''", (i,)):
+                p = of_row.get(o["source"])
+                if p is None and o["source"] in src:            # an AI answer: kept with the question
+                    it = src[o["source"]]
+                    p = next((z for z in reversed(out) if z["private"] == bool(it["private"]) and z["text"].lower() == " ".join(it["text"].split()).lower()[:600]), None)
+                if p is not None and p is not s and p["at"] < s["at"] and (" " in o["term"] or len(o["term"]) > 5):
+                    s["saw"].append(p["id"])
+    return out

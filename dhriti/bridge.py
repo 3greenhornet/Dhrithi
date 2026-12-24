@@ -644,6 +644,42 @@ class BridgeHandler(BaseHTTPRequestHandler):
         except Exception as e:
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
 
+    def _observer_route(self, path, p):
+        """The page /noticed: what the observer wrote down (dhriti/observer.py). Listed words are never shown."""
+        import datetime as _dt
+        from .intent import IntentService
+        from .observer import Observer
+        from .tester import TesterStore
+        home, p = self.home or Path.home() / ".dhriti", p or {}
+        try:
+            o, private = Observer(home), p.get("private") is True
+            if path == "/api/observer/correct":
+                o.correct(str(p.get("id", ""))[:40], str(p.get("parent", ""))[:40])
+                return self._send(200, {"ok": True})
+            if path != "/api/observer/view":
+                return self._send(404, {"error": "unknown endpoint"})
+            svc, known = IntentService(self._main_db(), None, home=home), {}
+
+            def bad(t):
+                if t not in known:
+                    known[t] = bool(t) and svc.listed(t)["verdict"] == "block"
+                return known[t]
+            today = _dt.date.today().isoformat()
+            day = str(p.get("day") or "") or today
+            lines = o.lines(day, private)
+            for s in (s for x in lines for s in x["steps"]):
+                s["from"] = "" if bad(s["from"]) else s["from"]
+                if bad(s["text"]) or svc.listed("", s["surface"])["verdict"] == "block":
+                    s.update(hidden=True, text="", url="", words=[], surface="")
+            ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
+            lv = TesterStore(home).load()["features"]
+            return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "on") == "on",
+                                    "knows": o.knows(private), "lines": lines, "interests": ints, "ways": o.ways(private)})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+
     def _chat_hidden(self, home, client):
         """What of an AI chat may not be kept: a listed word anywhere, an explicit question."""
         from .intent import IntentService, reads_explicit
@@ -992,7 +1028,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
-        if path.startswith(("/api/chats/", "/api/record/", "/api/word/", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
+        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
             return False
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = (self.headers.get("X-Dhriti-Token") == self.token) or (token_param == self.token)
@@ -1006,7 +1042,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/word", "/word/") or path.startswith(("/api/chats/", "/api/record/", "/api/word/")):
+        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/noticed", "/noticed/", "/word", "/word/") or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/")):
             return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
@@ -1302,7 +1338,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
             self._send(200, snap["policy"] or {
                 "enforce": False, "reason": "no active policy (dormant)"})
-        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/word", "/word/"):
+        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/noticed", "/noticed/", "/word", "/word/"):
             self._send_bytes(200, (dashboard_dir / (path.strip("/") + ".html")).read_bytes(), "text/html; charset=utf-8")
             return
         elif path == "/api/vidura/home":
@@ -1747,6 +1783,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         if path.startswith("/api/record/"):
             self._record_route(path, payload)
+            return
+        if path.startswith("/api/observer/"):
+            self._observer_route(path, payload)
             return
         if path.startswith("/api/word/"):
             self._word_route(path, payload)

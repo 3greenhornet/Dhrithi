@@ -38,10 +38,10 @@ const TESTER_KEY = "dhriti_tester";
 const TESTER_DEFAULTS = {
   site_blocking: "watch", images_exile: "on", adult_query_filter: "watch",
   surface_suppression: "watch", search_escape: "watch", checklist_overlay: "on",
-  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on", springboard: "on", guidance: "on", chat_record: "on", full_record: "on", record_private: "on", record_history: "on", mark_only: "off", screen_time: "on", pack_curious: "on", goal_return: "on",
+  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on", springboard: "on", guidance: "on", chat_record: "on", full_record: "on", record_private: "on", record_history: "on", observer: "on", mark_only: "off", screen_time: "on", pack_curious: "on", goal_return: "on",
 };
 // Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).
-const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "screen_time", "pack_curious", "goal_return"];
+const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "observer", "screen_time", "pack_curious", "goal_return"];
 const NEVER_BLOCK_FALLBACK = ["chatgpt.com", "chat.openai.com", "claude.ai",
   "gemini.google.com", "chat.deepseek.com", "127.0.0.1", "localhost"];
 

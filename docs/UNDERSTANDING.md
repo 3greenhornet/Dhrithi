@@ -184,7 +184,7 @@ What it may say depends on what it has seen, not on the calendar. The numbers ar
 | It is | It has seen | It may |
 |---|---|---|
 | **new in the house** | nothing yet | note steps, link clicks, mark `new`; say nothing about the person |
-| **noticing** | 3 days or 100 steps | show lines of a day and what carried them |
+| **noticing** | 3 days | show lines of a day and what carried them |
 | **recognising** | the same line on 3 different days | say "this again", "deeper than last time" |
 | **knowing the rhythm** | 3 weeks | tell shelf, asleep, awake again; know what is usual at which hour |
 | **guiding** | lines the person has confirmed, and a wish or goal they stated | suggest and notify, see below |
@@ -230,6 +230,33 @@ online model alone; today's trail. If a simple one is as good, the simple one st
 
 **Another person.** Weights from one person are called general only after they hold for others who agreed, whose
 data stays on their own computer and from which only scores come back. Until then the screen says "learned from you".
+
+### First results (2026-12-24)
+
+Replayed from empty over months of ordinary browser history of one person. A reader named the origin of 231 typed
+steps before any code existed: 112 for tuning, 119 later ones as the exam. Texts are not kept, only step numbers
+(`<home>/observer_labels.json`; `scripts/replay_observer.py`).
+
+| Exam, 119 steps | all | came from something | new |
+|---|---|---|---|
+| the step before | 55% | 89% | 0% |
+| a pause of 30 min | 74% | 88% | 51% |
+| a word in common | 76% | 91% | 51% |
+| meaning alone | 84% | 81% | 89% |
+| **observer** | **89%** | 88% | 91% |
+| observer, when it commits (107 of 119) | **93%** | 90% | 97% |
+
+Without the same words typed again (89 steps): observer 85%, meaning alone 79%, word 69%, pause 67%.
+
+- **Decide the line first, then the step.** Ten papers of one line each got a small share and "new" won. Adding up the shares of a line took the tuning days from 80% to 87%.
+- Weights fitted by machine (conditional logit on 462 steps, most of them clicks) did not beat hand-set ones on parts left out (79% against 80%), so they are not used.
+- One reader, one person, 119 steps: 89% means somewhere between 82 and 94%. Against "meaning alone" it is 8 steps better and 2 worse: a lead, not a proof.
+- Interests: 61 pairs judged blind, 47 right. What is put together belongs together in 26 of 31; it keeps one interest in two pieces more often than it mixes two. Merging pieces is the next step.
+- A day of long, dense clicking became one chain of 170 steps. The page therefore begins a line at every jump, and a line no longer wins by its length. The exam has few such days: a gap in it.
+- Not measured yet: bridges and stages against a reader, private windows, another person, the result after day 1, 7 and 21.
+- The table is the first look at the exam. The version that went live (site names left out of a page's words; at most five steps of a line speak for it) gets 90%, and 92% where it commits (108 of 119); meaning alone 85% there. Later looks are no longer blind, so the first number counts.
+
+Taken over from the operator's other projects: the idea of a refractory time and of pulling thin evidence towards a prior (for asking and for corrections, not built yet). Their code needs a database server and was not copied.
 
 ## 6. Order of work
 

@@ -1,0 +1,19 @@
+/* What the observer noticed. On top of trail.css. */
+main { max-width:880px; } section { margin:0 0 34px; } section > h2 { margin-bottom:6px; }
+.hint { color:var(--mut); font-size:14px; margin:0 0 12px; }
+.map { overflow-x:auto; background:var(--panel); border-radius:14px; padding:6px 0; } .map svg { display:block; }
+.map path { fill:none; stroke:var(--rail); stroke-width:2; } .map path.maybe { stroke-dasharray:3 5; } .map path.back { stroke:var(--acc); }
+.map circle { fill:var(--panel); stroke:var(--soft); stroke-width:2; cursor:pointer; } .map circle.own { fill:var(--soft); } .map circle.new { stroke:var(--amb); } .map circle.new.own { fill:var(--amb); }
+.map circle:hover { stroke:var(--acc); } .map text { fill:var(--mut); font:12.5px "Arvo",Georgia,serif; }
+.line { background:var(--panel); border-radius:14px; padding:14px 20px 8px; margin-bottom:12px; }
+.lh { display:flex; flex-wrap:wrap; gap:2px 14px; align-items:baseline; margin-bottom:6px; } .lh h3 { font-size:17px; margin:0; overflow-wrap:anywhere; flex:1 1 300px; min-width:0; } .lh a { color:var(--soft); font-size:14px; }
+.st { display:grid; grid-template-columns:48px 14px minmax(0,1fr) auto; gap:0 10px; padding:4px 0; border-radius:8px; } .st.hit { background:rgba(180,168,251,.14); }
+.st i { width:10px; height:10px; border-radius:50%; border:2px solid var(--soft); margin-top:7px; } .st.own i { background:var(--soft); } .st.new i { border-color:var(--amb); } .st.new.own i { background:var(--amb); }
+.st p { margin:0; overflow-wrap:anywhere; } .st small { display:block; color:var(--mut); font-size:13.5px; } .st small.maybe::before { content:"perhaps "; }
+.st .link { opacity:0; align-self:start; margin-top:3px; } .st:hover .link, .st .link:focus-visible, .st form .link { opacity:1; }
+.st form { grid-column:3 / 5; display:flex; flex-wrap:wrap; gap:8px; margin:6px 0; } .st select { font:inherit; font-size:14px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 8px; max-width:100%; min-width:0; }
+.single { display:grid; grid-template-columns:48px minmax(0,1fr); gap:10px; padding:3px 20px; color:var(--soft); font-size:15px; } .single span:last-child { overflow-wrap:anywhere; }
+.int { display:grid; grid-template-columns:minmax(0,1fr) 210px; gap:2px 18px; padding:11px 0; border-top:1px solid var(--line); } .int b { overflow-wrap:anywhere; } .int p { margin:0; color:var(--mut); font-size:14px; }
+.dots { display:flex; gap:3px; align-items:center; justify-content:end; } .dots i { width:5px; height:14px; border-radius:2px; background:rgba(160,167,196,.16); } .dots i.on { background:var(--acc); }
+@media (hover:none) { .st .link { opacity:1; } }
+@media (max-width:620px) { .line { padding:12px 14px 6px; } .int { grid-template-columns:minmax(0,1fr); } .dots { justify-content:start; } .st { grid-template-columns:42px 12px minmax(0,1fr); } .st .link, .st form { grid-column:3; } .single { padding:3px 14px; } }
