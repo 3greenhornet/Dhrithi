@@ -45,7 +45,7 @@
     lastSent = text;
     let r;
     try { r = await chrome.runtime.sendMessage({ type: "PAGE_CHECK", text, url: location.href, level: lv }); } catch (_) { return; }
-    if (r && r.verdict === "block") shield(paused ? "on" : lv);
+    if (r && r.verdict === "block" && !r.mark) shield(paused ? "on" : lv);
   }
   check();
   setTimeout(check, 2500);                 // late titles on single-page sites

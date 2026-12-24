@@ -30,6 +30,14 @@ class TestWords(unittest.TestCase):
             self.assertFalse(R.in_text(t, ws), t)
         self.assertTrue([u for u in R.samples(["fern42"]) if "fern42video" in u])       # the self-check left these words out
 
+    def test_five_letters_behind_an_unknown_word(self):
+        """A 5-letter word counts at either end of a longer one when no ordinary word begins or ends with it."""
+        ws = ["zyqqa", "table"]
+        self.assertTrue(R.in_text("mountainzyqqa", ws)); self.assertTrue(R.in_site("zyqqaforest.com", ws))
+        self.assertTrue(any(re.search(p, "https://www.youtube.com/results?search_query=mountainzyqqa", re.I) for p in R.url_rules(ws)))
+        for t in ("comfortable", "tablecloth", "vegetable soup"):
+            self.assertFalse(R.in_text(t, ws), t)
+
     def test_no_fragments(self):
         for t in ("myzebrafishery", "newton physics", "knewt", "redpandaemonium", "red apple panda", "qz771", "java collections"):
             self.assertFalse(R.in_text(t, W), t)
@@ -64,7 +72,8 @@ class TestExtension(unittest.TestCase):
         part = self.bg[self.bg.index('msg.type === "TOGGLE_PAUSE"'):][:2000]
         self.assertIn("id < 20000", part)
         self.assertIn("applyWordRules(t, on)", self.bg)
-        self.assertIn('on = lockedOn(t, "block_list")', self.bg)
+        self.assertIn('on = stops(t, "block_list")', self.bg)
+        self.assertIn('const stops = (t, id) => lockedOn(t, id) && !t.mark;', self.bg)       # testing mode only; a pause is not in it
 
     def test_no_answer_is_not_remembered_as_clean(self):
         self.assertLess(self.bg.index("if (hit === null) return;"), self.bg.index("cleanHosts.set("))

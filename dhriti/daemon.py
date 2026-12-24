@@ -440,6 +440,8 @@ class Daemon:
         if max_ticks is None:
             from . import screen_time
             screen_time.start(self.home, self.db, self._ended, quiet=self._quiet_hour_active)
+            from . import browser_history
+            browser_history.start(self.home)
         ticks = 0
         try:
             while not self._stop:

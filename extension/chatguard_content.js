@@ -86,7 +86,7 @@
       const iv = setInterval(() => {
         const all = flat((document.querySelector("main") || document.body).innerText), i = all.lastIndexOf(mark), t = i < 0 ? "" : all.slice(i + flat(q).trim().length).trim();
         stable = t.length > 20 && t === last ? stable + 1 : 0; last = t;
-        if (stable >= 4 || Date.now() - t0 > 120000) { clearInterval(iv); resolve(t.slice(0, 6000)); }
+        if (stable >= 4 || Date.now() - t0 > 120000) { clearInterval(iv); resolve(t.slice(0, 20000)); }
       }, 700);
     });
   }
@@ -122,7 +122,7 @@
     const read = (p) => ({ q: p.q ? flat(p.q.textContent, 300) : "", a: flat(p.a.map((n) => n.textContent).join(" "), 700) });
     const is = (p) => text !== "\u0000" && p && p.q && (flat(p.q.innerText || p.q.textContent, 400).includes(now) || !p.a.length);
     if (is(pairs[pairs.length - 1])) pairs.pop();
-    const whole = (p) => ({ q: flat(p.q && (p.q.innerText || p.q.textContent), 6000), a: flat(p.a.map((n) => n.innerText || n.textContent).join(" "), 6000) });
+    const whole = (p) => ({ q: flat(p.q && (p.q.innerText || p.q.textContent), 6000), a: flat(p.a.map((n) => n.innerText || n.textContent).join(" "), 20000) });
     return { first: pairs.length ? read(pairs[0]) : null, last: pairs.slice(-4).map(read), all: asked ? pairs.slice(-60).map(whole) : [] };
   }
   /** For the pill's "Read this whole chat": what stands on the page now, nothing sent to the chat. */
@@ -179,11 +179,11 @@
     // on focus when the answer is about the goal. One reply never acts;
     // only several off-focus replies does (limit on the tester page).
     const node = SITE.bot ? await waitReply(before) : null;
-    const reply = node ? (node.innerText || node.textContent || "").slice(0, 6000) : SITE.bot ? "" : await textAfter(text);
+    const reply = node ? (node.innerText || node.textContent || "").slice(0, 20000) : SITE.bot ? "" : await textAfter(text);
     keep(reply);
     if (lv === "off" && !watching) return;
     if (id) live({ phase: "checking", trail: kept });
-    const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: lv === "off" ? "trail" : "chat", key: tkey, trail_id: id, reply: id ? reply : "" });
+    const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: lv === "off" ? "trail" : "chat", key: tkey, trail_id: id, reply: id ? reply.slice(0, 6000) : "" });
     if (id) live(j.ok ? { phase: "done", trail: j.trail, quiet: j.action === "remind" || j.granted }
       : { phase: "done", error: j.error, trail: await daemon("/api/focus/trail_none", { id }) });
     if (lv === "off" || !j || !j.ok || j.action !== "remind") return;

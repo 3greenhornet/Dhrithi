@@ -9,7 +9,7 @@ from test_plumbing import DhritiTestCase
 
 from dhriti import daily_copy
 from dhriti.chats import Chats, conv_id
-from dhriti.record import KEEP_DAYS, Record, address, cut, wanted
+from dhriti.record import KEEP_DAYS, Record, address, blocked, cut, wanted
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,6 +56,34 @@ class TestWords(RecordCase):
         self.r.seen({"wall": "search check", "url": "https://www.google.com/search?q=zzbad"}, True)
         self.assertEqual([x["hidden"] for x in self.rows()], [1])
 
+    def test_a_google_ai_chat_is_kept_message_by_message(self):
+        """2026-12-24: five messages were kept as one search, cut off in the second answer."""
+        url = "https://www.google.com/search?q=i+like+tall+shps&udm=50"
+        i = self.r.item("i like tall shps", "search", "Google search", True, url, "e1")
+        t = [{"i": 0, "q": "i like tall ships", "a": "Clippers."}, {"i": 1, "q": "yes", "a": "Brigs. " * 1500}, {"i": 2, "q": "tell the names", "a": ""}, {"i": 3, "q": "yes", "a": "Sch"}]
+        say = lambda turns, secs=0: self.r.seen({"url": url, "of": i, "first": "i like tall ships", "turns": turns, "secs": secs}, True)
+        older = self.r.item("yes", "chat", "ChatGPT", True, "", "e0"); self.r.answer("e0", "Fine."); self.t += 60      # the same word in another chat
+        say(t[:2]); self.assertEqual(self.r.run("SELECT answer FROM item WHERE id=?", (older,))[0]["answer"], "Fine.")
+        self.r.run("DELETE FROM item WHERE id=?", (older,)); self.t += 700
+        self.r.item("tell the names", "chat", "Google AI", True, "", "e2")       # the trail was faster
+        say(t[2:]); self.t += 700
+        say([{"i": 3, "q": "yes", "a": "Schooners."}], 20); say(t[:3])          # the answer grew; the page was loaded again
+        rows = self.rows()
+        self.assertEqual([x["text"] for x in rows], ["i like tall shps", "yes", "tell the names", "yes"])
+        self.assertEqual(([x["answer"] for x in rows][0], len(rows[1]["answer"]) > 10000, rows[3]["answer"], rows[3]["secs"], rows[2]["entry"]), ("Clippers.", True, "Schooners.", 20, "e2"))
+        self.assertEqual({x["place"] for x in rows}, {"Google AI"})
+
+    def test_opened_is_not_blocked_and_a_block_keeps_its_words(self):
+        self.r.seen({"url": "https://a.example/x", "title": "zzbad", "secs": 5}, True, lambda t, h: True)
+        self.assertEqual([(x["hidden"], blocked(x)) for x in self.r.day()], [(1, False)])
+        self.r.seen({"wall": "your locked list", "url": "https://www.google.com/search?q=zzbad", "q": "zzbad"}, True)
+        self.t += 60
+        self.r.seen({"wall": "your locked list", "url": "https://www.google.com/search?q=zzbad", "q": "zzbad"}, True)
+        x = self.r.day()[-1]
+        self.assertEqual((x["text"], blocked(x), len(x["steps"])), ("zzbad", True, 2))
+        self.r.seen({"wall": "page check", "url": "https://a.example/x"}, True)      # opened first, stopped later
+        self.assertTrue(blocked(self.r.day()[0]))
+
     def test_private_and_normal_never_mix(self):
         a, b = self.r.item("same words", "search", "Google search", False), self.r.item("same words", "search", "Google search", True)
         self.assertNotEqual(a, b)
@@ -101,6 +129,26 @@ class TestLeftOut(RecordCase):
             self.assertNotIn("record.sqlite3", z.namelist())
 
 
+class TestTyped(RecordCase):
+    """The raw log: everything sent is one entry, whatever it is."""
+    def test_nothing_is_merged_and_the_same_report_twice_is_one(self):
+        for i, t in enumerate(["yes", "yes", "k", "why is rice sticky"]):
+            for _ in range(2):          # sent again after a restart
+                self.assertTrue(self.r.typed({"id": f"a{i}", "at": self.t + i - 10, "text": t, "url": "https://forum.example/x?token=abc", "how": "Enter", "browser": "Brave"}, True))
+        self.r.typed({"id": "a3", "after": "Starch. " * 1000}, True)
+        rows = self.r.typed_on()
+        self.assertEqual([x["text"] for x in rows], ["yes", "yes", "k", "why is rice sticky"])
+        self.assertEqual((len(rows[3]["after"]), rows[0]["url"], self.rows()), (7999, "https://forum.example/x", []))
+
+    def test_money_and_sign_in_sites_are_left_out_and_it_can_be_deleted(self):
+        for u in ("https://accounts.google.com/x", "https://www.mybank.example/", "https://login.example.com/"):
+            self.assertFalse(self.r.typed({"id": "b", "text": "me", "url": u}, False))
+        self.r.typed({"id": "c", "text": "card 4111 1111 1111 1111", "url": "https://shop.example/"}, False)
+        self.r.typed({"id": "d", "text": "hello", "url": "https://mail.google.com/"}, True)
+        self.assertEqual([x["text"] for x in self.r.typed_on()], ["card [left out]", "hello"])
+        self.assertEqual((self.r.forget(private=True), self.r.forget("c"), self.r.typed_on()), (1, 1, []))
+
+
 class TestReview(RecordCase):
     def test_first_look_is_blind_and_blocked_words_are_never_printed(self):
         i = self.r.item("steel balls weapon", "search", "Google search", True, entry="e1")
@@ -113,7 +161,7 @@ class TestReview(RecordCase):
         self.assertIn("steel balls weapon", blind); self.assertIn("PRIVATE", blind)
         self.assertNotIn("World history", blind); self.assertNotIn("cannons", blind)
         self.assertIn("World history", full); self.assertIn("OPERATOR SAYS wrong: it was about cannons", full)
-        self.assertNotIn("zzforbidden", blind + full); self.assertIn("BLOCKED", blind)
+        self.assertNotIn("zzforbidden", blind + full); self.assertIn("OPENED, holds a listed word", blind)
         self.assertEqual(self.r.score(), {"right": 0, "wrong": 1})
 
 

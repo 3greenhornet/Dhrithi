@@ -3,25 +3,41 @@
 python scripts/read_record.py [--day 2026-12-24] [--home DIR] [--readings]
 The first look is blind: only what the operator did, without what Dhriti made of it, so that the
 reviewer forms an own reading first. --readings adds Dhriti's steps and the operator's marks.
-Words of blocked items are never printed, only that something was blocked and why.
+First comes the raw log of everything typed and sent, always in full. Words of hidden items are printed only with --words: a review that cannot see them cannot say what was missed.
 Whoever runs this in an AI session sends what it prints to that AI: only when the operator asked for it.
 """
 import argparse, datetime, os, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from dhriti.record import Record
+from dhriti.record import Record, blocked, marked
+from dhriti.browser_history import missed
 
 a = argparse.ArgumentParser()
-a.add_argument("--day", default=""); a.add_argument("--home", default=os.environ.get("DHRITI_HOME") or str(Path.home() / ".dhriti")); a.add_argument("--readings", action="store_true")
+a.add_argument("--day", default=""); a.add_argument("--home", default=os.environ.get("DHRITI_HOME") or str(Path.home() / ".dhriti")); a.add_argument("--readings", action="store_true"); a.add_argument("--history", action="store_true"); a.add_argument("--words", action="store_true")
 o = a.parse_args()
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 one = lambda s, n: " ".join(str(s).split())[:n]
+print("WHAT WAS TYPED AND SENT, raw")
+for k, i in enumerate(Record(o.home).typed_on(o.day), 1):
+    print(f"T{k}. {datetime.datetime.fromtimestamp(i['at']):%H:%M:%S}{' PRIVATE' if i['private'] else ''} [{i['browser']}, {i['place']}, {i['how']}] {one(i['text'], 3000)}")
+    if i["after"]:
+        print(f"     came back ({len(i['after'])} characters): {one(i['after'], 700)}")
+gaps = missed(Record(o.home), o.day)
+print(f"\nSEARCHES IN THE BROWSERS' HISTORY THAT THE RECORDER MISSED: {len(gaps)}")
+for h in gaps:
+    print(f"  {datetime.datetime.fromtimestamp(h['at']):%H:%M:%S} [{h['who']}] {h['term']}")
+if o.history:
+    print("\nTHE BROWSERS' HISTORY")
+    for h in Record(o.home).history_on(o.day):
+        print(f"  {datetime.datetime.fromtimestamp(h['at']):%H:%M:%S} [{h['who']}] {'SEARCH ' + h['term'] if h['term'] else one(h['title'], 140) or h['url'][:140]}")
+print("\nWHAT DHRITI KEPT")
 for k, i in enumerate(Record(o.home).day(o.day), 1):
     head = f"{k}. {datetime.datetime.fromtimestamp(i['at']):%H:%M}{' PRIVATE' if i['private'] else ''} [{i['surface']}, {i['place']}] {round(i['secs'])}s"
-    if i["hidden"]:
-        print(head.split(" [")[0], "BLOCKED, words not printed")
+    mark = "BLOCKED" if blocked(i) else "WOULD HAVE BEEN BLOCKED" if marked(i) else "OPENED, holds a listed word or reads as explicit" if i["hidden"] else ""
+    if i["hidden"] and not o.words:
+        print(head.split(" [")[0], mark + ", words not printed")
     else:
-        print(head, "|", one(i["text"] or i["title"], 1500))
+        print(head, mark, "|", one(i["text"] or i["title"], 1500))
         for name, n in (("title", 160), ("page", 300), ("answer", 500)):
             if i[name] and i[name] != i["text"]:
                 print(f"     {name}: {one(i[name], n)}")

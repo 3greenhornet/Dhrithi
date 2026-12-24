@@ -20,6 +20,15 @@
   const google = /(^|\.)google\.[a-z.]+$/.test(location.hostname);
   const aiMode = () => google && /[?&]udm=50(&|$)/.test(location.search);
 
+  const turns = () => (window.__dhritiTurns ? window.__dhritiTurns() : []);
+  let told = {};      // "first" below holds Google's own mark of the chat: the same questions asked twice in a day are two chats
+  async function chat(secs) {      // only the messages that are new or whose answer grew
+    const all = turns(), news = all.filter((x) => told[x.i + x.q] !== x.a.length);
+    if (!all.length || (!news.length && !secs)) return;
+    const r = await send({ url: location.href, of: id, first: (new URLSearchParams(location.search).get("mtid") || "") + all[0].q, turns: news.length ? news : [all[all.length - 1]], secs });
+    if (r.ok) for (const x of news) told[x.i + x.q] = x.a.length;
+  }
+
   function search() {
     const u = new URL(location.href);
     if (/youtube\.com$/.test(u.hostname) && u.pathname !== "/results") return "";
@@ -28,7 +37,7 @@
   }
   function answer() {      // Google's AI: AI Mode is the whole page, an overview stands above the results
     if (!google || !/^\/search/.test(location.pathname)) return "";
-    if (aiMode()) return flat((document.querySelector("[role=main]") || document.body).innerText).slice(0, 6000);
+    if (aiMode()) return turns().length ? "" : flat((document.querySelector("[role=main]") || document.body).innerText).slice(0, 20000);      // message by message where they can be told apart
     const h = [...document.querySelectorAll("h1,h2,[role=heading],strong,div")].find((e) => /^AI Overview$/i.test(flat(e.textContent)));
     let box = h; while (box && box.parentElement && flat(box.innerText).length < 160) box = box.parentElement;
     return box ? flat(box.innerText).slice(0, 3000) : "";
@@ -60,15 +69,16 @@
   async function more() {
     const secs = front; front = 0;
     if (!id || id === "-" || !await wanted()) return;
+    if (aiMode() && turns().length) return chat(secs);
     const a = answer(), grew = a && a !== kept;
     if (secs || grew) { if (grew) kept = a; send({ id, secs, ...(grew ? { answer: a } : {}) }); }
   }
   setInterval(() => {
     if (!alive() || CHAT.test(location.hostname)) return;
-    if (location.href !== href) { if (href) more(); href = location.href; id = ""; front = 0; kept = ""; }
+    if (location.href !== href) { if (href) more(); href = location.href; id = ""; front = 0; kept = ""; told = {}; }
     if (document.hidden || !document.hasFocus()) return;
     front++;
-    if (!id && front >= 4 && !busy) first(); else if (id && front >= 20) more();
+    if (!id && front >= 4 && !busy) first(); else if (id && (front >= 20 || (front % 4 === 0 && aiMode()))) more();
   }, 1000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) more(); });
   addEventListener("pagehide", () => more());

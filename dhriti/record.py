@@ -8,14 +8,20 @@ scripts/read_record.py prints it for a review.
 
 - Switches: full_record, and record_private for private windows.
 - Nothing here is ever sent anywhere, and it is not in the daily copy, so deleting deletes.
-- Only search boxes, AI chats and what a page shows. Never other boxes, and only the name of
+- Table "typed" is the raw log (asked for on 2026-12-24: "every time i type something anywhere and send"): any box on any
+  site, nothing judged, merged or skipped (extension/record_typed.js). It is what the readings are checked against,
+  so nothing in Dhriti may write to it but typed(). Password, card and code boxes, sign-in, bank and payment pages are never read.
+- The items: only search boxes, AI chats and what a page shows, and only the name of
   mail, bank, payment, message and sign-in pages. Key-like strings and card numbers are cut out.
+- A Google AI chat is one item per message (seen(turns=...)): its address keeps the first question only.
+- "hidden" is not "blocked": hidden words may have been on an opened page. blocked() tells which.
 - What was blocked is kept (that is where the checks go wrong) but marked hidden: no page shows its words.
 - Older than KEEP_DAYS goes by itself.
 """
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import re
 import sqlite3
@@ -27,7 +33,7 @@ from typing import List, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 KEEP_DAYS = 30
-TEXT, ANSWER, PAGE = 6000, 6000, 1500
+TEXT, ANSWER, PAGE = 6000, 20000, 1500
 SAME = 1800             # the same address again within half an hour is the same visit
 _lock = threading.RLock()
 _pruned: dict = {}
@@ -35,6 +41,8 @@ _SECRET = re.compile(r"\b(?:sk|gsk|pk|ghp|gho|xox[abp]|AKIA|AIza)[-_A-Za-z0-9]{1
 _PARAMS = {"q", "query", "search", "search_query", "v", "list", "k", "keyword", "udm", "tbm", "p"}
 # only the name of these is kept, nothing of what they show
 PERSONAL = re.compile(r"(^|\.)(accounts\.google\.com|mail\.|outlook\.|web\.whatsapp\.com|web\.telegram\.org|messages\.google\.com|paypal\.|paytm\.|phonepe\.|razorpay\.|digilocker\.|incometax\.)|bank|passport|uidai|login\.|signin\.|auth\.", re.I)
+# not even what is typed there
+MONEY = re.compile(r"(^|\.)(accounts\.google\.com|paypal\.|paytm\.|phonepe\.|razorpay\.|digilocker\.|incometax\.)|bank|passport|uidai|login\.|signin\.|auth\.", re.I)
 FIELDS = "id, at, private, surface, place, text, answer, title, url, page, secs, hidden, entry, verdict, said"
 
 
@@ -62,6 +70,16 @@ def wanted(levels: Optional[dict], private: bool) -> bool:
     return lv.get("full_record", "on") == "on" and (not private or lv.get("record_private", "on") == "on")
 
 
+def blocked(item: dict) -> bool:
+    """True when a block was shown for it; a hidden item without one was opened."""
+    return any(s["what"] == "block" and str(s["said"]).startswith("blocked") for s in item.get("steps", []))
+
+
+def marked(item: dict) -> bool:
+    """True when it was opened with a mark: in the testing mode (switch mark_only) nothing is blocked."""
+    return any(s["what"] == "block" and str(s["said"]).startswith("would block") for s in item.get("steps", []))
+
+
 class Record:
     def __init__(self, home, now=time.time):
         self.home, self.now = Path(home), now
@@ -76,6 +94,10 @@ class Record:
                 c.execute("CREATE TABLE IF NOT EXISTS item (id TEXT PRIMARY KEY, at REAL, private INTEGER, surface TEXT, place TEXT, text TEXT, answer TEXT, title TEXT, url TEXT,"
                           " page TEXT, secs REAL, hidden INTEGER, entry TEXT, verdict TEXT, said TEXT)")
                 c.execute("CREATE TABLE IF NOT EXISTS step (item TEXT, at REAL, what TEXT, by TEXT, said TEXT, saw TEXT, score REAL)")
+                c.execute("CREATE TABLE IF NOT EXISTS typed (id TEXT PRIMARY KEY, at REAL, private INTEGER, browser TEXT, place TEXT, how TEXT, text TEXT, url TEXT, title TEXT, after TEXT)")
+                c.execute("CREATE TABLE IF NOT EXISTS history (id TEXT PRIMARY KEY, at REAL, who TEXT, term TEXT, title TEXT, url TEXT)")
+                c.execute("CREATE INDEX IF NOT EXISTS history_at ON history (at)")
+                c.execute("CREATE INDEX IF NOT EXISTS typed_at ON typed (at)")
                 c.execute("CREATE INDEX IF NOT EXISTS item_at ON item (at)")
                 c.execute("CREATE INDEX IF NOT EXISTS item_entry ON item (entry)")
                 c.execute("CREATE INDEX IF NOT EXISTS step_item ON step (item)")
@@ -85,11 +107,30 @@ class Record:
                     old = self.now() - KEEP_DAYS * 86400
                     c.execute("DELETE FROM step WHERE item IN (SELECT id FROM item WHERE at<?)", (old,))
                     c.execute("DELETE FROM item WHERE at<?", (old,))
+                    c.execute("DELETE FROM typed WHERE at<?", (old,))
+                    c.execute("DELETE FROM history WHERE at<?", (old,))
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
                 c.commit()
                 return rows
             finally:
                 c.close()
+
+    def many(self, sql: str, rows: list) -> int:
+        self.run("SELECT 1")            # makes the tables
+        with _lock:
+            c = sqlite3.connect(self.path, timeout=10)
+            try:
+                n = c.total_changes
+                c.executemany(sql, rows)
+                c.commit()
+                return c.total_changes - n
+            finally:
+                c.close()
+
+    def history_on(self, day: str = "") -> List[dict]:
+        d = _dt.date.fromisoformat(day) if day else _dt.date.fromtimestamp(self.now())
+        a, b = (_dt.datetime.combine(d + _dt.timedelta(days=n), _dt.time()).timestamp() for n in (0, 1))
+        return self.run("SELECT * FROM history WHERE at>=? AND at<? ORDER BY at", (a, b))
 
     # ------------------------------------------------------------ writing
     def _find(self, private: bool, text: str = "", url: str = "") -> Optional[dict]:
@@ -137,12 +178,16 @@ class Record:
         secs = max(0.0, min(600.0, float(d.get("secs") or 0)))
         with _lock:
             if d.get("wall"):           # a block that was shown; one the checks reported already is the same item
-                url = address(d.get("url", ""))
-                was = self._find(private, "", url)
-                iid = was["id"] if was and was["hidden"] else self.item("", "page", str(d.get("label", ""))[:200], private, url, hidden=True)
-                if not (was and was["hidden"]):
-                    self.step(iid, "block", "list" if "list" in str(d["wall"]) else "laptop", f"blocked: {d['wall']}")
+                url, q = address(d.get("url", "")), cut(d.get("q"), TEXT)
+                was = self._find(private, q, url)
+                iid = was["id"] if was else self.item(q, "search" if q else "page", str(d.get("label", ""))[:200], private, url)
+                self.run("UPDATE item SET hidden=1 WHERE id=?", (iid,))
+                say = "would block" if d.get("mark") else "blocked"
+                if not self.run("SELECT 1 AS x FROM step WHERE item=? AND what='block' AND said LIKE ? AND at>?", (iid, say + "%", self.now() - 5)):      # each try counts, the check's own note a moment ago does not
+                    self.step(iid, "block", "list" if "list" in str(d["wall"]) else "laptop", f"{say}: {d['wall']}")
                 return iid
+            if isinstance(d.get("turns"), list):
+                return self._turns(d, private, secs, listed)
             if isinstance(d.get("chat"), list):         # an older chat that was opened: what stands on the page, each exchange once
                 n = 0
                 for x in d["chat"][-60:]:
@@ -182,7 +227,52 @@ class Record:
                      (title or ("(a personal page, not read)" if own else ""), page, secs, int(hidden), "" if own else cut(d.get("answer"), ANSWER), cut(d.get("answer"), ANSWER), url, iid))
             return iid
 
-    def checked(self, text: str, res: dict, private: bool, engine: str = "", url: str = "") -> None:
+    def typed(self, d: dict, private: bool) -> bool:
+        """One text that was typed and sent, as it is; later the same with what came back."""
+        iid = re.sub(r"[^\w-]", "", str(d.get("id", "")))[:40]
+        if not iid:
+            return False
+        if d.get("text"):
+            url = address(d.get("url", ""))
+            host = (urlsplit(url).hostname or "").replace("www.", "", 1)
+            if MONEY.search(host):
+                return False
+            at = min(self.now(), max(self.now() - KEEP_DAYS * 86400, float(d.get("at") or self.now())))
+            self.run("INSERT OR IGNORE INTO typed VALUES (?,?,?,?,?,?,?,?,?,'')", (iid, at, int(private), str(d.get("browser", ""))[:20], host, str(d.get("how", ""))[:20], cut(d["text"], ANSWER), url, cut(d.get("title"), 300)))
+        if d.get("after"):
+            self.run("UPDATE typed SET after=? WHERE id=?", (cut(d["after"], ANSWER), iid))
+        return True
+
+    def typed_on(self, day: str = "") -> List[dict]:
+        d = _dt.date.fromisoformat(day) if day else _dt.date.fromtimestamp(self.now())
+        a, b = (_dt.datetime.combine(d + _dt.timedelta(days=n), _dt.time()).timestamp() for n in (0, 1))
+        return self.run("SELECT * FROM typed WHERE at>=? AND at<? ORDER BY at", (a, b))
+
+    def _turns(self, d: dict, private: bool, secs: float, listed) -> str:
+        """Messages of a Google AI chat, each with its answer. The first is the search that opened it ("of")."""
+        url, day, last = address(d.get("url", "")), _dt.date.fromtimestamp(self.now()).isoformat(), ""
+        for x in d["turns"][:60]:
+            q, a, i = cut(x.get("q"), TEXT), cut(x.get("a"), ANSWER), int(x.get("i") or 0)
+            if not q:
+                continue
+            iid = str(d.get("of", ""))[:20] if i == 0 else "g" + hashlib.sha1(f"{int(private)}|{day}|{d.get('first', '')}|{i}|{q}".encode()).hexdigest()[:11]
+            if not self.run("SELECT id FROM item WHERE id=?", (iid,)):
+                if i == 0:
+                    continue
+                was = self._find(private, q)
+                # the check or the trail reported it a moment earlier; an older "yes", or one in another chat, is another message
+                if was and not was["id"].startswith("g") and was["place"] in ("Google AI", "Google search", "") and not was["answer"] and was["at"] > self.now() - 20:
+                    self.run("UPDATE item SET id=? WHERE id=?", (iid, was["id"]))
+                    self.run("UPDATE step SET item=? WHERE item=?", (iid, was["id"]))
+                else:
+                    self.run(f"INSERT INTO item ({FIELDS}) VALUES ({','.join('?' * 15)})", (iid, self.now() + i / 1000, int(private), "chat", "", q, "", "", url, "", 0, 0, "", "", ""))
+            self.run("UPDATE item SET surface='chat', place='Google AI', answer=CASE WHEN ?<>'' THEN ? ELSE answer END, hidden=MAX(hidden,?) WHERE id=?", (a, a, int(bool(listed(q + " " + a, ""))), iid))
+            last = iid
+        if last and secs:
+            self.run("UPDATE item SET secs=secs+? WHERE id=?", (secs, last))
+        return last
+
+    def checked(self, text: str, res: dict, private: bool, engine: str = "", url: str = "", walls: bool = True) -> None:
         """What the block check said about a search or a page."""
         page, bad = engine == "page", res.get("verdict") == "block"
         if engine == "google-ai-answer" and not bad:
@@ -192,7 +282,7 @@ class Record:
         if page and bad:
             self.run("UPDATE item SET page=? WHERE id=?", (cut(text, PAGE), iid))
         why = str(res.get("reason") or "")
-        self.step(iid, "block", "list" if "your block list" in why else "groq" if "online" in why else "laptop", ("blocked: " if bad else "let through: ") + (why or "nothing found"), "", res.get("adult_margin"))
+        self.step(iid, "block", "list" if "your block list" in why else "groq" if "online" in why else "laptop", (("blocked: " if walls else "would block: ") if bad else "let through: ") + (why or "nothing found"), "", res.get("adult_margin"))
 
     # ------------------------------------------------------------ reading
     def day(self, day: str = "", private: Optional[bool] = None) -> List[dict]:
@@ -206,7 +296,7 @@ class Record:
         return [{**r, "steps": steps.get(r["id"], [])} for r in rows]
 
     def days(self) -> List[str]:
-        return sorted({_dt.date.fromtimestamp(r["at"]).isoformat() for r in self.run("SELECT at FROM item")})
+        return sorted({_dt.date.fromtimestamp(r["at"]).isoformat() for r in self.run("SELECT at FROM item UNION SELECT at FROM typed")})
 
     def say(self, iid: str, verdict: str, said: str = "") -> None:
         if verdict not in ("right", "wrong", ""):
@@ -220,6 +310,10 @@ class Record:
         n = self.run(f"SELECT COUNT(*) AS n FROM item WHERE {where}", args)[0]["n"]
         self.run(f"DELETE FROM step WHERE item IN (SELECT id FROM item WHERE {where})", args)
         self.run(f"DELETE FROM item WHERE {where}", args)
+        n += self.run(f"SELECT COUNT(*) AS n FROM typed WHERE {where}", args)[0]["n"]
+        self.run(f"DELETE FROM typed WHERE {where}", args)
+        if all_:
+            self.run("DELETE FROM history")
         return n
 
     def score(self) -> dict:

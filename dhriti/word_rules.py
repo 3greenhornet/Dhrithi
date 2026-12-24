@@ -5,6 +5,8 @@ that act before a page loads, also while Dhriti is paused or its program is down
 
 - A word of 6+ letters counts at the start or end of a longer one ("wordcity",
   "eword"). Of 63,062 dictionary and name-list words, two were hit, both explicit.
+- A word of 5 letters counts the same way when no ordinary word begins or ends with it
+  (word_edges.bin: how 66,000 words and names begin and end). Until 2026-12-24 such a word passed behind an unknown one.
 - Shorter words count alone, as a plural, or joined to the pieces adult sites are
   named with (BEFORE / AFTER), because they sit inside ordinary words.
 - A word with digits counts like a long one from 5 characters on (until 2026-12-24 only alone:
@@ -17,6 +19,9 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import zlib
+from functools import lru_cache
+from pathlib import Path
 from typing import List
 
 BEFORE = "e my the best free top hot hd x new real all web live go your sex xxx anime teen i".split()
@@ -42,7 +47,17 @@ def _plain(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", str(s or "").lower()) if not unicodedata.combining(c))
 
 
+@lru_cache(maxsize=1)
+def _edges() -> frozenset:
+    try:
+        return frozenset(zlib.decompress(Path(__file__).with_name("word_edges.bin").read_bytes()).decode().split())
+    except (OSError, zlib.error):
+        return frozenset()
+
+
 def _long(w: str) -> bool:
+    if len(w) == 5 and w.isalpha():
+        return bool(_edges()) and w not in _edges()
     return len(w) >= (LONG if w.isalpha() else 5)
 
 

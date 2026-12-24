@@ -42,6 +42,8 @@
     chat_record: "on",
     full_record: "on",
     record_private: "on",
+    record_history: "on",
+    mark_only: "off",
     screen_time: "on",
     pack_curious: "on",
     goal_return: "on",
@@ -113,6 +115,7 @@
     /** Effective level of one feature for this page right now. */
     async level(id) {
       const s = snapshot || await load();
+      if (s.features.mark_only === "on" && ["adult_intent", "page_check"].includes(id)) return s.features[id] === "off" ? "off" : "on";      // testing mode: checked also while paused
       if (s.paused && !THROUGH_PAUSE.includes(id)) return "off";
       return s.features[id] || DEFAULTS[id] || "off";
     },

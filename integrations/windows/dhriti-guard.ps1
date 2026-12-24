@@ -115,6 +115,8 @@ if (-not $Clear) {
         # a switch absent from the file is at its default, which is on
         $listOn = (-not $t.features.block_list) -or $t.features.block_list -eq 'on'
         $imagesOn = (-not $t.features.image_search_block) -or $t.features.image_search_block -eq 'on'
+        # testing mode, switched on by the typed text: the extension marks, nothing is refused here
+        if ($t.features.mark_only -eq 'on') { $listOn = $false; $imagesOn = $false }
     }
 
     $present = @{}
