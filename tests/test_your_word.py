@@ -117,6 +117,14 @@ class TestNudges(NudgeCase):
         self.t += 600; self.assertIsNone(self.n.due())                                  # nobody is there any more
         self.t += 60; self.span(5, "chatgpt.com"); self.assertIsNone(self.n.due())      # taking part now
 
+    def test_several_browsers_ask_and_one_gets_it(self):
+        import threading
+        self.span(120); got = []
+        ts = [threading.Thread(target=lambda: got.append(self.n.take())) for _ in range(3)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        self.assertEqual(sum(g is not None for g in got), 1)
+        self.assertEqual(next(g for g in got if g)["app"], "Brave")
+
     def test_on_purpose_and_not_today(self):
         self.n.day.focus.add_goal("sql joins")
         self.span(65); i = self.n.say(self.n.due()); self.n.answer(i, "today")

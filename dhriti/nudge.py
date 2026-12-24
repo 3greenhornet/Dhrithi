@@ -86,7 +86,7 @@ class Nudges:
             kind, secs, made, since = "stretch", two[WATCH], two[MAKE], max(rows[0]["start"], now - 7200)
         else:
             return None
-        return {"kind": kind, "secs": secs, "made": made, "joined": (all_ if kind == "half" else two)[JOIN], "since": since, **self._words(goals), **self._from(rows, since)}
+        return {"kind": kind, "app": rows[-1]["app"], "secs": secs, "made": made, "joined": (all_ if kind == "half" else two)[JOIN], "since": since, **self._words(goals), **self._from(rows, since)}
 
     def _ids(self, root: str) -> set:
         return {r["id"] for r in self.day.trail.branch(root)}
@@ -106,6 +106,12 @@ class Nudges:
                 t[r["topic"]] = t.get(r["topic"], 0) + r["secs"]
         top = max(t, key=t.get) if t else ""
         return {"topic": top, "step": small_step(top, top) if top else ""}
+
+    def take(self) -> Optional[dict]:
+        """due() and say() in one go: several browsers ask at the same moment, one gets it."""
+        with _lock:
+            n = self.due()
+            return {**n, "id": self.say(n)} if n else None
 
     def say(self, n: dict) -> str:
         with _lock:

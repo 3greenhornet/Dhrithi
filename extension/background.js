@@ -1716,7 +1716,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 async function guide() {
   if (levelOf(await getTester(), "guidance") === "off") return;
   const has = (await wordPost("nudge")).nudge; if (!has) return;
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  // every open browser asks: the one in front shows it, and only when none is in front (a film player) any one may
+  const front = await chrome.windows.getLastFocused().then((w) => w.focused, () => false);
+  if (!front && /^(Brave|Chrome|Edge|Firefox)$/.test(has.app)) return;
+  const [tab] = front ? await chrome.tabs.query({ active: true, lastFocusedWindow: true }) : [];
   if (tab && tab.incognito) return;
   const { nudge } = await wordPost("nudge", { take: true }); if (!nudge) return;
   const seen = tab && await chrome.tabs.sendMessage(tab.id, { type: "NUDGE", nudge }).catch(() => null);

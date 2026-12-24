@@ -632,9 +632,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "promise": ps.ask(one, p.get("why", "")), "promises": ps.active()})
             if path == "/api/word/nudge":
                 n = Nudges(home, client=client)
-                got = n.due() if level != "off" and not p.get("private") else None
-                if got and p.get("take"):
-                    got = {**got, "id": n.say(got)}
+                got = (n.take() if p.get("take") else n.due()) if level != "off" and not p.get("private") else None
                 return self._send(200, {"ok": True, "nudge": got if level == "on" else None})
             if path == "/api/word/nudged":
                 Nudges(home).answer(one, str(p.get("got", "")))
