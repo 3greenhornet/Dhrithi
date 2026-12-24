@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import datetime as _dt
 import json
 import re
 import os
@@ -42,6 +43,13 @@ _lock = threading.Lock()
 _vec_cache: Dict[str, list] = {}
 _llm_cache: Dict[str, dict] = {}
 _state: Dict[str, dict] = {}   # per-day trackers (in memory; ledger keeps the history)
+
+
+BACK = (3, 10, 30)      # days until a finished goal is asked about
+
+
+def _plus(days: int) -> str:
+    return (_dt.date.fromisoformat(_today()) + _dt.timedelta(days=days)).isoformat()
 
 
 def _today() -> str:
@@ -72,22 +80,34 @@ class FocusStore:
         if date == _today() and date not in d.get("days", {}):
             d = self._carry_forward(date) or d
         day = d.get("days", {}).get(date) or {"goals": [], "grants": []}
-        return {"date": date, "goals": day.get("goals", []), "grants": day.get("grants", []),
+        goals = [{**g, "since": s, "days": (_dt.date.fromisoformat(date) - _dt.date.fromisoformat(s)).days + 1}
+                 for g in day.get("goals", []) for s in [g.get("since") or self._since(d, g["text"], date)]]
+        return {"date": date, "goals": goals, "grants": day.get("grants", []),
                 "playlists": d.get("playlists", []), "limits": {**DEFAULT_LIMITS, **d.get("limits", {})},
                 "corrections": d.get("corrections", []), "llm": d.get("llm", {"env_file": DEFAULT_ENV_FILE})}
 
+    @staticmethod
+    def _since(d: dict, text: str, date: str) -> str:
+        """The first day of the unbroken row of days a goal was carried through."""
+        first = date
+        for k in sorted((k for k in d.get("days", {}) if k < date), reverse=True):
+            if not any(g["text"].lower() == text.lower() for g in d["days"][k].get("goals", [])):
+                break
+            first = k
+        return first
+
     def _carry_forward(self, date: str):
-        """A new day starts with the most recent day's goals (source "carried"),
-        so checks never go idle at midnight. Removing them all keeps today empty."""
+        """A new day starts with the most recent day's unfinished goals (source "carried"),
+        so checks never go idle at midnight. Finishing or removing them all keeps the next day empty."""
         with _lock:
             d = self._load()
             days = d.setdefault("days", {})
             if date in days:
                 return d
-            prev = sorted(k for k in days if k < date and days[k].get("goals"))
-            if not prev:
+            prev = sorted(k for k in days if k < date)
+            if not prev or not days[prev[-1]].get("goals"):
                 return None
-            days[date] = {"goals": [{**g, "id": uuid.uuid4().hex[:8], "source": "carried",
+            days[date] = {"goals": [{**g, "since": g.get("since") or self._since(d, g["text"], prev[-1]), "id": uuid.uuid4().hex[:8], "source": "carried",
                                      "added_at": time.strftime("%H:%M")} for g in days[prev[-1]]["goals"]],
                           "grants": []}
             self._save(d)
@@ -108,15 +128,89 @@ class FocusStore:
         def fn(d):
             day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
             if not any(g["text"].lower() == text.lower() for g in day["goals"]):
-                day["goals"].append({"id": uuid.uuid4().hex[:8], "text": text, "source": source,
+                day["goals"].append({"id": uuid.uuid4().hex[:8], "text": text, "source": source, "since": _today(),
                                      "added_at": time.strftime("%H:%M")})
         return self._mutate(fn)
 
     def remove_goal(self, goal_id: str) -> dict:
         def fn(d):
             day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            gone = [g for g in day["goals"] if g["id"] == goal_id]
             day["goals"] = [g for g in day["goals"] if g["id"] != goal_id]
+            for g in gone:
+                d.setdefault("dropped", []).append({"text": g["text"], "at": time.time()})
+            d["dropped"] = d.get("dropped", [])[-200:]
         return self._mutate(fn)
+
+    # ------------------------------------------------- finished goals
+    def goal(self, goal_id: str) -> dict:
+        g = next((g for g in self.day()["goals"] if g["id"] == goal_id), None)
+        if not g:
+            raise ValueError("that goal is not on today's list any more")
+        return g
+
+    def finish_goal(self, goal_id: str, stats: dict) -> dict:
+        """Off today's list and into the finished ones, with what my_day.py measured."""
+        g = self.goal(goal_id)
+        ask = stats["try"] + stats["read"] >= 600        # studied for ten minutes or more: worth a question later
+        rec = {"id": g["id"], "text": g["text"], "since": g["since"], "days": g["days"], "at": time.time(), "note": "", "answers": [],
+               "next": _plus(BACK[0]) if ask else "", "n": 0, **stats}
+        def fn(d):
+            d["days"][_today()]["goals"] = [x for x in d["days"][_today()]["goals"] if x["id"] != goal_id]
+            d.setdefault("finished", []).append(rec)
+        self._mutate(fn)
+        return rec
+
+    def finished(self) -> List[dict]:
+        return self._load().get("finished", [])
+
+    def _finished(self, goal_id: str, fn) -> dict:
+        out = {}
+        def go(d):
+            r = next((r for r in d.get("finished", []) if r["id"] == goal_id), None)
+            if not r:
+                raise ValueError("that finished goal is gone")
+            fn(d, r)
+            out.update(r)
+        self._mutate(go)
+        return out
+
+    def reopen(self, goal_id: str) -> dict:
+        def fn(d, r):
+            d["finished"].remove(r)
+            goals = d["days"].setdefault(_today(), {"goals": [], "grants": []})["goals"]
+            if not any(g["text"].lower() == r["text"].lower() for g in goals):
+                goals.append({"id": r["id"], "text": r["text"], "source": "reopened", "since": r["since"], "added_at": time.strftime("%H:%M")})
+        return self._finished(goal_id, fn)
+
+    def note(self, goal_id: str, note: str) -> dict:
+        """One line of what stuck. Written down means it can be asked back, however short the time."""
+        def fn(d, r):
+            r["note"] = " ".join(str(note or "").split())[:300]
+            if r["note"] and not r["next"] and not r["answers"]:
+                r["next"] = _plus(BACK[0])
+        return self._finished(goal_id, fn)
+
+    def due(self) -> Optional[dict]:
+        """A finished goal to ask about, at most one a day."""
+        d = self._load()
+        if d.get("asked_on") == _today():
+            return None
+        r = next((r for r in d.get("finished", []) if r.get("next") and r["next"] <= _today()), None)
+        if r:
+            self._mutate(lambda d: d.__setitem__("asked_on", _today()))
+        return r
+
+    def recalled(self, goal_id: str, got: str) -> dict:
+        """got: yes | partly | no | later | stop. Known: asked again after 10, then 30 days."""
+        if got not in ("yes", "partly", "no", "later", "stop"):
+            raise ValueError("unknown answer")
+        def fn(d, r):
+            if got in ("yes", "partly", "no"):
+                r["answers"].append({"at": time.time(), "got": got})
+            r["n"] = r["n"] + 1 if got == "yes" else r["n"]
+            r["next"] = "" if got == "stop" or r["n"] >= len(BACK) else _plus(1 if got == "later" else BACK[r["n"]])
+        return self._finished(goal_id, fn)
 
     def carry_yesterday(self) -> dict:
         import datetime as _dt

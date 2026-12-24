@@ -38,10 +38,10 @@ const TESTER_KEY = "dhriti_tester";
 const TESTER_DEFAULTS = {
   site_blocking: "watch", images_exile: "on", adult_query_filter: "watch",
   surface_suppression: "watch", search_escape: "watch", checklist_overlay: "on",
-  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on", springboard: "on", screen_time: "on",
+  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on", springboard: "on", screen_time: "on", pack_curious: "on", goal_return: "on",
 };
 // Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).
-const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time"];
+const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time", "pack_curious", "goal_return"];
 const NEVER_BLOCK_FALLBACK = ["chatgpt.com", "chat.openai.com", "claude.ai",
   "gemini.google.com", "chat.deepseek.com", "127.0.0.1", "localhost"];
 
@@ -1320,7 +1320,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg && msg.type === "TRAIL_PULL") { reply((sender.tab && trailNow.get(sender.tab.id)) || {}); return false; }
   if (!msg || msg.type !== "TRAIL_GO") return false;
   (async () => {
-    if (msg.page === "day") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" }); return reply({ ok: true }); }
+    if (msg.page === "day") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" + (/^\d{4}-\d\d-\d\d$/.test(msg.day || "") ? "#" + msg.day : "") }); return reply({ ok: true }); }
     if (msg.page === "trail") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/trail" + (/^\d{4}-\d\d-\d\d$/.test(msg.day || "") ? "#" + msg.day : "") }); return reply({ ok: true }); }
     if (msg.page === "search") {     // a parked thought: look it up with the search engine this tab uses
       const at = { bing: "https://www.bing.com/search?q=", duckduckgo: "https://duckduckgo.com/?q=", brave: "https://search.brave.com/search?q=" }[(searchQueryOf((sender.tab || {}).url || "") || {}).engine] || "https://www.google.com/search?q=";

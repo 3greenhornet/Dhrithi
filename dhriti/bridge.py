@@ -437,7 +437,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if "hour" in payload:
                 tr.evening_set(hour=max(0, min(23, int(payload["hour"]))))
                 return {}
-            return {"short": tr.evening() if not private and (lv or {}).get("evening_summary", "on") == "on" else None}
+            if private or (lv or {}).get("evening_summary", "on") != "on" or not (short := tr.evening()):
+                return {"short": None}
+            from .my_day import MyDay
+            d = MyDay(home)
+            packed = d.pack() if (lv or {}).get("pack_curious", "on") == "on" else []
+            return {"short": {**short, "kinds": d.week(d.today())[-1], "waiting": [t["title"] or t["name"] for t in packed]}}
         if path in ("/api/focus/park_done", "/api/focus/park_later"):
             from .trail import _live
             if path.endswith("done"):
@@ -455,12 +460,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .focus import DEFAULT_ENV_FILE
                 from .trail_links import ask_groq
                 env, svc = judge.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), IntentService(self._main_db(), client, home=home)
-                out = tr.link_waiting(lambda p: ask_groq(env, p), clean=lambda t: svc.listed(t)["verdict"] != "block")
+                ask, clean = lambda p: ask_groq(env, p), lambda t: svc.listed(t)["verdict"] != "block"
+                out = tr.link_waiting(ask, clean=clean)
+                tr.name_question(ask, clean)
             return {**out, **tr.state(private)}
         if path == "/api/focus/trail_relink":
             tr.relink(eid, str(payload.get("parent", ""))[:40], private)
         elif path == "/api/focus/trail_branch":
-            tr.set_branch(eid, private, **{k: payload[k] for k in ("flag", "said", "worth") if k in payload})
+            tr.set_branch(eid, private, **{k: payload[k] for k in ("flag", "said", "worth", "kind", "title") if k in payload})
         elif path == "/api/focus/trail_time":
             tr.spent(eid, float(payload.get("s") or 0), private)
             return {}
@@ -501,9 +508,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 st.skip(payload.get("what", ""), bool(payload.get("on", True)))
             elif path == "/api/screen/clear":
                 st.clear(str(payload.get("day", "")))
+            elif path == "/api/screen/kind":
+                from .doing import Kinds
+                Kinds(home).set(payload.get("name", ""), str(payload.get("kind", "")))
             elif path != "/api/screen/day":
                 return self._send(404, {"error": "unknown endpoint"})
-            return self._send(200, {"ok": True, "on": on, **st.day(str(payload.get("day", "")))})
+            from .my_day import MyDay
+            d = st.day(str(payload.get("day", "")))
+            return self._send(200, {"ok": True, "on": on, **d, **MyDay(home).view(d["day"])})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
@@ -541,6 +553,22 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/api/focus/remove":
                 st.remove_goal(str(payload.get("id", ""))); log("goal_removed", {"id": str(payload.get("id", ""))})
                 return self._send(200, day())
+            if path in ("/api/focus/done", "/api/focus/undone", "/api/focus/note", "/api/focus/recalled", "/api/focus/due"):
+                from .my_day import MyDay
+                gid, md, pack = str(payload.get("id", ""))[:40], MyDay(home), lv.get("pack_curious", "on") == "on"
+                if path.endswith("/due"):               # once a day: a finished goal to ask about, and yesterday's loose threads packed
+                    if pack:
+                        md.pack_yesterday()
+                    return self._send(200, {"ok": True, "due": st.due() if lv.get("goal_return", "on") == "on" else None})
+                if path.endswith("/done"):
+                    out = md.finish(gid, pack); log("goal_done", {"id": gid, "days": out["goal"]["days"], "doing_s": out["goal"]["try"] + out["goal"]["read"]})
+                elif path.endswith("/undone"):
+                    out = {"goal": st.reopen(gid)}; log("goal_reopened", {"id": gid})
+                elif path.endswith("/note"):
+                    out = {"goal": st.note(gid, payload.get("note", ""))}
+                else:
+                    out = {"goal": st.recalled(gid, str(payload.get("got", "")))}
+                return self._send(200, {**day(), **out})
             if path == "/api/focus/carry":
                 st.carry_yesterday(); return self._send(200, day())
             if path == "/api/focus/playlist":

@@ -1,0 +1,183 @@
+"""Your day: one record, seen as doing and as knowing.
+
+Reads what other parts stored (screen_time.py: time, trail.py: what led to what,
+focus.py: goals) and stores nothing itself except through them.
+
+- Time is `try`, `read`, `know` or not clear (doing.py). Whatever the operator
+  corrected wins; something that served a goal counts as reading at least.
+- A thread is a branch of the trail. When a goal is finished, and in the evening,
+  threads that only wandered are packed: parked as one piece, to be opened later.
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import json
+import time
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from .doing import KNOW, READ, TRY, UNCLEAR, Kinds, by_place
+from .focus import FocusStore
+from .screen_time import ScreenTime
+from .trail import OTHER, Trail, _bounds, name
+
+STEPS, LONG = 3, 300        # a thread worth keeping: three entries, or five minutes
+SURFACE = {"youtube": "videos", "search": "searches", "chat": "chats"}
+
+
+def _empty() -> dict:
+    return {TRY: 0, READ: 0, KNOW: 0, "unclear": 0}
+
+
+class MyDay:
+    def __init__(self, home, now=time.time):
+        self.home, self.now = Path(home), now
+        self.screen, self.trail, self.focus = ScreenTime(home, now), Trail(home, now=now), FocusStore(self.home)
+        self.fixed = Kinds(home).all()
+
+    def today(self) -> str:
+        return _dt.date.fromtimestamp(self.now()).isoformat()
+
+    # -------------------------------------------------------------- kinds
+    def _entries(self, ids) -> Dict[str, dict]:
+        ids, out = [i for i in set(ids) if i], {}
+        for n in range(0, len(ids), 400):
+            part = ids[n:n + 400]
+            out.update({r["id"]: r for r in self.trail._run(f"SELECT id, parent, topic, label, mark, goal, kind FROM trail WHERE id IN ({','.join('?' * len(part))})", part)})
+        return out
+
+    def kind(self, s: dict, e: Optional[dict]) -> str:
+        """One row of screen time; e: the search, chat or video it belongs to."""
+        if e and e["kind"].endswith("!"):
+            return e["kind"][:-1]
+        for k in (s["site"] or s["app"], s["topic"]):
+            if k and k.lower() in self.fixed:
+                return self.fixed[k.lower()]
+        k = by_place(s["app"], s["site"]) or s["kind"] or (e["kind"] if e else UNCLEAR)
+        return READ if e and e["mark"] == "on" and k in (KNOW, UNCLEAR) else k
+
+    def rows(self, a: float, b: float) -> List[dict]:
+        rows = self.screen.rows(a, b)
+        by = self._entries(r["entry"] for r in rows)
+        return [{**r, "secs": r["end"] - r["start"], "k": self.kind(r, by.get(r["entry"])), "e": by.get(r["entry"])} for r in rows]
+
+    @staticmethod
+    def add(rows) -> dict:
+        t = _empty()
+        for r in rows:
+            t[r["k"] or "unclear"] += r["secs"]
+        return {k: round(v) for k, v in t.items()}
+
+    # -------------------------------------------------------------- goals
+    def goal(self, g: dict, rows: Optional[List[dict]] = None) -> dict:
+        """What was done for a goal since it was set. Time counts when a page served the goal,
+        or when something was practised or studied on the same subject."""
+        a = _bounds(g["since"])[0]
+        es = self.trail._run("SELECT id, topic, label, link, surface, kind, secs, at FROM trail WHERE at>=? AND mark='on' AND goal=? ORDER BY at", (a, g["text"][:200]))
+        ids, topics = {e["id"] for e in es}, {e["topic"] for e in es} - {OTHER, "Small talk"}
+        mine = [r for r in (self.rows(a, self.now() + 1) if rows is None else rows)
+                if r["entry"] in ids or (r["topic"] in topics and r["k"] in (TRY, READ))]
+        t = self.add(mine)
+        if not mine:                    # screen time is off: the seconds the pages themselves counted
+            t = self.add([{"k": (e["kind"] or "").rstrip("!") or READ, "secs": e["secs"] or 0} for e in es])
+        covered = list(dict.fromkeys(name(e) for e in es if e["link"] != "again" and name(e) != OTHER))
+        return {TRY: t[TRY], READ: t[READ] + t[KNOW] + t["unclear"], "steps": len({e["id"] for e in es if e["link"] != "again"}), "covered": covered[:12]}
+
+    # ------------------------------------------------------------ threads
+    def threads(self, day: str, rows: Optional[List[dict]] = None) -> List[dict]:
+        a, b = _bounds(day)
+        rows = self.rows(a, b) if rows is None else rows
+        by: Dict[str, float] = {}
+        for r in rows:
+            if r["entry"]:
+                by[r["entry"]] = by.get(r["entry"], 0) + r["secs"]
+        out = []
+        for t in self.trail.day(day)["branches"]:
+            nodes, todo = [], [t["top"]]
+            while todo:
+                n = todo.pop()
+                nodes.append(n)
+                todo += n["children"]
+            nodes.sort(key=lambda n: n["at"])
+            tally, kinds = {}, {}
+            for n in nodes:
+                tally[SURFACE.get(n["surface"], "searches")] = tally.get(SURFACE.get(n["surface"], "searches"), 0) + n["times"]
+                k = n["kind"].rstrip("!")
+                kinds[k] = kinds.get(k, 0) + 1
+            hand = next((n["kind"][:-1] for n in nodes if n["kind"].endswith("!")), "")
+            doing = kinds.get(TRY, 0) + kinds.get(READ, 0)
+            kind = hand or ((TRY if kinds.get(TRY, 0) >= kinds.get(READ, 0) else READ) if doing > kinds.get(KNOW, 0) else KNOW if kinds.get(KNOW) else UNCLEAR)
+            if t["goal"] and kind in (KNOW, UNCLEAR) and not hand:
+                kind = READ
+            path = [n["name"] for i, n in enumerate(nodes) if n["name"] != OTHER and n["name"] not in [x["name"] for x in nodes[:i]]]
+            out.append({**{k: t[k] for k in ("id", "name", "title", "guess", "flag", "worth", "count", "start", "end", "goal")}, "kind": kind, "fixed": bool(hand),
+                        "secs": round(max(t["secs"], sum(by.get(n["id"], 0) for n in nodes))), "tally": tally, "path": path, "goals": sorted({n["goal"] for n in nodes if n["goal"]}), "guessed": bool(t["title"]) and not self.trail._get(self.trail.path_to(self.trail._get(t["id"], False))[0]["id"], False)["title"], "open": nodes[-1]["id"], "from": t["top"]["from"]})
+        return out
+
+    def loose(self, day: str, threads: Optional[List[dict]] = None) -> List[dict]:
+        """Curiosities of a day that had a goal: long enough to keep, not for the goal, nothing decided yet."""
+        d = self.focus._load()
+        had = d.get("days", {}).get(day, {}).get("goals") or any(_dt.date.fromtimestamp(r["at"]).isoformat() == day for r in d.get("finished", []))
+        if not had:
+            return []
+        return [t for t in (self.threads(day) if threads is None else threads)
+                if t["kind"] == KNOW and not t["goal"] and not t["flag"] and not t["worth"] and (t["count"] >= STEPS or t["secs"] >= LONG)]
+
+    def pack(self, day: str = "") -> List[dict]:
+        out = self.loose(day or self.today())
+        for t in out:
+            self.trail.set_branch(t["id"], flag="parked")
+        return out
+
+    def pack_yesterday(self) -> None:
+        """The laptop was off in the evening: the days before today, once."""
+        f, today = self.home / "packed.json", self.today()
+        try:
+            last = json.loads(f.read_text(encoding="utf-8"))["day"]
+        except (OSError, ValueError, KeyError, TypeError):
+            last = today            # nothing older than this feature is touched
+        if last < today:
+            first = max(_dt.date.fromisoformat(last), _dt.date.fromisoformat(today) - _dt.timedelta(days=7))
+            while first.isoformat() < today:
+                self.pack(first.isoformat())
+                first += _dt.timedelta(days=1)
+        if last != today or not f.exists():
+            f.write_text(json.dumps({"day": today}), encoding="utf-8")
+
+    def finish(self, goal_id: str, pack: bool = True) -> dict:
+        g = self.focus.goal(goal_id)
+        return {"goal": self.focus.finish_goal(goal_id, self.goal(g)), "waiting": self.pack() if pack else []}
+
+    # --------------------------------------------------------------- page
+    def view(self, day: str = "") -> dict:
+        day = day or self.today()
+        a, b = _bounds(day)
+        rows = self.rows(a, b)
+        threads = self.threads(day, rows)
+        strip: List[dict] = []
+        for r in rows:
+            p = strip[-1] if strip else None
+            if p and p["kind"] == (r["k"] or "unclear") and r["start"] - p["end"] < 60:
+                p["end"] = r["end"]
+            else:
+                strip.append({"at": r["start"], "end": r["end"], "kind": r["k"] or "unclear"})
+        where: Dict[str, dict] = {}
+        for r in rows:
+            for what, key in (("place", r["site"] or r["app"]), ("topic", r["topic"])):
+                if key:
+                    x = where.setdefault(what + key, {"name": key, "what": what, "secs": 0, "by": _empty()})
+                    x["secs"] += r["secs"]
+                    x["by"][r["k"] or "unclear"] += r["secs"]
+        kinds = {w: {x["name"]: {"kind": max(x["by"], key=x["by"].get), "fixed": x["name"].lower() in self.fixed} for x in where.values() if x["what"] == w} for w in ("place", "topic")}
+        done = [r for r in self.focus.finished() if a <= r["at"] < b]
+        return {"kinds": self.add(rows), "strip": strip, "kind_of": kinds, "threads": threads,
+                "goals": [{**g, **self.goal(g)} for g in self.focus.day()["goals"]] if day == self.today() else [],
+                "finished": done, "week": self.week(day)}
+
+    def week(self, day: str) -> List[dict]:
+        last, fin, out = _dt.date.fromisoformat(day), self.focus.finished(), []
+        for i in range(6, -1, -1):
+            d = (last - _dt.timedelta(days=i)).isoformat()
+            a, b = _bounds(d)
+            out.append({"day": d, **self.add(self.rows(a, b)), "finished": [r["text"] for r in fin if a <= r["at"] < b]})
+        return out

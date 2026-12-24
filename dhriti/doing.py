@@ -1,0 +1,116 @@
+"""Doing or knowing: what kind of time something is, not what it is about.
+
+    try    practising: own code, an exercise, an error being solved
+    read   studying: a lesson, a concept, documentation, revision
+    know   being an audience: news, people, history, films, opinions, discussions
+    ""     not clear, and shown as that
+
+The local model compares a search, question or title with the examples below;
+nothing is sent anywhere. Some programs and practice sites answer by themselves.
+What the operator corrected by hand (`<home>/kinds.json`) comes before all of it.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import threading
+from pathlib import Path
+from typing import Dict, List
+
+from .semantic import SidecarClient, dot, normalize
+
+TRY, READ, KNOW, UNCLEAR = "try", "read", "know", ""
+KINDS = (TRY, READ, KNOW)
+MARGIN = 0.02           # closer than this between doing and knowing: not clear
+EXAMPLES: Dict[str, List[str]] = {
+    TRY: ["my query returns duplicate rows, what am i doing wrong", "why is my code giving a null pointer exception", "TypeError list object is not callable", "check my solution to this problem",
+          "solve this practice question step by step", "second highest salary sql query", "reverse a linked list in java", "two sum leetcode solution", "fix this error in my program",
+          "my loop never stops", "sql practice problems with answers", "mock test aptitude questions", "write a program to find prime numbers", "is my answer correct",
+          "how do i make this function return a list", "syntax error near unexpected token", "exercise 5 solution", "speed distance time problem with solution", "test cases failing hidden",
+          "build a rest api project", "git push rejected error"],
+    READ: ["sql joins explained", "java tutorial for beginners", "geeksforgeeks binary search tree", "what is dynamic programming", "difference between inner join and left join", "spring boot documentation",
+           "time and work formulas and shortcuts", "lecture 4 operating systems process scheduling", "python course full tutorial", "how does a hash map work internally", "interview questions on oops concepts",
+           "data structures notes pdf", "normalization in dbms with examples", "learn english tenses", "gate syllabus preparation", "linear algebra lecture", "react hooks explained",
+           "probability formulas for aptitude", "how to prepare for coding interviews", "photosynthesis class 10 notes", "how to write a recursive function"],
+    KNOW: ["who is this leader and what did he do", "why is housing so expensive in this city", "why does our country not have good leaders", "life of people in a big city documentary", "latest news about the war",
+           "movie story explained", "actor net worth and family", "history of the empire", "is it true that", "what would happen if", "how did this country become rich", "politics and corruption scandal",
+           "cricket match highlights", "best phone to buy", "restaurants near me", "biryani recipe", "do animals have tails", "song lyrics", "why do people behave like this", "celebrity interview",
+           "how much does a pilot earn", "company layoffs 2026", "who invented the computer", "funny moments compilation", "weather tomorrow", "what is the meaning of life", "tech ceo talks about the future of ai"],
+}
+PROGRAMS = {"VS Code": TRY, "IntelliJ IDEA": TRY, "PyCharm": TRY, "Android Studio": TRY, "Terminal": TRY, "PowerShell": TRY, "Notepad++": TRY}
+PRACTICE = re.compile(r"(^|\.)(leetcode\.com|hackerrank\.com|codechef\.com|codeforces\.com|codewars\.com|sqlzoo\.net|replit\.com|colab\.research\.google\.com|exercism\.org|atcoder\.jp|codingbat\.com|onlinegdb\.com|programiz\.pro)$")
+FEEDS = re.compile(r"(^|\.)(instagram|facebook|x|twitter|reddit|netflix|primevideo|hotstar|cricbuzz|espncricinfo)\.com$")
+_vecs: Dict[str, list] = {}
+_lock = threading.Lock()
+
+
+def _examples(client, home=None) -> Dict[str, list]:
+    """The examples' vectors; computed once, then from disk (seconds on a busy laptop)."""
+    with _lock:
+        if len(_vecs) == 3:
+            return _vecs
+        f = Path(home) / "kind_examples.json" if home else None
+        key = hashlib.sha256(json.dumps(EXAMPLES).encode()).hexdigest()
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+            probe = normalize(client.embed(EXAMPLES[TRY][:1], kind="plain")[0])        # another model means other vectors
+            if d["key"] == key and dot(probe, d["vecs"][TRY][0]) > 0.99:
+                _vecs.update(d["vecs"])
+                return _vecs
+        except (AttributeError, OSError, ValueError, KeyError, TypeError):
+            pass
+        patient = SidecarClient(home, timeout=60) if home and isinstance(client, SidecarClient) else client
+        got = {k: [normalize(v) for i in range(0, len(t), 12) for v in patient.embed(t[i:i + 12], kind="plain")] for k, t in EXAMPLES.items()}
+        _vecs.update(got)
+        if f:
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"key": key, "vecs": {k: [[round(x, 6) for x in v] for v in vs] for k, vs in got.items()}}), encoding="utf-8")
+            tmp.replace(f)
+        return _vecs
+
+
+def by_place(app: str = "", site: str = "") -> str:
+    """What some programs and sites are for, whatever the title says."""
+    if site:
+        return TRY if PRACTICE.search(site) else KNOW if FEEDS.search(site) else UNCLEAR
+    return PROGRAMS.get(app, UNCLEAR)
+
+
+def kind_of(client, vec, text: str = "", topic: str = "", home=None) -> str:
+    """vec: the text's vector. A title of one or two words without a known subject ("Inbox") says nothing."""
+    if vec is None or (text and len(text.split()) <= 2 and not topic):
+        return UNCLEAR
+    s = {}
+    for k, vs in _examples(client, home).items():
+        top = sorted((dot(vec, v) for v in vs), reverse=True)[:3]
+        s[k] = 0.6 * top[0] + 0.25 * top[1] + 0.15 * top[2]
+    doing = max(s[TRY], s[READ])
+    if abs(doing - s[KNOW]) < MARGIN:
+        return UNCLEAR
+    return KNOW if s[KNOW] > doing else TRY if s[TRY] > s[READ] else READ
+
+
+class Kinds:
+    """The operator's corrections: a site, program or subject that always counts as one kind."""
+    def __init__(self, home):
+        self.path = Path(home) / "kinds.json"
+
+    def all(self) -> Dict[str, str]:
+        try:
+            d = json.loads(self.path.read_text(encoding="utf-8"))
+            return {str(k): v for k, v in d.items() if v in KINDS}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def set(self, name: str, kind: str) -> None:
+        name = " ".join(str(name or "").split())[:120].lower()
+        if not name or kind not in KINDS + ("",):
+            raise ValueError("say what it is: try, read or know")
+        d = self.all()
+        d.pop(name, None)
+        if kind:
+            d[name] = kind
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, indent=1), encoding="utf-8")
+        tmp.replace(self.path)

@@ -41,8 +41,14 @@
   async function goals(d) {
     try { d = d || await api("/api/focus"); } catch (e) { return say("goal-msg", why(e)); }
     say("goal-msg", "");
-    $("goals").replaceChildren(...(d.goals.length ? d.goals.map((g) => mk("li", {}, mk("span", { textContent: g.text }),
-      mk("button", { type: "button", className: "x", textContent: "✕", "aria-label": "Remove goal " + g.text,
+    const long = (s) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+    $("goals").replaceChildren(...(d.goals.length ? d.goals.map((g) => mk("li", {}, mk("span", {}, g.text, g.days > 1 ? mk("span", { className: "sub", textContent: ` day ${g.days}` }) : null),
+      mk("button", { type: "button", className: "small", textContent: "Done", "aria-label": "Done: " + g.text, onclick: async () => {
+        try {
+          const r = await api("/api/focus/done", { id: g.id, source: "popup" }), x = r.goal, t = x.try + x.read; await goals(r);
+          say("goal-msg", `Finished: ${x.text}. ${t >= 60 ? long(t) : "No time was recorded for it"}${x.days > 1 ? `, over ${x.days} days` : ""}. Your day keeps it.` + (r.waiting.length ? ` Parked meanwhile: ${r.waiting.map((w) => w.title || w.name).join("; ")}` : ""), true);
+        } catch (e) { say("goal-msg", why(e)); } } }),
+      mk("button", { type: "button", className: "x", textContent: "✕", title: "Not doing this", "aria-label": "Not doing this: " + g.text,
         onclick: async () => { try { goals(await api("/api/focus/remove", { id: g.id, source: "popup" })); } catch (e) { say("goal-msg", why(e)); } } })))
       : [mk("li", { className: "sub", textContent: "No goal today, so searches and videos are not checked." })]));
   }
@@ -60,9 +66,10 @@
       const box = $("sw-" + id); box.checked = st.settings.features[id] === "on";
       box.onchange = async () => { const r = await ask({ type: "TESTER_SET", id, level: box.checked ? "on" : "off" }); say("sw-msg", r.ok ? "" : "Not saved: Dhriti's background program is not running."); if (!r.ok) box.checked = !box.checked; trail(); };
     }
+    const long = (s) => { const m = Math.round(s / 60); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`; };
     try {
       const d = await api("/api/screen/day", {}), m = Math.round(d.secs / 60);
-      if (d.on && m) $("screen-now").textContent = `today ${m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`}` + (d.topics[0] ? `, most on ${d.topics[0].name}` : "");
+      if (d.on && m) $("screen-now").textContent = `today ${m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`}` + `, ${long(d.kinds.try + d.kinds.read)} doing, ${long(d.kinds.know)} knowing`;
     } catch (_) {}
   }
 

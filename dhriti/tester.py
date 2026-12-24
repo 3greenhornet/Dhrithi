@@ -323,10 +323,30 @@ FEATURES = [
         "default": "on",
         "level_help": {"on": "Looks every 5 seconds while you are at the laptop."},
     },
+    {
+        "id": "pack_curious",
+        "name": "Curiosities are packed",
+        "surface": "the pill and Your day",
+        "what": "When a goal is finished, and in the evening, a line of searches, chats and videos that was not for a goal (three or more, or five minutes) is parked as one piece. "
+                "It is shown then and when its subject comes up again. Off = nothing is parked by itself.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Only on days with a goal. Lines marked as exploring on purpose are left alone."},
+    },
+    {
+        "id": "goal_return",
+        "name": "Finished goals come back",
+        "surface": "the pill, at most once a day",
+        "what": "A finished goal you studied for ten minutes or more, or wrote a line about, is asked about after 3, 10 and 30 days: what do you still remember. "
+                "Every question can be closed or stopped for good.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "One question a day at most."},
+    },
 ]
 
 # Watching, not blocking: a pause leaves these running (same list in features.js and background.js).
-THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time")
+THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time", "pack_curious", "goal_return")
 
 FEATURE_IDS = [f["id"] for f in FEATURES]
 NOTE_KINDS = ("bug", "annoying", "idea", "works", "question")

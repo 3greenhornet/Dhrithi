@@ -40,6 +40,7 @@ PLAYERS, FILM = {"vlc", "mpc-hc64", "potplayermini64"}, 90 * 60      # something
 NOBODY = {"lockapp", "logonui", "screensaver", ""}
 _lock = threading.RLock()
 _forgot = {"at": 0.0}    # when something was deleted: the entry being recorded must not bring it back
+_ready: set = set()
 _tab: dict = {}          # the last tab the extension told about; memory only
 
 
@@ -110,7 +111,11 @@ class Store:
             c = sqlite3.connect(self.path, timeout=10)
             try:
                 c.row_factory = sqlite3.Row
-                c.execute("CREATE TABLE IF NOT EXISTS span (id TEXT PRIMARY KEY, start REAL, end REAL, app TEXT, site TEXT, topic TEXT, entry TEXT)")
+                c.execute("CREATE TABLE IF NOT EXISTS span (id TEXT PRIMARY KEY, start REAL, end REAL, app TEXT, site TEXT, topic TEXT, entry TEXT, kind TEXT DEFAULT '')")
+                if str(self.path) not in _ready:
+                    if "kind" not in {r[1] for r in c.execute("PRAGMA table_info(span)")}:
+                        c.execute("ALTER TABLE span ADD COLUMN kind TEXT DEFAULT ''")
+                    _ready.add(str(self.path))
                 c.execute("CREATE INDEX IF NOT EXISTS span_start ON span(start)")
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
                 c.commit()
@@ -149,7 +154,7 @@ class Store:
 
 
 class Sampler:
-    """tick() every 5 seconds. subject(title, site) -> (topic, may be shown) runs in a thread of its own."""
+    """tick() every 5 seconds. subject(title, site) -> (topic, may be shown, kind) runs in a thread of its own."""
     def __init__(self, home, probe, subject: Callable, on: Callable[[], bool], now=time.time):
         self.store, self.probe, self.subject, self.on, self.now = Store(home, now), probe, subject, on, now
         self.cur: Optional[dict] = None
@@ -211,10 +216,10 @@ class Sampler:
         if not c or c["end"] - c["start"] < STEP:
             return
         c["saved"] = self.now()
-        topic, shown = (self.names.get(c["key"]) if c["key"] else None) or ("", None)
+        topic, shown, kind = (tuple((self.names.get(c["key"]) if c["key"] else None) or ("", None)) + ("",))[:3]
         # not judged yet: the site waits too, so an explicit one is never on disk
         site = c["site"] if shown or not c["key"] else ""
-        self.store.run("INSERT OR REPLACE INTO span VALUES (?,?,?,?,?,?,?)", (c["id"], c["start"], c["end"], c["app"], site, topic if shown else "", c["entry"] if shown else ""))
+        self.store.run("INSERT OR REPLACE INTO span VALUES (?,?,?,?,?,?,?,?)", (c["id"], c["start"], c["end"], c["app"], site, topic if shown else "", c["entry"] if shown else "", kind if shown else ""))
         if c["key"] and self.names.get(c["key"]) is None:
             self.waiting = getattr(self, "waiting", [])[-60:] + [dict(c)]
 
@@ -234,7 +239,7 @@ class Sampler:
                         self.names.pop(k)
             for c in getattr(self, "waiting", []):
                 if c["key"] == key and got[1]:
-                    self.store.run("UPDATE span SET site=?, topic=?, entry=? WHERE id=?", (c["site"], got[0], c["entry"], c["id"]))
+                    self.store.run("UPDATE span SET site=?, topic=?, entry=?, kind=? WHERE id=?", (c["site"], got[0], c["entry"], (tuple(got) + ("",))[2], c["id"]))
             self.waiting = [c for c in getattr(self, "waiting", []) if c["key"] != key]
 
 
@@ -369,6 +374,7 @@ def start(home, db, stop: threading.Event, quiet: Callable[[], bool] = lambda: F
         return
     from . import blocklist
     from .daily_copy import ensure
+    from .doing import _examples, kind_of
     from .intent import IntentService, reads_explicit
     from .semantic import SidecarClient, normalize
     from .tester import TesterStore
@@ -392,7 +398,8 @@ def start(home, db, stop: threading.Event, quiet: Callable[[], bool] = lambda: F
         if reads_explicit(IntentService(db, client, home=home), vec):
             return "", False
         topic = Trail(home, client)._name([vec])[0][0]
-        return ("" if topic in (OTHER, "Small talk") else topic), True
+        topic = "" if topic in (OTHER, "Small talk") else topic
+        return topic, True, kind_of(client, vec, text, topic, home)
 
     s = Sampler(home, Windows(), subject, on)
 
@@ -410,6 +417,12 @@ def start(home, db, stop: threading.Event, quiet: Callable[[], bool] = lambda: F
     def naming():
         n = 0
         while not stop.wait(4):
+            if n == 5:                  # ready before the first search needs them
+                try:
+                    Trail(home, client)._name([normalize(client.embed(["ready"], kind="plain")[0])])
+                    _examples(client, home)
+                except Exception:
+                    pass
             s.name_waiting()
             n += 1
             if n % 900 == 75:           # after five minutes, then hourly: today's copy of the data, if there is none

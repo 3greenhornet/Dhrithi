@@ -35,13 +35,15 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .chat_context import read
+from .doing import KINDS, kind_of
 from .semantic import SidecarClient, dot, normalize
-from .trail_links import Busy, prompt, scrub, tidy
+from .trail_links import Busy, ask_prompt, prompt, scrub, tidy
 from .trail_topics import TOPICS, related
 
 OTHER = "Other topic"
 NAME_FROM = 0.50        # below this the local model is guessing (50 sample searches, 2026-12-23)
 SURE_FROM = 0.60        # from here the online answer may not rename it: knowing the goal, it called panda tails "Data analysis"
+VIDEO_FROM = 0.58       # titles say more than searches: 17 of 22 related pairs, the strangers it joined were two coding courses (2026-12-24)
 CLOSE_FROM = 0.62       # "pandas have tails" / "pandas groupby" is 0.60 and is a jump
 GAP = 30 * 60           # a longer break starts a new trail
 EVENING = 20            # the hour from which the pill shows the day once; changed on the trail page
@@ -57,8 +59,8 @@ _hushed: Dict[str, float] = {}    # hashes of blocked texts; memory only
 _calm: Dict[bool, float] = {}     # private? -> when the operator answered the last reminder
 # "explain that again", "why?", "give an example": about whatever the chat was about
 FOLLOW_UP = re.compile(r"\b(it|this|that|these|those|above|again|more|examples?|continue|simpler|shorter|longer|next|yes|no|ok|okay|why|mean)\b", re.I)
-FIELDS = "id, at, surface, place, topic, step, mark, goal, points, h, parent, also, link, sure, move, label, guess, secs, flag, said, worth"
-ADDED = {"secs": "REAL DEFAULT 0", **{k: "TEXT DEFAULT ''" for k in ("parent", "also", "link", "sure", "move", "label", "guess", "flag", "said", "worth")}}
+FIELDS = "id, at, surface, place, topic, step, mark, goal, points, h, parent, also, link, sure, move, label, guess, secs, flag, said, worth, kind, ask, title"
+ADDED = {"secs": "REAL DEFAULT 0", **{k: "TEXT DEFAULT ''" for k in ("parent", "also", "link", "sure", "move", "label", "guess", "flag", "said", "worth", "kind", "ask", "title")}}
 _ready: set = set()               # database files whose columns were checked
 
 
@@ -178,6 +180,10 @@ class Trail:
         if hidden and hidden(text, vec):
             return {"entry": None, "hidden": True}
         topic, score = self._name([vec])[0]
+        try:
+            kind = kind_of(self.client, vec, text, "" if topic == OTHER else topic, self.home)
+        except Exception:               # the examples are still being prepared: not clear, the entry stays
+            kind = ""
         weak, same = False, None
         talk = read(self.client, text, context, vec) if surface == "chat" and context else None
         about = began = OTHER
@@ -195,14 +201,21 @@ class Trail:
                 if talk["rel"] == "on" and topic != (same["topic"] if same else about) and (score < SURE_FROM or topic == "Small talk"):
                     topic = same["topic"] if same else about         # a short question inside a chat has the chat's subject
                 weak = topic == OTHER
+                if same and talk["rel"] == "on" and not kind:
+                    kind = same["kind"].rstrip("!")
             elif surface == "chat" and (topic in (OTHER, "Small talk") or (len(text.split()) <= 8 and FOLLOW_UP.search(text))):
                 weak = True        # the answer may still name it better: see mark()
                 same = next((e for e in reversed(last) if key and (_live.get(e["id"]) or {}).get("key") == key), None)
                 topic = same["topic"] if same else topic
             e = {"id": uuid.uuid4().hex[:12], "at": now, "surface": str(surface)[:20], "place": str(place)[:60], "topic": topic,
                  "step": "back" if again else self._step(topic, vec, prev, now), "mark": "pending", "goal": "", "points": [], "h": "",
-                 "parent": "", "also": "", "link": "", "sure": "", "move": "", "label": "", "guess": "", "secs": 0, "flag": "", "said": "", "worth": ""}
-            _live[e["id"]] = {"h": h, "vec": vec, "key": key, "weak": weak, "sure": score >= SURE_FROM and not weak,
+                 "parent": "", "also": "", "link": "", "sure": "", "move": "", "label": "", "guess": "", "secs": 0, "flag": "", "said": "", "worth": "",
+                 "kind": kind, "ask": "", "title": ""}
+            if surface == "youtube":
+                e["label"] = short_title(text)
+                if score < SURE_FROM:
+                    e["topic"] = OTHER             # "Life inside a coffin home" was filed under horror
+            _live[e["id"]] = {"h": h, "vec": vec, "key": key, "weak": weak, "sure": score >= SURE_FROM and not weak, "video": surface == "youtube",
                               "text": "" if private or surface == "youtube" else scrub(text)}
             near = [x for x in last if now - x["at"] < REACH]
             clicked = next((x for x in near if x["id"] == came_from), None)
@@ -236,14 +249,18 @@ class Trail:
     # -------------------------------------------------------------- links
     def _near(self, a: dict, b: dict) -> bool:
         va, vb = ((_live.get(x["id"]) or {}).get("vec") for x in (a, b))
-        return (a["topic"] != OTHER and related(a["topic"], b["topic"])) or bool(va and vb and dot(va, vb) >= CLOSE_FROM)
+        return (a["topic"] != OTHER and related(a["topic"], b["topic"])) or bool(va and vb and dot(va, vb) >= (VIDEO_FROM if "youtube" in (a["surface"], b["surface"]) else CLOSE_FROM))
 
     def _link_here(self, e: dict, near: List[dict]) -> None:
         """The local model's part: the same subject, the newest first. It cannot know that Bond drives an Aston Martin."""
+        if e["surface"] == "youtube":       # the closest one, not the newest
+            me = (_live.get(e["id"]) or {}).get("vec")
+            near = sorted(near, key=lambda x: dot(me, (_live.get(x["id"]) or {}).get("vec") or [0.0] * len(me))) if me else near
+        newest = max(near, key=lambda x: x["at"])["id"] if near else ""
         for x in reversed(near):
             if self._near(e, x):
                 e.update(parent=x["id"], link="same subject", sure="maybe", move="deeper")
-                if x["id"] != near[-1]["id"] and e["step"] in ("jump", "unclear"):
+                if x["id"] != newest and e["step"] in ("jump", "unclear"):
                     e["step"] = "back"
                 return
 
@@ -255,7 +272,8 @@ class Trail:
                 return {"wait": round(_wait["until"] - now)}
             with _lock:
                 ids = [i for i in _queue if i in _live][:6]
-                rows = [r for r in self._last(False) if now - r["at"] < REACH]
+                # a video goes by its topic; without a certain one it misleads (5 of 10 links wrong, 1 when left out)
+                rows = [r for r in self._last(False) if now - r["at"] < REACH and (r["surface"] != "youtube" or r["topic"] != OTHER)]
                 new = [r for r in rows if r["id"] in ids]
                 if not new:
                     _queue.clear()
@@ -265,7 +283,7 @@ class Trail:
             num = {r["id"]: n for n, r in enumerate(sorted(old + new, key=lambda r: r["at"]), 1)}
             by = {n: r for r in old + new for n in [num[r["id"]]]}
             def row(r):
-                text = (_live.get(r["id"]) or {}).get("text") or r["label"] or r["topic"]
+                text = (_live.get(r["id"]) or {}).get("text") or (r["label"] if r["surface"] != "youtube" else "") or r["topic"]
                 return {"n": num[r["id"]], "text": text, "from": num.get(r["parent"]) if r not in new or r["sure"] in ("fact", "you") else None,
                         "kind": {"chat": "asked an AI", "youtube": "a video about"}.get(r["surface"], "search")}
             said = {num[r["id"]]: r["said"] for r in old if r["said"]}
@@ -291,6 +309,28 @@ class Trail:
                         self._take(r["id"], got[num[r["id"]]], num, by, clean)
             return {"linked": len(got)}
 
+    def name_question(self, ask, clean=lambda t: True) -> None:
+        """The question underneath the newest branch: from three searches or chats on, again when it doubled."""
+        with _linking:
+            if self.now() < _wait["until"] or not (last := self._last(False, 1)):
+                return
+            rows = self.branch(last[0]["id"])
+            told = [t for r in rows if r["surface"] != "youtube" and r["link"] != "again" for t in [(_live.get(r["id"]) or {}).get("text") or r["label"]] if t]
+            root = rows[0] if rows else None
+            if not root or root["title"] or len(told) < 3 or len(told) < 2 * int(root["ask"].split("|")[0] or 0):
+                return
+            try:
+                got = ask(ask_prompt(told[:4] + told[4:][-10:]))
+            except Busy as b:
+                _wait["until"] = self.now() + b.wait
+                return
+            except Exception:
+                return
+            q = tidy(got[0].get("ask"), 12, 80) if got else ""
+            with _lock:
+                if fresh := self._get(root["id"], False):
+                    self._save({**fresh, "ask": f"{len(told)}|{q if q and clean(q) else ''}"}, False)
+
     def _take(self, eid: str, i: dict, num: dict, by: dict, clean) -> None:
         """One proposed link. The code decides whether it can stand."""
         e = self._get(eid, False)
@@ -309,8 +349,9 @@ class Trail:
             p = older(i.get("parent")) if i.get("sure") in ("high", "medium") else ""
             if p in ((_live.get(eid) or {}).get("not") or ()):
                 p = ""
-            e.update(parent=p, sure=("clear" if i["sure"] == "high" else "maybe") if p else "", move=("away" if away else "deeper") if p else "",
-                     link=text("link", 8, 48) if p else "")
+            if p or not e["parent"] or e["parent"] in {r["id"] for r in by.values()}:       # a video it was not shown: the local link stays
+                e.update(parent=p, sure=("clear" if i["sure"] == "high" else "maybe") if p else "", move=("away" if away else "deeper") if p else "",
+                         link=text("link", 8, 48) if p else "")
         if not e["parent"] and re.match(r"(started|began|moved)\b", e["guess"], re.I):
             e["guess"] = ""         # nothing led here, so there is no line to tell
         a = older(i.get("also"))
@@ -385,20 +426,27 @@ class Trail:
         return {"root": root["id"], "path": [{"id": x["id"], "name": name(x), "mark": x["mark"], "move": x["move"]} for x in shown],
                 "steps": sum(x["move"] == "away" for x in path[1:]), "link": path[-1]["link"], "sure": path[-1]["sure"],
                 "guess": root["said"] or e["guess"], "count": sum(r["link"] != "again" for r in rows),
-                "secs": round(sum(r["secs"] or 0 for r in rows)), "flag": root["flag"]}
+                "secs": round(sum(r["secs"] or 0 for r in rows)), "flag": root["flag"], "title": question(root),
+                "know": sum(r["kind"].startswith("know") for r in rows) * 2 > len(rows) and not any(r["mark"] == "on" for r in rows)}
 
     def set_branch(self, eid: str, private: bool = False, **what) -> List[dict]:
-        """flag: "" | purpose | parked; said: the operator's own sentence; worth: yes | no."""
+        """flag: "" | purpose | parked | gone; said, title: the operator's own words; worth: yes | no; kind: see doing.py."""
         with _lock:
             rows = self.branch(eid, private)
             if not rows:
                 raise ValueError("that entry is gone")
             root = rows[0]
-            if what.get("flag") in ("", "purpose", "parked"):
+            if what.get("flag") in ("", "purpose", "parked", "gone"):
                 root["flag"] = what["flag"]
             if what.get("said") is not None:
                 root["said"] = " ".join(str(what["said"]).split())[:160]
+            if what.get("title") is not None:
+                root["title"] = " ".join(str(what["title"]).split())[:90]
             self._save(root, private)
+            if what.get("kind") in KINDS:                  # "!" = corrected by hand, nothing overrides it
+                for r in rows:
+                    r["kind"] = what["kind"] + "!"
+                    self._save(r, private)
             if what.get("worth") in ("yes", "no", ""):     # on every entry, so later branches can be compared by topic
                 for r in rows:
                     self._save({**(root if r["id"] == root["id"] else r), "worth": what["worth"] and f"{what['worth']}:{root['id']}"}, private)
@@ -603,7 +651,7 @@ class Trail:
     def _about(self, rows: List[dict]) -> dict:
         """A branch in one line: rows[0] is its first entry."""
         root, real = rows[0], [r for r in rows if r["link"] != "again"]
-        return {"id": root["id"], "name": name(root), "guess": root["said"] or next((r["guess"] for r in reversed(rows) if r["guess"]), ""),
+        return {"id": root["id"], "name": name(root), "title": question(root), "guess": root["said"] or next((r["guess"] for r in reversed(rows) if r["guess"]), ""),
                 "said": bool(root["said"]), "flag": root["flag"], "worth": root["worth"].split(":")[0], "count": len(real),
                 "secs": round(sum(r["secs"] or 0 for r in rows)), "start": root["at"], "end": rows[-1]["at"],
                 "last": name(real[-1])}
@@ -620,7 +668,7 @@ class Trail:
                 n = nodes[stand[r["id"]]]
                 n["secs"], n["times"], n["end"] = n["secs"] + (r["secs"] or 0), n["times"] + 1, r["at"]
                 continue
-            nodes[r["id"]] = {**{k: r[k] for k in ("id", "at", "surface", "place", "topic", "mark", "goal", "points", "h", "link", "sure", "move", "secs")},
+            nodes[r["id"]] = {**{k: r[k] for k in ("id", "at", "surface", "place", "topic", "mark", "goal", "points", "h", "link", "sure", "move", "secs", "kind")},
                               "name": name(r), "end": r["at"], "times": 1, "steps": 0, "children": [], "also": "", "from": ""}
         tops = []
         for i, n in nodes.items():
@@ -651,6 +699,27 @@ class Trail:
 
 def name(e: dict) -> str:
     return e.get("label") or e["topic"]
+
+
+def question(root: dict) -> str:
+    """What the branch is about underneath: the operator's name for it, or the model's guess."""
+    return root.get("title") or (root.get("ask") or "").partition("|")[2]
+
+
+SMALL = {"the", "a", "an", "is", "are", "was", "were", "so", "how", "why", "what", "this", "that", "to", "with", "and", "my", "your", "you", "i", "of"}
+
+
+def short_title(title: str) -> str:
+    """Up to five telling words of a video title, made here: the title itself is not kept and not sent."""
+    title = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", str(title or "")) or title
+    parts = [p for p in re.split(r"\s[-–—]\s|[:|(\[#!?]", re.sub(r"[^\w\s:|()\[\]#!?'&.+–—-]", " ", str(title or ""))) if len(p.split()) >= 2]
+    words = [w for w in (parts or [str(title or "")])[0].split() if w.lower() not in SMALL]
+    out = ""
+    for w in words[:5]:
+        if len(out) + len(w) > 32:
+            break
+        out += (" " if out else "") + (w.capitalize() if w.isupper() and len(w) > 4 else w)
+    return out[:1].upper() + out[1:]
 
 
 def _bounds(day: str):

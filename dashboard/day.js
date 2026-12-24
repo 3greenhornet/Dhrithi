@@ -1,11 +1,11 @@
-/* day.js: screen time by subject for one day (dhriti/screen_time.py) and what two weeks show.
- * Only what was recorded; a pattern carries the numbers it rests on. */
+/* day.js: one day as doing and knowing (dhriti/my_day.py on top of screen_time.py, trail.py and focus.py).
+ * Only what was recorded; what is not clear is shown as not clear; a pattern carries the numbers it rests on. */
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const mk = (tag, props, ...kids) => { const { aria = {}, ...p } = props || {}, e = Object.assign(document.createElement(tag), p); for (const k in aria) e.setAttribute("aria-" + k, aria[k]); e.append(...kids.filter(Boolean)); return e; };
+  const mk = (tag, props, ...kids) => { const { aria = {}, data = {}, ...p } = props || {}, e = Object.assign(document.createElement(tag), p); for (const k in aria) e.setAttribute("aria-" + k, aria[k]); Object.assign(e.dataset, data); e.append(...kids.filter(Boolean)); return e; };
   const api = async (path, body) => {
-    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: "day_page", ...body }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error === "unknown endpoint" ? "Dhriti was updated and is restarting itself, about two minutes." : j.error || "Dhriti did not answer (" + r.status + ")");
     return j;
@@ -14,38 +14,102 @@
   const iso = (d) => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const long = (s) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
   const clock = (at) => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const date = (x, o) => new Date(x + "T12:00").toLocaleDateString(undefined, o || { weekday: "long", day: "numeric", month: "long" });
   const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : n + " times");
+  const KIND = { try: "Trying", read: "Reading", know: "Knowing", unclear: "Not clear" };
   const today = iso(new Date());
-  let day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : today, d = null, last = "", lit = null, all = false;
+  let day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : today, d = null, last = "", lit = "", all = false, wide = false;
 
   async function load(quiet) {
     try {
       const n = await api("/api/screen/day", { day }), s = JSON.stringify(n);
       $("msg").textContent = "";
-      if (quiet && s === last) return;
+      if (quiet && (s === last || (document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName)))) return;      // never redraw under someone's typing
       d = n; last = s; draw();
     } catch (e) { fail(e); }
   }
-  const doing = (path, body, ask) => async () => { if (ask && !confirm(ask)) return; try { await api(path, { day, ...body }); await load(); } catch (e) { fail(e); } };
-  const isLit = (b) => lit && (b.name === lit || b.places.includes(lit));
-
-  function ribbon() {
-    const B = d.blocks; $("ribbon").hidden = !B.length; if (!B.length) return;
-    const h = (t, up) => { const x = new Date(t * 1000); if (up && (x.getMinutes() || x.getSeconds())) x.setHours(x.getHours() + 1); x.setMinutes(0, 0, 0); return x / 1000; };
-    const a = h(B[0].at), z = Math.max(h(B[B.length - 1].end, true), a + 3600), pc = (t) => ((t - a) / (z - a)) * 100 + "%", every = Math.ceil((z - a) / 3600 / 8), marks = [];
-    for (let t = a + every * 3600; t < z; t += every * 3600) { const s = mk("span", { textContent: clock(t) }); s.style.left = pc(t); marks.push(s); }
-    const strip = mk("div", { className: "strip" }, ...B.map((b) => { const i = mk("i", { className: isLit(b) ? "lit" : "", title: `${clock(b.at)} ${b.name}, ${long(b.secs)}` }); i.style.left = pc(b.at); i.style.width = ((b.end - b.at) / (z - a)) * 100 + "%"; return i; }));
-    const n = B.filter(isLit);
-    $("ribbon").replaceChildren(lit ? mk("p", { className: "lit-name" }, mk("b", { textContent: lit }), n.length ? `: ${times(n.length)}, ${long(n.reduce((s, b) => s + b.secs, 0))}` : ": less than a minute at a time") : "", strip, mk("div", { className: "hours" }, ...marks));
+  const act = async (path, body, ask) => { if (ask && !confirm(ask)) return; try { const r = await api(path, { day, ...body }); await load(); return r; } catch (e) { fail(e); } };
+  const chip = (text, fn, main) => mk("button", { type: "button", className: "chip" + (main ? " main" : ""), textContent: text, onclick: fn });
+  const quiet = (text, fn) => mk("button", { type: "button", className: "link", textContent: text, onclick: fn });
+  const split = (t) => [t.try ? long(t.try) + " trying" : "", t.read ? long(t.read) + " reading" : ""].filter(Boolean).join(", ");
+  function mini(t) {
+    const sum = (t.try || 0) + (t.read || 0); if (sum < 60) return null;
+    return mk("div", { className: "mini", aria: { hidden: "true" } }, ...["try", "read"].filter((k) => t[k]).map((k) => { const i = mk("i", { className: "k-" + k }); i.style.width = (100 * t[k]) / sum + "%"; return i; }));
   }
-  function list(id, rows, none, skip) {
-    const max = rows.length ? rows[0].secs : 1;
-    $(id).replaceChildren(...(rows.length ? rows.map((r) => {
-      const fill = mk("i"); fill.style.width = (r.secs / max) * 100 + "%";
-      return mk("div", { className: "item" }, mk("button", { type: "button", aria: { pressed: String(lit === r.name) }, title: "Show it in the strip above", onclick: () => { lit = r.name; draw(); } },
-        mk("span", { className: "t" }, mk("span", { textContent: r.name }), mk("span", { className: "w", textContent: long(r.secs) })), mk("span", { className: "rl", style: "display:block" }, fill)),
-        skip ? mk("button", { type: "button", className: "link not", textContent: "Do not record", onclick: doing("/api/screen/skip", { what: r.name, on: true }, `Do not record ${r.name} any more, and delete what is stored about it?`) }) : null);
-    }) : [mk("p", { className: "w", textContent: none })]));
+  function edit(value, label, save) {       // a line that saves on Enter
+    const i = mk("input", { value: value || "", maxLength: 300, placeholder: label, autocomplete: "off", aria: { label } });
+    i.onkeydown = (e) => { if (e.key === "Enter") { const v = i.value; i.value = ""; save(v); } else if (e.key === "Escape") load(); };
+    return i;
+  }
+
+  // ------------------------------------------------------------ the strip
+  function ribbon() {
+    const S = d.strip; $("ribbon").hidden = !S.length; if (!S.length) return;
+    const h = (t, up) => { const x = new Date(t * 1000); if (up && (x.getMinutes() || x.getSeconds())) x.setHours(x.getHours() + 1); x.setMinutes(0, 0, 0); return x / 1000; };
+    const a = h(S[0].at), z = Math.max(h(S[S.length - 1].end, true), a + 3600), pc = (t) => ((t - a) / (z - a)) * 100 + "%", every = Math.ceil((z - a) / 3600 / 8), marks = [];
+    for (let t = a + every * 3600; t < z; t += every * 3600) { const s = mk("span", { textContent: clock(t) }); s.style.left = pc(t); marks.push(s); }
+    const strip = mk("div", { className: "strip" + (lit ? " pick" : "") }, ...S.map((b) => { const i = mk("i", { className: `k-${b.kind}${b.kind === lit ? " lit" : ""}`, title: `${clock(b.at)} to ${clock(b.end)}: ${KIND[b.kind].toLowerCase()}` }); i.style.left = pc(b.at); i.style.width = ((b.end - b.at) / (z - a)) * 100 + "%"; return i; }));
+    $("ribbon").replaceChildren(strip, mk("div", { className: "hours" }, ...marks), mk("div", { className: "legend" }, ...Object.keys(KIND).filter((k) => d.kinds[k] >= 30).map((k) =>
+      mk("button", { type: "button", aria: { pressed: String(lit === k) }, onclick: () => { lit = lit === k ? "" : k; ribbon(); } }, mk("span", { className: "sq k-" + k }), `${KIND[k]} ${long(d.kinds[k])}`))));
+  }
+
+  // --------------------------------------------------------------- doing
+  function goalCard(g) {
+    const facts = [g.days > 1 ? `Day ${g.days}, since ${date(g.since, { weekday: "short", day: "numeric", month: "short" })}` : "Since today", split(g) || "nothing recorded for it yet"].join(" · ");
+    return mk("div", { className: "card" }, mk("h4", { textContent: g.text }), mk("p", { className: "w", textContent: facts }), mini(g),
+      g.covered.length ? mk("p", { textContent: "So far: " + g.covered.join(", ") }) : null,
+      mk("div", { className: "acts2" }, chip("Done", async () => { await act("/api/focus/done", { id: g.id }); const i = $("goals").querySelector(".done input"); if (i) i.focus(); }, true), quiet("Not doing this", () => act("/api/focus/remove", { id: g.id }))));
+  }
+  function doneCard(r) {
+    const took = r.days > 1 ? `Finished at ${clock(r.at)} after ${r.days} days` : `Finished at ${clock(r.at)}`;
+    const save = (v) => act("/api/focus/note", { id: r.id, note: v });
+    const note = r.note ? mk("p", {}, `“${r.note}” `, quiet("change", (e) => e.target.parentNode.replaceWith(edit(r.note, "What stuck?", save)))) : edit("", "What stuck? One line if you like, then Enter", save);
+    return mk("div", { className: "card done" }, mk("p", { className: "state", textContent: took }), mk("h4", { textContent: r.text }), mk("p", { className: "w", textContent: split(r) || "No time was recorded for it." }), mini(r),
+      r.covered.length ? mk("p", { textContent: "Covered: " + r.covered.join(", ") }) : null, note,
+      mk("div", { className: "acts2" }, r.next ? mk("span", { className: "w", textContent: `Asked again on ${date(r.next, { day: "numeric", month: "long" })}` }) : null, day === today ? quiet("Not done after all", () => act("/api/focus/undone", { id: r.id })) : null));
+  }
+
+  // --------------------------------------------------------- one line of it
+  const tally = (t) => Object.entries(t).map(([k, n]) => `${n} ${n === 1 ? { searches: "search" }[k] || k.slice(0, -1) : k}`).join(", ");
+  const FLAG = { parked: "Parked", purpose: "Exploring on purpose", gone: "Let go" };
+  function thread(t) {
+    const know = t.kind === "know" || !t.kind, set = (b) => () => act("/api/focus/trail_branch", { id: t.id, ...b });
+    const title = t.title || (t.path.length > 1 ? `${t.path[0]} to ${t.path[t.path.length - 1]}` : t.name);
+    const h = mk("h4", {}, title + " ");
+    const facts = [tally(t.tally), t.secs >= 60 ? long(t.secs) : "", `${clock(t.start)}${clock(t.end) !== clock(t.start) ? " to " + clock(t.end) : ""}`].filter(Boolean).join(" · ");
+    const box = mk("div", { className: "card" }, mk("p", { className: "state", textContent: [FLAG[t.flag], !t.kind ? "Not clear if this was doing or knowing" : "", t.guessed ? "Underneath, maybe" : ""].filter(Boolean).join(" · ") }), h, mk("p", { className: "w", textContent: facts }),
+      t.path.length > 1 ? mk("ol", { className: "way" }, ...(t.path.length > 9 ? [...t.path.slice(0, 4), `${t.path.length - 8} more`, ...t.path.slice(-4)] : t.path).map((x) => mk("li", { textContent: x }))) : null);
+    const acts = mk("div", { className: "acts2" });
+    if (day === today) acts.append(mk("button", { type: "button", className: "chip", textContent: "Open the last page", data: { dhritiGo: t.open } }));
+    if (know) acts.append(t.flag === "parked" ? chip("Unpark", set({ flag: "" })) : chip("Park it", set({ flag: "parked" })), t.flag === "gone" ? null : chip("Let it go", set({ flag: "gone" })));
+    acts.append(quiet(know ? "This was learning" : "This was not learning", set({ kind: know ? "read" : "know" })), quiet("rename", () => { const i = edit(t.title, "What was it about?", (v) => set({ title: v })()); h.replaceWith(i); i.focus(); }));
+    box.append(...[acts]); return box;
+  }
+  function columns() {
+    const now = day === today;
+    $("goals").replaceChildren(...d.goals.map(goalCard), ...[...d.finished].reverse().map(doneCard));
+    if (!d.goals.length && !d.finished.length) $("goals").append(mk("p", { className: "none", textContent: now ? "No goal today." : "No goal was finished on this day." }));
+    $("add").hidden = !now;
+    const big = (t) => t.count >= 2 || t.secs >= 120, small = d.threads.filter((t) => !big(t)), T = d.threads.filter(big);
+    const own = d.goals.concat(d.finished).map((g) => g.text), study = T.filter((t) => t.kind === "try" || t.kind === "read"), doing = study.filter((t) => !t.goals.some((g) => own.includes(g))), know = T.filter((t) => !study.includes(t));
+    know.sort((a, b) => (a.flag === "gone") - (b.flag === "gone") || b.end - a.end);
+    $("learned").replaceChildren(...(doing.length ? [mk("h3", { textContent: "Other study" }), ...doing.map(thread)] : []));
+    const shown = wide ? know : know.slice(0, 5);
+    $("curious").replaceChildren(...(know.length ? shown.map(thread) : [mk("p", { className: "none", textContent: "No line of two or more searches, chats or videos." })]),
+      ...(know.length > shown.length ? [quiet(`Show ${know.length - shown.length} more`, () => { wide = true; columns(); })] : []),
+      ...(small.length ? [mk("p", { className: "none", textContent: `Looked up once: ${small.slice(0, 12).map((t) => t.name).join(", ")}${small.length > 12 ? ` and ${small.length - 12} more` : ""}.` })] : []));
+  }
+
+  // ---------------------------------------------------------------- week
+  function week() {
+    const sum = (x) => x.try + x.read + x.know + x.unclear, top = Math.max(3600, ...d.week.map(sum)), fin = d.week.filter((x) => x.finished.length);
+    $("wk").hidden = !d.week.some(sum);
+    $("week").replaceChildren(...d.week.map((x) => {
+      const col = mk("span", { className: "col" }, ...["unclear", "know", "read", "try"].filter((k) => x[k] >= 30).map((k) => { const i = mk("i", { className: "k-" + k }); i.style.height = (100 * x[k]) / top + "%"; return i; }));
+      const say = `${date(x.day)}: ${sum(x) < 60 ? "nothing recorded" : `${x.try + x.read >= 60 ? long(x.try + x.read) : "no time"} doing, ${x.know >= 60 ? long(x.know) : "no time"} knowing`}`;
+      return mk("button", { type: "button", className: "wd", title: say, aria: { label: say, current: String(x.day === day) }, onclick: () => go(x.day) }, col, mk("b", { textContent: sum(x) < 60 ? "–" : x.try + x.read >= 60 ? long(x.try + x.read) : "0 min" }), date(x.day, { weekday: "short" }));
+    }));
+    $("fin").textContent = "The time under a day is doing." + (fin.length ? " Finished: " + fin.map((x) => `${x.finished.join(", ")} (${date(x.day, { weekday: "short" })})`).join(", ") + "." : "");
   }
   function patterns() {
     const p = d.patterns, out = [], fact = (t, s) => out.push(mk("p", { className: "fact" }, t, s ? mk("small", { textContent: s }) : null));
@@ -56,34 +120,46 @@
     if (p.hour) fact(`Between ${p.hour.hour}:00 and ${p.hour.hour + 1}:00 the subject changes most: ${p.hour.rate} times an hour.`, `Over all hours: ${p.hour.usual}.`);
     $("patterns").replaceChildren(...out);
   }
+
+  // ------------------------------------------------------------- details
+  function list(id, rows, what, none) {
+    $(id).replaceChildren(...(rows.length ? rows.map((r) => {
+      const k = d.kind_of[what][r.name] || { kind: "unclear" }, own = k.fixed ? k.kind : "";
+      const sel = mk("select", { aria: { label: `${r.name} counts as` }, onchange: (e) => act("/api/screen/kind", { name: r.name, kind: e.target.value }) },
+        ...[["", k.fixed ? "decide by itself" : (KIND[k.kind] || "").toLowerCase() + ", by itself"], ["try", "always trying"], ["read", "always reading"], ["know", "always knowing"]].map(([v, t]) => mk("option", { value: v, textContent: t, selected: v === own })));
+      return mk("div", { className: "item" }, mk("span", { textContent: r.name }), mk("span", { className: "w", textContent: long(r.secs) }), sel,
+        what === "place" ? quiet("Do not record", () => act("/api/screen/skip", { what: r.name, on: true }, `Do not record ${r.name} any more, and delete what is stored about it?`)) : null);
+    }) : [mk("p", { className: "none", textContent: none })]));
+  }
+  function details() {
+    const B = [...d.blocks].reverse(), show = all ? B : B.slice(0, 12), rest = d.secs - d.named;
+    $("more").hidden = d.secs < 60;
+    list("places", d.places, "place", "None for a minute or more.");
+    list("topics", d.topics, "topic", "No subject recognised yet.");
+    if (rest >= 60 && d.topics.length) $("topics").append(mk("p", { className: "w", textContent: `${long(rest)} without a clear subject.` }));
+    const at = (b) => (d.strip.find((s) => s.at <= b.at + 1 && s.end > b.at) || { kind: "unclear" }).kind;
+    $("blocks").replaceChildren(...show.map((b) => mk("div", { className: "b" }, mk("span", { className: "sq k-" + at(b), title: KIND[at(b)] }), mk("span", { className: "at", textContent: clock(b.at) }),
+      mk("div", {}, mk("b", { textContent: b.name }), mk("p", { textContent: [b.places.join(", "), b.from ? "opened from " + b.from : ""].filter(Boolean).join(" · ") })), mk("span", { className: "w", textContent: long(b.secs) }))));
+    $("all").hidden = B.length <= 12; $("all").textContent = all ? "Show the last 12" : `Show all ${B.length}`;
+  }
+
   function draw() {
-    const i = d.days.indexOf(day), past = d.days.filter((x) => x < day), later = d.days.filter((x) => x > day).concat(day < today ? [today] : []);
-    $("day").textContent = day === today ? "Today" : new Date(day + "T12:00").toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    const past = d.days.filter((x) => x < day), later = d.days.filter((x) => x > day).concat(day < today ? [today] : []), k = d.kinds, doing = k.try + k.read;
+    $("day").textContent = day === today ? "Today" : date(day);
     $("prev").disabled = !past.length; $("next").disabled = !later.length;
     $("prev").onclick = () => go(past[0]); $("next").onclick = () => go(later.sort()[0]);
-    const some = d.secs >= 60;
-    $("sum").textContent = !some ? (d.on ? (day === today ? "Nothing recorded yet today. It starts by itself while you use the laptop." : "Nothing recorded on this day.") : "Screen time is switched off.")
-      : `${long(d.secs)} at the laptop. ` + (d.changes ? `The subject changed ${times(d.changes)}` + (d.longest ? `, the longest time on one was ${long(d.longest.secs)} (${d.longest.name}, from ${clock(d.longest.at)}).` : ".") : "");
-    if (some && !lit) lit = (d.topics[0] || d.places[0] || {}).name || null;
-    ribbon();
-    $("lists").hidden = !some;
-    const rest = d.secs - d.named;
-    list("topics", d.topics, "No subject recognised yet.");
-    if (rest >= 60 && d.topics.length) $("topics").append(mk("p", { className: "w", textContent: `${long(rest)} without a clear subject.` }));
-    list("places", d.places, "None for a minute or more.", true);
-    patterns();
-    const B = [...d.blocks].reverse(), show = all ? B : B.slice(0, 12);
-    $("line").hidden = !B.length;
-    $("blocks").replaceChildren(...show.map((b) => mk("div", { className: "b" }, mk("span", { className: "at", textContent: clock(b.at) }),
-      mk("div", {}, mk("b", { textContent: b.name }), mk("p", { textContent: [b.places.join(", "), b.from ? "opened from " + b.from : ""].filter(Boolean).join(" · ") })), mk("span", { className: "w", textContent: long(b.secs) }))));
-    $("more").hidden = B.length <= 12; $("more").textContent = all ? "Show the last 12" : `Show all ${B.length}`;
-    $("skipped").replaceChildren(...(d.skip.length ? ["Not recorded at your wish: ", ...d.skip.flatMap((x, n) => [n ? ", " : "", x + " ", mk("button", { type: "button", className: "link", textContent: "record again", onclick: doing("/api/screen/skip", { what: x, on: false }) })])] : []));
+    const some = d.secs >= 60, long1 = d.longest && `The longest time on one subject was ${long(d.longest.secs)}: ${d.longest.name}, from ${clock(d.longest.at)}.`;
+    $("sum").replaceChildren(!some ? (d.on ? (day === today ? "Nothing recorded yet today. It starts by itself while you use the laptop." : "Nothing recorded on this day.") : "Screen time is switched off.")
+      : `${doing >= 60 ? long(doing) : "No time"} doing, ${k.know >= 60 ? long(k.know) : "no time"} knowing.`, ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
+    ribbon(); columns(); week(); patterns(); details();
+    $("skipped").replaceChildren(...(d.skip.length ? ["Not recorded at your wish: ", ...d.skip.flatMap((x, n) => [n ? ", " : "", x + " ", quiet("record again", () => act("/api/screen/skip", { what: x, on: false }))])] : []));
     $("power").textContent = d.on ? "Switch screen time off" : "Switch screen time on";
-    $("power").onclick = async () => { try { await api("/api/tester/feature", { id: "screen_time", level: d.on ? "off" : "on", source: "day_page" }); await load(); } catch (e) { fail(e); } };
-    $("clear").hidden = i < 0; $("clear").onclick = doing("/api/screen/clear", {}, "Delete the screen time of this day? The daily copy of your data keeps it for up to 7 days.");
+    $("power").onclick = () => act("/api/tester/feature", { id: "screen_time", level: d.on ? "off" : "on" });
+    $("clear").hidden = !d.days.includes(day); $("clear").onclick = () => act("/api/screen/clear", {}, "Delete the screen time of this day? The daily copy of your data keeps it for up to 7 days.");
   }
-  function go(x) { day = x; lit = null; all = false; history.replaceState(null, "", x === today ? "/day" : "#" + x); load(); }
-  $("more").onclick = () => { all = !all; draw(); };
+  function go(x) { day = x; lit = ""; all = wide = false; history.replaceState(null, "", x === today ? "/day" : "#" + x); load(); }
+  $("all").onclick = () => { all = !all; details(); };
+  $("add").onsubmit = (e) => { e.preventDefault(); const text = $("new").value.trim(); if (text) { $("new").value = ""; act("/api/focus/add", { text }); } };
   load();
   setInterval(() => { if (!document.hidden) load(true); }, 20000);
 })();

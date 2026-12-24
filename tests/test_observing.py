@@ -123,7 +123,7 @@ class TestScreen(DhritiTestCase):
         self.assertTrue(all(r["start"] >= n for r in self.rows()))
 
     def put(self, at, secs, topic, app="Brave", site=""):
-        self.st.run("INSERT INTO span VALUES (?,?,?,?,?,?,?)", (f"{at}", at, at + secs, app, site, topic, ""))
+        self.st.run("INSERT INTO span VALUES (?,?,?,?,?,?,?,?)", (f"{at}", at, at + secs, app, site, topic, "", ""))
 
     def test_day_patterns_and_where_you_were(self):
         for i in range(3):

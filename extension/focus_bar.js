@@ -9,6 +9,8 @@
  * - After several jumps in a row it stays raised and asks (dhriti/trail.py).
  * - Also says, once each: a parked thought whose subject came up, the day in
  *   short in the evening, and what the daily self-check found broken.
+ * - A goal can be finished here: what it took, one line of what stuck, and the
+ *   curiosities that waited meanwhile. Days later it asks once what is left of it.
  * - Open: this branch, goals, park a thought, correct the last mark, the trail.
  * - Reports to the worker: clicks on links to searches and videos (what led to
  *   what) and the seconds this page was really in front.
@@ -27,7 +29,7 @@
   });
   const call = (path, body) => send({ type: "DAEMON_CALL", path, body: body || {} });
 
-  let host, root, day = null, open = false, trail = null, now = null, timer = null, sticky = false, watching = true, pos = { right: 14, bottom: 14 };
+  let host, root, day = null, open = false, trail = null, now = null, timer = null, sticky = false, watching = true, packing = false, pos = { right: 14, bottom: 14 };
   const $ = (q) => root.querySelector(q);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
@@ -81,7 +83,7 @@
       .b{background:#262c47;border:1px solid #3b4060;border-radius:999px;padding:4px 13px;font-size:12.5px}.b:hover{border-color:#b4a8fb}.b:disabled{opacity:.55;cursor:default}
       h4{font-size:12px;font-weight:400;color:#a0a7c4;margin:0 0 3px}h4:not(:first-child){margin-top:13px}
       ul{list-style:none;margin:0 0 6px;padding:0}li{display:flex;justify-content:space-between;align-items:center;gap:8px;overflow-wrap:anywhere}
-      li button{background:none;border:0;color:#a0a7c4;padding:5px 7px}li button:hover{color:#fff}
+      li button{background:none;border:0;color:#a0a7c4;padding:5px 7px}li span{flex:1}li small{color:#a0a7c4;font-size:12px}li button.done{background:#262c47;border:1px solid #3b4060;border-radius:999px;color:#fff;padding:2px 11px;font-size:12.5px}li button.done:hover{border-color:#b4a8fb}li button:hover{color:#fff}
       .pill input{width:100%;font:inherit;color:#fff;background:#1d2236;border:1px solid #3b4060;border-radius:9px;padding:6px 10px}.pill input::placeholder{color:#a0a7c4}
       .msg{font-size:12px;color:#c9cee3;margin-top:4px}.msg:empty{display:none}
       .foot{display:flex;justify-content:space-between;gap:10px;margin-top:13px;color:#a0a7c4;font-size:12px}
@@ -202,7 +204,9 @@
     if (!open) return;
     $("ul").replaceChildren(...(goals.length ? goals.map((g) => {
       const li = el("li"); const b = btn("✕", async () => { const r = await call("/api/focus/remove", { id: g.id, source: "focus_bar" }); if (r.ok) { day = r; render(); } });
-      b.setAttribute("aria-label", "Remove goal " + g.text); li.append(el("span", "", g.text), b); return li;
+      b.setAttribute("aria-label", "Not doing this: " + g.text); b.title = "Not doing this";
+      const name = el("span", "", g.text + " "); if (g.days > 1) name.append(el("small", "", `day ${g.days}`));
+      const ok = btn("Done", () => finish(g), "done"); ok.setAttribute("aria-label", "Done: " + g.text); li.append(name, ok, b); return li;
     }) : [el("li", "", day && !day.ok ? "Not loaded: " + day.error : "None. Searches are still compared with each other.")]));
     const broken = (day && day.check) || [];
     $(".check").replaceChildren(...(broken.length ? [el("h4", "", "The daily check found a problem"), ...broken.map((x) => el("div", "", `${x.name}: ${x.say}.`)), checkAgain()] : []));
@@ -252,7 +256,8 @@
     }), "b"));
     const facts = [h.count > 1 ? h.count + " entries" : "", took(h.secs)].filter(Boolean).join(", ");
     box.append(el("h4", "", "This branch"), el("div", "", h.path.map((x) => x.name).join(" → ") + (facts ? ` (${facts})` : "")));
-    if (h.guess) box.append(el("div", "msg", h.guess));
+    if (h.title) box.append(el("div", "msg", `Underneath, maybe: ${h.title}`));
+    else if (h.guess) box.append(el("div", "msg", h.guess));
     box.append(acts); acts.style.marginBottom = "13px";
   }
 
@@ -269,6 +274,36 @@
   }
   const shut = (t) => btn(t, () => { sticky = false; lower(0); }, "b");
   const long = (s) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+  const studied = (g) => [g.try >= 60 ? long(g.try) + " trying" : "", g.read >= 60 ? long(g.read) + " reading" : ""].filter(Boolean).join(", ");
+  const toDay = (d) => btn("Your day", () => { send({ type: "TRAIL_GO", page: "day", day: d }); sticky = false; lower(0); }, "b");
+  async function finish(g) {
+    const r = await call("/api/focus/done", { id: g.id, source: "pill" });
+    if (!r.ok) return say("Not saved: " + r.error);
+    day = r; toggle(false);
+    const d = r.goal, w = r.waiting || [], line = document.createElement("input");
+    line.placeholder = "What stuck? One line if you like, then Enter"; line.maxLength = 300; line.setAttribute("aria-label", "What stuck from " + d.text);
+    line.onkeydown = async (e) => {
+      if (e.key !== "Enter" || !line.value.trim()) return;
+      const s = await call("/api/focus/note", { id: d.id, note: line.value });
+      if (s.ok) line.replaceWith(el("span", "", "Written down.")); else { line.value = ""; line.placeholder = "Not saved: " + s.error; }
+    };
+    const facts = [studied(d) || "no time was recorded for it", d.days > 1 ? `over ${d.days} days` : "", d.covered.length ? "covered " + d.covered.slice(0, 5).join(", ") : ""].filter(Boolean).join(", ");
+    notice("Goal finished", d.text, facts[0].toUpperCase() + facts.slice(1) + "." + (w.length ? ` Parked meanwhile: ${w.slice(0, 3).map((t) => t.title || t.name).join("; ")}${w.length > 3 ? ` and ${w.length - 3} more.` : ""}` : ""),
+      [line, ...(w.length ? [btn("Open what was parked", (e) => goTo(w[w.length - 1].open, e.target), "b")] : []), toDay(), shut("Close")]);
+  }
+  /** A goal finished some days ago. Closing it is an answer too: it asks again tomorrow. */
+  function askBack(g) {
+    const ago = Math.max(1, Math.round((Date.now() / 1000 - g.at) / 86400));
+    const answer = (got) => async (e) => {
+      const b = e.target, r = await call("/api/focus/recalled", { id: g.id, got }); if (!r.ok) { b.textContent = "Not saved: " + r.error; return; }
+      if (got === "later" || got === "stop") { sticky = false; return lower(0); }
+      const next = r.goal.next ? `Asked again on ${new Date(r.goal.next + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "long" })}.` : "Not asked again.";
+      $(".say").textContent = [g.note ? `You wrote: "${g.note}".` : "", g.covered.length ? `Covered then: ${g.covered.join(", ")}.` : "", next].filter(Boolean).join(" ");
+      $(".live .acts").replaceChildren(...(got === "yes" ? [] : [btn("Make it a goal today", async (x) => { const c = x.target, s = await call("/api/focus/add", { text: g.text, source: "return" }); if (s.ok) { day = s; render(); c.disabled = true; c.textContent = "On today's list"; } else c.textContent = "Not added: " + s.error; }, "b")]), shut("Close"));
+    };
+    notice(`Finished ${ago === 1 ? "yesterday" : ago + " days ago"}`, `${g.text}: what do you still remember?`, "Say it to yourself first, then choose.",
+      [btn("Most of it", answer("yes"), "b"), btn("Some", answer("partly"), "b"), btn("Nothing", answer("no"), "b"), btn("Tomorrow", answer("later"), "b"), btn("Do not ask again", answer("stop"), "b")]);
+  }
   async function once() {
     const broken = (day && day.check) || [];
     if (broken.length && free()) {
@@ -286,12 +321,17 @@
           [...(b.entry ? [btn("Open it", (e) => goTo(b.entry, e.target), "b")] : []), btn("Your day", () => { send({ type: "TRAIL_GO", page: "day" }); sticky = false; lower(0); }, "b"), shut("Close")], 30000);
       }
     }
+    if (free() && !(chrome.extension && chrome.extension.inIncognitoContext)) {
+      const r = await call("/api/focus/due", {});
+      if (r.ok && r.due && free()) return askBack(r.due);
+    }
     if (trail && trail.evening && free() && !(location.hostname === "127.0.0.1" && location.pathname === "/trail")) {     // that page shows it already
       const r = await call("/api/focus/trail_evening", {}), s = r.ok && r.short;
       trail.evening = false;
-      if (s) notice("Today so far", `${long(s.secs)} on searches, AI chats and videos` + (s.goals ? `, ${s.on >= 30 ? long(s.on) : "none"} on a goal` : ""),
-        s.top.map((b) => `${b.name} ${long(b.secs)}`).join(", ") + "." + (s.away ? ` The longest change of subject: ${s.away.from} to ${s.away.to}, ${long(s.away.secs)}.` : ""),
-        [btn("Open the trail", () => { send({ type: "TRAIL_GO", page: "trail" }); sticky = false; lower(0); }, "b"), shut("Close")]);
+      const k = s && s.kinds, did = k ? k.try + k.read : 0;
+      if (s) notice("Today so far", did >= 60 || (k && k.know >= 60) ? `${did >= 60 ? long(did) : "No time"} doing, ${k.know >= 60 ? long(k.know) : "no time"} knowing` : `${long(s.secs)} on searches, AI chats and videos`,
+        s.top.map((b) => `${b.name} ${long(b.secs)}`).join(", ") + "." + (s.away ? ` The longest change of subject: ${s.away.from} to ${s.away.to}, ${long(s.away.secs)}.` : "") + ((s.waiting || []).length ? ` Parked for later: ${s.waiting.slice(0, 3).join("; ")}` : ""),
+        [toDay(), shut("Close")]);
     }
   }
   // a parked thought whose subject came up: under the newest entry, until it is answered
@@ -323,7 +363,8 @@
     const b = t.mark === "on" ? `Fits "${t.goal || goalList()[0] || "your goal"}".` : t.mark === "off" ? `Not about "${goalList()[0] || "your goals"}"${goalList().length > 1 ? " or your other goals" : ""}.`
       : t.mark === "unsure" ? "Not clear if it fits your goals." : "";
     const c = (t.points || []).length ? `The answer covers: ${t.points.join(", ")}.` : "";
-    return [a, b, c].filter(Boolean).join(" ");
+    const d = h && h.know && h.count >= 3 && !h.flag && goalList().length ? `${h.count} steps into this${h.title ? `: "${h.title}"` : ""}.` + (packing ? " It is parked when your goal is done." : "") : "";
+    return [a, b, c, d].filter(Boolean).join(" ");
   }
   /** st: {phase: reading|answer|checking|linking|done, place, query, trail, hidden, error, quiet, at} */
   let shownId = null, asked = 0;
@@ -397,6 +438,7 @@
     if (lv === "off" || !(chrome.runtime && chrome.runtime.id)) { if (host) host.remove(); host = null; root = null; return; }   // switched off, or orphaned after an extension reload
     day = await call("/api/focus/get", {});
     if (!day || !day.ok) { await new Promise((r) => setTimeout(r, 2500)); day = await call("/api/focus/get", {}); }
+    packing = !!self.__dhriti && await self.__dhriti.level("pack_curious") !== "off";
     watching = !self.__dhriti || await self.__dhriti.level("springboard") !== "off";
     const s = watching ? await call("/api/focus/trail", {}) : {};
     if (!watching) trail = now = null;
@@ -458,6 +500,8 @@
   addEventListener("click", clickSeen, true); addEventListener("auxclick", clickSeen, true);
   function clickSeen(e) {
     if (!e.isTrusted || e.button > 1) return;
+    const go = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && e.composedPath().find((n) => n.dataset && n.dataset.dhritiGo);
+    if (go) return goTo(go.dataset.dhritiGo, go);        // "Open the last page" on Your day
     const a = e.composedPath().find((n) => n.tagName === "A" && n.href);
     if (a && /[?&](q|v|search_query)=/.test(a.href)) send({ type: "TRAIL_CLICK", href: a.href });
   }

@@ -43,7 +43,7 @@ class Parked:
             if entry["id"] in {x["id"] for x in rows}:
                 continue
             b = self.trail._about(rows)
-            out.append({"id": b["id"], "kind": "branch", "text": b["name"] + (": " + b["guess"] if b["guess"] else ""), "at": b["end"],
+            out.append({"id": b["id"], "kind": "branch", "text": (b["title"] or b["name"]) + (": " + b["guess"] if b["guess"] else ""), "at": b["end"],
                         "day": _dt.date.fromtimestamp(b["start"]).isoformat(), "name": b["name"]})
         return [x for x in out if self.now() - x["at"] > REST]
 
