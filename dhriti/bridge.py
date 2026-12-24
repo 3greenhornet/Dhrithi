@@ -1821,7 +1821,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
                 sealed = contracts.seal(today, full_payload)
                 try:
-                    override_file = DEFAULT_HOME / f"contract-{today}.json"
+                    override_file = (self.home or DEFAULT_HOME) / f"contract-{today}.json"
                     override_file.write_text(json.dumps(full_payload, indent=2, ensure_ascii=False), encoding="utf-8")
                 except Exception:
                     pass

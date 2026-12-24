@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -35,7 +36,10 @@ def one(kind: str, name: str) -> tuple:
     cmd = [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", name] if kind == "unittest" else \
           [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"tests/{name}"]
     a = time.time()
-    p = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"})
+    # an empty home of its own: a test that forgets to name one must not write into the Dhriti of whoever runs it (2026-12-25)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
+        p = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                           env={**os.environ, "PYTHONUTF8": "1", "HOME": home, "USERPROFILE": home, "DHRITI_HOME": os.path.join(home, ".dhriti")})
     n = re.search(r"Ran (\d+) test" if kind == "unittest" else r"(\d+) passed", p.stdout)
     ran = int(n[1]) if n else 0
     return name, p.returncode == 0 and ran > 0, ran, time.time() - a, p.stdout

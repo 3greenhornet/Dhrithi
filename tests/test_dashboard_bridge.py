@@ -1,4 +1,5 @@
 import os
+import threading
 import tempfile
 import urllib.request
 from pathlib import Path
@@ -64,10 +65,16 @@ def test_dashboard_static_routes():
 
         # 7. Test POST /api/vidura/sync
         req = urllib.request.Request(f"{base_url}/api/vidura/sync", data=b"{}", headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req) as resp:
-            assert resp.status == 200
-            data = resp.read().decode("utf-8")
-            assert "started" in data
+        from unittest import mock
+        with mock.patch("dhriti.bridge.subprocess.run", return_value=mock.Mock(returncode=0)) as ran:      # never the real one: it asks YouTube
+            with urllib.request.urlopen(req) as resp:
+                assert resp.status == 200
+                data = resp.read().decode("utf-8")
+                assert "started" in data
+            for t in threading.enumerate():
+                if t.name == "vidura-sync-worker":
+                    t.join(10)
+            assert ran.called
 
         # 8. Test GET /targets
         with urllib.request.urlopen(f"{base_url}/targets") as resp:

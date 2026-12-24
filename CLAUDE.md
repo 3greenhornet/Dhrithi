@@ -136,6 +136,8 @@ python -m dhriti.cli tester [status|set <feature> <level>|pause|resume|note "...
 
 **Trying pages out.** `python scripts/try_home.py <empty dir>` makes a home with invented days; start it with `DHRITI_HOME`, `DHRITI_PORT` and `DHRITI_SIDECAR_PORT` of its own. A second program on a used port is refused (`OnePort`).
 
+**Tests stay out of the real home.** `run_tests.py` gives each file an empty home (`HOME`, `USERPROFILE`, `DHRITI_HOME`). Until 2026-12-25 a test sealed made-up plans in the operator's folder and started a real YouTube sync. A single file run by hand has no such guard: pass `home=` to `BridgeServer`, and in the bridge use `self.home`, never `DEFAULT_HOME`.
+
 **The end of the teaching.** The record is scaffolding, not to be kept: `Record.finish()` (button "Finish the teaching") deletes record, copied history, chats and trail, also out of the daily copies, and switches recording off; lessons stay. Only the operator presses it. `tests/test_deletion.py` sends a marked word through every door and searches every file afterwards: a new place that keeps such words gets a line there and in `RAW`/`NOTED`. Until then nothing is deleted early (90 days). After any reading delete your own copies of these files. `wiped()` stops the browser history from being copied in again.
 
 **Private windows never go online.** `check_query(private=True)` asks no online model; until 2026-12-24 the flag was sent and ignored. Any new check that can ask online must take the flag and have a test for it. `_plain_marks`: ordinary punctuation is no disguise. In an AI chat each message is judged alone (`askedIn`), and an answer by its newest turn only.
