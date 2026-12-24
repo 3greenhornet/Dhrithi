@@ -56,22 +56,22 @@ flowchart LR
   V --> G[Suggestions, last]
 ```
 
-**1. Repairs.** Small and certain.
-  - automatic tests on GitHub green: install pytest there, then read what is still red
-  - asking an AI to make something is asking; an open editor is "open"; add "handed over to an AI" and "unknown"
-  - the old table with search text goes, and "Finish" is proven with a marked word in every file and copy
-  - recording off for new installations; nothing changes for the operator
-  - a table of what each source sees and does not see; README as it is today
-Done when: tests green on Windows and Linux, the marked word is found nowhere, and a made-up day of asking without doing shows no "made".
+**1. Repairs.** Done 2026-12-25.
+  - tests: `scripts/run_tests.py` runs both kinds; two files had never run and one failed unseen. GitHub runs them on three systems
+  - asking an AI to make something is asking or handing over; "made" means only: in an editor, exercise or document
+  - "Finish the teaching" proven with a marked word in every file and copy, also with a write-ahead log; it now stops all four recording switches
+  - recording off for new installations; what each source sees and does not see is on `/record`; the popup says when recording is on
 
-**2. The running thought.** The operator's idea and the largest gap: 1 of 30 links that need knowledge.
-  - the local model picks three possible origins (the right one is among them 29 of 30 times); clear cases stop there
-  - only an open question goes to a reasoner, with those three and the sentence of their line. It proposes; code checks
-  - reasoners compared on the same pairs: a local one of about 2.5 GB, and the online one within the present agreement. Private windows: local or none
-  - each line has a sentence, the steps it rests on, up to two other explanations, and its versions
-  - what fits nowhere waits and is looked at again; what an answer or page brought up counts only once the person takes it up
-  - every call is noted: why, how long, whether it changed anything
-Done when: on 30 new pairs at least 20 are found and at most 2 invented; the ordinary exam is not worse than 89%; the sentence helps to foretell the next step (`IDEAS.md` 7.2); no page waits for it.
+**2. The running thought.** The base works since 2026-12-25; the sentence about what somebody is after does not exist yet.
+  - *Tried:* a language model of 2.5 GB on this laptop: 15 to 29 s for one question, 4.4 GB of memory, wrong on the first pair. One of 0.6 GB
+    ranked causes worse than comparing meanings (12 against 18 of 23). Not used.
+  - *Built instead:* `dhriti/knowledge.py`, an offline copy of the Simple English Wikipedia (160 MB, 0.1 s). It is asked only where the observer
+    is not clear, and it can show its reason. Inside the observer 13 of 30 and 11 of 30 unseen pairs, before 1 and 2.
+  - *Built:* a step that fits nowhere waits up to 6 h; a later one can place it (scenarios A, B, C are tests). What was thought before is kept (table `was`),
+    also after a correction. An unsure step names its second likeliest origin. "Runs through it" names the words that recur in a line.
+  - *Open:* the goal was 20 of 30. Most misses have no article in the simple edition; the full English one would need about 12 GB to download and
+    several GB on disk (`ask`). What a line is *about* as a sentence needs a language model: the online one within the present agreement, or a faster computer. Lines of earlier days as candidates without a shared name.
+Done when: 20 of 30 unseen pairs, at most 2 invented; the ordinary exam not worse than 89% (is 90%); the sentence helps to foretell the next step (`IDEAS.md` 7.2).
 
 **3. One mind, one tree.** Trail, pill and paths read from the observer; the old link logic is removed after a week side by side.
   The tree: five or six branches, each opens into its own, with time spent, "also from", what Dhriti thought before, and merge, split, correct.
@@ -93,10 +93,9 @@ Meanwhile the operator uses it normally. Blind reading stays the rule for every 
 
 ## Known gaps
 
-- Links that only knowledge of the world gives are not seen by the observer: 1 of 30 (`scripts/check_knowledge.py`), stage 2.
-- Asking an AI to make something counts as making; so does an open editor or terminal (stage 1).
+- Links that only knowledge of the world gives: 11 of 30 unseen pairs (`scripts/check_knowledge.py`), stage 2. On the operator's real days they were rare; whether they help there is not shown yet.
+- An open editor counts as being in an editor, not as making; whether something came out of it is not seen.
 - What an address bar suggests, and what other programs than the browser show, is not seen.
 - Pictures are known only by their words and tags.
 - ChatGPT answers that take minutes and YouTube descriptions were fixed on 2026-12-24 and not yet seen on a real day.
 - Long pages keep the last 200 titles that passed in one list and the earlier ones in another ("shown before", at most 400 in all).
-- Ten test modules need `pytest`; `test_v070_part4` fails on a dash in its expected text.

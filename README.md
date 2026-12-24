@@ -12,7 +12,7 @@ Five words, used strictly: **planned** (only written down) · **partly** (some o
 
 | Part | State | What it does, and where it stops |
 |---|---|---|
-| Observer (`/noticed`) | tested | Which search, video, page or question came out of which. Starts empty. 90% of 119 unseen, labelled steps right; the best simple rule gets 85%. Links that only knowledge of the world gives (a film, then the car in it) are the open work: `docs/PLAN.md` |
+| Observer (`/noticed`) | tested | Which search, video, page or question came out of which. Starts empty. 90% of 119 unseen, labelled steps right; the best simple rule gets 85%. Links that only knowledge of the world gives (a film, then the car in it): 11 of 30 unseen, made-up pairs, from an offline encyclopedia (optional, `scripts/build_knowledge.py`) |
 | Trail (`/trail`) and the pill | works | The older tree of topics; will read from the observer |
 | AI chats as lines of thought (`/chats`) | tested | Which question belongs to which line, with every earlier reading |
 | Your day (`/day`) | tested | Time as audience, asking, handing work to an AI, or in an editor, exercise or document. It cannot see whether something came out of it |

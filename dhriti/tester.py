@@ -370,7 +370,7 @@ FEATURES = [
         "id": "observer",
         "name": "The observer",
         "surface": "the page Noticed",
-        "what": "Follows what led to what: which search, video or page came from which, where a new line of thought starts, and over the days what you come back to. "
+        "what": "Follows what led to what: which search, video or page came from which, where a new line of thought starts, and over the days what you come back to. With a copy of the Simple English Wikipedia on this laptop it also joins a film and the car in it, and a step that fitted nowhere waits up to six hours for one that explains it. "
                 "It started with nothing and knows only what it has seen since. Works from the full record, on this laptop, asks nobody online, blocks and suggests nothing.",
         "levels": ["off", "on"],
         "default": "on",

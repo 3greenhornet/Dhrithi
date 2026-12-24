@@ -612,7 +612,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             elif path == "/api/record/finish":
                 if p.get("sure") is not True:
                     raise ValueError("not confirmed")
-                for f in ("full_record", "record_private"):
+                from .record import RECORDING
+                for f in RECORDING:
                     TesterStore(home).set_level(f, "off", "record page")
                 return self._send(200, {"ok": True, **r.finish()})
             elif path in ("/api/record/paths", "/api/record/path"):
@@ -669,12 +670,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
             lines = o.lines(day, private)
             for s in (s for x in lines for s in x["steps"]):
                 s["from"] = "" if bad(s["from"]) else s["from"]
+                s["other"] = [t for t in s["other"] if not bad(t)]
+                s["was"] = [{k: "" if bad(v) else v for k, v in w.items()} for w in s["was"]]
+                s["words"] = [] if bad(" ".join(s["words"])) else s["words"]
                 if bad(s["text"]) or svc.listed("", s["surface"])["verdict"] == "block":
                     s.update(hidden=True, text="", url="", words=[], surface="")
+            for x in lines:
+                x["about"] = [w for w in x["about"] if not bad(w)]
             ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
             lv = TesterStore(home).load()["features"]
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
-                                    "knows": o.knows(private), "lines": lines, "interests": ints, "ways": o.ways(private)})
+                                    "knows": o.knows(private), "world": o.mind()["links"].know is not None, "lines": lines, "interests": ints, "ways": o.ways(private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:

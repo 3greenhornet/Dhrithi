@@ -59,6 +59,13 @@ class TestKinds(DayCase):
         self.assertIn(t["joins"]["kind"], ("try", "read"))
         self.assertEqual(v["week"][-1]["know"], 1000)
 
+    def test_a_day_of_asking_and_ordering_shows_nothing_as_made(self):
+        for n, (kind, site) in enumerate((("try", "chatgpt.com"), ("hand", "claude.ai"), ("read", "chatgpt.com"), ("know", "youtube.com"))):
+            self.entry(f"e{n}", n * 1000, surface="youtube" if "you" in site else "chat", topic="Python coding", kind=kind)
+            self.span(n * 1000, 900, entry=f"e{n}", kind=kind, site=site, topic="Python coding")
+        p = self.d.view()["parts"]
+        self.assertEqual((p["make"], p["hand"], p["join"], p["watch"]), (0, 900, 1800, 900))
+
     def test_hand_correction_of_a_line(self):
         self.story()
         self.d.trail.set_branch("shanghai", kind="read", title="my essay")

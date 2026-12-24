@@ -14,8 +14,8 @@
   const time = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const OWN = (s) => s.kind === "search" || s.kind === "ask";
-  const HOW = { again: "the same words again", question: "a question about it", seen: "the words stood there", found: "found there", offered: "opened from there", name: "the same words", quality: "the same quality", subject: "the same subject", next: "right after it" };
-  const WAY = { name: "A name or a word", question: "A question about it", seen: "Words that stood on a page", found: "A search result", offered: "Something a page showed", quality: "The same quality", subject: "The same subject", next: "Simply the next thing", again: "The same words elsewhere" };
+  const HOW = { again: "the same words again", question: "a question about it", seen: "the words stood there", found: "found there", offered: "opened from there", name: "the same words", quality: "the same quality", subject: "the same subject", next: "right after it", known: "known to belong together", later: "found its place later" };
+  const WAY = { name: "A name or a word", question: "A question about it", seen: "Words that stood on a page", found: "A search result", offered: "Something a page showed", quality: "The same quality", subject: "The same subject", next: "Simply the next thing", known: "Known to belong together", later: "Explained by a later step", again: "The same words elsewhere" };
   const STAGE = { deepening: "you go further in", shelf: "you go back to it", followed: "followed", asleep: "quiet for longer than usual", "awake again": "back after a long pause", everyday: "a tool of every day" };
   const quote = (t, n = 60) => `"${t.length > n ? t.slice(0, n - 1).trim() + "…" : t}"`;
   const label = (s) => (s.hidden ? "(not shown: a word of your list)" : s.text);
@@ -28,7 +28,7 @@
       d = n; last = s; draw();
     } catch (e) { fail(e); }
   }
-  const via = (s) => (!s.parent ? "" : `${HOW[s.bridge] || "came"}${s.words.length && /name|quality|question/.test(s.bridge) && !s.hidden ? ": " + s.words.join(", ") : ""}`);
+  const via = (s) => (!s.parent ? "" : s.bridge === "known" && s.words.length > 1 ? `known: "${s.words[0]}" stands in the article ${s.words[1]}` : `${HOW[s.bridge] || "came"}${s.words.length && /name|quality|question/.test(s.bridge) && !s.hidden ? ": " + s.words.join(", ") : ""}`);
   function goTo(id) { const e = document.getElementById("s-" + id); if (!e) return; document.querySelectorAll(".hit").forEach((x) => x.classList.remove("hit")); e.classList.add("hit"); e.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
   function map(all) {
     const gap = 26, row = 30, top = 20, left = 24, place = new Map(), ends = [], lane = new Map();
@@ -48,7 +48,7 @@
   function step(s, before, first) {
     const e = mk("div", { className: "st" + (OWN(s) ? " own" : "") + (s.parent ? "" : " new"), id: "s-" + s.id },
       mk("span", { className: "at", textContent: time(s.at) }), mk("i"),
-      mk("div", {}, mk("p", { textContent: label(s) }), s.parent ? mk("small", { className: s.sure === "maybe" ? "maybe" : "", textContent: `${via(s)}${s.from ? ", from " + quote(s.from) : ""}${s.sure === "you" ? " (your word)" : ""}` }) : s.sure === "you" ? mk("small", { textContent: "new (your word)" }) : null),
+      mk("div", {}, mk("p", { textContent: label(s) }), s.parent ? mk("small", { className: s.sure === "maybe" ? "maybe" : "", textContent: `${via(s)}${s.from ? ", from " + quote(s.from) : ""}${s.sure === "you" ? " (your word)" : ""}${s.sure === "maybe" && s.other.length ? "; or from " + quote(s.other[0], 40) : ""}` }) : s.sure === "you" ? mk("small", { textContent: "new (your word)" }) : null, ...s.was.map((w) => mk("small", { textContent: `Read at first as ${w.from ? "coming from " + quote(w.from, 40) : "new"}${w.by === "you" ? "" : w.by ? ", until " + quote(w.by, 40) : ""}.` }))),
       before.length ? mk("button", { type: "button", className: "link", textContent: "Change", onclick: () => { edit = edit === s.id ? "" : s.id; draw(); } }) : null);
     if (edit === s.id) {
       const sel = mk("select", { aria: { label: "Where it came from" } }, mk("option", { value: "", textContent: "It is new" }), ...before.slice(-40).reverse().map((b) => mk("option", { value: b.id, textContent: `${time(b.at)} ${label(b).slice(0, 70)}`, selected: b.id === s.parent })));
@@ -77,6 +77,7 @@
     $("lines").replaceChildren(...long.map((l) => {
       const f = l.steps[0], z = l.steps[l.steps.length - 1];
       return mk("div", { className: "line" }, mk("div", { className: "lh" }, mk("h3", { textContent: label(f) }), mk("span", { className: "w", textContent: `${many(l.steps.length, "step")}, ${time(l.start)}${time(l.end) !== time(l.start) ? " to " + time(l.end) : ""}` }), !z.hidden && /^https?:/.test(z.url) ? mk("a", { href: z.url, target: "_blank", rel: "noreferrer", textContent: "Open where you left off" }) : null),
+        l.about.length ? mk("p", { className: "hint", textContent: "Runs through it: " + l.about.join(", ") }) : null,
         ...l.steps.map((s) => step(s, all.filter((b) => b.at < s.at))));
     }), ...(alone.length ? [mk("details", { className: "line", open: !long.length }, mk("summary", { textContent: many(alone.length, "single step") }), ...alone.map((l) => step(l.steps[0], all.filter((b) => b.at < l.steps[0].at))))] : []),
       quietly.length ? mk("p", { className: "hint", textContent: `${many(quietly.length, "song")} beside all this.` }) : "", real.length ? "" : mk("p", { className: "empty", textContent: "Nothing noticed on this day." }));

@@ -62,6 +62,7 @@
   // ------------------------------------------------- the two that only watch
   async function watching() {
     let st; try { st = await api("/api/tester/state"); } catch (e) { return say("sw-msg", why(e)); }
+    $("rec").hidden = st.settings.features.full_record !== "on";
     for (const id of ["springboard", "screen_time"]) {
       const box = $("sw-" + id); box.checked = st.settings.features[id] === "on";
       box.onchange = async () => { const r = await ask({ type: "TESTER_SET", id, level: box.checked ? "on" : "off" }); say("sw-msg", r.ok ? "" : "Not saved: Dhriti's background program is not running."); if (!r.ok) box.checked = !box.checked; trail(); };
@@ -69,7 +70,7 @@
     const long = (s) => { const m = Math.round(s / 60); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`; };
     try {
       const d = await api("/api/screen/day", {}), m = Math.round(d.secs / 60);
-      if (d.on && m) $("screen-now").textContent = `today ${m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`}` + `, ${long(d.parts.make)} made, ${long(d.parts.watch)} as audience`;
+      if (d.on && m) $("screen-now").textContent = `today ${m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`}` + `, ${long(d.parts.make)} in editors and documents, ${long(d.parts.watch)} as audience`;
     } catch (_) {}
   }
 

@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-AT_ONCE = 4
+AT_ONCE = max(4, (os.cpu_count() or 4) - 2)
 
 
 def files() -> dict:

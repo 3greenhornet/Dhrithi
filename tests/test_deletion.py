@@ -95,6 +95,13 @@ class TestDeletion(DhritiTestCase):
             self.assertIsNone(z.testzip())
         self.assertEqual(self.db.query("PRAGMA integrity_check")[0]["integrity_check"], "ok")
 
+    def test_the_end_stops_everything_that_records(self):
+        from pathlib import Path
+        from dhriti import record, tester
+        words = {f["id"] for f in tester.FEATURES if "record" in f["id"].split("_")}
+        self.assertEqual(set(record.RECORDING), words)
+        self.assertIn("for f in RECORDING:", (Path(tester.__file__).parent / "bridge.py").read_text(encoding="utf-8"))
+
     def test_the_main_database_no_longer_gets_the_words(self):
         TopicGate(self.db).check_query(f"{WORD} pictures", [{"text": "sql"}])
         self.assertEqual({r["query_text"] for r in self.db.query("SELECT query_text FROM query_eval_log")} - {""}, set())

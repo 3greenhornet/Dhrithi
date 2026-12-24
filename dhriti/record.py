@@ -95,6 +95,7 @@ def marked(item: dict) -> bool:
 
 
 # What "Finish the teaching" empties besides the record itself: tests/test_deletion.py sends a marked word through every door and looks for it in every file.
+RECORDING = ("full_record", "record_private", "record_history", "chat_record")       # the switches of everything that keeps words
 RAW = ("chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3")
 NOTED = ("tester_watch.jsonl", "observer_labels.json")
 MAIN, SEARCHES = "dhriti.sqlite3", ("query_eval_log",)

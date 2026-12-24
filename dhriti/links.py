@@ -4,6 +4,7 @@ It starts empty and knows nobody. What it goes by, strongest first:
   a word of the person   set by hand, never overwritten
   a fact                 a click, or the words stood on a page that was open (dhriti/ideas.py)
   a weighing             every recent step is a candidate and "none of them" is one too; the shares add up to 1
+  the world              only where the weighing is not clear: a name of one stands in the article about the other (dhriti/knowledge.py)
 
 "None" is an answer, not a failure: the step is new and a line of thought starts there. Why it came up is not
 guessed and not asked. Something is only stated when it is well ahead of the next best; else it is a "maybe".
@@ -23,6 +24,10 @@ from .semantic import dot
 
 LAST, OLDER = 40, 5         # candidates: the last steps, and older ones that share a rare name
 HOLDS = 0.4                 # a name in common wears off with time this much less than a mood does
+ASKED = 3                   # the encyclopedia is asked about so many of the likeliest steps
+WAITS = 6 * 3600            # so long a step that fitted nowhere waits for one that explains it
+PLAIN, SURE_TIE = 0.45, 7.0 # joined by a name in common, or by the encyclopedia, beyond doubt
+SITTING = 3 * 3600          # what only the world joins belongs to one sitting: weeks apart it is chance
 SPEAK = 5                   # so many steps of a line speak for it: a long line does not win by its length
 STATE, LEAD = 0.6, 0.25     # stated from this share on, and this far ahead of the second
 TYPED = ("search", "ask", "chat")
@@ -51,8 +56,9 @@ def alike(a: str, b: str) -> float:
 
 
 class Links:
-    def __init__(self, weights: Optional[dict] = None):
+    def __init__(self, weights: Optional[dict] = None, know=None):
         self.w = {**WEIGHTS, **(weights or {})}
+        self.know = know                    # knowledge.Knowledge, or None
         self.steps: Dict[str, dict] = {}
         self.order: Dict[bool, deque] = {False: deque(maxlen=LAST), True: deque(maxlen=LAST)}
         self.of_word: Dict[bool, Dict[str, list]] = {False: {}, True: {}}
@@ -149,15 +155,67 @@ class Links:
         elif fact and self.steps[fact]["private"] == s["private"]:
             out = {"parent": fact, "share": 1.0, "sure": "fact"}
         else:
-            out = self.weigh(self.shares(s))
+            got = self.shares(s)
+            out = self.weigh(got)
+            out["other"] = [c["id"] for _, c, _ in got if c and c["line"] != (self.steps[out["parent"]]["line"] if out["parent"] else "")][:1] if out["sure"] == "maybe" else []
+            if self.know and (out["sure"] == "maybe" or not out["parent"]):
+                out = self.world(s, got) or out
         parent = self.steps.get(out["parent"])
         now = next((self.steps[i] for i in reversed(self.order[s["private"]]) if i in self.steps and (self.steps[i]["kind"] == "music") == (s["kind"] == "music")), None)
         m = self.compare(parent, s, 0.55, 0 if parent is now else 1) if parent else None
         s["line"] = out["line"] = parent["line"] if parent else s["id"]
-        out["bridge"], out["words"] = self.bridge(parent, s, m, out["sure"]) if parent else ("", [])
+        out["bridge"], out["words"] = ("known", out.pop("known")) if "known" in out else self.bridge(parent, s, m, out["sure"]) if parent else ("", [])
         out["move"] = self.move(parent, s, now, m)
+        if out["move"] == "jump" and self.know:         # the car that is in the film: what the world joins is no jump
+            from .knowledge import CUT
+            if out["bridge"] == "known" or self.know.tie(parent["text"], s["text"])[0] >= CUT:
+                out["move"] = "on"
         self.take(s)
         return out
+
+    def world(self, s: dict, got: list) -> Optional[dict]:
+        """What an encyclopedia joins. Asked about the likeliest steps only: among many something always fits."""
+        from .knowledge import CUT, SURE
+        cs = [c for _, c, _ in got if c and c["kind"] != "music" and s["at"] - c["last"] < SITTING][:ASKED]
+        near = [(self.know.tie(c["text"], s["text"]), c) for c in cs] if s["kind"] in TYPED else []
+        best = max(near, key=lambda x: x[0][0], default=None)
+        if not best or best[0][0] < CUT:
+            return None
+        (w, name, article), c = best
+        return {"parent": c["id"], "share": round(min(0.95, w / 12), 3), "sure": "clear" if w >= SURE else "maybe", "known": [name, article], "other": []}
+
+    def explains(self, s: dict, line: str) -> list:
+        """Steps that fitted nowhere may belong after all: [(the waiting step, the step before it in its line, why)].
+        s has just joined `line`. When it is plainly tied to a step that stood alone and also to a line that was there before
+        that one, it is the missing piece between them. A step nothing ever explains stays a detour, and that is fine."""
+        near = [self.steps[i] for i in self.order[s["private"]] if i != s["id"] and i in self.steps and self.steps[i]["kind"] != "music"]
+        size, out = Counter(c["line"] for c in near), []
+        for w in near:
+            if w["line"] != w["id"] or size[w["id"]] > 1 or w.get("hand") is not None or s["at"] - w["last"] > WAITS:
+                continue                                        # it has a line already, or the person said that it is new
+            why = self.tied(w, s)
+            if not why:
+                continue
+            before = [c for c in near if c["at"] < w["at"] and c["line"] != w["id"] and (c["line"] == line if line != w["id"] else s["at"] - c["last"] < WAITS and self.tied(c, s))]
+            if before:
+                out.append((w, max(before, key=lambda c: c["at"]), why))
+        return out
+
+    def tied(self, a: dict, b: dict) -> list:
+        """Plainly joined: a telling name in common, or known to the encyclopedia. [] when not."""
+        share, both = self.common(a, b)
+        if share >= PLAIN:
+            return both[:2]
+        w, name, article = self.know.tie(a["text"], b["text"]) if self.know and a["kind"] in TYPED and b["kind"] in TYPED else (0, "", "")
+        return [name, article] if w >= SURE_TIE else []
+
+    def join(self, sid: str, parent: str) -> str:
+        """A waiting step takes its place in a line, with everything that hung on it."""
+        old, new = self.steps[sid]["line"], self.steps[parent]["line"]
+        for x in self.steps.values():
+            if x["line"] == old:
+                x["line"] = new
+        return new
 
     @staticmethod
     def bridge(old: dict, new: dict, m: dict, sure: str) -> tuple:

@@ -65,14 +65,14 @@ def fast() -> None:
     interests.normalize = lambda v: np.array(v, dtype="float32") / (float(np.linalg.norm(v)) or 1.0)
 
 
-def replay(st: list, vec: dict, weights=None, hide=frozenset(), shares=False):
+def replay(st: list, vec: dict, weights=None, hide=frozenset(), shares=False, know=None):
     """Every step in its order, given to an observer that knows nothing yet."""
     from dhriti.links import Links
     fast()
-    k, out, know = Links(weights), {}, []
+    k, out, todo = Links(weights, know), {}, []
     for s in st:
-        know += [(s["at"], 0, s)] + [(a, 1, s) for a in s["again"]]
-    for at, again, s in sorted(know, key=lambda x: (x[0], x[1])):
+        todo += [(s["at"], 0, s)] + [(a, 1, s) for a in s["again"]]
+    for at, again, s in sorted(todo, key=lambda x: (x[0], x[1])):
         if again:
             k.again(s["id"], at)
             continue
@@ -135,6 +135,7 @@ def main() -> None:
     ap.add_argument("--show", default="", help="a day: its steps, one per line")
     ap.add_argument("--part", default="tune", choices=("tune", "judge"), help="judge only once per change: it is the exam")
     ap.add_argument("--home", default=str(Path.home() / ".dhriti"))
+    ap.add_argument("--know", default="", help="folder with knowledge.sqlite3, if not the home")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     st, day = load(), lambda s: dt.date.fromtimestamp(s["at"])
@@ -152,6 +153,11 @@ def main() -> None:
         print(f"{n:20}", score(said, labels, text))
     got = replay(st, vec)
     print(f"{'the observer':20}", score({i: got[i]["parent"] for i in labels}, labels, text))
+    from dhriti.knowledge import load as encyclopedia
+    know = encyclopedia(a.know or a.home)
+    if know:
+        got = replay(st, vec, know=know)
+        print(f"{'and an encyclopedia':20}", score({i: got[i]["parent"] for i in labels}, labels, text), f"  asked it for {sum(got[i]['bridge'] == 'known' for i in labels)}")
     sure = {i: p for i, p in labels.items() if got[i]["sure"] != "maybe"}
     print(f"{'when it commits':20}", score({i: got[i]["parent"] for i in sure}, sure, text))
 

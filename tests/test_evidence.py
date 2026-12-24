@@ -113,7 +113,7 @@ class TestWorkspaceResolution(DhritiTestCase):
         session = self.start_session()
         import os
         old_cwd = os.getcwd()
-        os.chdir("/tmp")  # the wrong place
+        os.chdir(Path(__file__).parent)  # the wrong place
         try:
             row = self.evidence.submit_file(
                 session["id"], "notes written", "notes.md")

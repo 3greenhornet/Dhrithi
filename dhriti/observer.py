@@ -20,14 +20,15 @@ from collections import Counter
 from pathlib import Path
 from typing import List, Optional
 
+from . import knowledge
 from .interests import RHYTHM, Interests
-from .links import Links
+from .links import Links, words
 from .record import KEEP_DAYS, Record
 from .semantic import SidecarClient, SidecarUnavailable, from_blob, normalize, to_blob
 from .steps import steps
 
 EVERY, SETTLE, PATIENCE = 120, 50, 900          # a step is read when its page has settled; without the model after 15 min
-COLS = "id, at, last, private, kind, surface, text, says, url, led, saw, self, vec, parent, share, sure, line, bridge, words, move, interest, hand"
+COLS = "id, at, last, private, kind, surface, text, says, url, led, saw, self, vec, parent, share, sure, line, bridge, words, move, interest, hand, other"
 _lock = threading.RLock()
 _mind: dict = {}            # one mind per home, rebuilt from the notebook at the start
 
@@ -49,6 +50,9 @@ class Observer:
                 c.execute("PRAGMA secure_delete=ON")
                 c.execute("CREATE TABLE IF NOT EXISTS step (id TEXT PRIMARY KEY, at REAL, last REAL, private INTEGER, kind TEXT, surface TEXT, text TEXT, says TEXT, url TEXT, led TEXT, saw TEXT, self INTEGER, vec BLOB,"
                           " parent TEXT, share REAL, sure TEXT, line TEXT, bridge TEXT, words TEXT, move TEXT, interest TEXT, hand TEXT)")
+                if "other" not in [x[1] for x in c.execute("PRAGMA table_info(step)")]:
+                    c.execute("ALTER TABLE step ADD COLUMN other TEXT DEFAULT '[]'")
+                c.execute("CREATE TABLE IF NOT EXISTS was (step TEXT, at REAL, parent TEXT, sure TEXT, bridge TEXT, by TEXT)")
                 c.execute("CREATE INDEX IF NOT EXISTS step_at ON step (at)")
                 c.execute("CREATE TABLE IF NOT EXISTS kept (id TEXT PRIMARY KEY, what TEXT, vec BLOB)")
                 c.execute("CREATE TABLE IF NOT EXISTS mark (name TEXT PRIMARY KEY, at REAL)")
@@ -68,7 +72,7 @@ class Observer:
         k = str(self.path)
         with _lock:
             if k not in _mind:
-                _mind[k] = m = {"links": Links(), "interests": Interests()}
+                _mind[k] = m = {"links": Links(know=knowledge.load(self.home)), "interests": Interests()}
                 self._kept_into(m["interests"])
                 for r in self.run(f"SELECT {COLS} FROM step ORDER BY at"):
                     self._put(m, r)
@@ -101,6 +105,7 @@ class Observer:
                 else:
                     self.run("INSERT OR REPLACE INTO kept VALUES (?,?,?)", (k, json.dumps(core, ensure_ascii=False), to_blob(i["vec"]) if i["vec"] is not None else None))
             self.run("DELETE FROM step WHERE at<?", (old,))
+            self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
             _mind.pop(str(self.path), None)
 
     @staticmethod
@@ -156,9 +161,21 @@ class Observer:
             got = m["links"].read(s)
             full = {**m["links"].steps[s["id"]], "day": _day(s["at"])}
             iid = "" if s.get("self") else m["interests"].add(full, got)
-            self.run(f"INSERT OR REPLACE INTO step ({COLS}) VALUES ({','.join('?' * 22)})",
+            self.run(f"INSERT OR REPLACE INTO step ({COLS}) VALUES ({','.join('?' * 23)})",
                      (s["id"], s["at"], s.get("last") or s["at"], int(bool(s["private"])), s["kind"], s["surface"], s["text"], s.get("says", ""), "" if s["private"] else s.get("url", ""), s.get("led", ""), json.dumps(s.get("saw") or []),
-                      int(bool(s.get("self"))), to_blob(s["vec"]) if s.get("vec") else None, got["parent"], got["share"], got["sure"], got["line"], got["bridge"], json.dumps(got["words"], ensure_ascii=False), got["move"], iid, s.get("hand")))
+                      int(bool(s.get("self"))), to_blob(s["vec"]) if s.get("vec") else None, got["parent"], got["share"], got["sure"], got["line"], got["bridge"], json.dumps(got["words"], ensure_ascii=False), got["move"], iid, s.get("hand"), json.dumps(got.get("other") or [])))
+            if s["kind"] != "music":
+                for w, before, why in m["links"].explains(full, got["line"]):
+                    self._joins(m, w, before, why, s["id"])
+
+    def _joins(self, m: dict, w: dict, before: dict, why: list, by: str) -> None:
+        """A step that stood alone found its place, because of a later one. What was thought before is kept (table `was`)."""
+        old = w["line"]
+        line = m["links"].join(w["id"], before["id"])
+        r = self.run("SELECT parent, sure, bridge FROM step WHERE id=?", (w["id"],))[0]
+        self.run("INSERT INTO was VALUES (?,?,?,?,?,?)", (w["id"], self.now(), r["parent"], r["sure"], r["bridge"], by))
+        self.run("UPDATE step SET parent=?, sure='maybe', bridge='later', words=?, move='on' WHERE id=?", (before["id"], json.dumps(why, ensure_ascii=False), w["id"]))
+        self.run("UPDATE step SET line=? WHERE line=?", (line, old))
 
     # ------------------------------------------------------------ the person's word
     def correct(self, sid: str, parent: str) -> None:
@@ -172,6 +189,9 @@ class Observer:
             self.run("UPDATE step SET hand=? WHERE id=?", (parent, sid))
             later = self.run(f"SELECT {COLS} FROM step WHERE at>=? ORDER BY at", (me[0]["at"],))
             self.run("DELETE FROM step WHERE at>=?", (me[0]["at"],))
+            for r in later:                                 # they are read afresh, so what later steps had said about them goes
+                self.run("DELETE FROM was WHERE step=? AND by<>'you'", (r["id"],))
+            self.run("INSERT INTO was VALUES (?,?,?,?,?,'you')", (sid, self.now(), me[0]["parent"], me[0]["sure"], me[0]["bridge"]))
             _mind.pop(str(self.path), None)
             m = self.mind()
             for r in later:
@@ -182,6 +202,7 @@ class Observer:
             return
         with _lock:
             self.run("DELETE FROM step" if all_ else "DELETE FROM step WHERE private=1" if private else "DELETE FROM step WHERE id=?", () if all_ or private else (sid,))
+            self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
             if all_:
                 self.run("DELETE FROM kept")
             _mind.pop(str(self.path), None)
@@ -203,17 +224,29 @@ class Observer:
         d = _dt.date.fromisoformat(day) if day else _dt.date.fromtimestamp(self.now())
         a, b = (_dt.datetime.combine(d + _dt.timedelta(days=n), _dt.time()).timestamp() for n in (0, 1))
         rows = self.run(f"SELECT {COLS} FROM step WHERE at>=? AND at<? AND private=? ORDER BY at", (a, b, int(private)))
+        was: dict = {}
+        for r in self.run("SELECT * FROM was WHERE step IN (SELECT id FROM step WHERE at>=? AND at<? AND private=?) ORDER BY at", (a, b, int(private))):
+            was.setdefault(r["step"], []).append(r)
         text = {r["id"]: r["text"] for r in rows}
-        for r in self.run("SELECT id, text FROM step WHERE id IN (SELECT parent FROM step WHERE at>=? AND at<?)", (a, b)):
-            text.setdefault(r["id"], r["text"])
+        need = {i for r in rows for i in [r["parent"], *json.loads(r["other"] or "[]")]} | {i for x in was.values() for r in x for i in (r["parent"], r["by"])}
+        for i in need - set(text):
+            text.update({r["id"]: r["text"] for r in self.run("SELECT id, text FROM step WHERE id=?", (i,))})
         out: dict = {}
         own: dict = {}
         for r in rows:
             r.pop("vec"), r.pop("says")
             r["words"], r["private"], r["from"] = json.loads(r["words"] or "[]"), bool(r["private"]), text.get(r["parent"], "")
+            r["other"] = [text[i] for i in json.loads(r["other"] or "[]") if i in text]
+            r["was"] = [{"from": text.get(w["parent"], ""), "by": "you" if w["by"] == "you" else text.get(w["by"], "")} for w in was.get(r["id"], [])]
             own[r["id"]] = r["id"] if r["move"] == "jump" or r["parent"] not in own else own[r["parent"]]
             out.setdefault(own[r["id"]], []).append(r)
-        return sorted(({"id": k, "start": v[0]["at"], "end": max(x["last"] for x in v), "older": bool(v[0]["parent"]), "steps": v} for k, v in out.items()), key=lambda x: -x["end"])
+        return sorted(({"id": k, "start": v[0]["at"], "end": max(x["last"] for x in v), "older": bool(v[0]["parent"]), "about": self.about(v), "steps": v} for k, v in out.items()), key=lambda x: -x["end"])
+
+    def about(self, steps: List[dict]) -> List[str]:
+        """What runs through a line: the words that come again in it and are not everywhere. Only what stood there, no guess at a purpose."""
+        k, n = self.mind()["links"], Counter(w for t in {s["text"].lower() for s in steps} for w in words(t))
+        private = bool(steps[0]["private"])
+        return [w for w, _ in sorted(((w, c * k.rare(w, private)) for w, c in n.items() if c > 1), key=lambda x: -x[1])][:3]
 
     def interests(self, private: bool = False) -> List[dict]:
         with _lock:

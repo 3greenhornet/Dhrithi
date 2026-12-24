@@ -281,6 +281,20 @@ class NotebookTests(unittest.TestCase):
         self.assertEqual(self.ob.interests(), before)
         self.assertEqual(len(before), 1 if before else 0)
 
+    def test_after_a_break_it_goes_on_in_order_without_doubles(self):
+        q = "https://www.google.com/search?q="
+        self.go(q + "bee+hive", "x")
+        self.t += 100
+        self.ob.tick()
+        self.go(q + "bee+hive+honey", "x")      # happens while the daemon is down
+        self.t += 5 * 3600
+        ob._mind.clear()
+        self.go(q + "sicilian+opening+gambit", "x")
+        self.t += 100
+        self.assertEqual((self.ob.tick(), self.ob.tick()), (2, 0))
+        got = [r["text"] for r in self.ob.run("SELECT text FROM step ORDER BY at")]
+        self.assertEqual(got, ["bee hive", "bee hive honey", "sicilian opening gambit"])
+
     def test_a_correction_stays_and_what_follows_is_read_again(self):
         self.go("https://www.google.com/search?q=bee+hive", "x")
         b = self.go("https://www.google.com/search?q=bee+hive+honey", "x")
