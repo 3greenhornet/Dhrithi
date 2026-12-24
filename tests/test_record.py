@@ -224,6 +224,21 @@ class TestIdeas(RecordCase):
         self.assertEqual([x["text"] for x in self.r.typed_on() if x["how"] == "seen in the chat"], ["which boats"])
 
 
+    def test_a_suggestion_and_a_title_scrolled_past_count_as_seen(self):
+        self.r.move({"id": "h1", "at": self.t - 50, "how": "link", "url": "https://tube.example/", "browser": "Brave", "detail": {"suggested": ["foghorn ballad"], "shown": ["Quiet Lantern Songs"]}}, False)
+        for k, text in (("a1", "foghorn ballad"), ("a2", "quiet lantern")):
+            self.r.typed({"id": k, "at": self.t - 10, "how": "Enter", "text": text, "url": "https://tube.example/", "browser": "Brave"}, False)
+        self.i.keep(self.r, settle=0)
+        got = self.i.ideas_on(self.r)
+        self.assertEqual([(got[k][0]["how"], got[k][0]["what"]) for k in ("a1", "a2")], [("seen", "suggestion under a search box"), ("seen", "title that passed on the screen")])
+
+
+class TestScripts(unittest.TestCase):
+    def test_a_telugu_word_stays_whole(self):
+        from dhriti.ideas import norm
+        self.assertEqual(norm("\u0c38\u0c02\u0c17\u0c40\u0c24\u0c02, song").split(), ["\u0c38\u0c02\u0c17\u0c40\u0c24\u0c02", "song"])
+
+
 class TestAddress(RecordCase):
     def test_what_page_it_was_stays_and_keys_go(self):
         self.assertEqual(address("https://a.example/index.php?page=post&tags=red+boat&token=abc&utm_source=x"), "https://a.example/index.php?page=post&tags=red+boat")

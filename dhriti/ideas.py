@@ -28,8 +28,11 @@ BUTTON = re.compile(r"^\W*(next|prev|previous|back|first|last|home|my home|popul
 FAR = 700               # the newest sources of the day that are looked through
 
 
+_WORD = re.compile(r"(?:[^\W_]|[\u0300-\u036f\u0900-\u0dff])+")        # the vowel signs of Telugu, Hindi and their neighbours belong to the word
+
+
 def norm(s) -> str:
-    return " " + " ".join(re.findall(r"[^\W_]+", str(s or "").lower())) + " "
+    return " " + " ".join(_WORD.findall(str(s or "").lower())) + " "
 
 
 def sources(rec: Record, day: str = "") -> List[dict]:
@@ -39,7 +42,7 @@ def sources(rec: Record, day: str = "") -> List[dict]:
         if x["how"] == "clicked":
             continue
         d = x["detail"]
-        for name, text in (("title of a page", x["title"]), ("tag on a page", " , ".join(d.get("tags", []))), ("description of a page", [d.get("description"), d.get("keywords")]),
+        for name, text in (("title of a page", x["title"]), ("suggestion under a search box", " , ".join(d.get("suggested", []))), ("title that passed on the screen", " , ".join(d.get("shown", []) + d.get("shown before", []))), ("tag on a page", " , ".join(d.get("tags", []))), ("description of a page", [d.get("description"), d.get("keywords")]),
                            ("offered on a page", " , ".join(d.get("offered", []))), ("text of a page", [d.get("headline"), " , ".join(d.get("headings", [])), d.get("text")])):
             text = norm(" , ".join(t for t in text if t) if isinstance(text, list) else text)
             if len(text) > 3:

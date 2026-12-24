@@ -87,35 +87,45 @@
     }
     return [...out];
   }
-  function about() {
-    const yt = /(^|\.)youtube\.com$/.test(location.hostname), all = (sel, n, f = (e) => flat(e.innerText || e.textContent)) => { const s = new Set(); for (const e of document.querySelectorAll(sel)) { const t = f(e); if (t && t.length > 1) s.add(t.slice(0, 600)); if (s.size >= n) break; } return [...s]; };
+  function about() {       // YouTube keeps the last video hidden in the page: on a list its title and tags are not this page's
+    const yt = /(^|\.)youtube\.com$/.test(location.hostname), video = yt && /^\/(watch|shorts)/.test(location.pathname), all = (sel, n, f = (e) => flat(e.innerText || e.textContent)) => { const s = new Set(); for (const e of document.querySelectorAll(sel)) { const t = f(e); if (t && t.length > 1) s.add(t.slice(0, 600)); if (s.size >= n) break; } return [...s]; };
     const meta = (...ns) => { if (yt) return ""; for (const n of ns) { const e = document.querySelector(`meta[name="${n}"],meta[property="${n}"]`); if (e && e.content && !(location.pathname !== came0 && flat(e.content) === metas[n])) return flat(e.content); } return ""; };       // YouTube keeps the first page's
     const main = document.querySelector("article, main, [role=main]") || document.body;
-    const tags = new Set([...document.querySelectorAll("a[href]")].filter((e) => e.rel.split(" ").includes("tag") || TAGGED.test(e.pathname || "") || tagLink(e) || /\btags?\b/i.test(String(e.className))).map((e) => flat(e.textContent)).filter((t) => t && t.length > 1 && t.length < 80));
+    const tags = new Set([...document.querySelectorAll("a[href]")].filter((e) => !(yt && !e.offsetParent)).filter((e) => e.rel.split(" ").includes("tag") || TAGGED.test(e.pathname || "") || tagLink(e) || /\btags?\b/i.test(String(e.className))).map((e) => flat(e.textContent)).filter((t) => t && t.length > 1 && t.length < 80));
     return {
-      description: yt ? [...document.querySelectorAll("ytd-watch-metadata #description, #description-inline-expander, ytd-text-inline-expander")].map((e) => flat(e.textContent)).sort((a, b) => b.length - a.length)[0] || "" : meta("description", "og:description", "twitter:description"),
-      headline: yt ? flat((document.querySelector("ytd-watch-metadata h1") || {}).innerText) : all("h1", 1)[0] || meta("og:title"),
+      description: yt && !video ? "" : yt ? [...document.querySelectorAll("ytd-watch-metadata #description, #description-inline-expander, ytd-text-inline-expander")].map((e) => flat(e.textContent)).sort((a, b) => b.length - a.length)[0] || "" : meta("description", "og:description", "twitter:description"),
+      headline: yt && !video ? "" : yt ? flat((document.querySelector("ytd-watch-metadata h1") || {}).innerText) : all("h1", 1)[0] || meta("og:title"),
       headings: all("h2,h3", 30), tags: [...tags].slice(0, 200), keywords: meta("keywords", "news_keywords"), type: meta("og:type"),
-      by: yt ? flat((document.querySelector("ytd-watch-metadata ytd-channel-name a") || {}).textContent) : meta("author", "article:author") || all('[rel="author"]', 1)[0] || "",
+      by: yt && !video ? "" : yt ? flat((document.querySelector("ytd-watch-metadata ytd-channel-name a") || {}).textContent) : meta("author", "article:author") || all('[rel="author"]', 1)[0] || "",
       facts: facts(), published: meta("article:published_time"),
       text: yt ? "" : flat(main && main.innerText).slice(0, 12000),
       offered: all(yt ? "#video-title, ytd-watch-next-secondary-results-renderer h3, ytd-rich-item-renderer h3" : "a[href]", 200, (e) => { const t = flat(e.innerText || (e.querySelector && (e.querySelector("img[title],img[alt]") || {}).title) || (e.querySelector && (e.querySelector("img[alt]") || {}).alt) || e.title); return t.length > 11 ? t : ""; }),
     };
   }
   // How long it stood in front, how far down you went, and of a video how much ran and what was played again.
+  // And what stood on the screen: the suggestions under a search box, and the titles that passed while scrolling. An idea often starts there.
+  const shown = new Set(), suggested = new Set(), passed = { n: 0 };
+  const note = (set, t, max) => { t = flat(t).slice(0, 200); if (t.length > 2 && set.size < max && !set.has(t)) { set.add(t); passed.n++; } };
+  function look() {
+    if (signIn()) return;
+    const on = (e) => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 8 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
+    for (const e of document.querySelectorAll('[role="listbox"] [role="option"],[role="listbox"] li,datalist option')) if (on(e)) note(suggested, e.getAttribute("aria-label") || e.innerText, 150);
+    if (stay.secs % 2) return;
+    for (const e of [...document.querySelectorAll("h1,h2,h3,h4,#video-title,a[title],a img[alt]")].slice(0, 1500)) if (!e.closest("nav,header,footer") && on(e)) note(shown, e.alt || e.title || e.innerText, 400);
+  }
   const stay = { url: "", secs: 0, far: 0, ran: 0, again: 0, high: 0, told: "" };
   function leaving() {
     if (!stay.url || !may || CHAT.test(location.hostname)) return;
-    const detail = { secs: String(stay.secs), far: stay.far + "%", ...(stay.ran > 2 ? { "video ran": stay.ran + " s", ...(stay.again > 2 ? { "played again": stay.again + " s" } : {}) } : {}) }, now = JSON.stringify(detail);
+    const detail = { secs: String(stay.secs), far: stay.far + "%", ...(stay.ran > 2 ? { "video ran": stay.ran + " s", ...(stay.again > 2 ? { "played again": stay.again + " s" } : {}) } : {}), ...(passed.n ? { suggested: [...suggested], shown: [...shown].slice(-200), "shown before": [...shown].slice(0, -200) } : {}) }, now = JSON.stringify(detail);
     if (stay.secs < 1 || now === stay.told) return;
     stay.told = now;
     try { chrome.runtime.sendMessage({ type: "RECORD_PAGE", url: stay.url, title: document.title, stay: true, detail }, () => void chrome.runtime.lastError); } catch (_) { /* updated meanwhile */ }
   }
   setInterval(() => {
     if (!alive()) return;
-    if (location.href !== stay.url) { leaving(); Object.assign(stay, { url: location.href, secs: 0, far: 0, ran: 0, again: 0, high: 0, told: "" }); }
+    if (location.href !== stay.url) { leaving(); Object.assign(stay, { url: location.href, secs: 0, far: 0, ran: 0, again: 0, high: 0, told: "" }); shown.clear(); suggested.clear(); passed.n = 0; }
     if (document.hidden || !document.hasFocus()) return;
-    stay.secs++;
+    stay.secs++; if (may && !CHAT.test(location.hostname)) look();
     const all = document.documentElement.scrollHeight;
     stay.far = Math.max(stay.far, Math.min(100, Math.round((scrollY + innerHeight) / Math.max(all, 1) * 100)));
     const v = [...document.querySelectorAll("video")].find((x) => !x.paused && x.duration > 5);
@@ -139,7 +149,7 @@
     if (++up === 1 || up === 5 || up === 20) tell();
   }, 1000);
   addEventListener("pagehide", () => { if (!last0) tell(); leaving(); });
-  addEventListener("pageshow", (e) => { if (e.persisted) { page0 = location.href; last0 = ""; up = 0; Object.assign(stay, { secs: 0, far: 0, ran: 0, again: 0, high: 0, told: "" }); } });      // Back brings the page as it was: it tells again for the new step
+  addEventListener("pageshow", (e) => { if (e.persisted) { page0 = location.href; last0 = ""; up = 0; Object.assign(stay, { secs: 0, far: 0, ran: 0, again: 0, high: 0, told: "" }); shown.clear(); suggested.clear(); passed.n = 0; } });      // Back brings the page as it was: it tells again for the new step
 
   let href = "", id = "", front = 0, kept = "", busy = false;
   async function first() {

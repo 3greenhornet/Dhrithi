@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**New session: read `docs/PLAN.md` first** (where things stand, the stages, the rules learned). If you have the operator's memory files, read `how-the-operator-reads-people` too.
+
 ## What this is
 
 Dhriti is a local-first commitment-enforcement tool (v0.7.0 + "Guard Kit v1.1"). It has a Python core (`dhriti/`) that runs a daemon and a loopback HTTP bridge, an MV3 Chrome extension (`extension/`) that does the actual blocking, a static dashboard (`dashboard/`) served by the bridge, and an optional ML classifier sidecar. Decisions are tracked as `D-0xx` IDs (`D_DECISIONS.md`, `docs/DECISIONS_PROPOSED.md`, `source-material/DHRITI_DECISION_REGISTER.csv`), and code comments and tests cite them often.
@@ -119,6 +121,8 @@ python -m dhriti.cli tester [status|set <feature> <level>|pause|resume|note "...
 **The end of the teaching.** The record is scaffolding, not to be kept: `Record.finish()` (button "Finish the teaching") deletes record, copied history, chats and trail, also out of the daily copies, and switches recording off; lessons stay. Only the operator presses it. Until then nothing is deleted early (90 days). After any reading delete your own copies of these files. `wiped()` stops the browser history from being copied in again.
 
 **Private windows never go online.** `check_query(private=True)` asks no online model; until 2026-12-24 the flag was sent and ignored. Any new check that can ask online must take the flag and have a test for it. `_plain_marks`: ordinary punctuation is no disguise. In an AI chat each message is judged alone (`askedIn`), and an answer by its newest turn only.
+
+**What stood on the screen.** `look()` in `record_page.js` keeps suggestions under a search box (`suggested`) and titles that passed while scrolling (`shown`); both count as seen in `ideas.py`. A site that changes its page without loading (YouTube) keeps the last video hidden in it: read only what belongs to the address.
 
 **Browser history.** `dhriti/browser_history.py` copies the history of every Brave/Chrome/Edge profile into `record.sqlite3` (table `history`, every 10 min, first copy 30 days back); `missed()` lists searches the recorder does not have. Look at that number before saying the recorder works.
 
