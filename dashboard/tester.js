@@ -132,7 +132,7 @@
     }
   }
 
-  const LOCKED_OFF = ["image_search_block", "block_list"], LOCKED_ON = ["mark_only"];
+  const LOCKED_OFF = ["image_search_block", "block_list"];
   function typingLock(id) {
     return new Promise(async (resolve) => {
       let ch;
@@ -143,7 +143,6 @@
         '<textarea class="lock-in" placeholder="Type the text above exactly (pasting is off)" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>' +
         '<p class="lock-msg" role="status" aria-live="polite"></p>' +
         '<div class="lock-row"><button class="lock-cancel">Cancel</button><button class="lock-ok">Unlock and turn off</button></div></div>';
-      if (LOCKED_ON.includes(id)) ov.querySelector(".lock-ok").textContent = "Mark instead of block";
       const words = ch.text.split(" ");
       const src = ov.querySelector(".lock-src"), msg = ov.querySelector(".lock-msg");
       const ta = ov.querySelector(".lock-in");
@@ -200,13 +199,6 @@
   async function changeLevel(id, level) {
     const prev = STATE.settings.features[id];
     if (prev === level) return;
-    if (LOCKED_ON.includes(id) && level === "on") {
-      const ans = await typingLock(id);
-      if (!ans) return;
-      try { STATE = await api("/api/tester/feature", { id, level, ...ans }); renderAll(); nudgeExtension(); toast(`${featureName(id)}: ${prev} → ${level}`); }
-      catch (e) { toast("Not changed: this text expired (15 minutes) or Dhriti restarted. Open the switch again for a new one."); }
-      return;
-    }
     if (LOCKED_OFF.includes(id)) {
       if (level === "on" && !confirm(`Heads-up: once on, turning "${featureName(id)}" back off needs about 250 characters of random words typed exactly, on this page only. Pause does not stop it. Turn it on?`)) return;
       if (prev === "on" && level !== "on") {

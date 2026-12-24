@@ -83,6 +83,22 @@
     const says = /\b(send|submit|search|post|reply|comment|ask|publish|go|save|add|tweet|share|continue|next|done)\b/i.test(label.replace(/[-_]/g, " "));
     for (const [b, t] of draft) if (b.isConnected && t) maybe(b, "button", says && b.tagName === "INPUT" && !(b.form && b.form !== hit.closest("form")));
   }, true);
+  // What was clicked: a link with its words and where it leads, or a button's name.
+  let lastClick = "";
+  const clicked = (e) => {
+    if (!e.isTrusted || !on.yes || e.button === 2) return;
+    const path = e.composedPath(), hit = path.find((n) => n.matches && n.matches("a[href],area[href]")) || path.find((n) => n.matches && n.matches('button,[role="button"],[role="link"],[role="tab"],[role="option"],[role="menuitem"],[type="submit"],summary'));
+    if (!hit || /^dhriti-/.test(hit.id || "")) return;
+    const pic = hit.querySelector && hit.querySelector("img[alt]"), url = /^https?:/.test(hit.href || "") ? hit.href : "";
+    const label = clean(hit.innerText || hit.getAttribute("aria-label") || hit.title || (pic && pic.alt) || hit.value || "").replace(/\s+/g, " ").slice(0, 300);
+    const key = label + url + Math.floor(Date.now() / 700);
+    if ((!label && !url) || key === lastClick) return;
+    lastClick = key;
+    post({ move: true, at: Date.now() / 1000, label, url });
+  };
+  addEventListener("click", clicked, true);
+  addEventListener("auxclick", clicked, true);          // the middle button opens a new tab
+
   addEventListener("pagehide", () => { for (const w of [...waiting]) sent(w); });
 
   // What came back under a long text (an AI's answer, a reply): all of it, once it stops growing.

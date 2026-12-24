@@ -11,6 +11,8 @@ scripts/read_record.py prints it for a review.
 - Table "typed" is the raw log (asked for on 2026-12-24: "every time i type something anywhere and send"): any box on any
   site, nothing judged, merged or skipped (extension/record_typed.js). It is what the readings are checked against,
   so nothing in Dhriti may write to it but typed(). Password, card and code boxes, sign-in, bank and payment pages are never read.
+- Table "moves" is the way between pages, just as raw: what was clicked, how a page was opened, from where, tab switches,
+  leaving the browser. Of mail and message sites the address's site only, no titles or link texts.
 - The items: only search boxes, AI chats and what a page shows, and only the name of
   mail, bank, payment, message and sign-in pages. Key-like strings and card numbers are cut out.
 - A Google AI chat is one item per message (seen(turns=...)): its address keeps the first question only.
@@ -95,7 +97,11 @@ class Record:
                           " page TEXT, secs REAL, hidden INTEGER, entry TEXT, verdict TEXT, said TEXT)")
                 c.execute("CREATE TABLE IF NOT EXISTS step (item TEXT, at REAL, what TEXT, by TEXT, said TEXT, saw TEXT, score REAL)")
                 c.execute("CREATE TABLE IF NOT EXISTS typed (id TEXT PRIMARY KEY, at REAL, private INTEGER, browser TEXT, place TEXT, how TEXT, text TEXT, url TEXT, title TEXT, after TEXT)")
-                c.execute("CREATE TABLE IF NOT EXISTS history (id TEXT PRIMARY KEY, at REAL, who TEXT, term TEXT, title TEXT, url TEXT)")
+                c.execute("CREATE TABLE IF NOT EXISTS moves (id TEXT PRIMARY KEY, at REAL, private INTEGER, browser TEXT, tab TEXT, how TEXT, label TEXT, came TEXT, url TEXT, title TEXT)")
+                c.execute("CREATE INDEX IF NOT EXISTS moves_at ON moves (at)")
+                if (old := [x[1] for x in c.execute("PRAGMA table_info(history)")]) and "how" not in old:
+                    c.execute("DROP TABLE history")         # the first version, a copy: read again from the browsers with how and from where
+                c.execute("CREATE TABLE IF NOT EXISTS history (id TEXT PRIMARY KEY, at REAL, who TEXT, term TEXT, title TEXT, url TEXT, how TEXT, came TEXT)")
                 c.execute("CREATE INDEX IF NOT EXISTS history_at ON history (at)")
                 c.execute("CREATE INDEX IF NOT EXISTS typed_at ON typed (at)")
                 c.execute("CREATE INDEX IF NOT EXISTS item_at ON item (at)")
@@ -109,6 +115,7 @@ class Record:
                     c.execute("DELETE FROM item WHERE at<?", (old,))
                     c.execute("DELETE FROM typed WHERE at<?", (old,))
                     c.execute("DELETE FROM history WHERE at<?", (old,))
+                    c.execute("DELETE FROM moves WHERE at<?", (old,))
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
                 c.commit()
                 return rows
@@ -243,6 +250,30 @@ class Record:
             self.run("UPDATE typed SET after=? WHERE id=?", (cut(d["after"], ANSWER), iid))
         return True
 
+    def move(self, d: dict, private: bool) -> bool:
+        """One step: a click, a page that opened, another tab. Later the same id with the page's title."""
+        iid = re.sub(r"[^\w-]", "", str(d.get("id", "")))[:40]
+        site = lambda u: (urlsplit(u).hostname or "").replace("www.", "", 1)
+        url, came = address(d.get("url", "")), address(d.get("came", ""))
+        if not iid or MONEY.search(site(url)):
+            return False
+        if came and MONEY.search(site(came)):
+            came = ""
+        own = lambda u: bool(PERSONAL.search(site(u)))
+        title = "" if own(url) else cut(d.get("title"), 300)
+        if d.get("how"):
+            at = min(self.now(), max(self.now() - KEEP_DAYS * 86400, float(d.get("at") or self.now())))
+            label = "" if own(came if d["how"] == "clicked" else url) else cut(d.get("label"), 300)
+            self.run("INSERT OR IGNORE INTO moves VALUES (?,?,?,?,?,?,?,?,?,?)", (iid, at, int(private), str(d.get("browser", ""))[:20], str(d.get("tab", ""))[:20], str(d["how"])[:40], label, came, url, title))
+        elif title:
+            self.run("UPDATE moves SET title=? WHERE id=?", (title, iid))
+        return True
+
+    def moves_on(self, day: str = "") -> List[dict]:
+        d = _dt.date.fromisoformat(day) if day else _dt.date.fromtimestamp(self.now())
+        a, b = (_dt.datetime.combine(d + _dt.timedelta(days=n), _dt.time()).timestamp() for n in (0, 1))
+        return self.run("SELECT * FROM moves WHERE at>=? AND at<? ORDER BY at", (a, b))
+
     def typed_on(self, day: str = "") -> List[dict]:
         d = _dt.date.fromisoformat(day) if day else _dt.date.fromtimestamp(self.now())
         a, b = (_dt.datetime.combine(d + _dt.timedelta(days=n), _dt.time()).timestamp() for n in (0, 1))
@@ -296,7 +327,7 @@ class Record:
         return [{**r, "steps": steps.get(r["id"], [])} for r in rows]
 
     def days(self) -> List[str]:
-        return sorted({_dt.date.fromtimestamp(r["at"]).isoformat() for r in self.run("SELECT at FROM item UNION SELECT at FROM typed")})
+        return sorted({_dt.date.fromtimestamp(r["at"]).isoformat() for r in self.run("SELECT at FROM item UNION SELECT at FROM typed UNION SELECT at FROM moves")})
 
     def say(self, iid: str, verdict: str, said: str = "") -> None:
         if verdict not in ("right", "wrong", ""):
@@ -310,8 +341,9 @@ class Record:
         n = self.run(f"SELECT COUNT(*) AS n FROM item WHERE {where}", args)[0]["n"]
         self.run(f"DELETE FROM step WHERE item IN (SELECT id FROM item WHERE {where})", args)
         self.run(f"DELETE FROM item WHERE {where}", args)
-        n += self.run(f"SELECT COUNT(*) AS n FROM typed WHERE {where}", args)[0]["n"]
-        self.run(f"DELETE FROM typed WHERE {where}", args)
+        for t in ("typed", "moves"):
+            n += self.run(f"SELECT COUNT(*) AS n FROM {t} WHERE {where}", args)[0]["n"]
+            self.run(f"DELETE FROM {t} WHERE {where}", args)
         if all_:
             self.run("DELETE FROM history")
         return n

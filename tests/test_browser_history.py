@@ -1,4 +1,5 @@
 """The browsers' history as a second source, and the testing mode that marks instead of blocking."""
+import json
 import re
 import sqlite3
 import unittest
@@ -7,7 +8,7 @@ from pathlib import Path
 from test_plumbing import DhritiTestCase
 
 from dhriti import tester
-from dhriti.browser_history import EPOCH, collect, missed
+from dhriti.browser_history import EPOCH, collect, missed, opened
 from dhriti.record import KEEP_DAYS, Record, blocked, marked
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,7 +26,7 @@ class TestHistory(DhritiTestCase):
         f = self.base / folder / "History"
         f.parent.mkdir(parents=True, exist_ok=True)
         c = sqlite3.connect(f)
-        c.executescript("CREATE TABLE IF NOT EXISTS urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT); CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY, url INTEGER, visit_time INTEGER);"
+        c.executescript("CREATE TABLE IF NOT EXISTS urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT); CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY, url INTEGER, visit_time INTEGER, from_visit INTEGER DEFAULT 0, transition INTEGER DEFAULT 0);"
                         "CREATE TABLE IF NOT EXISTS keyword_search_terms (url_id INTEGER, term TEXT);")
         u = c.execute("INSERT INTO urls (url, title) VALUES (?,?)", (url, title)).lastrowid
         c.execute("INSERT INTO visits (url, visit_time) VALUES (?,?)", (u, int((self.t - ago + EPOCH) * 1e6)))
@@ -44,6 +45,15 @@ class TestHistory(DhritiTestCase):
         self.assertEqual([(x["who"], x["term"], x["title"]) for x in rows], [("Brave, Default", "why is rice sticky", "rice"), ("Chrome, Profile 1", "", "News")])
         self.assertNotIn("abc", rows[0]["url"])
         self.r.forget(all_=True); self.assertEqual(self.r.history_on(), [])
+
+    def test_how_a_page_was_opened(self):
+        self.assertEqual([opened(x) for x in (0x30000000, 0x32000001, 0x01000000, -2147483648, 0x30000005, 0x30000007)], ["link", "address bar", "back or forward", "redirect", "search in the address bar", "form"])
+
+    def test_a_copy_of_the_first_version_is_read_again(self):
+        c = sqlite3.connect(self.r.path); c.execute("CREATE TABLE history (id TEXT PRIMARY KEY, at REAL, who TEXT, term TEXT, title TEXT, url TEXT)"); c.commit(); c.close()
+        self.visit("Google/Chrome/User Data/Default", 60, "https://a.example/", "A")
+        collect(self.r, self.base)
+        self.assertEqual([x["how"] for x in self.r.history_on()], ["link"])
 
     def test_a_broken_file_is_named_and_the_others_are_read(self):
         self.visit("Google/Chrome/User Data/Default", 60, "https://a.example/", "A")
@@ -67,18 +77,18 @@ class TestMark(DhritiTestCase):
         x, = r.day()
         self.assertEqual((x["text"], blocked(x), marked(x), len(x["steps"])), ("zz", False, True, 1))
 
-    def test_only_the_typed_text_switches_it_on(self):
-        self.assertEqual(tester.LOCKED_ON, {"mark_only"})
-        self.assertEqual({f["id"]: f["default"] for f in tester.FEATURES}["mark_only"], "off")
-        bridge, bg = ((ROOT / p).read_text(encoding="utf-8") for p in ("dhriti/bridge.py", "extension/background.js"))
-        self.assertIn('fid in LOCKED_ON and lvl == "on" and cur != "on" and not check_challenge(', bridge)
-        self.assertIn('msg.id === "mark_only" ? msg.level === "on"', bg)
+    def test_one_switch_no_lock_and_nothing_interrupts(self):
+        """The operator asked three times for free testing: no typed text in front of it, and no feature may still act."""
+        self.assertNotIn("mark_only", tester.LOCKED_OFF)
+        texts = [(ROOT / p).read_text(encoding="utf-8") for p in ("extension/background.js", "extension/features.js")]
+        lists = [{n: json.loads(re.search(rf"const {n} = (\[[^\]]+\])", s)[1]) for n in ("MARKED", "SEEN", "CALM")} for s in texts]
+        self.assertEqual(lists[0], lists[1])
+        acting = {f["id"] for f in tester.FEATURES if "watch" in f["levels"]} - {"block_list", "guidance"}       # the list is lifted by stops()
+        self.assertEqual({x for n in lists[0].values() for x in n}, acting)
 
     def test_no_rule_of_the_browser_blocks_while_marking(self):
         bg = (ROOT / "extension/background.js").read_text(encoding="utf-8")
         self.assertIn('lvl === "on" && !t.mark', bg); self.assertIn('const on = stops(t, "block_list")', bg); self.assertIn('levelOf(t, "page_check") === "on" && !t.mark', bg)
-        same = r'\["adult_intent", "page_check"\]'
-        self.assertTrue(re.search(same, bg) and re.search(same, (ROOT / "extension/features.js").read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

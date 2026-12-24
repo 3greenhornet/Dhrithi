@@ -52,6 +52,10 @@
   // Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).
   const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "screen_time", "pack_curious", "goal_return"];
 
+  const MARKED = ["adult_intent", "page_check"];
+  const SEEN = ["site_blocking", "image_blur", "incognito_close", "close_blocked_tabs", "adult_query_filter"];
+  const CALM = ["images_exile", "surface_suppression", "search_escape", "youtube_rabbit_hole", "focus_search", "chat_guard"];
+
   let snapshot = null;
   const listeners = new Set();
   const watchedOnce = new Set();
@@ -115,8 +119,11 @@
     /** Effective level of one feature for this page right now. */
     async level(id) {
       const s = snapshot || await load();
-      if (s.features.mark_only === "on" && ["adult_intent", "page_check"].includes(id)) return s.features[id] === "off" ? "off" : "on";      // testing mode: checked also while paused
+      const mark = s.features.mark_only === "on" && s.features[id] !== "off";       // testing mode: same lists in background.js
+      if (mark && MARKED.includes(id)) return "on";
+      if (mark && SEEN.includes(id)) return "watch";
       if (s.paused && !THROUGH_PAUSE.includes(id)) return "off";
+      if (mark && CALM.includes(id)) return "watch";
       return s.features[id] || DEFAULTS[id] || "off";
     },
 

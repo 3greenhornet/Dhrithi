@@ -45,7 +45,10 @@ const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "p
 const NEVER_BLOCK_FALLBACK = ["chatgpt.com", "chat.openai.com", "claude.ai",
   "gemini.google.com", "chat.deepseek.com", "127.0.0.1", "localhost"];
 
-const MARKED = ["adult_intent", "page_check"];        // the checks that can end at the wall; same list in features.js
+// Testing mode (mark_only): nothing stops, hides, closes or covers anything. Same three lists in features.js.
+const MARKED = ["adult_intent", "page_check"];        // run as usual, wallTab() marks
+const SEEN = ["site_blocking", "image_blur", "incognito_close", "close_blocked_tabs", "adult_query_filter"];      // watch only, also while paused
+const CALM = ["images_exile", "surface_suppression", "search_escape", "youtube_rabbit_hole", "focus_search", "chat_guard"];     // watch only, off while paused
 async function getTester() {
   const stored = await chrome.storage.local.get([TESTER_KEY, "dhriti_paused"]);
   const t = stored[TESTER_KEY] || {};
@@ -61,8 +64,9 @@ async function getTester() {
 }
 
 function levelOf(t, id) {
-  if (t.mark && MARKED.includes(id)) return t.features[id] === "off" ? "off" : "on";
+  if (t.mark && (MARKED.includes(id) || SEEN.includes(id))) return t.features[id] === "off" ? "off" : MARKED.includes(id) ? "on" : "watch";
   if ((t.resting || t.paused) && !THROUGH_PAUSE.includes(id)) return "off";
+  if (t.mark && CALM.includes(id) && t.features[id] !== "off") return "watch";
   return t.features[id] || TESTER_DEFAULTS[id] || "off";
 }
 
@@ -411,6 +415,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg && msg.type === "RECORD_TYPED" && sender.tab) {       // the raw log: never dropped, it waits here until the daemon has it
+    if (msg.body && msg.body.move) {
+      if (/^https?:/.test(sender.tab.url || "")) step(sender.tab.id, () => ({ how: "clicked", at: msg.body.at, label: msg.body.label, url: msg.body.url || "", came: sender.tab.url }));
+      sendResponse({ ok: true });
+      return false;
+    }
     keepTyped({ ...(msg.body || {}), ...(msg.body && msg.body.text && !/^https?:/.test(msg.body.url || "") ? { url: sender.tab.url || "" } : {}), private: !!sender.tab.incognito, browser: BROWSER }).then(() => sendResponse({ ok: true }));
     return true;
   }
@@ -479,6 +488,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
       let h = "";
       try { h = new URL(msg.url).hostname.replace(/^www\./, ""); } catch (_) {}
+      if ((await getTester()).mark) { markTab(sender.tab.id, h, `image check · ${msg.count} explicit images on this page`, { o: msg.url }); return sendResponse({ ok: true }); }
       if (msg.level !== "on") { queueWatch("image_blur", `would wall ${h} (${msg.count} explicit images)`, h); return sendResponse({ ok: true }); }
       const { dhriti_ok_sites: fine = [] } = await chrome.storage.local.get("dhriti_ok_sites");   // opened from the wall before
       if (h && !GENERAL_SITES.test(h) && !hostIn(h, fine)) { await rememberBadSite(h); wallTab(sender.tab.id, h, `image check · ${msg.count} explicit images on this page`, { f: "image_blur", src: "model", o: msg.url }); }
@@ -541,7 +551,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     pageCheck(sender.tab, msg).then(async (r) => sendResponse({ ...r, mark: (await getTester()).mark }), () => sendResponse({ ok: false }));
     return true;
   }
-  if (msg && msg.type === "TESTER_SET" && (msg.id === "mark_only" ? msg.level === "on" : (msg.id === "image_search_block" || msg.id === "block_list") && msg.level !== "on")) {
+  if (msg && msg.type === "TESTER_SET" && (msg.id === "image_search_block" || msg.id === "block_list") && msg.level !== "on") {
     sendResponse({ ok: false, error: "locked: turn it off on the tester page (typing challenge)" });
     return false;
   }
@@ -912,6 +922,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
   let host = "";
   try { host = new URL(changeInfo.url).hostname; } catch (_) { return; }
   if (!hostIn(host, candidates)) return;
+  if (t.mark) return markTab(tabId, host.replace(/^www\./, ""), "today's plan · this site is on its list", { o: changeInfo.url });
   queueWatch("site_blocking", "would block " + host.replace(/^www\./, ""), changeInfo.url);
   showWatchToast(tabId, "site blocking would send " + host.replace(/^www\./, "") + " to the wall");
 });
@@ -1213,6 +1224,8 @@ chrome.webNavigation.onCompleted.addListener(async (d) => {
   if (lockedOn(t, "image_search_block") && IMG_PATTERNS.some((re) => new RegExp(re, "i").test(d.url))) return markTab(d.tabId, host, IMAGE_WHY, { o: d.url });
   if (lockedOn(t, "block_list") && hostIn(host, sinks)) return markTab(d.tabId, host, SINK_WHY, { o: d.url });
   if (lockedOn(t, "block_list") && hostIn(host, list)) return markTab(d.tabId, "list", LIST_WHY, { o: d.url });
+  const timed = await timedGet(), ask = timed.sites.find((s) => inSite(d.url, s.site));
+  if (ask && !timed.off.includes(ask.site) && !ask.waiting) return markTab(d.tabId, host, "timed site · the question for the minutes", { o: d.url });
   if (levelOf(t, "page_check") === "on" && hostIn(host, bad)) return markTab(d.tabId, host, "remembered site · an earlier page check found it explicit", { o: d.url });
 });
 
@@ -1347,6 +1360,73 @@ async function sendTyped() {
 }
 const keepTyped = async (entry) => { if (entry) await typedStore((q) => [...q, { ...entry, no: crypto.randomUUID() }]); sendTyped(); };
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") keepTyped(null); });
+// The way between pages (record.py, table "moves"): how each page was opened and from where. Nothing is judged here.
+const HOW_OPENED = { link: "link", typed: "address bar", generated: "search in the address bar", auto_bookmark: "bookmark", form_submit: "form", reload: "reload", start_page: "start page", keyword: "search in the address bar" };
+let moveLock = Promise.resolve();
+async function recording(priv) {
+  const t = await getTester();
+  return levelOf(t, "full_record") === "on" && (!priv || levelOf(t, "record_private") === "on");
+}
+const moveId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+function step(tabId, make) {      // one after the other: each needs to know where the tab stood before
+  const at = Date.now() / 1000;
+  moveLock = moveLock.then(async () => {
+    const tab = tabId === null ? null : await chrome.tabs.get(tabId).catch(() => null), priv = tab ? !!tab.incognito : chrome.extension.inIncognitoContext;
+    if (!await recording(priv)) return;
+    const { dhriti_where: where = {} } = await chrome.storage.session.get("dhriti_where");
+    const e = make(where, tab);
+    if (!e) return;
+    await chrome.storage.session.set({ dhriti_where: Object.fromEntries(Object.entries(where).slice(-300)) });
+    await keepTyped({ move: true, id: moveId(), at, tab: tabId === null ? "" : String(tabId), ...e, private: priv, browser: BROWSER });
+  }).catch(() => {});
+  return moveLock;
+}
+function opened(d, inPage) {
+  if (d.frameId !== 0) return;
+  const wall = d.url.startsWith(chrome.runtime.getURL("blocked.html")), g = goingTo.get(d.tabId);
+  if (!wall && !/^https?:/.test(d.url)) return;
+  const url = wall ? new URL(d.url).searchParams.get("o") || (g || {}).url || "" : d.url, q = d.transitionQualifiers || [];
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url)) return;
+  step(d.tabId, (where) => {
+    const was = where[d.tabId] || {}, id = moveId();
+    if (inPage && (was.url || "").replace(/#.*$/, "") === url.replace(/#.*$/, "")) return null;       // only a mark inside the page changed
+    where[d.tabId] = { url, id };
+    const how = wall ? "stopped by Dhriti" : q.includes("forward_back") ? "back or forward" : was.opener ? "new tab from a link" : q.includes("client_redirect") || q.includes("server_redirect") && d.transitionType === "link" ? "redirect" : inPage ? "inside the site" : HOW_OPENED[d.transitionType] || d.transitionType || "";
+    return { id, how, url, came: was.url || was.opener || "" };
+  });
+}
+chrome.webNavigation.onCommitted.addListener((d) => opened(d, false));
+chrome.webNavigation.onHistoryStateUpdated.addListener((d) => opened(d, true));
+chrome.webNavigation.onCreatedNavigationTarget.addListener((d) => {
+  moveLock = moveLock.then(async () => {
+    const from = await chrome.tabs.get(d.sourceTabId).catch(() => null), { dhriti_where: where = {} } = await chrome.storage.session.get("dhriti_where");
+    if (from && !(where[d.tabId] || {}).url) { where[d.tabId] = { opener: from.url || "" }; await chrome.storage.session.set({ dhriti_where: where }); }
+  }).catch(() => {});
+});
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {       // the title comes later than the page
+  if (!info.title || !/^https?:/.test(tab.url || "")) return;
+  moveLock = moveLock.then(async () => {
+    const { dhriti_where: where = {} } = await chrome.storage.session.get("dhriti_where"), w = where[tabId];
+    if (w && w.id && w.url === tab.url && w.title !== info.title && (w.n = (w.n || 0) + 1) < 6) {
+      w.title = info.title; await chrome.storage.session.set({ dhriti_where: where });
+      await keepTyped({ move: true, id: w.id, url: w.url, title: info.title, private: !!tab.incognito, browser: BROWSER });
+    }
+  }).catch(() => {});
+});
+chrome.tabs.onActivated.addListener((d) => step(d.tabId, (where, tab) => (tab && /^https?:/.test(tab.url || "") && (where[d.tabId] || {}).url ? { how: "switched to this tab", url: tab.url, title: tab.title || "" } : null)));
+chrome.tabs.onRemoved.addListener((tabId) => step(null, (where) => { const w = where[tabId]; delete where[tabId]; return w && w.url ? { how: "closed the tab", url: w.url, title: w.title || "", tab: String(tabId) } : null; }));
+let awayTimer = 0, away = false;
+chrome.windows.onFocusChanged.addListener((id) => {       // a moment without a window in front happens on every switch
+  clearTimeout(awayTimer);
+  awayTimer = setTimeout(async () => {
+    const out = id === chrome.windows.WINDOW_ID_NONE;
+    if (out === away) return;
+    const [tab] = out ? [] : await chrome.tabs.query({ active: true, windowId: id });
+    if (!out && !tab) return;
+    away = out;
+    step(out ? null : tab.id, () => ({ how: out ? "left the browser" : "came back to the browser", url: tab && /^https?:/.test(tab.url || "") ? tab.url : "", title: (tab && tab.title) || "" }));
+  }, 700);
+});
 async function focusPost(path, body) {
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
   let r;
@@ -1714,7 +1794,7 @@ async function applyTimedNow(fresh) {
   if (fresh && fresh.sites) t.sites = fresh.sites;
   t.log = t.log.filter((o) => o.until > Date.now() - 2 * 86400000);
   await timedSet(t);
-  const paused = await effectivePaused();
+  const paused = await effectivePaused() || (await getTester()).mark;
   const asking = paused ? [] : t.sites.filter((s) => !s.waiting && !t.off.includes(s.site) && !timedOpenNow(t, s.site));
   const add = asking.slice(0, TIMED_RULE_MAX).map((s, i) => ({ id: TIMED_RULE_BASE + i, priority: 3,
     action: { type: "redirect", redirect: { regexSubstitution: TIMED_GATE + String.raw`?u=\0` } },
@@ -1738,7 +1818,7 @@ async function applyTimedNow(fresh) {
   }
 }
 async function timedView(hereUrl) {
-  const t = await timedGet(), paused = await effectivePaused(), now = Date.now(), day = new Date().setHours(0, 0, 0, 0);
+  const t = await timedGet(), paused = await effectivePaused() || (await getTester()).mark, now = Date.now(), day = new Date().setHours(0, 0, 0, 0);
   const sites = t.sites.map((s) => {
     const today = t.log.filter((o) => o.site === s.site && Math.min(o.until, now) > day);
     const o = timedOpenNow(t, s.site), off = t.off.includes(s.site);

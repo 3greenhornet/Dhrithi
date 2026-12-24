@@ -26,8 +26,16 @@ from .record import KEEP_DAYS, MONEY, Record, address, cut
 FOLDERS = {"Brave": "BraveSoftware/Brave-Browser/User Data", "Chrome": "Google/Chrome/User Data", "Edge": "Microsoft/Edge/User Data"}
 EPOCH = 11644473600         # the browsers count from 1601
 EVERY = 600
-SQL = ("SELECT v.id, v.visit_time/1000000.0-?, u.url, u.title, COALESCE((SELECT k.term FROM keyword_search_terms k WHERE k.url_id=u.id LIMIT 1),'') "
+SQL = ("SELECT v.id, v.visit_time/1000000.0-?, u.url, u.title, COALESCE((SELECT k.term FROM keyword_search_terms k WHERE k.url_id=u.id LIMIT 1),''), "
+       "v.transition, COALESCE((SELECT f.url FROM visits p JOIN urls f ON f.id=p.url WHERE p.id=v.from_visit),'') "
        "FROM visits v JOIN urls u ON u.id=v.url WHERE v.visit_time>? ORDER BY v.visit_time")
+HOW = {0: "link", 1: "address bar", 2: "bookmark", 5: "search in the address bar", 6: "start page", 7: "form", 8: "reload"}
+
+
+def opened(transition: int) -> str:
+    """How a page was opened, from the browser's own number for it."""
+    t = int(transition or 0) & 0xFFFFFFFF
+    return "back or forward" if t & 0x01000000 else "redirect" if t & 0xC0000000 and t & 0xFF == 0 and not t & 0x10000000 else HOW.get(t & 0xFF, "other")
 
 
 def files(base=None) -> List[tuple]:
@@ -55,11 +63,11 @@ def collect(rec: Record, base=None) -> dict:
                 failed.append(who)          # caught in the middle of a write: the next round has it
                 continue
         add = []
-        for vid, at, url, title, term in rows:
+        for vid, at, url, title, term, how, came in rows:
             host = urlsplit(url).hostname or "" if url.startswith("http") else ""
             if host and host not in ("127.0.0.1", "localhost") and not MONEY.search(host):
-                add.append((f"{who}/{vid}/{int(at)}", at, who, cut(term, 6000), cut(title, 300), address(url)))
-        new += rec.many("INSERT OR IGNORE INTO history VALUES (?,?,?,?,?,?)", add)
+                add.append((f"{who}/{vid}/{int(at)}", at, who, cut(term, 6000), cut(title, 300), address(url), opened(how), "" if MONEY.search(urlsplit(came).hostname or "") else address(came)))
+        new += rec.many("INSERT OR IGNORE INTO history VALUES (?,?,?,?,?,?,?,?)", add)
     return {"new": new, "failed": failed}
 
 

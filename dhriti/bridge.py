@@ -576,6 +576,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
         return [{**x, "hidden": True, "size": len(x["text"]), "text": "", "title": "", "url": "", "after": "", "place": ""} if bad(x) else
                 {**x, "after": "" if x["after"] and svc.listed(x["after"])["verdict"] == "block" else x["after"], "kept": len(x["after"])} for x in rows]
 
+    def _move_rows(self, rows):
+        """The steps for the page; one that carries a listed word shows only that it was there."""
+        from .intent import IntentService
+        svc, known = IntentService(self._main_db(), None, home=self.home or Path.home() / ".dhriti"), {}
+        def bad(*texts):
+            t = " ".join(texts)
+            if t not in known:
+                known[t] = svc.listed(t)["verdict"] == "block"
+            return known[t]
+        words = lambda u: " ".join(re.findall(r"[^\W_]+", u.split("//", 1)[-1]))
+        return [{**x, "hidden": True, "label": "", "came": "", "url": "", "title": ""} if bad(x["label"], x["title"], words(x["url"]), words(x["came"])) else x for x in rows]
+
     def _record_route(self, path, p):
         """The page /record and the pages the extension reports."""
         import datetime as _dt
@@ -590,7 +602,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "id": rec.seen(p, bool(p.get("private")), lambda t, h: svc.listed(t)["verdict"] == "block" or svc.listed("", h)["verdict"] == "block") if rec else ""})
             if path == "/api/record/typed":
                 rec = self._record(home, lv, bool(p.get("private")))
-                return self._send(200, {"ok": True, "kept": bool(rec and rec.typed(p, bool(p.get("private"))))})
+                return self._send(200, {"ok": True, "kept": bool(rec and (rec.move if p.get("move") else rec.typed)(p, bool(p.get("private"))))})
             if path == "/api/record/say":
                 r.say(str(p.get("id", ""))[:20], str(p.get("verdict", "")), str(p.get("said", "")))
             elif path == "/api/record/forget":
@@ -601,7 +613,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             day = str(p.get("day") or "") or today
             from .browser_history import missed
             rows = [x if not x["hidden"] else {**x, "blocked": blocked(x), "marked": marked(x), "text": "", "answer": "", "title": "", "url": "", "page": "", "place": "", "steps": [s for s in x["steps"] if s["what"] == "block"]} for x in r.day(day)]
-            return self._send(200, {"ok": True, "day": day, "days": sorted({*days, today}), "items": rows, "typed": self._typed_rows(r.typed_on(day)), "history": len(r.history_on(day)), "missed": len(missed(r, day)), "score": r.score(), "on": lv.get("full_record", "on") == "on", "private": lv.get("record_private", "on") == "on"})
+            return self._send(200, {"ok": True, "day": day, "days": sorted({*days, today}), "items": rows, "typed": self._typed_rows(r.typed_on(day)), "moves": self._move_rows(r.moves_on(day)), "history": len(r.history_on(day)), "missed": len(missed(r, day)), "score": r.score(), "on": lv.get("full_record", "on") == "on", "private": lv.get("record_private", "on") == "on"})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
@@ -1059,17 +1071,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
         source = str(payload.get("source") or "unknown")[:20]
         try:
             if path == "/api/tester/challenge":
-                from .tester import new_challenge, LOCKED_OFF, LOCKED_ON
+                from .tester import new_challenge, LOCKED_OFF
                 fid = payload.get("id", "")
-                self._send(200, new_challenge(fid) if fid in LOCKED_OFF | LOCKED_ON else {"ok": False, "error": "no lock on this switch"})
+                self._send(200, new_challenge(fid) if fid in LOCKED_OFF else {"ok": False, "error": "no lock on this switch"})
             elif path == "/api/tester/feature":
-                from .tester import LOCKED_OFF, LOCKED_ON, check_challenge
+                from .tester import LOCKED_OFF, check_challenge
                 fid, lvl = payload.get("id", ""), payload.get("level", "")
                 cur = store.load()["features"].get(fid)
-                # the testing mode lifts the locked blocks, so switching it on is what needs the typed text
-                if fid in LOCKED_ON and lvl == "on" and cur != "on" and not check_challenge(payload.get("challenge_id"), fid, payload.get("typed")):
-                    self._send(403, {"ok": False, "error": "locked: switching this on needs the typing challenge on the tester page"})
-                elif fid in LOCKED_OFF and lvl != "on" and cur == "on" and not check_challenge(payload.get("challenge_id"), fid, payload.get("typed")):
+                if fid in LOCKED_OFF and lvl != "on" and cur == "on" and not check_challenge(payload.get("challenge_id"), fid, payload.get("typed")):
                     self._send(403, {"ok": False, "error": "locked: turning this off needs the typing challenge on the tester page"})
                 else:
                     self._send(200, store.set_level(fid, lvl, source))

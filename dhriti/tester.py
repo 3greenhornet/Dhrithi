@@ -337,7 +337,7 @@ FEATURES = [
         "id": "full_record",
         "name": "Full record for testing",
         "surface": "searches, AI chats, videos and pages, all sites",
-        "what": "Testing stage: keeps every text you type and send, in any box on any site, exactly as it is (never passwords, card numbers or codes, and nothing on sign-in, bank and payment pages), what an AI answers, and the title and first lines of pages that stand in front of you, "
+        "what": "Testing stage: keeps every text you type and send, in any box on any site, exactly as it is (never passwords, card numbers or codes, and nothing on sign-in, bank and payment pages), each link you click and how each page was opened, what an AI answers, and the title and first lines of pages that stand in front of you, "
                 "next to what Dhriti made of each. Stays on this laptop, is never sent to Groq from here, and goes by itself after 30 days. "
                 "Of the pages of mail, bank, payment, message and sign-in sites only the site's name is kept. Blocked words are kept but not shown on any page.",
         "levels": ["off", "on"],
@@ -350,7 +350,7 @@ FEATURES = [
         "surface": "every block of the browser part, private windows and pause included",
         "what": "Nothing goes to the wall. Where Dhriti would have blocked, the page opens with a frame and one line that says why, "
                 "with the buttons Right and Wrong, and the full record notes it. The checks also run while paused, or there would be nothing to compare. "
-                "It lifts your locked list and the image search block too, so switching it on needs the typed text. Promises and the day plan are not touched. "
+                "It lifts everything: your locked list, image search, the day plan, the question of timed sites, blurring, folding and closing. Only a promise you tied yourself still holds. "
                 "Sites that Windows itself refuses stay closed until the Windows part is updated.",
         "levels": ["off", "on"],
         "default": "off",
@@ -879,7 +879,6 @@ def launch_images_policy(action: str, level: str = "Images") -> dict:
 
 # ---- Typing lock: turning these OFF needs ~250 random words typed exactly, on the tester page only.
 LOCKED_OFF = {"image_search_block", "block_list"}
-LOCKED_ON = {"mark_only"}         # lifts both of them, so it is switched on by the same typed text
 _WORDS = ("beer safety definition language priority article perspective buyer network error director "
           "bonus software meaning attention expression quality location estate weather city breath issue "
           "ratio championship personality reception experience matter reality variation market poet bird "

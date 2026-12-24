@@ -14,9 +14,9 @@
   const took = (s) => (s >= 60 ? `${Math.round(s / 60)} min in front` : s >= 1 ? `${Math.round(s)} s in front` : "");
   const WHAT = { subject: "Subject", kind: "Doing or knowing", "led here": "What led here", goal: "Goal", sentence: "In a sentence", block: "Block check" };
   const WHO = { laptop: "this laptop", groq: "Groq", browser: "the browser saw the click", list: "your block list", you: "you" };
-  const KIND = { raw: "Everything you typed", all: "What Dhriti read", said: "Searches and AI questions", page: "Pages and videos", private: "Private windows", wrong: "Marked wrong" };
+  const KIND = { raw: "Everything you typed", moves: "Where you went", all: "What Dhriti read", said: "Searches and AI questions", page: "Pages and videos", private: "Private windows", wrong: "Marked wrong" };
   const typed = (i) => /^(search|chat|site search)$/.test(i.surface);
-  const fits = { raw: () => false, all: () => true, said: typed, page: (i) => !typed(i), private: (i) => i.private, wrong: (i) => i.verdict === "wrong" };
+  const fits = { raw: () => false, moves: () => false, all: () => true, said: typed, page: (i) => !typed(i), private: (i) => i.private, wrong: (i) => i.verdict === "wrong" };
   let d = null, day = "", show = "raw", last = "";
   const open = new Set();
   async function load(quiet) {
@@ -35,12 +35,20 @@
     const t = d.items.filter(typed).length, s = d.score;
     $("sum").textContent = d.typed.length || d.items.length ? (d.typed.length ? `${d.typed.length} texts typed and sent, the last at ${time(d.typed[d.typed.length - 1].at)}. ` : "Nothing typed and sent yet. ") + `${t} searches and AI questions, ${d.items.length - t} pages and videos.` + (s.right + s.wrong ? ` You marked ${s.right} right and ${s.wrong} wrong so far.` : "") : d.on ? "Nothing recorded on this day." : "The record is switched off.";
     if (d.history) $("sum").textContent += ` The browsers' own history has ${d.history} visits on this day` + (d.missed ? `, with ${d.missed} searches the recorder missed.` : ", and no search the recorder missed.");
-    $("chips").replaceChildren(...Object.keys(KIND).map((x) => mk("button", { type: "button", className: "chip", aria: { pressed: String(show === x) }, textContent: `${KIND[x]} ${x === "raw" ? d.typed.length : d.items.filter(fits[x]).length}`, onclick: () => { show = x; draw(); } })));
+    $("chips").replaceChildren(...Object.keys(KIND).map((x) => mk("button", { type: "button", className: "chip", aria: { pressed: String(show === x) }, textContent: `${KIND[x]} ${x === "raw" ? d.typed.length : x === "moves" ? d.moves.length : d.items.filter(fits[x]).length}`, onclick: () => { show = x; draw(); } })));
     $("on").textContent = d.on ? "Stop recording" : "Start recording"; $("on").onclick = () => act("tester/feature", { id: "full_record", level: d.on ? "off" : "on" });
     $("priv").textContent = d.private ? "Stop recording private windows" : "Record private windows too"; $("priv").onclick = () => act("tester/feature", { id: "record_private", level: d.private ? "off" : "on" });
     $("wipep").onclick = () => confirm("Delete everything recorded from private windows, on every day? This cannot be undone.") && act("record/forget", { private: true });
     $("wipe").onclick = () => confirm("Delete the whole record, every day? This cannot be undone.") && act("record/forget", { all: true });
-    $("list").replaceChildren(...(show === "raw" ? d.typed.slice().reverse().map(raw) : []), ...d.items.filter(fits[show]).reverse().map(item));
+    $("list").replaceChildren(...(show === "raw" ? d.typed.slice().reverse().map(raw) : show === "moves" ? d.moves.slice(-400).reverse().map(moved) : []), ...d.items.filter(fits[show]).reverse().map(item));
+  }
+  const where = (u) => { try { const x = new URL(u); return x.hostname.replace(/^www\./, "") + (x.pathname.length > 1 ? decodeURIComponent(x.pathname).slice(0, 60) : ""); } catch (_) { return ""; } };
+  function moved(i) {
+    const src = mk("p", { className: "src" }, i.private ? mk("span", { className: "pv", textContent: "Private window. " }) : null, [i.browser, i.how].filter(Boolean).join(", "));
+    const h = mk("h2", { textContent: i.hidden ? "Saved. Words not shown here" : (i.how === "clicked" ? i.label : i.title) || where(i.url) || i.how });
+    const to = i.hidden ? "" : [i.url && (i.how === "clicked" ? "leads to " : "") + where(i.url), i.came && i.came !== i.url && (i.how === "clicked" ? "on " : "from ") + where(i.came)].filter(Boolean).join(", ");
+    return mk("article", { className: "it" }, mk("span", { className: "at", textContent: time(i.at) }), mk("div", { className: "you" }, src, h, to ? mk("p", { className: "src", textContent: to }) : null),
+      mk("div", { className: "fix" }, mk("button", { type: "button", className: "link", textContent: "Delete", onclick: () => act("record/forget", { id: i.id }) })));
   }
   const HOW = { Enter: "sent with Enter", button: "sent with a button", form: "sent with a form", address: "searched from the address bar or a link" };
   function raw(i) {

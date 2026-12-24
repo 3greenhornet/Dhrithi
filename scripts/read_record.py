@@ -17,8 +17,14 @@ a.add_argument("--day", default=""); a.add_argument("--home", default=os.environ
 o = a.parse_args()
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 one = lambda s, n: " ".join(str(s).split())[:n]
-print("WHAT WAS TYPED AND SENT, raw")
-for k, i in enumerate(Record(o.home).typed_on(o.day), 1):
+print("WHAT HAPPENED, raw: typed (T) and moved between pages")
+short = lambda u: u.split("//", 1)[-1].replace("www.", "", 1)[:110]
+k = 0
+for i in sorted(Record(o.home).typed_on(o.day) + Record(o.home).moves_on(o.day), key=lambda x: x["at"]):
+    if "label" in i:
+        print(f"   {datetime.datetime.fromtimestamp(i['at']):%H:%M:%S}{' PRIVATE' if i['private'] else ''} tab {i['tab'][-4:]} {i['how']}: {one(i['label'] or i['title'], 160)} -> {short(i['url'])}" + (f"  (from {short(i['came'])})" if i["came"] and i["came"] != i["url"] else ""))
+        continue
+    k += 1
     print(f"T{k}. {datetime.datetime.fromtimestamp(i['at']):%H:%M:%S}{' PRIVATE' if i['private'] else ''} [{i['browser']}, {i['place']}, {i['how']}] {one(i['text'], 3000)}")
     if i["after"]:
         print(f"     came back ({len(i['after'])} characters): {one(i['after'], 700)}")
@@ -29,7 +35,7 @@ for h in gaps:
 if o.history:
     print("\nTHE BROWSERS' HISTORY")
     for h in Record(o.home).history_on(o.day):
-        print(f"  {datetime.datetime.fromtimestamp(h['at']):%H:%M:%S} [{h['who']}] {'SEARCH ' + h['term'] if h['term'] else one(h['title'], 140) or h['url'][:140]}")
+        print(f"  {datetime.datetime.fromtimestamp(h['at']):%H:%M:%S} [{h['who']}] {'SEARCH ' + h['term'] if h['term'] else one(h['title'], 140) or h['url'][:140]}  ({h['how']}{', from ' + short(h['came']) if h['came'] else ''})")
 print("\nWHAT DHRITI KEPT")
 for k, i in enumerate(Record(o.home).day(o.day), 1):
     head = f"{k}. {datetime.datetime.fromtimestamp(i['at']):%H:%M}{' PRIVATE' if i['private'] else ''} [{i['surface']}, {i['place']}] {round(i['secs'])}s"

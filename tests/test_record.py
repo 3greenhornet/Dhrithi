@@ -149,6 +149,20 @@ class TestTyped(RecordCase):
         self.assertEqual((self.r.forget(private=True), self.r.forget("c"), self.r.typed_on()), (1, 1, []))
 
 
+class TestMoves(RecordCase):
+    def test_steps_with_their_title_and_what_is_left_out(self):
+        m = lambda i, how, url, came="", **k: self.r.move({"id": i, "at": self.t - 50 + int(i), "how": how, "url": url, "came": came, **k}, True)
+        m("1", "clicked", "https://b.example/boats", "https://a.example/", label="Old boats")
+        m("2", "link", "https://b.example/boats", "https://a.example/")
+        self.r.move({"id": "2", "url": "https://b.example/boats", "title": "Boats"}, True)
+        self.assertFalse(m("3", "link", "https://www.mybank.example/me"))
+        m("4", "clicked", "https://b.example/z", "https://mail.google.com/u/0", label="Letter from someone")
+        m("5", "left the browser", "")
+        self.assertEqual([(x["how"], x["label"], x["title"], x["came"]) for x in self.r.moves_on()],
+                         [("clicked", "Old boats", "", "https://a.example/"), ("link", "", "Boats", "https://a.example/"), ("clicked", "", "", "https://mail.google.com/"), ("left the browser", "", "", "")])
+        self.assertEqual((self.r.forget(private=True), self.r.moves_on()), (4, []))
+
+
 class TestReview(RecordCase):
     def test_first_look_is_blind_and_blocked_words_are_never_printed(self):
         i = self.r.item("steel balls weapon", "search", "Google search", True, entry="e1")
