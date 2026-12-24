@@ -56,6 +56,26 @@
     }
     return e;
   }
+  // what the line seems to be about: a guess with its steps, or the person's own words
+  function thought(l) {
+    const now = l.thought[0], old = l.thought.slice(1).filter((v) => v.seems && v.seems !== (now || {}).seems), box = mk("div", { className: "think" });
+    const small = (t) => mk("small", { textContent: t }), btn = (t, f) => mk("button", { type: "button", className: "link", textContent: t, onclick: f });
+    const say = async (words) => { try { await api("say", { line: l.id, words }); edit = ""; await load(); } catch (x) { fail(x); } };
+    if (edit === "say " + l.id) {
+      const inp = mk("input", { maxLength: 240, value: now && now.by === "you" ? now.seems : "", placeholder: "What was it about, in your words?", aria: { label: "What this line was about" } });
+      box.append(mk("form", { onsubmit: (ev) => { ev.preventDefault(); if (inp.value.trim()) say(inp.value.trim()); } }, inp, mk("button", { type: "submit", className: "chip", textContent: "Save" }), btn("Cancel", () => { edit = ""; draw(); })));
+      return box;
+    }
+    const own = btn(now && now.by === "you" ? "Change" : "Say it yourself", () => { edit = "say " + l.id; draw(); });
+    if (now && now.seems && now.by === "you") box.append(mk("p", {}, now.seems), small("Your words."), own);
+    else if (now && now.seems) {
+      const on = l.steps.filter((s) => now.steps.includes(s.id) && !s.hidden).map((s) => quote(s.text, 34));
+      box.append(mk("p", {}, "Seems to be " + now.seems + "."), on.length ? small("Because of " + on.join(", ") + ".") : "", ...now.others.map((t) => small("Or: " + t + ".")), btn("Not it", () => say("")), own);
+    } else if (now && now.by === "no") box.append(small("You said the guess was wrong."), own);
+    else return null;
+    if (old.length) box.append(mk("details", {}, mk("summary", { textContent: "What it thought before" }), ...old.map((v) => small(`${time(v.at)} ${v.seems}`))));
+    return box;
+  }
   function stage(k) {
     const have = `${many(k.steps, "step")} on ${many(k.days, "day")}`;
     if (!k.steps) return "New here. Nothing noticed yet: the first steps appear a few minutes after you search, ask, watch or open something.";
@@ -77,7 +97,7 @@
     $("lines").replaceChildren(...long.map((l) => {
       const f = l.steps[0], z = l.steps[l.steps.length - 1];
       return mk("div", { className: "line" }, mk("div", { className: "lh" }, mk("h3", { textContent: label(f) }), mk("span", { className: "w", textContent: `${many(l.steps.length, "step")}, ${time(l.start)}${time(l.end) !== time(l.start) ? " to " + time(l.end) : ""}` }), !z.hidden && /^https?:/.test(z.url) ? mk("a", { href: z.url, target: "_blank", rel: "noreferrer", textContent: "Open where you left off" }) : null),
-        l.about.length ? mk("p", { className: "hint", textContent: "Runs through it: " + l.about.join(", ") }) : null,
+        thought(l), l.about.length && !(l.thought[0] || {}).seems ? mk("p", { className: "hint", textContent: "Runs through it: " + l.about.join(", ") }) : null,
         ...l.steps.map((s) => step(s, all.filter((b) => b.at < s.at))));
     }), ...(alone.length ? [mk("details", { className: "line", open: !long.length }, mk("summary", { textContent: many(alone.length, "single step") }), ...alone.map((l) => step(l.steps[0], all.filter((b) => b.at < l.steps[0].at))))] : []),
       quietly.length ? mk("p", { className: "hint", textContent: `${many(quietly.length, "song")} beside all this.` }) : "", real.length ? "" : mk("p", { className: "empty", textContent: "Nothing noticed on this day." }));

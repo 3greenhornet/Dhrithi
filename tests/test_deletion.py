@@ -14,7 +14,7 @@ from dhriti.chats import Chats
 from dhriti.content_store import ContentStore
 from dhriti.observer import Observer
 from dhriti.record import Record
-from dhriti.tester import TesterStore
+from dhriti.thought import Thoughts
 from dhriti.topic_gate import TopicGate
 from dhriti.trail import Trail
 
@@ -61,6 +61,7 @@ class TestDeletion(DhritiTestCase):
             r.item(q, "search", "Google search", False, f"https://www.google.com/search?q={q}")
         self.t += 1200
         o.tick()
+        Thoughts(o)._put(o.run("SELECT id FROM step WHERE private=0 LIMIT 1")[0]["id"], f"looking at {w}", "high", [], [w], "groq", 2)
         c = Chats(self.home, None, lambda: self.t)
         c.add("c" + w, f"https://chatgpt.com/c/{w}", "ChatGPT", f"tell me about {w}", [{"q": f"first {w}", "a": f"{w}!"}]); c.answer("c" + w, f"{w} again")
         t = Trail(self.home, Model(), now=lambda: self.t)

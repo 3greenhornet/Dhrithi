@@ -62,15 +62,18 @@ flowchart LR
   - "Finish the teaching" proven with a marked word in every file and copy, also with a write-ahead log; it now stops all four recording switches
   - recording off for new installations; what each source sees and does not see is on `/record`; the popup says when recording is on
 
-**2. The running thought.** The base works since 2026-12-25; the sentence about what somebody is after does not exist yet.
+**2. The running thought.** The base and the sentence work since 2026-12-25, not yet judged on real days.
   - *Tried:* a language model of 2.5 GB on this laptop: 15 to 29 s for one question, 4.4 GB of memory, wrong on the first pair. One of 0.6 GB
     ranked causes worse than comparing meanings (12 against 18 of 23). Not used.
   - *Built instead:* `dhriti/knowledge.py`, an offline copy of the Simple English Wikipedia (160 MB, 0.1 s). It is asked only where the observer
     is not clear, and it can show its reason. Inside the observer 13 of 30 and 11 of 30 unseen pairs, before 1 and 2.
   - *Built:* a step that fits nowhere waits up to 6 h; a later one can place it (scenarios A, B, C are tests). What was thought before is kept (table `was`),
     also after a correction. An unsure step names its second likeliest origin. "Runs through it" names the words that recur in a line.
-  - *Open:* the goal was 20 of 30. Most misses have no article in the simple edition; the full English one would need about 12 GB to download and
-    several GB on disk (`ask`). What a line is *about* as a sentence needs a language model: the online one within the present agreement, or a faster computer. Lines of earlier days as candidates without a shared name.
+  - *Built:* `dhriti/thought.py`, a sentence for each line ("Seems to be ..."), by Groq 120b, at most 12 requests a day, from the person's own ordinary searches
+    and questions only. With the steps it rests on, versions, "Not it" and own words that win. On 15 invented lines (`scripts/check_thoughts.py`): spoke on 11 of 11,
+    silent on 4 of 4 traps; read strictly 8 good, 3 loose (it takes curiosity about a country for a planned trip). The prompt was changed once after seeing them.
+  - *Open:* private windows get no sentence. The goal was 20 of 30. Most misses have no article in the simple edition; the full English one would need about 12 GB to download and
+    several GB on disk (`ask`). Lines of earlier days as candidates without a shared name.
 Done when: 20 of 30 unseen pairs, at most 2 invented; the ordinary exam not worse than 89% (is 90%); the sentence helps to foretell the next step (`IDEAS.md` 7.2).
 
 **3. One mind, one tree.** Trail, pill and paths read from the observer; the old link logic is removed after a week side by side.

@@ -445,7 +445,7 @@ class Daemon:
             from . import observer
             browser_history.start(self.home)
             ideas.start(self.home)
-            observer.start(self.home)
+            observer.start(self.home, self.db)
         ticks = 0
         try:
             while not self._stop:

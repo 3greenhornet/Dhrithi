@@ -657,6 +657,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/api/observer/correct":
                 o.correct(str(p.get("id", ""))[:40], str(p.get("parent", ""))[:40])
                 return self._send(200, {"ok": True})
+            if path == "/api/observer/say":
+                from .thought import Thoughts
+                Thoughts(o).say(str(p.get("line", ""))[:40], str(p.get("words") or "")[:300])
+                return self._send(200, {"ok": True})
             if path != "/api/observer/view":
                 return self._send(404, {"error": "unknown endpoint"})
             svc, known = IntentService(self._main_db(), None, home=home), {}
@@ -675,12 +679,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 s["words"] = [] if bad(" ".join(s["words"])) else s["words"]
                 if bad(s["text"]) or svc.listed("", s["surface"])["verdict"] == "block":
                     s.update(hidden=True, text="", url="", words=[], surface="")
+            from .thought import Thoughts
             for x in lines:
+                x["thought"] = [{**v, "others": [t for t in v["others"] if not bad(t)]} for v in Thoughts(o).of(x["id"]) if not bad(v["seems"])]
                 x["about"] = [w for w in x["about"] if not bad(w)]
             ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
             lv = TesterStore(home).load()["features"]
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
-                                    "knows": o.knows(private), "world": o.mind()["links"].know is not None, "lines": lines, "interests": ints, "ways": o.ways(private)})
+                                    "knows": o.knows(private), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "lines": lines, "interests": ints, "ways": o.ways(private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:

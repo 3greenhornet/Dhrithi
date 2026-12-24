@@ -266,7 +266,7 @@ FEATURES = [
         "name": "Trail: what led to what",
         "surface": "daemon · every search and AI question",
         "what": "Your searches and AI-chat questions go to Groq (your own key) with the recent ones before them, to find which one "
-                "led to which and to name each branch. Not sent: blocked searches, private windows, AI answers, video titles. "
+                "led to which, to name each branch, and to say what a line of thought seems to be about. Not sent: blocked searches, private windows, AI answers, video titles. "
                 "Email addresses, links and long numbers are cut out first. Off = nothing is sent; only entries on the same subject are linked.",
         "levels": ["off", "on"],
         "default": "off",
@@ -371,7 +371,7 @@ FEATURES = [
         "name": "The observer",
         "surface": "the page Noticed",
         "what": "Follows what led to what: which search, video or page came from which, where a new line of thought starts, and over the days what you come back to. With a copy of the Simple English Wikipedia on this laptop it also joins a film and the car in it, and a step that fitted nowhere waits up to six hours for one that explains it. "
-                "It started with nothing and knows only what it has seen since. Works from the full record, on this laptop, asks nobody online, blocks and suggests nothing.",
+                "It started with nothing and knows only what it has seen since. Works from the full record on this laptop. Only the sentence about a line comes from Groq, under the switch Trail: what led to what. Blocks and suggests nothing.",
         "levels": ["off", "on"],
         "default": "on",
         "level_help": {"off": "Notes nothing new. What it has stays until the record is deleted.", "on": "Steps go after 90 days. Names of what you come back to stay until you delete the whole record; never from private windows."},

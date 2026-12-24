@@ -55,6 +55,7 @@ class Observer:
                 c.execute("CREATE TABLE IF NOT EXISTS was (step TEXT, at REAL, parent TEXT, sure TEXT, bridge TEXT, by TEXT)")
                 c.execute("CREATE INDEX IF NOT EXISTS step_at ON step (at)")
                 c.execute("CREATE TABLE IF NOT EXISTS kept (id TEXT PRIMARY KEY, what TEXT, vec BLOB)")
+                c.execute("CREATE TABLE IF NOT EXISTS thought (line TEXT, at REAL, seems TEXT, sure TEXT, steps TEXT, others TEXT, by TEXT, typed INTEGER)")
                 c.execute("CREATE TABLE IF NOT EXISTS mark (name TEXT PRIMARY KEY, at REAL)")
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
                 c.commit()
@@ -106,6 +107,7 @@ class Observer:
                     self.run("INSERT OR REPLACE INTO kept VALUES (?,?,?)", (k, json.dumps(core, ensure_ascii=False), to_blob(i["vec"]) if i["vec"] is not None else None))
             self.run("DELETE FROM step WHERE at<?", (old,))
             self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
+            self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
             _mind.pop(str(self.path), None)
 
     @staticmethod
@@ -203,6 +205,9 @@ class Observer:
         with _lock:
             self.run("DELETE FROM step" if all_ else "DELETE FROM step WHERE private=1" if private else "DELETE FROM step WHERE id=?", () if all_ or private else (sid,))
             self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
+            self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
+            if sid:                                 # a sentence made with a step that is gone goes too
+                self.run("DELETE FROM thought WHERE steps LIKE ?", (f'%"{sid}"%',))
             if all_:
                 self.run("DELETE FROM kept")
             _mind.pop(str(self.path), None)
@@ -263,7 +268,29 @@ class Observer:
         return {"ways": dict(got.most_common()), "new": new, "all": sum(got.values()) + new}
 
 
-def start(home) -> None:
+def _think(home, lv: dict, db) -> None:
+    """The sentence for a line, by Groq, within the switch for searches and AI questions. Quiet when Groq is."""
+    if db is None or lv.get("trail_links", "off") != "on":
+        return
+    from .focus import FocusStore
+    from .intent import IntentService, reads_explicit
+    from .thought import Thoughts
+    from .trail import _wait
+    from .trail_links import Busy, ask_whole
+    if time.time() < _wait["until"]:
+        return
+    client = SidecarClient(home, timeout=20)
+    svc, env = IntentService(db, client, home=home), FocusStore(home).day()["llm"]["env_file"]
+    hidden = lambda t: svc.listed(t)["verdict"] == "block" or reads_explicit(svc, normalize(client.embed([t[:1500]], kind="plain")[0]), True)
+    try:
+        Thoughts(Observer(home)).think(lambda p: ask_whole(env, p, 25), hidden)
+    except Busy as b:
+        _wait["until"] = time.time() + min(b.wait, 300)
+    except (OSError, ValueError, LookupError, SidecarUnavailable):      # no net, no key, the local model asleep: later
+        pass
+
+
+def start(home, db=None) -> None:
     def go():
         from .record import wanted
         from .tester import TesterStore
@@ -273,6 +300,7 @@ def start(home) -> None:
                 lv = TesterStore(home).load()["features"]
                 if wanted(lv, False) and lv.get("observer", "on") == "on":
                     Observer(home).tick()
+                    _think(home, lv, db)
             except Exception as e:
                 print(f"observer: {type(e).__name__}", flush=True)
             time.sleep(EVERY)

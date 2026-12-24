@@ -17,3 +17,5 @@ main { max-width:880px; } section { margin:0 0 34px; } section > h2 { margin-bot
 .dots { display:flex; gap:3px; align-items:center; justify-content:end; } .dots i { width:5px; height:14px; border-radius:2px; background:rgba(160,167,196,.16); } .dots i.on { background:var(--acc); }
 @media (hover:none) { .st .link { opacity:1; } }
 @media (max-width:620px) { .line { padding:12px 14px 6px; } .int { grid-template-columns:minmax(0,1fr); } .dots { justify-content:start; } .st { grid-template-columns:42px 12px minmax(0,1fr); } .st .link, .st form { grid-column:3; } .single { padding:3px 14px; } }
+.think { margin:4px 0 14px; } .think p { font-size:17px; margin:0 0 4px; } .think small { display:block; color:var(--mut); font-size:13.5px; margin-bottom:3px; } .think .link { margin-right:16px; } .think form { display:flex; flex-wrap:wrap; gap:10px; } .think input { flex:1 1 260px; }
+.think summary { color:var(--mut); font-size:13.5px; cursor:pointer; margin-top:4px; } .think input { font:inherit; font-size:15px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:7px 10px; }
