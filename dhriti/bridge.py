@@ -18,6 +18,7 @@ Security posture (docs/ENFORCEMENT_LEVELS.md):
 The token file is created at init with 0600 permissions.
 """
 
+import os
 import base64
 import json
 import re
@@ -314,6 +315,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/api/intent/images":
                 import json as _j, os as _os, urllib.request as _u
                 from .image_stats import ImageStats, sort_out
+                from .works import did
                 stats, second = ImageStats(home), bool(payload.get("second"))
                 urls = [str(x) if len(str(x)) < 150_000 else "" for x in (payload.get("urls") or [])][:24]   # keep positions: results are matched by index
                 tok = (home / "bridge_token").read_text(encoding="utf-8").strip()
@@ -325,8 +327,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 except Exception as e:
                     if payload.get("last"):         # the page has stopped trying
                         stats.add(failed={"model": len(urls)})
+                        did(home, "pictures", failed="the picture model did not answer")
                     return self._send(503, {"ok": False, "error": f"image model not reachable: {type(e).__name__}"})
                 n = sort_out(d.get("results", []), d.get("blur_at", 0.75), len(urls))
+                did(home, "pictures", "pictures checked", n["checked"], quiet=True)
                 stats.add(n["checked"], n["blurred"], n["skipped"], n["failed"] if second else None)
                 d["again"] = [] if second else n["again"]
                 hits = [x for x in d.get("results", []) if (x.get("score") or 0) >= d.get("blur_at", 0.75)]
@@ -531,6 +535,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     rec.step(rec.of(e), "led here", "groq", (f"from \"{name(up)}\": {after['link']}" if up else "nothing led here"), saw)
                     rec.step(rec.of(e), "sentence", "groq", f"{after['label'] or '(no name)'}: {after['guess'] or '(no sentence)'}")
                 out = tr.link_waiting(ask, clean=clean, note=note)
+                from .works import did
+                if out.get("linked"):
+                    did(home, "links", f"{out['linked']} step{'s' if out['linked'] != 1 else ''} linked by Groq")
+                elif out.get("error"):
+                    did(home, "links", failed="Groq did not answer properly")
+                elif out.get("wait"):
+                    did(home, "links", failed="Groq's limit is reached for now")
                 tr.name_question(ask, clean)
             return {**out, **tr.state(private)}
         if path == "/api/focus/trail_relink":
@@ -603,8 +614,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 rec, svc = self._record(home, lv, bool(p.get("private"))), IntentService(self._main_db(), None, home=home)
                 return self._send(200, {"ok": True, "id": rec.seen(p, bool(p.get("private")), lambda t, h: svc.listed(t)["verdict"] == "block" or svc.listed("", h)["verdict"] == "block") if rec else ""})
             if path == "/api/record/typed":
+                from .works import did
                 rec = self._record(home, lv, bool(p.get("private")))
-                return self._send(200, {"ok": True, "kept": bool(rec and (rec.move if p.get("move") else rec.typed)(p, bool(p.get("private"))))})
+                kept = bool(rec and (rec.move if p.get("move") else rec.typed)(p, bool(p.get("private"))))
+                if kept:
+                    did(home, "record", "things kept", quiet=True)
+                return self._send(200, {"ok": True, "kept": kept})
             if path == "/api/record/say":
                 r.say(str(p.get("id", ""))[:20], str(p.get("verdict", "")), str(p.get("said", "")))
             elif path == "/api/record/forget":
@@ -644,6 +659,38 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return self._send(400, {"error": str(e)})
         except Exception as e:
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+
+    def _heard(self):
+        """The extension spoke to the daemon: that it does is worth seeing, too."""
+        from .works import did
+        did(self.home or Path.home() / ".dhriti", "browser", quiet=True)
+
+    def _find_route(self, payload):
+        """One search over what was kept (dhriti/find.py). The words asked for are written nowhere."""
+        from .find import find
+        from .intent import IntentService
+        from .works import plain
+        home = self.home or Path.home() / ".dhriti"
+        try:
+            svc = IntentService(self._main_db(), None, home=home)
+            self._send(200, {"ok": True, **find(home, str((payload or {}).get("q", ""))[:200], svc.on_list, self._main_db())})
+        except ValueError as e:
+            self._send(400, {"error": str(e)})
+        except Exception as e:
+            self._send(500, {"error": plain(e)})
+
+    def _now_route(self, path):
+        """What Dhriti is doing (dhriti/works.py): the page /now and the mark on every page."""
+        from . import works
+        from .intent import IntentService
+        home = self.home or Path.home() / ".dhriti"
+        try:
+            if path == "/api/now/pulse":
+                return self._send(200, {"ok": True, **works.pulse(home)})
+            svc = IntentService(self._main_db(), None, home=home)
+            self._send(200, works.now(home, svc.on_list))
+        except Exception as e:
+            self._send(500, {"error": works.plain(e)})
 
     def _observer_route(self, path, p):
         """The page /noticed: what the observer wrote down (dhriti/observer.py). Listed words are never shown."""
@@ -686,7 +733,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
             lv = TesterStore(home).load()["features"]
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
-                                    "knows": o.knows(private), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "lines": lines, "interests": ints, "ways": o.ways(private)})
+                                    "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "lines": lines, "interests": ints, "ways": o.ways(private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
@@ -732,6 +779,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 _wait["until"] = tr.now() + 60
                 out = {"wait": 60, "error": type(x).__name__}
         tr.from_chat(ch.view(conv))
+        from .works import did
+        did(home, "chats", f"1 chat read {'on this laptop' if not links_on or out.get('wait') else 'by Groq'}")
         return {**out, "conv": conv}
 
     def _place_chat(self, home, client, tr) -> None:
@@ -759,7 +808,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             client, lv = SidecarClient(home, timeout=20), TesterStore(home).load()["features"]
             ch, conv, out = Chats(home, client), str(payload.get("conv", ""))[:40], {}
             if path == "/api/chats/list":
-                return self._send(200, {"ok": True, "on": lv.get("chat_record", "off") == "on", "online": lv.get("trail_links", "off") == "on", "chats": ch.list(), "score": ch.score(),
+                return self._send(200, {"ok": True, "on": lv.get("chat_record", "off") == "on", "online": lv.get("trail_links", "off") == "on", "chats": ch.list(), "waiting": ch.waiting(), "score": ch.score(),
                                         "left": [{"left": LEFT[m][0], "of": LEFT[m][1], "at": LEFT[m][2]} for m in (MODEL, SECOND) if m in LEFT]})
             if path == "/api/chats/move":
                 conv = ch.move(str(payload.get("id", ""))[:40], int(payload.get("line") or 0))
@@ -1041,7 +1090,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
-        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
+        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
             return False
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = (self.headers.get("X-Dhriti-Token") == self.token) or (token_param == self.token)
@@ -1055,7 +1104,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/noticed", "/noticed/", "/word", "/word/") or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/")):
+        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/noticed", "/noticed/", "/word", "/word/", "/now", "/now/", "/find", "/find/") or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find")):
             return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
@@ -1068,7 +1117,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 or path.startswith("/api/vidura/") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
-                            "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/lockdown/engage", "/api/task/poison",
+                            "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
                             "/break-glass/emergency", "/parking/timeline", "/parking/delete", "/guard/park", "/guard/state",
                             "/life/declare", "/life/list", "/life/log", "/decompression/status", "/decompression/action",
                             "/topic/day", "/history")):
@@ -1217,6 +1266,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if self.headers.get("Origin", "").startswith("chrome-extension://"):
+            self._heard()
+        if path in ("/api/now", "/api/now/pulse"):
+            if self._foreign():
+                return self._send(403, {"error": "only from Dhriti's own pages"})
+            return self._now_route(path)
         if path == "/healthz":
             self._send(200, {"ok": True})
             return
@@ -1351,7 +1406,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
             self._send(200, snap["policy"] or {
                 "enforce": False, "reason": "no active policy (dormant)"})
-        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/noticed", "/noticed/", "/word", "/word/"):
+        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/noticed", "/noticed/", "/word", "/word/", "/now", "/now/", "/find", "/find/"):
             self._send_bytes(200, (dashboard_dir / (path.strip("/") + ".html")).read_bytes(), "text/html; charset=utf-8")
             return
         elif path == "/api/vidura/home":
@@ -1686,6 +1741,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._discard_body()
             self._send(401, {"error": "bad or missing X-Dhriti-Token"})
             return
+        if self.headers.get("Origin", "").startswith("chrome-extension://"):
+            self._heard()
         length = int(self.headers.get("Content-Length") or 0)
         max_bytes = 50_000_000 if path == "/api/gallery/upload" else 1_000_000
         if length < 0 or length > max_bytes:
@@ -1806,6 +1863,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/screen/"):
             self._screen_route(path, payload)
             return
+        elif path == "/api/find":
+            return self._find_route(payload)
         elif path.startswith("/api/intent/") or path.startswith("/api/youtube/") or path == "/api/vidura/semantic/classify":
             self._intent_route("POST", path, payload)
             return
@@ -1991,13 +2050,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
 
         elif path == "/api/vidura/sync":
+            home = self.home or Path.home() / ".dhriti"
             repo_dir = Path(__file__).parent.parent
             sync_script = repo_dir / "sync_playlist.py"
             def run_sync():
-                try:
-                    subprocess.run([sys.executable, str(sync_script)], cwd=str(repo_dir), check=False)
-                except Exception as e:
-                    print(f"Vidura sync error: {e}")
+                from .works import did, job
+                with job(home, "library") as j:
+                    r = subprocess.run([sys.executable, str(sync_script)], cwd=str(repo_dir), check=False)
+                    if r.returncode == 0:
+                        j.said = "brought up to date with YouTube"
+                if r.returncode:
+                    did(home, "library", failed="YouTube did not let it read your lists")
             t = threading.Thread(target=run_sync, daemon=True, name="vidura-sync-worker")
             t.start()
             self._send(200, {"ok": True, "message": "Vidura playlist synchronization started in background."})
@@ -2084,21 +2147,6 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/proof" and self.on_event is not None:
             self.on_event(self.ledger, {"type": "browser_proof", **payload})
             self._send(200, {"accepted": True})
-        elif path == "/lockdown/engage":
-            try:
-                if self.ledger:
-                    self.ledger.record("lockdown_engaged", observed={"reason": "Emergency dashboard lockdown"})
-                if hasattr(self, "guard_ctx") and self.guard_ctx and hasattr(self.guard_ctx, "state"):
-                    self.guard_ctx.state.mode = "FULL_LOCK"
-                self._send(200, {
-                    "ok": True,
-                    "locked": True,
-                    "message": "Daily Lockdown Engaged. Enforcement active until tomorrow morning."
-                })
-            except Exception as e:
-                self._send(500, {"error": str(e)})
-            return
-
         elif path == "/api/task/poison":
             try:
                 from .task_balancer import pick_your_poison
@@ -2228,6 +2276,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(404, {"error": "unknown endpoint"})
 
 
+class OnePort(ThreadingHTTPServer):
+    """Windows lets two programs listen on one port when this is on, and requests then reach either of them (2026-12-25)."""
+    allow_reuse_address = os.name != "nt"
+
+
 class BridgeServer:
     def __init__(self, host: str, port: int, token: str,
                  state: BridgeState, ledger=None, on_event=None,
@@ -2258,7 +2311,7 @@ class BridgeServer:
             "guard_ctx": self.guard_ctx,
             "home": self.home,
         })
-        self._httpd = ThreadingHTTPServer((self.host, self.port), handler)
+        self._httpd = OnePort((self.host, self.port), handler)
         # port 0 = ephemeral: record what the OS actually assigned so
         # tests and the health probe can find the bridge.
         self.port_bound = self._httpd.server_address[1]

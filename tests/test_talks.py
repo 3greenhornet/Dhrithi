@@ -118,6 +118,13 @@ class TestWants(unittest.TestCase):
         self.assertEqual(wants.sum_up([u("yes")] * 3 + [u("yes", "so not a small hobby?", "No. It is not.")] + [u("know")])["said"],
                          "4 of 5 messages asked whether something is good or special. The answer agreed 4 of 4 times.")
 
+    def test_a_nod_and_a_proposal_are_no_wish_for_a_yes(self):
+        import want_samples as W
+        for kind, t in W.DEV2 + W.HOLD2:
+            if kind == W.N:
+                self.assertFalse(wants._NOD.match(t) is None and wants._JUDGE.search(t) and wants._ASKED.search(t) and len(t.split()) <= 8, t)
+        self.assertEqual(wants.of(Model(), ["ok !", "done ."]), ["tell", "tell"])
+
     def test_a_plain_no_is_no_agreement(self):
         self.assertFalse(wants.agrees("is it good enough", "No, the middle part drags."))
         self.assertFalse(wants.agrees("is it unique", "There are several like it."))

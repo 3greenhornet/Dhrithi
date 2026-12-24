@@ -64,19 +64,8 @@ def test_dashboard_truth_bridge_endpoints():
             assert data.get("ok") is True
             assert "stage_ratio" in data
 
-        # 3. Test POST /lockdown/engage
-        req = urllib.request.Request(
-            f"{base_url}/lockdown/engage",
-            data=b'{"reason": "testing lockdown"}',
-            headers={"Content-Type": "application/json"}
-        )
-        with urllib.request.urlopen(req) as resp:
-            assert resp.status == 200
-            data = json.loads(resp.read().decode("utf-8"))
-            assert data.get("ok") is True
-            assert data.get("locked") is True
-
-        # 4. Test GET /ledger/recent (Should now contain the lockdown event)
+        # 4. Test GET /ledger/recent
+        ledger.record("tester_note", observed={"made_by": "test"})
         with urllib.request.urlopen(f"{base_url}/ledger/recent?limit=10") as resp:
             assert resp.status == 200
             data = json.loads(resp.read().decode("utf-8"))

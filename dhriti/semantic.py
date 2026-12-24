@@ -34,6 +34,7 @@ class SidecarClient:
     def embed(self, texts: List[str], kind: str = "plain") -> List[List[float]]:
         if not texts:
             return []
+        from .works import did
         out: List[List[float]] = []
         for i in range(0, len(texts), 256):
             body = json.dumps({"texts": texts[i:i + 256], "kind": kind}).encode("utf-8")
@@ -44,11 +45,13 @@ class SidecarClient:
                 with urllib.request.urlopen(req, timeout=self.timeout) as r:
                     d = json.loads(r.read())
             except Exception as e:
+                did(self.home, "model", failed="the model on this laptop did not answer")
                 raise SidecarUnavailable(f"sidecar not reachable on {self.port}: {e}")
             if not d.get("production"):
                 raise SidecarUnavailable("sidecar has no real embedding model (dev hashing fallback)")
             self.backend = d.get("backend")
             out.extend(d["vectors"])
+        did(self.home, "model", "texts compared", len(texts), quiet=True)
         return out
 
 

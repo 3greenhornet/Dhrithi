@@ -281,14 +281,19 @@ class TestTree(TrailCase):
         self.assertTrue(self.tr.state()["linking"])
         self.assertEqual(self.tr.link_waiting(lambda p: [{"n": 1}, {"n": 2}]), {"linked": 2})
 
-    def test_a_request_that_keeps_failing_is_given_up(self):
-        self.go("heat movie", online=True)
+    def test_a_request_that_keeps_failing_rests_and_is_not_lost(self):
+        a = self.go("biryani")["id"]
+        e = self.go("heat movie", online=True)["id"]
         def broken(p):
             raise OSError("no network")
         for _ in range(3):
             self.assertEqual(self.tr.link_waiting(broken)["error"], "OSError")
             self.t += 61
-        self.assertEqual((T._queue, self.tr.state()["linking"]), ([], False))
+        self.assertEqual((T._queue, self.tr.state()["linking"]), ([e], False))      # no turning gear, no hammering
+        self.assertGreater(self.tr.link_waiting(broken)["wait"], 400)
+        self.t += 600
+        self.tr.link_waiting(lambda p: [{"n": 2, "parent": 1, "sure": "high", "link": "food"}])
+        self.assertEqual((T._queue, self.get(e)["parent"]), ([], a))
 
     def test_a_click_is_a_fact_and_the_operators_word_is_final(self):
         a, b = self.go("heat movie")["id"], self.go("biryani")["id"]

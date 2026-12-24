@@ -60,18 +60,16 @@
       </button>
       <button class="icon-text-btn hero-jump" data-goto-view="desk" data-open-plan="1" title="Today's plan (P)"><span>Today's plan</span></button>
       <button class="icon-text-btn hero-jump" data-goto-view="vidura" title="Saved videos and bookmarks, searchable by meaning"><span>Vidura</span></button>
-      <a class="icon-text-btn" href="/trail" title="Today's searches, AI chats and videos as topics" style="text-decoration:none"><span>Trail</span></a>
-      <a class="icon-text-btn hero-jump" href="/tester" title="Beta switches, notes, watch log"><span>Tester</span></a>
       <button class="icon-text-btn" id="btn-enter-workspace" title="Switch to Focus Workspace (or press Escape / click any tile)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
-        <span>Focus Workspace</span>
+        <span>Open the desk</span>
       </button>
       <button class="btn-stop-daemon" id="btn-stop-daemon" title="Stop Dhriti Daemon & all background processes">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
           <line x1="12" y1="2" x2="12" y2="12"></line>
         </svg>
-        <span>Kill Daemon</span>
+        <span>Stop Dhriti</span>
       </button>
       <div class="mode-badge version-pill">
         DHRITI v0.7.0
@@ -96,56 +94,56 @@
           <div class="tile-face tile-face-back">
             <div class="widget-header">
               <span class="widget-title">The Desk</span>
-              <span class="widget-badge success">Sovereign</span>
+              
             </div>
             <div class="capsule-box" style="margin-bottom: 6px;">
-              <div class="capsule-key">Next Concrete Step</div>
-              <div class="capsule-value" id="tile-anchor-next">Awaiting daily contract seal</div>
+              <div class="capsule-key">Next</div>
+              <div class="capsule-value" id="tile-anchor-next">No plan sealed today</div>
             </div>
             <div class="capsule-box">
-              <div class="capsule-key">Active Blocker</div>
+              <div class="capsule-key">In the way</div>
               <div class="capsule-value" id="tile-anchor-blocker">None recorded</div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 2. Curiosity Parking Lot Tile -->
+      <!-- 2. Parked thoughts Tile -->
       <div class="tile-wrapper">
-        <div class="tactile-tile" data-tile-id="4" data-view="parking" title="Click to open Curiosity Parking Lot">
+        <div class="tactile-tile" data-tile-id="4" data-view="parking" title="Click to open Parked thoughts">
           <div class="tile-face tile-face-front">
-            <span class="tile-front-badge">Curiosity Parking Lot</span>
+            <span class="tile-front-badge">Parked thoughts</span>
           </div>
           <div class="tile-face tile-face-back">
             <div class="widget-header">
-              <span class="widget-title">Curiosity Parking Lot</span>
+              <span class="widget-title">Parked thoughts</span>
               <span class="widget-badge info">Cold Review</span>
             </div>
             <div class="metric-row">
               <span class="metric-label">Parked Items</span>
-              <span class="metric-val" id="tile-parking-count">2 waiting</span>
+              <span class="metric-val" id="tile-parking-count">–</span>
             </div>
             <div class="capsule-box" style="margin-top: 8px;">
               <div class="capsule-key">Latest Thought</div>
-              <div class="capsule-value" id="tile-parking-latest" style="font-size: 11.5px; line-height: 1.35;">Consider PyTorch WASM inference for local text embeddings</div>
+              <div class="capsule-value" id="tile-parking-latest" style="font-size: 11.5px; line-height: 1.35;">Nothing parked.</div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 3. Active Daily Contract Tile -->
+      <!-- 3. Today's plan Tile -->
       <div class="tile-wrapper">
         <div class="tactile-tile" data-tile-id="1" data-view="tasks" title="Click to open Active Tasks Contract">
           <div class="tile-face tile-face-front">
-            <span class="tile-front-badge">Active Daily Contract</span>
+            <span class="tile-front-badge">Today's plan</span>
           </div>
           <div class="tile-face tile-face-back">
             <div class="widget-header">
-              <span class="widget-title">Active Daily Contract</span>
-              <span class="widget-badge success">3 Targets</span>
+              <span class="widget-title">Today's plan</span>
+              
             </div>
             <div id="tile-targets-list" style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">
-              <div style="font-size: 12px; color: var(--text-dim); padding: 8px 0;">Awaiting daily contract seal.</div>
+              <div style="font-size: 12px; color: var(--text-dim); padding: 8px 0;">No plan sealed today.</div>
             </div>
           </div>
         </div>
@@ -153,14 +151,14 @@
 
       <!-- 4. Topic-Time Distribution Tile -->
       <div class="tile-wrapper">
-        <div class="tactile-tile" data-tile-id="0" data-view="topics" title="Click to open Topics & Time Distribution">
+        <div class="tactile-tile" data-tile-id="0" data-href="/day" title="Open Your day">
           <div class="tile-face tile-face-front">
-            <span class="tile-front-badge">Topic-Time Distribution</span>
+            <span class="tile-front-badge">Your time today</span>
           </div>
           <div class="tile-face tile-face-back">
             <div class="widget-header">
-              <span class="widget-title">Topic-Time</span>
-              <span class="widget-badge info">Honest Metrics</span>
+              <span class="widget-title">Your time today</span>
+              
             </div>
             <div class="topic-bars-container" id="tile-topic-bars" style="display: flex; flex-direction: column; gap: 4px; margin-top: 2px;">
               <div class="tile-empty">Nothing recorded yet today.</div>
@@ -169,15 +167,15 @@
         </div>
       </div>
 
-      <!-- 5. Life Mirror & Thought Bubbles Tile -->
+      <!-- 5. Things away from the screen Tile -->
       <div class="tile-wrapper">
-        <div class="tactile-tile" data-tile-id="3" data-view="mirror" title="Click to open Life Mirror & Thought Bubbles">
+        <div class="tactile-tile" data-tile-id="3" data-view="mirror" title="Click to open Things away from the screen">
           <div class="tile-face tile-face-front">
-            <span class="tile-front-badge">Life Mirror & Thought Bubbles</span>
+            <span class="tile-front-badge">Things away from the screen</span>
           </div>
           <div class="tile-face tile-face-back">
             <div class="widget-header">
-              <span class="widget-title">Life Mirror & Thought Bubbles</span>
+              <span class="widget-title">Things away from the screen</span>
               <span class="widget-badge success">Drifting</span>
             </div>
             <div class="metric-row">
@@ -186,7 +184,7 @@
             </div>
             <div class="metric-row">
               <span class="metric-label">Life Alternatives</span>
-              <span class="metric-val" id="tile-mirror-count">3 offline items</span>
+              <span class="metric-val" id="tile-mirror-count">–</span>
             </div>
             <div class="capsule-box" style="margin-top: 8px;">
               <div class="capsule-key">Design Law L-8</div>
@@ -196,7 +194,7 @@
         </div>
       </div>
 
-      <!-- 6. Contract Streak Tile (Diverts directly to Honest Metrics & Statistics) -->
+      <!-- 6. Contract Streak Tile (Diverts directly to The last seven days) -->
       <div class="tile-wrapper">
         <div class="tactile-tile" data-tile-id="5" data-view="stats" title="Click to view Honest Metrics & Contract Streak">
           <div class="tile-face tile-face-front">
@@ -205,12 +203,12 @@
           <div class="tile-face tile-face-back">
             <div class="widget-header">
               <span class="widget-title" id="tile-streak-title">Contract Streak</span>
-              <span class="widget-badge success">Honest Metrics</span>
+              
             </div>
             <div class="stat-figure" id="tile-streak-figure" style="font-size: 38px; margin: 8px 0 2px 0;">0</div>
             <div class="stat-meta" style="margin-bottom: 6px;">Consecutive Sealed Days</div>
             <div class="capsule-box" style="margin-top: auto;">
-              <div class="capsule-value">Neutral completion record (L-2 verified). Sovereign continuity.</div>
+              <div class="capsule-value">Counts days with a sealed plan, nothing else.</div>
             </div>
           </div>
         </div>
@@ -438,7 +436,7 @@
         </button>
         <button class="nav-item" data-view="focus">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-          <span>Focus Engine</span>
+          <span>Focus timer</span>
         </button>
         <button class="nav-item" data-view="tasks">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
@@ -448,61 +446,45 @@
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
           <span>Completed</span>
         </button>
-        <button class="nav-item" data-view="topics">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M4.93 4.93l4.24 4.24"></path><path d="M14.83 9.17l4.24-4.24"></path><path d="M14.83 14.83l4.24 4.24"></path><path d="M9.17 14.83l-4.24 4.24"></path></svg>
-          <span>Topics & Time</span>
-        </button>
         <button class="nav-item" data-view="parking">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-          <span>Curiosity Parking Lot</span>
+          <span>Parked thoughts</span>
         </button>
         <button class="nav-item" data-view="vidura">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-          <span>Vidura library</span>
+          <span>Saved videos</span>
         </button>
         <button class="nav-item" data-view="mirror">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
-          <span>Life Mirror & Thought Bubbles</span>
+          <span>Things away from the screen</span>
         </button>
         <button class="nav-item" data-view="backlog">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
-          <span>Dynamic Backlog</span>
-        </button>
-        <button class="nav-item" data-view="guard">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-          <span>Guard Governors</span>
+          <span>For another day</span>
         </button>
         <button class="nav-item" data-view="stats">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-          <span>Honest Stats</span>
+          <span>Last seven days</span>
         </button>
         <button class="nav-item" data-view="ledger">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-          <span>Audit Ledger</span>
+          <span>Log</span>
         </button>
         <button class="nav-item" data-view="settings">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
           <span>Settings</span>
         </button>
-        <a class="nav-item" href="/tester" style="text-decoration:none;color:#e6a23c;" title="Beta switches, watch log and tester notes">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2v6L4 18a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3L15 8V2"></path><line x1="8" y1="2" x2="16" y2="2"></line></svg>
-          <span>Tester (beta switches &amp; notes)</span>
-        </a>
         <button class="nav-item" id="btn-nav-return-art" style="margin-top: 14px; border-top: 1px dashed var(--border-color); color: var(--accent-light);" title="Return to Still Art & Suspended Poem View">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-          <span>Return to Art View</span>
+          <span>Back to the painting</span>
         </button>
       </nav>
 
       <!-- Sidebar Foot Controls -->
       <div class="sidebar-footer">
-        <button class="lockdown-btn" id="btn-lockdown" title="Strengthen guards immediately (Asymmetric consent L-6)">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-          <span>Daily Lockdown</span>
-        </button>
         <button class="btn-emergency" id="btn-emergency-sidebar" title="Break-Glass Exception: 30m sovereign dormant release (D-019)" style="margin-top: 8px; width: 100%; justify-content: center;">
           <span class="emergency-pip"></span>
-          <span>Break-Glass Release</span>
+          <span>Emergency release</span>
         </button>
       </div>
     </aside>
@@ -523,15 +505,14 @@
             <p class="view-subtitle" id="desk-subtitle">Plan, time split and what is waiting for you.</p>
           </div>
           <div class="view-actions">
-            <button type="button" class="btn-command-pill btn-sm" id="btn-topbar-command" title="Command Palette (Cmd+K / Ctrl+K)">
+            <button type="button" class="btn-command-pill btn-sm" id="btn-topbar-command" title="Command Palette (Ctrl+K)">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
               <span>Commands</span>
-              <kbd>⌘K</kbd>
+              <kbd>Ctrl K</kbd>
             </button>
             <button type="button" class="btn-emergency btn-sm" id="btn-emergency-top" title="Break-Glass Exception: 30m sovereign dormant release (D-019)">
               <span class="emergency-pip"></span>
-              <span>Break-Glass</span>
-              <kbd>Esc</kbd>
+              <span>Emergency release</span>
             </button>
             <button type="button" class="btn-sec btn-sm" id="btn-open-plan-top" title="Open today's plan (P)">Today's plan</button>
           </div>
@@ -540,24 +521,24 @@
         <!-- 4 Top Executive Stat Cards -->
         <div class="desk-stats-grid">
           <div class="stat-card">
-            <div class="stat-meta">Active Daily Contract</div>
+            <div class="stat-meta">Today's plan</div>
             <div class="stat-figure" id="desk-contract-target">0 Targets</div>
-            <div class="stat-note" id="desk-contract-subnote">Awaiting daily contract</div>
+            <div class="stat-note" id="desk-contract-subnote">No plan yet</div>
           </div>
           <div class="stat-card">
-            <div class="stat-meta">Stage Output Ratio</div>
+            <div class="stat-meta">Not as audience</div>
             <div class="stat-figure" id="desk-stage-figure">0%</div>
             <div class="stat-note" id="desk-stage-note">No tracked time yet today</div>
           </div>
           <div class="stat-card">
-            <div class="stat-meta">Consecutive Run Days</div>
+            <div class="stat-meta">Days with a plan in a row</div>
             <div class="stat-figure" id="desk-streak-figure">0</div>
             <div class="stat-note">Days in a row with a sealed plan</div>
           </div>
           <div class="stat-card">
-            <div class="stat-meta">Decompression Zone</div>
+            <div class="stat-meta">Break after work</div>
             <div class="stat-figure" id="desk-decomp-figure">Ready</div>
-            <div class="stat-note">90m bounded release upon finish</div>
+            <div class="stat-note">up to 90 minutes, when the plan is done</div>
           </div>
         </div>
 
@@ -587,13 +568,13 @@
           <!-- Stage Ratio Donut & Wall Card -->
           <div class="desk-card card-span-1">
             <div class="card-head">
-              <span class="card-title">Stage Ratio Donut</span>
-              <span class="card-badge info">Output / Input</span>
+              <span class="card-title">Making or watching</span>
+              <span class="card-badge info">today</span>
             </div>
             <div class="card-body centered-body">
               <canvas id="donut-stage-canvas" width="160" height="160"></canvas>
               <div class="donut-legend">
-                <div><span class="legend-dot stage"></span> Stage: <span id="legend-stage">no data</span></div>
+                <div><span class="legend-dot stage"></span> Making, talking, asking: <span id="legend-stage">no data</span></div>
                 <div><span class="legend-dot aud"></span> Audience: <span id="legend-aud">no data</span></div>
               </div>
             </div>
@@ -602,18 +583,13 @@
           <!-- Topic-Time Distribution Stacked Bar (D-091 / L-11 Honest Metrics) -->
           <div class="desk-card card-span-2">
             <div class="card-head">
-              <span class="card-title">Topic-Time Distribution (Hours per Domain)</span>
-              <span class="card-badge info">Honest Metrics</span>
+              <span class="card-title">What today went to</span>
+              <span class="card-badge info">from Your day</span>
             </div>
             <div class="card-body">
-              <p class="chart-desc">Decomposes activity by domain segment (Stage vs Audience / drift) rather than guilt-inducing generic screen time.</p>
+              <p class="chart-desc">The same numbers as on the page Your day.</p>
               <div class="topic-bars-container" id="desk-topic-bars">
                 <!-- Rendered dynamically -->
-              </div>
-              <div class="inline-add-row" id="topic-add-row" style="margin-top: 14px;">
-                <input type="text" class="form-input inline-input" id="new-topic-domain" placeholder="e.g: github.com (Code & Docs)">
-                <input type="number" class="form-input inline-input-short" id="new-topic-minutes" placeholder="e.g: 45m" min="1" max="600">
-                <button type="button" class="btn-sec inline-add-btn" id="btn-add-topic">+ Add Topic</button>
               </div>
             </div>
           </div>
@@ -621,8 +597,8 @@
           <!-- Decompression Zone Status Card (D-018 & D-091) -->
           <div class="desk-card card-span-1">
             <div class="card-head">
-              <span class="card-title">Decompression Status</span>
-              <span class="card-badge warning">Transition Lock</span>
+              <span class="card-title">Break after work</span>
+              <span class="card-badge warning">break</span>
             </div>
             <div class="card-body">
               <div class="metric-row">
@@ -634,11 +610,11 @@
                 <span class="metric-val" id="decomp-duration-val">90 min max</span>
               </div>
               <div class="metric-row">
-                <span class="metric-label">Springboard Strikes</span>
+                <span class="metric-label">Leaps to something else</span>
                 <span class="metric-val" id="decomp-strikes-val">0 / 4</span>
               </div>
               <div class="capsule-box" style="margin-top: 10px;">
-                <div class="capsule-key">Decompression Rules</div>
+                <div class="capsule-key">What is open</div>
                 <div class="capsule-value">Google Search &amp; images allowed. Video and entertainment blocked. Leaps trigger auto-revert.</div>
               </div>
               <div class="decomp-progress-container" id="decomp-progress-container" style="display: none; margin-top: 12px;">
@@ -664,12 +640,12 @@
           <!-- Quick Park Input Card -->
           <div class="desk-card card-span-3">
             <div class="card-head">
-              <span class="card-title">Curiosity Parking Lot — Quick Capture</span>
-              <span class="card-badge info">Cold Review Mail Slot</span>
+              <span class="card-title">Park a thought</span>
+              <span class="card-badge info">for later</span>
             </div>
             <div class="card-body">
               <div class="form-row">
-                <input type="text" class="form-input" id="quick-park-input" placeholder="e.g: Review distributed consensus paper or rabbit-hole URL...">
+                <input type="text" class="form-input" id="quick-park-input" placeholder="What do you want to come back to?">
                 <button class="btn-primary" id="btn-quick-park">Park Thought</button>
               </div>
               <div class="park-feedback" id="quick-park-feedback"></div>
@@ -695,7 +671,7 @@
       <section class="shell-view" id="view-focus">
         <div class="view-header">
           <div>
-            <h1 class="view-title">Pomodoro Focus Engine</h1>
+            <h1 class="view-title">Focus timer</h1>
             <p class="view-subtitle">Ultradian rhythm timer with pure procedural alarms and ambient noise generator.</p>
           </div>
         </div>
@@ -769,8 +745,8 @@
       <section class="shell-view" id="view-tasks">
         <div class="view-header">
           <div>
-            <h1 class="view-title">Active Contract Tasks</h1>
-            <p class="view-subtitle">Today's committed evidence-bearing deliverables.</p>
+            <h1 class="view-title">Today's tasks</h1>
+            <p class="view-subtitle">The same list as in today's plan.</p>
           </div>
           <div class="view-actions">
             <button class="btn-primary" id="btn-open-poison-modal">Pick Your Poison</button>
@@ -780,14 +756,14 @@
         <div class="desk-card">
           <div class="card-head">
             <span class="card-title">Committed Tasks</span>
-            <span class="card-badge info">Proof Enforced</span>
+            <span class="card-badge info">today</span>
           </div>
           <div class="card-body">
             <div class="task-list-table" id="contract-task-list">
               <!-- Rendered via app.js -->
             </div>
             <div class="inline-add-row" id="task-add-row" style="margin-top: 14px; display: flex; gap: 8px; align-items: center;">
-              <input type="text" class="form-input inline-input" id="new-task-title" placeholder="e.g: Complete compiler AST optimization" style="flex: 1;">
+              <input type="text" class="form-input inline-input" id="new-task-title" placeholder="What else today?" style="flex: 1;">
               <select class="form-select inline-select" id="new-task-tier" style="width: 150px;">
                 <option value="0.5">Light (0.5u)</option>
                 <option value="1.0" selected>Medium (1.0u)</option>
@@ -805,10 +781,9 @@
         <div class="view-header">
           <div>
             <h1 class="view-title">Completed Work</h1>
-            <p class="view-subtitle">Tamper-evident record of verified deliverables.</p>
+            <p class="view-subtitle">What you marked as done today.</p>
           </div>
           <div class="view-actions">
-            <button class="btn-sec" id="btn-clear-completed" style="font-size: 12px; padding: 6px 14px;">Clear Completed</button>
           </div>
         </div>
 
@@ -825,57 +800,25 @@
         </div>
       </section>
 
-      <!-- View 5: Topics & Observation -->
-      <section class="shell-view" id="view-topics">
-        <div class="view-header">
-          <div>
-            <h1 class="view-title">Topics & Observation</h1>
-            <p class="view-subtitle">Local content-aware tokenization, query springboard detection, and domain breakdowns.</p>
-          </div>
-        </div>
-
-        <div class="desk-layout-grid">
-          <div class="desk-card card-span-2">
-            <div class="card-head">
-              <span class="card-title">Real-Time Topic Segments</span>
-              <span class="card-badge info">Local Tokenizer</span>
-            </div>
-            <div class="card-body" id="topics-breakdown-container">
-              <!-- Rendered dynamically -->
-            </div>
-          </div>
-
-          <div class="desk-card card-span-1">
-            <div class="card-head">
-              <span class="card-title">Co-Occurrence Chips</span>
-              <span class="card-badge success">Topical Clusters</span>
-            </div>
-            <div class="card-body" id="co-occurrence-chips-container">
-              <!-- Rendered dynamically -->
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- View 6: Parking Lot -->
       <section class="shell-view" id="view-parking">
         <div class="view-header">
           <div>
-            <h1 class="view-title">Curiosity Parking Lot</h1>
-            <p class="view-subtitle">Mid-session captures awaiting cold-state review (L-1 Wall Principle).</p>
+            <h1 class="view-title">Parked thoughts</h1>
+            <p class="view-subtitle">What you set aside to look at later. Lines you parked are on the page Trail.</p>
           </div>
         </div>
 
-        <!-- Add / Park New Thought in Curiosity Parking Lot -->
+        <!-- Add / Park New Thought in Parked thoughts -->
         <div class="desk-card" style="margin-bottom: 20px;">
           <div class="card-head">
-            <span class="card-title">Park a New Thought or Curiosity</span>
-            <span class="card-badge info">Cold Review Mail Slot</span>
+            <span class="card-title">Park a thought</span>
+            <span class="card-badge info">for later</span>
           </div>
           <div class="card-body">
             <div class="form-row">
-              <input type="text" class="form-input" id="parking-view-input" placeholder="e.g: Review distributed consensus paper or rabbit-hole URL...">
-              <button class="btn-primary" id="btn-parking-view-add" style="white-space: nowrap;">+ Add to Parking Lot</button>
+              <input type="text" class="form-input" id="parking-view-input" placeholder="What do you want to come back to?">
+              <button class="btn-primary" id="btn-parking-view-add" style="white-space: nowrap;">Park it</button>
             </div>
             <div class="park-feedback" id="parking-view-feedback" style="margin-top: 6px; font-size: 12px; color: var(--accent-emerald);"></div>
           </div>
@@ -999,8 +942,8 @@
       <section class="shell-view" id="view-mirror">
         <div class="view-header">
           <div>
-            <h1 class="view-title">Life Mirror & Thought Bubbles</h1>
-            <p class="view-subtitle">Cold-declared offline life alternatives surfaced exclusively as non-coercive screensaver thought bubbles (D-092 / L-8).</p>
+            <h1 class="view-title">Things away from the screen</h1>
+            <p class="view-subtitle">What you like to do offline. It drifts by as bubbles now and then.</p>
           </div>
           <div class="view-actions">
             <button class="btn-primary" id="btn-add-life-alt">Declare New Alternative</button>
@@ -1078,21 +1021,21 @@
         </div>
       </section>
 
-      <!-- View 8: Dynamic Backlog -->
+      <!-- View 8: For another day -->
       <section class="shell-view" id="view-backlog">
         <div class="view-header">
           <div>
-            <h1 class="view-title">Dynamic Backlog & Unit Balancer</h1>
-            <p class="view-subtitle">Standardized effort units: light (0.5u), medium (1u), hard (2u), challenging (3u).</p>
+            <h1 class="view-title">For another day</h1>
+            <p class="view-subtitle">Tasks for some other day, with how heavy they are. Kept in this browser.</p>
           </div>
           <div class="view-actions">
-            <button class="btn-primary" id="btn-eval-autofill">Auto-Fill Light Day</button>
+            <button class="btn-primary" id="btn-eval-autofill">Fill today's plan</button>
           </div>
         </div>
 
         <div class="desk-card">
           <div class="card-head">
-            <span class="card-title">Backlog Repository</span>
+            <span class="card-title">Waiting tasks</span>
             <span class="card-badge info" id="backlog-count-badge">0 Items</span>
           </div>
           <div class="card-body">
@@ -1113,62 +1056,20 @@
         </div>
       </section>
 
-      <!-- View 9: Guard Governors -->
-      <section class="shell-view" id="view-guard">
-        <div class="view-header">
-          <div>
-            <h1 class="view-title">Guard Governors & Prompt Inspection</h1>
-            <p class="view-subtitle">ChatGuard 15m budget and semantic topic-divergence testing.</p>
-          </div>
-        </div>
-
-        <div class="desk-layout-grid">
-          <div class="desk-card card-span-2">
-            <div class="card-head">
-              <span class="card-title">Prompt Divergence Sandbox</span>
-              <span class="card-badge info">Local Semantic Test</span>
-            </div>
-            <div class="card-body">
-              <div class="form-group">
-                <label class="form-label">Active Session Topic</label>
-                <input type="text" class="form-input" id="guard-active-topic" value="Dhriti v0.7.0 Tactile Dashboard and Architecture" readonly>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Test Candidate Prompt</label>
-                <textarea class="form-textarea" id="guard-test-prompt" rows="3" placeholder="Enter prompt to evaluate topic alignment..."></textarea>
-              </div>
-              <button class="btn-primary" id="btn-eval-prompt">Evaluate Prompt Alignment</button>
-              <div class="guard-verdict-box" id="guard-verdict-box" style="margin-top: 14px; display: none;"></div>
-            </div>
-          </div>
-
-          <div class="desk-card card-span-1">
-            <div class="card-head">
-              <span class="card-title">ChatGuard Budget</span>
-              <span class="card-badge">off</span>
-            </div>
-            <div class="card-body">
-              <p class="honest-empty">The AI-chat guard is switched off on the tester page, so there is no budget to show. Numbers appear here once it runs.</p>
-              <a class="btn-sec btn-sm" href="/tester" style="text-decoration:none;display:inline-block;margin-top:10px;">Tester switches</a>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- View 10: Honest Stats -->
       <section class="shell-view" id="view-stats">
         <div class="view-header">
           <div>
-            <h1 class="view-title">Honest Metrics & Statistics</h1>
-            <p class="view-subtitle">Facts, streaks, run days, and distributions without shame or gamification (L-2).</p>
+            <h1 class="view-title">The last seven days</h1>
+            <p class="view-subtitle">Time recorded each day, the same numbers as on Your day.</p>
           </div>
         </div>
 
         <div class="desk-layout-grid">
           <div class="desk-card card-span-3">
             <div class="card-head">
-              <span class="card-title">7-Day Daemon Active Time Distribution</span>
-              <span class="card-badge info">Honest Recorded Metrics (L-2)</span>
+              <span class="card-title">Hours recorded per day</span>
+              <span class="card-badge info">from Your day</span>
             </div>
             <div class="card-body">
               <div class="daemon-barchart-container" id="stats-streak-ribbon">
@@ -1183,14 +1084,14 @@
       <section class="shell-view" id="view-ledger">
         <div class="view-header">
           <div>
-            <h1 class="view-title">Tamper-Evident Audit Ledger</h1>
-            <p class="view-subtitle">Cryptographic SHA-256 event log with timestamp verification.</p>
+            <h1 class="view-title">The log that cannot be changed</h1>
+            <p class="view-subtitle">Every event about plans, sessions and settings, each sealed to the one before. For what Dhriti is doing right now, open Now.</p>
           </div>
         </div>
 
         <div class="desk-card">
           <div class="card-head">
-            <span class="card-title">Ledger Events</span>
+            <span class="card-title">Events</span>
             <span class="card-badge info">SHA-256 Chain</span>
           </div>
           <div class="card-body">
@@ -1303,22 +1204,21 @@
           </button>
         </div>
         <div class="hud-divider"></div>
-        <button type="button" class="hud-action-btn" id="hud-btn-palette" title="Command Palette (Cmd+K / Ctrl+K)">
+        <button type="button" class="hud-action-btn" id="hud-btn-palette" title="Command Palette (Ctrl+K)">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           <span>Menu</span>
-          <kbd>⌘K</kbd>
+          <kbd>Ctrl K</kbd>
         </button>
         <div class="hud-divider"></div>
-        <button type="button" class="hud-action-btn" id="hud-btn-quick-park" title="Curiosity Parking Lot (Cmd+P / Ctrl+P)">
+        <button type="button" class="hud-action-btn" id="hud-btn-quick-park" title="Parked thoughts (Cmd+P / Ctrl+P)">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
           <span>Park Thought</span>
-          <kbd>⌘P</kbd>
+          <kbd>Ctrl P</kbd>
         </button>
         <div class="hud-divider"></div>
-        <button type="button" class="hud-action-btn emergency-understated" id="hud-btn-emergency" title="Emergency Break-Glass Release (D-019)">
+        <button type="button" class="hud-action-btn emergency-understated" id="hud-btn-emergency" title="Emergency Emergency release (D-019)">
           <span class="emergency-pip"></span>
-          <span>Break-Glass</span>
-          <kbd>Esc</kbd>
+          <span>Emergency release</span>
         </button>
       </div>
     </aside>
@@ -1376,27 +1276,6 @@
     </div>
   </div>
 
-  <!-- Daily Lockdown Confirmation Modal (L-6 Asymmetric Consent) -->
-  <div class="modal-overlay" id="lockdown-modal-overlay">
-    <div class="styled-modal">
-      <div class="modal-header">
-        <div class="modal-title">Confirm Daily Lockdown Engagement</div>
-        <button class="icon-btn modal-close-btn" id="btn-close-lockdown">✕</button>
-      </div>
-      <div class="modal-body">
-        <p class="modal-desc">Per Design Law L-6 (Asymmetric Consent): strengthening protection is permitted immediately in hot state. Weakening will require cold-state consent at next day start.</p>
-        <div class="capsule-box" style="margin-bottom: 16px;">
-          <div class="capsule-key">Engaged Protection</div>
-          <div class="capsule-value">All entertainment, social springboards, and non-work domains immediately sealed until tomorrow's window open.</div>
-        </div>
-        <div class="form-row">
-          <button class="btn-primary" id="btn-confirm-lockdown" style="flex: 1;">Engage Lockdown</button>
-          <button class="btn-sec" id="btn-cancel-lockdown">Cancel</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Today's plan drawer: opens on request, never blocks the page -->
   <aside class="plan-drawer" id="plan-drawer" aria-hidden="true" aria-labelledby="plan-drawer-title">
     <div class="plan-drawer-head">
@@ -1421,7 +1300,7 @@
       <datalist id="plan-kinds"></datalist>
 
       <details class="plan-section" id="plan-from-vidura">
-        <summary>Add from your Vidura library</summary>
+        <summary>Add from your Saved videos</summary>
         <input type="search" class="form-input" id="plan-vidura-q" placeholder="Search what you saved" autocomplete="off">
         <div class="plan-vidura-results" id="plan-vidura-results"></div>
       </details>
@@ -1715,7 +1594,7 @@
   </div>
 
   <!-- =========================================================================
-       Command Palette Overlay (Cmd+K / Ctrl+K)
+       Command Palette Overlay (Ctrl+K)
        ========================================================================= -->
   <div class="command-palette-overlay" id="command-palette-overlay">
     <div class="command-palette-card">
@@ -1757,11 +1636,11 @@
           <div class="shortcuts-category">GLOBAL NAVIGATION</div>
           <div class="shortcut-row">
             <span class="shortcut-label">Command Palette</span>
-            <div class="shortcut-keys"><kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd></div>
+            <div class="shortcut-keys"><kbd>Ctrl K</kbd> / <kbd>Ctrl+K</kbd></div>
           </div>
           <div class="shortcut-row">
             <span class="shortcut-label">Quick Park Curiosity</span>
-            <div class="shortcut-keys"><kbd>⌘P</kbd> / <kbd>Ctrl+P</kbd></div>
+            <div class="shortcut-keys"><kbd>Ctrl P</kbd> / <kbd>Ctrl+P</kbd></div>
           </div>
           <div class="shortcut-row">
             <span class="shortcut-label">Toggle Museum Art</span>
@@ -1772,7 +1651,7 @@
             <div class="shortcut-keys"><kbd>1</kbd></div>
           </div>
           <div class="shortcut-row">
-            <span class="shortcut-label">Active Contract Tasks</span>
+            <span class="shortcut-label">Today's tasks</span>
             <div class="shortcut-keys"><kbd>2</kbd></div>
           </div>
           <div class="shortcut-row">
@@ -1791,7 +1670,7 @@
             <div class="shortcut-keys"><span>Double Click</span></div>
           </div>
           <div class="shortcut-row">
-            <span class="shortcut-label">Break-Glass Release</span>
+            <span class="shortcut-label">Emergency release</span>
             <div class="shortcut-keys"><kbd>Esc</kbd> modal</div>
           </div>
           <div class="shortcut-row">
@@ -1799,7 +1678,7 @@
             <div class="shortcut-keys"><kbd>4</kbd></div>
           </div>
           <div class="shortcut-row">
-            <span class="shortcut-label">Curiosity Parking Lot</span>
+            <span class="shortcut-label">Parked thoughts</span>
             <div class="shortcut-keys"><kbd>5</kbd></div>
           </div>
           <div class="shortcut-row">
@@ -1870,5 +1749,6 @@
   <script src="app.js?v=8"></script>
   <script src="plan.js?v=1"></script>
   <script src="vidura_library.js?v=3"></script>
+<script src="/nav.js"></script>
 </body>
 </html>

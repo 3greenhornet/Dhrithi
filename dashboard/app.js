@@ -349,12 +349,7 @@
     DOM.btnEvalPrompt = document.getElementById('btn-eval-prompt');
     DOM.guardVerdictBox = document.getElementById('guard-verdict-box');
 
-    // Lockdown Modal
-    DOM.btnLockdown = document.getElementById('btn-lockdown');
-    DOM.lockdownModal = document.getElementById('lockdown-modal-overlay');
-    DOM.btnCloseLockdown = document.getElementById('btn-close-lockdown');
-    DOM.btnConfirmLockdown = document.getElementById('btn-confirm-lockdown');
-    DOM.btnCancelLockdown = document.getElementById('btn-cancel-lockdown');
+
 
     // Settings elements
     DOM.btnSettings = document.getElementById('btn-settings');
@@ -536,8 +531,6 @@
       renderContractTasks();
     } else if (viewId === 'completed') {
       renderCompletedTasks();
-    } else if (viewId === 'topics') {
-      renderTopicsView();
     } else if (viewId === 'parking') {
       renderParkingTimeline();
     } else if (viewId === 'mirror') {
@@ -730,7 +723,7 @@
 
       ctx.fillStyle = state.theme === 'dark' ? '#a0a7c4' : '#64748b';
       ctx.font = 'italic 700 10px "Poiret One", sans-serif';
-      ctx.fillText(stagePct > 0 ? 'STAGE' : 'STAGE (0m)', centerX, centerY + 14);
+      ctx.fillText('not as audience', centerX, centerY + 14);
     });
   }
 
@@ -740,7 +733,7 @@
     DOM.deskTopicBars.innerHTML = '';
 
     if (state.topicTime.length === 0) {
-      DOM.deskTopicBars.innerHTML = '<div style="padding: 16px; text-align: center; color: var(--text-dim); font-size: 13px;">No topic browsing recorded today.</div>';
+      DOM.deskTopicBars.innerHTML = '<div style="padding: 16px; text-align: center; color: var(--text-dim); font-size: 13px;">No subject recognised yet today.</div>';
       return;
     }
 
@@ -755,10 +748,9 @@
 
       row.innerHTML = `
         <div class="topic-bar-meta">
-          <span><strong>${item.domain}</strong> — ${item.category}</span>
+          <span><strong>${escapeHtml(item.domain)}</strong></span>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span>${hours}h (${item.duration_min}m)</span>
-            <button type="button" class="btn-remove-item" data-remove-topic="${item.id}" title="Remove topic">✕</button>
+            <span>${item.duration_min < 60 ? `${item.duration_min} min` : `${hours} h`}</span>
           </div>
         </div>
         <div class="topic-bar-track">
@@ -768,16 +760,6 @@
       DOM.deskTopicBars.appendChild(row);
     });
 
-    // Wire topic removal
-    DOM.deskTopicBars.querySelectorAll('[data-remove-topic]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const tid = btn.getAttribute('data-remove-topic');
-        state.topicTime = state.topicTime.filter(t => t.id !== tid);
-        renderTopicBars();
-        drawDonutChart();
-      });
-    });
   }
 
   // --- Active Tasks & Balancer (D-093) ---
@@ -789,7 +771,7 @@
       DOM.contractTaskList.innerHTML = `
         <div style="padding: 28px; text-align: center; color: var(--text-dim); border: 1px dashed rgba(139, 120, 246, 0.2); border-radius: 12px; font-size: 13px;">
           <div style="font-size: 18px; margin-bottom: 6px; opacity: 0.6;">◈</div>
-          Sovereign Horizon Clear. Seal today's daily contract or pull targets from Vidura feed.
+          Nothing planned yet. Press Today's plan, or add something below once a plan is sealed.
         </div>
       `;
       return;
@@ -974,7 +956,6 @@
     { id: 'view-parking', title: 'Curiosity Parking Lot Timeline', category: 'Navigation', icon: '📬', kbd: '5', action: () => { setMode('dashboard'); showView('parking'); } },
     { id: 'view-mirror', title: 'Life Mirror & Thought Bubbles', category: 'Navigation', icon: '🪞', kbd: '6', action: () => { setMode('dashboard'); showView('mirror'); } },
     { id: 'view-completed', title: 'Completed Target Archive', category: 'Navigation', icon: '✅', kbd: '', action: () => { setMode('dashboard'); showView('completed'); } },
-    { id: 'view-topics', title: 'Topics & Embedding Axis', category: 'Navigation', icon: '🧭', kbd: '', action: () => { setMode('dashboard'); showView('topics'); } },
     { id: 'view-ledger', title: 'Tamper-Evident Ledger', category: 'Navigation', icon: '⛓️', kbd: '', action: () => { setMode('dashboard'); showView('ledger'); } },
     { id: 'view-stats', title: 'Honest Metrics & Streak', category: 'Navigation', icon: '📊', kbd: '', action: () => { setMode('dashboard'); showView('stats'); } },
 
@@ -1363,7 +1344,7 @@
     if (state.parkingItems.length === 0) {
       DOM.parkingTimelineContainer.innerHTML = `
         <div style="padding: 24px; text-align: center; color: var(--text-dim); font-style: italic;">
-          No parked thoughts waiting. Use the field above to park a mid-session curiosity for cold review.
+          Nothing parked. What you park here, in the popup or in the pill comes to this list.
         </div>
       `;
       return;
@@ -1374,11 +1355,11 @@
       card.className = 'task-item-row';
       card.innerHTML = `
         <div>
-          <span class="task-name">${item.text}</span>
-          <div style="font-size: 11px; color: var(--text-dim); margin-top: 3px;">Age: ${item.age_days} day(s) • Type: ${item.type}</div>
+          <span class="task-name">${escapeHtml(item.text)}</span>
+          <div style="font-size: 11px; color: var(--text-dim); margin-top: 3px;">${item.age_days ? `Parked ${item.age_days} day${item.age_days === 1 ? '' : 's'} ago` : 'Parked today'}</div>
         </div>
         <div style="display: flex; gap: 8px;">
-          <button class="btn-primary" style="padding: 6px 12px; font-size: 11px;" data-park-action="approve" data-index="${idx}">Approve to Contract</button>
+          <button class="btn-primary" style="padding: 6px 12px; font-size: 11px;" data-park-action="approve" data-index="${idx}">Add to today's plan</button>
           <button class="btn-sec" style="padding: 6px 12px; font-size: 11px;" data-park-action="drop" data-index="${idx}">Drop</button>
         </div>
       `;
@@ -1386,28 +1367,16 @@
     });
 
     DOM.parkingTimelineContainer.querySelectorAll('button[data-park-action]').forEach(btn => {
-      btn.addEventListener('click', e => {
+      btn.addEventListener('click', async e => {
         const action = e.target.dataset.parkAction;
         const i = parseInt(e.target.dataset.index, 10);
         const item = state.parkingItems[i];
-        if (action === 'approve' && item) {
-          state.activeTasks.push({
-            id: `task-${Date.now()}`,
-            title: item.text,
-            units: 1.0,
-            proof: 'cold_approved',
-            done: false
-          });
-          renderContractTasks();
-        }
-        if (item && item.id) {
-          fetch('/parking/delete', {
-            method: 'POST',
-            headers: getAuthHeaders(),
-            body: JSON.stringify({ id: item.id })
-          }).catch(err => console.warn('Could not delete parked thought:', err));
-        }
-        state.parkingItems.splice(i, 1);
+        if (!item || (action === 'approve' && !(await addToPlan(item.text)))) return;
+        try {
+          const r = await fetch('/parking/delete', { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ id: item.id }) });
+          if (!r.ok) throw new Error(r.status);
+        } catch (_) { return DhritiToast.warn('It could not be taken off the list: Dhriti does not answer.'); }
+        await syncDashboardTruth();
         renderParkingTimeline();
       });
     });
@@ -1506,20 +1475,12 @@
     });
 
     DOM.backlogTableContainer.querySelectorAll('button[data-backlog-add]').forEach(btn => {
-      btn.addEventListener('click', e => {
+      btn.addEventListener('click', async e => {
         const i = parseInt(e.currentTarget.dataset.backlogAdd, 10);
         const item = state.backlog[i];
         if (!item) return;
-        state.activeTasks.push({
-          id: item.id || `task-${Date.now()}`,
-          title: item.title,
-          units: item.units !== undefined ? item.units : 1.0,
-          proof: 'evidence_check',
-          done: false
-        });
-        state.backlog.splice(i, 1);
-        try { localStorage.setItem('dhriti_backlog', JSON.stringify(state.backlog)); } catch (_) {}
-        renderContractTasks();
+        if (!(await backlogToPlan(item))) return;
+        await syncDashboardTruth();
         renderBacklogTable();
         if (window.DhritiAudio && typeof window.DhritiAudio.playPebble === 'function') {
           window.DhritiAudio.playPebble(1.0);
@@ -1586,64 +1547,16 @@
   }
 
   // --- Prompt Inspection / Guard Governor ---
-  function evaluatePromptAlignment() {
-    const promptText = DOM.guardTestPrompt.value.trim();
-    if (!promptText) return;
-
-    const topicWords = ['dhriti', 'tactile', 'dashboard', 'architecture', 'token', 'sqlite', 'chime', 'bridge'];
-    const promptTokens = promptText.toLowerCase().split(/\W+/);
-    const overlap = promptTokens.filter(t => topicWords.includes(t));
-
-    DOM.guardVerdictBox.style.display = 'block';
-    if (overlap.length >= 1) {
-      DOM.guardVerdictBox.innerHTML = `
-        <div class="capsule-box" style="border-color: var(--accent-emerald);">
-          <div class="capsule-key" style="color: var(--accent-emerald);">Verdict: On-Topic (Aligned)</div>
-          <div class="capsule-value">Matching topic stems: [${overlap.join(', ')}]. Prompt accepted silently.</div>
-        </div>
-      `;
-    } else {
-      DOM.guardVerdictBox.innerHTML = `
-        <div class="capsule-box" style="border-color: var(--accent-amber);">
-          <div class="capsule-key" style="color: var(--accent-amber);">Verdict: Divergent (Topic Drift)</div>
-          <div class="capsule-value">No shared stems with active contract topic. In strict session, turn is held for cold review.</div>
-        </div>
-      `;
-    }
-  }
-
   // --- Honest Stats View (L-2: 7-Day Daemon Active Time Distribution) ---
   async function renderStreakRibbon() {
     if (!DOM.streakRibbon) return;
     DOM.streakRibbon.innerHTML = '';
-
-    let todayHours = 0;
-    try {
-      const resp = await fetch('/history');
-      if (resp.ok) {
-        const hist = await resp.json();
-        const sessions = hist.sessions || [];
-        const todayIso = new Date().toISOString().slice(0, 10);
-        const todaySessions = sessions.filter(s => (s.day === todayIso || (s.ended_at && s.ended_at.startsWith(todayIso))));
-        const totalMinutes = todaySessions.reduce((acc, s) => acc + (s.duration_min || 0), 0);
-        todayHours = Math.round((totalMinutes / 60) * 10) / 10;
-      }
-    } catch (e) {
-      console.warn('Failed to fetch history for streak ribbon:', e);
-    }
-
-    const hasData = todayHours > 0;
-    const weekData = [
-      { day: 'Mon', hours: 0, label: '0h', active: false },
-      { day: 'Tue', hours: 0, label: '0h', active: false },
-      { day: 'Wed', hours: 0, label: '0h', active: false },
-      { day: 'Thu', hours: 0, label: '0h', active: false },
-      { day: 'Fri', hours: 0, label: '0h', active: false },
-      { day: 'Sat', hours: 0, label: '0h', active: false },
-      { day: 'Today', hours: todayHours, label: hasData ? `${todayHours}h` : 'Fresh start (0.0h)', active: hasData, isToday: true }
-    ];
-
-    const maxHours = Math.max(4.0, todayHours);
+    const weekData = (state.week || []).map((w, i, all) => {
+      const h = Object.values(w.parts || {}).reduce((x, y) => x + y, 0) / 3600, today = i === all.length - 1;
+      return { day: today ? 'Today' : new Date(w.day + 'T12:00').toLocaleDateString([], { weekday: 'short' }), hours: h, label: h ? `${h.toFixed(1)}h` : '–', active: h > 0, isToday: today };
+    });
+    if (!weekData.length) DOM.streakRibbon.textContent = 'Nothing to show: Dhriti did not answer.';
+    const maxHours = Math.max(4, ...weekData.map(w => w.hours));
 
     weekData.forEach(item => {
       const col = document.createElement('div');
@@ -1696,52 +1609,6 @@
   }
 
   // --- Topics & Co-occurrence View ---
-  async function renderTopicsView() {
-    let topics = [];
-    try {
-      const resp = await fetch('/topic/day');
-      if (resp.ok) {
-        const data = await resp.json();
-        topics = data.topics || [];
-      }
-    } catch (e) {
-      console.warn('Could not fetch topic/day:', e);
-    }
-
-    if (topics.length === 0 && state.topicTime.length > 0) {
-      topics = state.topicTime.map(t => ({ name: t.domain || t.name, minutes: t.duration_min || 0 }));
-    }
-
-    if (DOM.topicsBreakdownContainer) {
-      if (topics.length === 0) {
-        DOM.topicsBreakdownContainer.innerHTML = `
-          <div style="padding: 24px; text-align: center; color: var(--text-dim); font-size: 13px;">
-            No topic segments recorded yet today. Active work during focus sessions will populate topic distribution.
-          </div>
-        `;
-      } else {
-        DOM.topicsBreakdownContainer.innerHTML = topics.map(t => `
-          <div class="metric-row"><span class="metric-label">${escapeHtml(t.name || t.domain)}</span><span class="metric-val">${t.minutes || 0}m</span></div>
-        `).join('');
-      }
-    }
-
-    if (DOM.coOccurrenceContainer) {
-      if (topics.length === 0) {
-        DOM.coOccurrenceContainer.innerHTML = `
-          <div style="padding: 16px; text-align: center; color: var(--text-dim); font-size: 12px;">
-            No co-occurrence clusters recorded yet.
-          </div>
-        `;
-      } else {
-        DOM.coOccurrenceContainer.innerHTML = `
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            ${topics.slice(0, 6).map(t => `<span class="author-chip">${escapeHtml(t.name || t.domain)}</span>`).join('')}
-          </div>
-        `;
-      }
-    }
-  }
 
   // --- Local Artwork & Image Studio Engine ---
 
@@ -2611,7 +2478,23 @@
   }
 
   // --- Dynamic Auto-Fill Day from Backlog (§18.5) ---
-  function autoFillDayFromBacklog() {
+  async function addToPlan(title) {
+    try {
+      const r = await fetch('/ritual/target/add', { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ label: title, source: 'dashboard' }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return true;
+      DhritiToast.warn(r.status === 409 ? "Not added: there is no plan for today yet. Press Today's plan to make one." : `Not added: ${j.error || r.status}.`);
+    } catch (_) { DhritiToast.warn('Not added: Dhriti does not answer.'); }
+    return false;
+  }
+  const keepBacklog = () => { try { localStorage.setItem('dhriti_backlog', JSON.stringify(state.backlog)); } catch (_) {} };
+  async function backlogToPlan(item) {
+    if (!item || !(await addToPlan(item.title))) return false;
+    state.backlog = state.backlog.filter(b => b !== item); keepBacklog(); renderBacklogTable();
+    return true;
+  }
+
+  async function autoFillDayFromBacklog() {
     const activeUnits = state.activeTasks.reduce((acc, t) => acc + (t.units !== undefined ? t.units : 1.0), 0);
     const targetBudget = 2.5;
     const deficit = Math.max(0, targetBudget - activeUnits);
@@ -2628,21 +2511,14 @@
 
     let filledUnits = 0;
     const moved = [];
-    while (state.backlog.length > 0 && (filledUnits < deficit || moved.length === 0)) {
-      const item = state.backlog.shift();
-      state.activeTasks.push({
-        id: item.id || `task-${Date.now()}`,
-        title: item.title,
-        units: item.units !== undefined ? item.units : 1.0,
-        proof: 'evidence_check',
-        done: false
-      });
+    for (const item of [...state.backlog]) {
+      if (filledUnits >= deficit && moved.length) break;
+      if (!(await backlogToPlan(item))) break;
       filledUnits += (item.units !== undefined ? item.units : 1.0);
       moved.push(item);
     }
-
-    try { localStorage.setItem('dhriti_backlog', JSON.stringify(state.backlog)); } catch (_) {}
-    renderContractTasks();
+    if (!moved.length) return;
+    await syncDashboardTruth();
     renderBacklogTable();
 
     if (window.DhritiAudio && typeof window.DhritiAudio.playPebble === 'function') {
@@ -2757,6 +2633,7 @@
         e.stopPropagation();
         tile.classList.add('is-flipped');
         if (window.DhritiAudio) window.DhritiAudio.playFlipClick(0.7);
+        if (tile.dataset.href) { setTimeout(() => { location.href = tile.dataset.href; }, 180); return; }
         const targetView = tile.getAttribute('data-view') || 'desk';
         setTimeout(() => {
           setMode('dashboard');
@@ -2770,10 +2647,13 @@
       setTheme(state.theme === 'dark' ? 'light' : 'dark');
     });
 
-    // Navigation items
+    // Navigation items. On a narrow window the list lies over the page: closed at first, and again after a choice
+    const narrow = matchMedia('(max-width: 760px)');
+    if (narrow.matches) DOM.appShell.classList.add('sidebar-collapsed');
     DOM.navItems.forEach(btn => {
       btn.addEventListener('click', () => {
         showView(btn.dataset.view);
+        if (narrow.matches) DOM.appShell.classList.add('sidebar-collapsed');
       });
     });
 
@@ -2781,26 +2661,16 @@
     async function addParkedThought(text, feedbackEl, inputEl) {
       const clean = (text || '').trim();
       if (!clean) return;
-      const tempId = `park-${Date.now()}`;
-      state.parkingItems.unshift({ id: tempId, text: clean, age_days: 0, type: 'spark' });
-      if (inputEl) inputEl.value = '';
-      if (feedbackEl) {
-        feedbackEl.textContent = 'Parked in curiosity mail slot for cold review.';
-        setTimeout(() => { if (feedbackEl) feedbackEl.textContent = ''; }, 3000);
-      }
-      renderParkingTimeline();
-      if (window.DhritiAudio && typeof window.DhritiAudio.playPebble === 'function') {
-        window.DhritiAudio.playPebble(1.2);
-      }
+      const say = (t) => { if (feedbackEl) { feedbackEl.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => { feedbackEl.textContent = ''; }, 6000); } };
       try {
-        await fetch('/guard/park', {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({ prompt: clean, reason: 'Curiosity mail slot' })
-        });
-      } catch (e) {
-        console.warn('Could not sync parked thought to bridge:', e);
-      }
+        const r = await fetch('/api/focus/park', { method: 'POST', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() }, body: JSON.stringify({ text: clean, source: 'dashboard' }) });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+        const got = await r.json();
+        if (inputEl) inputEl.value = '';
+        say(`Parked. ${got.open} waiting under Parked thoughts.`);
+        await loadParkingTimeline();
+        if (window.DhritiAudio && typeof window.DhritiAudio.playPebble === 'function') window.DhritiAudio.playPebble(1.2);
+      } catch (e) { say(e.name === 'TypeError' ? 'Not parked: Dhriti does not answer. Your words are still in the box.' : `Not parked: ${e.message}.`); }
     }
 
     // Quick park input on The Desk
@@ -2944,47 +2814,17 @@
       });
     }
 
-    // Inline Add Topic Handler
-    const btnAddTopic = document.getElementById('btn-add-topic');
-    const inputTopicDom = document.getElementById('new-topic-domain');
-    const inputTopicMin = document.getElementById('new-topic-minutes');
-    if (btnAddTopic && inputTopicDom) {
-      btnAddTopic.addEventListener('click', () => {
-        const dom = (inputTopicDom.value || '').trim();
-        if (!dom) return;
-        const mins = parseInt(inputTopicMin ? inputTopicMin.value : '30', 10) || 30;
-        state.topicTime.push({
-          id: `top-${Date.now()}`,
-          domain: dom,
-          category: 'Stage (Active Focus)',
-          duration_min: mins,
-          is_stage: true
-        });
-        inputTopicDom.value = '';
-        if (inputTopicMin) inputTopicMin.value = '';
-        renderTopicBars();
-        drawDonutChart();
-      });
-    }
-
     // Inline Add Contract Target Handler
     const btnAddTask = document.getElementById('btn-add-task');
     const inputTaskTitle = document.getElementById('new-task-title');
     const selectTaskTier = document.getElementById('new-task-tier');
     if (btnAddTask && inputTaskTitle) {
-      btnAddTask.addEventListener('click', () => {
+      btnAddTask.addEventListener('click', async () => {
         const t = (inputTaskTitle.value || '').trim();
         if (!t) return;
-        const units = selectTaskTier ? parseFloat(selectTaskTier.value) || 1.0 : 1.0;
-        state.activeTasks.push({
-          id: `task-${Date.now()}`,
-          title: t,
-          units: units,
-          proof: 'machine_check',
-          done: false
-        });
+        if (!(await addToPlan(t))) return;
         inputTaskTitle.value = '';
-        renderContractTasks();
+        await syncDashboardTruth();
         if (window.DhritiAudio) window.DhritiAudio.playBell();
       });
     }
@@ -3014,29 +2854,6 @@
         }
         inputQuickLife.value = '';
         renderLifeAlts();
-      });
-    }
-
-    // Lockdown modal
-    if (DOM.btnLockdown) DOM.btnLockdown.addEventListener('click', () => DOM.lockdownModal.classList.add('active'));
-    if (DOM.btnCloseLockdown) DOM.btnCloseLockdown.addEventListener('click', () => DOM.lockdownModal.classList.remove('active'));
-    if (DOM.btnCancelLockdown) DOM.btnCancelLockdown.addEventListener('click', () => DOM.lockdownModal.classList.remove('active'));
-    if (DOM.btnConfirmLockdown) {
-      DOM.btnConfirmLockdown.addEventListener('click', async () => {
-        try {
-          const resp = await fetch('/lockdown/engage', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ reason: 'Manual dashboard lockdown trigger' })
-          });
-          const data = await resp.json();
-          DOM.lockdownModal.classList.remove('active');
-          if (window.DhritiAudio) window.DhritiAudio.playGong();
-          DhritiToast.warn(data.message || 'Daily Lockdown Engaged. Enforcement active until tomorrow morning.');
-        } catch (e) {
-          DOM.lockdownModal.classList.remove('active');
-          DhritiToast.info('Lockdown signal engaged locally.');
-        }
       });
     }
 
@@ -3267,7 +3084,6 @@
     }
 
     // Guard test prompt
-    if (DOM.btnEvalPrompt) DOM.btnEvalPrompt.addEventListener('click', evaluatePromptAlignment);
 
     // Settings overlay
     if (DOM.btnSettings) {
@@ -3367,19 +3183,6 @@
     // Auto-fill day from backlog
     if (DOM.btnEvalAutofill) {
       DOM.btnEvalAutofill.addEventListener('click', autoFillDayFromBacklog);
-    }
-
-    // Clear completed tasks
-    if (DOM.btnClearCompleted) {
-      DOM.btnClearCompleted.addEventListener('click', () => {
-        state.completedTasks = [];
-        renderCompletedTasks();
-        const subnoteEl = document.getElementById('desk-contract-subnote');
-        if (subnoteEl) subnoteEl.textContent = '0 verified with machine proof';
-        if (window.DhritiAudio && typeof window.DhritiAudio.playPebble === 'function') {
-          window.DhritiAudio.playPebble(0.8);
-        }
-      });
     }
 
     // Quotes manager in Settings
@@ -3932,21 +3735,28 @@
       btn.addEventListener('click', async () => {
         btn.disabled = true;
         const originalText = btn.textContent;
-        btn.textContent = 'Syncing Queue...';
-        if (syncStatus) syncStatus.textContent = 'Executing Vidura YouTube sync in background...';
+        btn.textContent = 'Asking YouTube…';
+        if (syncStatus) syncStatus.textContent = 'Asking YouTube. This can take a few minutes.';
 
         try {
+          const lib = async () => (await (await fetch('/api/now')).json()).jobs.find(j => j.id === 'library');
           const resp = await fetch('/api/vidura/sync', { method: 'POST' });
-          const res = await resp.json();
-          if (syncStatus) syncStatus.textContent = res.message || 'Sync started in background.';
-          setTimeout(() => {
-            btn.disabled = false;
-            btn.textContent = originalText;
-            loadDailySurfacingCard();
-            loadLifeInstruments();
-          }, 3500);
+          if (!resp.ok) throw new Error('Dhriti refused it');
+          let job;
+          for (let i = 0; i < 200; i++) {                 // up to 10 minutes: until it is really over
+            await new Promise(r => setTimeout(r, 3000));
+            job = await lib();
+            if (job && job.state !== 'busy') break;
+          }
+          const said = job && job.failed ? `Not brought up to date: ${job.failed}. Signing in to YouTube in Brave again usually helps.` : job && job.state !== 'busy' ? 'Your saved videos are up to date with YouTube.' : 'YouTube is still being asked. The page Now says when it is done.';
+          if (syncStatus) syncStatus.textContent = said;
+          DhritiToast.info(said);
+          btn.disabled = false;
+          btn.textContent = originalText;
+          loadDailySurfacingCard();
+          loadLifeInstruments();
         } catch (err) {
-          if (syncStatus) syncStatus.textContent = 'Failed to trigger sync: ' + err;
+          if (syncStatus) syncStatus.textContent = 'Not started: ' + (err.name === 'TypeError' ? 'Dhriti does not answer.' : err.message);
           btn.disabled = false;
           btn.textContent = originalText;
         }
@@ -3961,7 +3771,7 @@
     if (!status) return;
     const isActive = !!status.active;
     if (DOM.decompStatusVal) {
-      DOM.decompStatusVal.textContent = isActive ? 'Active (Bounded)' : 'Armed on Target Finish';
+      DOM.decompStatusVal.textContent = isActive ? 'Running' : 'Not started';
       DOM.decompStatusVal.style.color = isActive ? '#10b981' : 'inherit';
     }
     if (DOM.decompDurationVal) {
@@ -4001,11 +3811,11 @@
       if (resp.ok) {
         const data = await resp.json();
         const items = data.items || data.timeline || [];
-        if (items.length > 0) {
-          state.parkingItems = items.map(it => ({
+        {
+          state.parkingItems = items.filter(it => !it.disposition).map(it => ({
             id: it.id,
             text: it.text || it.question || '',
-            age_days: it.age_days || 0,
+            age_days: it.created_at ? Math.max(0, Math.floor((Date.now() - new Date(it.created_at)) / 864e5)) : 0,
             type: it.type || (it.sparked_by ? 'spark' : 'curiosity')
           }));
           renderParkingTimeline();
@@ -4023,7 +3833,7 @@
       if (resp.ok) {
         const data = await resp.json();
         const items = data.items || data.declarations || [];
-        if (items.length > 0) {
+        {
           state.lifeAlts = items.map(it => ({
             id: it.id || `life-${Date.now()}`,
             label: it.label || it.name || '',
@@ -4098,11 +3908,11 @@
             });
           }
         } else {
-          if (tileAnchorNext) tileAnchorNext.textContent = 'Awaiting daily contract seal';
+          if (tileAnchorNext) tileAnchorNext.textContent = 'No plan sealed today';
           if (tileAnchorBlocker) tileAnchorBlocker.textContent = 'None recorded';
           if (deskAnchorBlocker) deskAnchorBlocker.textContent = 'None recorded';
           if (tileTargetsList) {
-            tileTargetsList.innerHTML = '<div style="font-size: 12px; color: var(--text-dim); padding: 8px 0;">Awaiting daily contract seal.</div>';
+            tileTargetsList.innerHTML = '<div style="font-size: 12px; color: var(--text-dim); padding: 8px 0;">No plan sealed today.</div>';
           }
         }
       }
@@ -4112,24 +3922,28 @@
 
     // 2. Fetch honest stage ratio
     try {
-      const resp = await fetch('/stats/stage_ratio');
+      const resp = await fetch('/api/screen/day', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (resp.ok) {
-        const data = await resp.json();
-        state.stageRatio = data.stage_ratio || 0.0;
+        const day = await resp.json(), p = day.parts || {}, part = (p.make || 0) + (p.join || 0) + (p.hand || 0), known = part + (p.watch || 0);
+        const data = { stage_min: part / 60, audience_min: (p.watch || 0) / 60, total_min: known / 60, stage_pct: known ? Math.round(part / known * 100) : 0 };
+        state.stageRatio = known ? part / known : 0;
+        state.week = day.week || [];
+        state.topicTime = (day.topics || []).slice(0, 8).map(t => ({ id: t.name, domain: t.name, duration_min: Math.round(t.secs / 60) })).filter(t => t.duration_min);
+        renderTopicBars();
         drawDonutChart();
         const deskStageFig = document.getElementById('desk-stage-figure');
         const fmtMin = (m) => { m = Math.round(m || 0); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
         const empty = !data.total_min;
         if (deskStageFig) deskStageFig.textContent = empty ? '—' : `${data.stage_pct || 0}%`;
         const note = document.getElementById('desk-stage-note');
-        if (note) note.textContent = empty ? 'No tracked time yet today' : `${fmtMin(data.stage_min)} producing of ${fmtMin(data.total_min)} tracked`;
+        if (note) note.textContent = empty ? 'Nothing recorded yet today' : `${fmtMin(data.stage_min)} of ${fmtMin(data.total_min)} sorted; the rest is on Your day`;
         const lgS = document.getElementById('legend-stage'), lgA = document.getElementById('legend-aud');
         if (lgS) lgS.textContent = empty ? 'no data' : `${data.stage_pct || 0}% (${fmtMin(data.stage_min)})`;
         if (lgA) lgA.textContent = empty ? 'no data' : `${100 - (data.stage_pct || 0)}% (${fmtMin(data.audience_min)})`;
         const tileBars = document.getElementById('tile-topic-bars');
         if (tileBars) {
           tileBars.innerHTML = empty ? '<div class="tile-empty">Nothing recorded yet today.</div>' : `
-            <div class="topic-bar-row"><div class="topic-bar-header"><span class="topic-domain">Stage</span><span class="topic-dur">${fmtMin(data.stage_min)}</span></div>
+            <div class="topic-bar-row"><div class="topic-bar-header"><span class="topic-domain">Making, talking, asking</span><span class="topic-dur">${fmtMin(data.stage_min)}</span></div>
               <div class="topic-track"><div class="topic-fill stage-fill" style="width:${data.stage_pct || 0}%"></div></div></div>
             <div class="topic-bar-row"><div class="topic-bar-header"><span class="topic-domain">Audience</span><span class="topic-dur">${fmtMin(data.audience_min)}</span></div>
               <div class="topic-track"><div class="topic-fill aud-fill" style="width:${100 - (data.stage_pct || 0)}%"></div></div></div>`;
@@ -4175,7 +3989,6 @@
     // 6. Fetch ledger events & honest analytics
     renderLedgerTable();
     await renderStreakRibbon();
-    await renderTopicsView();
   }
 
   // --- Initialization ---

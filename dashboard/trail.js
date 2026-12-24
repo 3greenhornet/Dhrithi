@@ -3,6 +3,7 @@
  * what is stored; time is counted only while a page was really in front. */
 (() => {
   "use strict";
+  const nm = (x) => (x === "Other topic" ? "Subject not recognised" : x);
   const $ = (id) => document.getElementById(id);
   const mk = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids.filter(Boolean)); return e; };
   const api = async (path, body) => {
@@ -72,7 +73,7 @@
     const kids = b.top.children.map((c) => c.name), box = mk("details", { className: "branch", open: open.has(b.id) ? open.get(b.id) : i === 0 });
     box.ontoggle = () => open.set(b.id, box.open);
     const set = (what) => () => api("trail_branch", { id: b.id, ...what });
-    box.append(mk("summary", {}, mk("h2", { textContent: b.title || b.name }),
+    box.append(mk("summary", {}, mk("h2", { textContent: b.title || nm(b.name) }),
       mk("span", { className: "w", textContent: facts(clock(b.start), count(b.count, "entry", "entries"), took(b.secs), b.steps ? count(b.steps, "change") + " of subject" : "", b.flag === "purpose" ? "on purpose" : b.flag === "parked" ? "parked" : "") }),
       mk("span", { className: "kids", textContent: "→ " + kids.slice(0, 3).join(", ") + (kids.length > 3 ? ` and ${kids.length - 3} more` : "") })), sayer(b));
     if (b.top.from) box.append(mk("p", { className: "guess" }, `Continues "${b.top.from.name}" of `, mk("button", { type: "button", className: "link", textContent: b.top.from.day, onclick: () => go(b.top.from.day) })));
@@ -115,7 +116,7 @@
     const p = data.parked; $("parked").hidden = !p.length;
     $("parked").replaceChildren(mk("h2", { textContent: "Parked branches" }), ...p.map((b) => {
       const d = iso(new Date(b.start * 1000));
-      return mk("div", { className: "pk" }, mk("div", {}, mk("b", { textContent: b.title || b.name + (b.last !== b.name ? " → " + b.last : "") }), mk("p", { textContent: facts(b.guess, count(b.count, "entry", "entries"), took(b.secs)) })),
+      return mk("div", { className: "pk" }, mk("div", {}, mk("b", { textContent: b.title || nm(b.name) + (b.last !== b.name ? " → " + nm(b.last) : "") }), mk("p", { textContent: facts(b.guess, count(b.count, "entry", "entries"), took(b.secs)) })),
         d !== day ? mk("button", { type: "button", className: "link", textContent: "Open " + d, onclick: () => { open.set(b.id, true); go(d); } }) : null, act("Unpark", () => api("trail_branch", { id: b.id, flag: "" })));
     }));
   }
@@ -147,11 +148,11 @@
       const fits = e.mark === "on" ? mk("span", { className: "on", textContent: `✓ fits "${e.goal || "a goal"}"` }) : e.mark === "off" ? mk("span", { className: "off", textContent: "✕ not on a goal" })
         : e.mark === "unsure" ? "? not clear if it fits a goal" : goalDay ? "not checked against goals" : "";
       row.append(mk("div", { className: "at", textContent: d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) }), mk("div", { className: "rail" }),
-        mk("div", { className: "what" }, mk("b", { textContent: e.label || e.topic }), mk("p", {}, e.place || e.surface, fits ? " · " : "", fits), e.points.length ? mk("p", { textContent: "The answer covers: " + e.points.join(", ") }) : null),
+        mk("div", { className: "what" }, mk("b", { textContent: e.label || nm(e.topic) }), mk("p", {}, e.place || e.surface, fits ? " · " : "", fits), e.points.length ? mk("p", { textContent: "The answer covers: " + e.points.join(", ") }) : null),
         mk("div", { className: "acts" }, e.h && /^(on|off|unsure)$/.test(e.mark) ? act(e.mark === "on" ? "Not on a goal" : "It fits", () => api("correct", { text_sha256: e.h, on_focus: e.mark !== "on", trail_id: e.id, source: "trail" })) : null,
           act("Delete", () => api("trail_drop", { id: e.id }))));
       out.push(row);
-      if (linked && i < rows.length - 1 && brk(e)) out.push(mk("p", { className: "gap " + e.step, textContent: e.step === "jump" ? `jumped from ${rows[i + 1].label || rows[i + 1].topic}` : e.step === "start" ? "a break" : "distance not clear" }));
+      if (linked && i < rows.length - 1 && brk(e)) out.push(mk("p", { className: "gap " + e.step, textContent: e.step === "jump" ? `jumped from ${rows[i + 1].label || nm(rows[i + 1].topic)}` : e.step === "start" ? "a break" : "distance not clear" }));
     });
     $("list").replaceChildren(...out);
   }

@@ -126,6 +126,9 @@ class SelfCheck:
             was = {r["id"]: r.get("streak", 0) for r in d.get("results", [])}
             res = [{"id": i, "name": NAMES[i], "state": st, "say": say, "streak": was.get(i, 0) + 1 if st == "bad" else 0} for i, st, say in rows]
             self._save({"at": self.now(), "version": RUNNING, "results": res, "asked": 0})
+        from .works import did
+        bad = [r["name"] for r in res if r["state"] == "bad"]
+        did(self.home, "check", f"{sum(r['state'] == 'ok' for r in res)} things tested, all work" if not bad else "", failed="not right: " + ", ".join(bad) if bad else "")
         return self.state()
 
     # ------------------------------------------------------------- tests

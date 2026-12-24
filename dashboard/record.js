@@ -17,7 +17,7 @@
   const KIND = { raw: "Everything you typed", moves: "Where you went", paths: "Paths", all: "What Dhriti read", said: "Searches and AI questions", page: "Pages and videos", private: "Private windows", wrong: "Marked wrong" };
   const typed = (i) => /^(search|chat|site search)$/.test(i.surface);
   const fits = { raw: () => false, moves: () => false, paths: () => false, all: () => true, said: typed, page: (i) => !typed(i), private: (i) => i.private, wrong: (i) => i.verdict === "wrong" };
-  let d = null, day = "", show = "raw", last = "";
+  let d = null, day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : "", show = "raw", last = "";
   const open = new Set();
   async function load(quiet) {
     try {
@@ -44,6 +44,7 @@
     $("wipe").onclick = () => confirm("Delete the whole record, every day? This cannot be undone.") && act("record/forget", { all: true });
     $("end").onclick = async () => { if (!confirm("Finish the teaching? This deletes the whole record, the copied browser history, your saved AI chats, the trail, the observer's notebook and the list of places Dhriti only watched, also from the daily copies, and stops recording. What Dhriti learned from your answers stays, without searches, pages or names. This cannot be undone.")) return; try { const r = await api("record/finish", { sure: true }); await load(); $("msg").textContent = `Deleted: ${r.record} lines of the record, ${r.chats || 0} of the chats, ${r.trail || 0} of the trail, and out of ${r.copies} daily copies. Recording is off.`; } catch (e) { fail(e); } };
     $("list").replaceChildren(...(show === "raw" ? d.typed.slice().reverse().map(raw) : show === "moves" ? d.moves.slice(-400).reverse().map(moved) : show === "paths" ? walks() : []), ...d.items.filter(fits[show]).reverse().map(item));
+    if (!$("list").childNodes.length) $("list").append(mk("p", { className: "none", textContent: !d.on ? "Recording is switched off, see below." : show === "wrong" ? "You marked nothing wrong on this day." : show === "private" && !d.private ? "Private windows are not recorded. The switch is below." : `Nothing under "${KIND[show]}" on this day.` + (d.typed.length && show !== "raw" ? " What you typed is under the first button." : "") }));
   }
   function walks() {
     if (!pd) return [];

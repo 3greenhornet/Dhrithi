@@ -29,6 +29,13 @@ EXAMPLES: Dict[str, List[str]] = {
 # The person, or what is theirs, is what the yes is about: "is it good" about a camera is a question to know.
 _RATED = re.compile(r"\b(promising|potential|ambitious|impress\w*|unique|special|genius|clever|smart|talented|serious(?:ly)?|undertaking|portfolio|good enough|good work|great work|well done|proud|ahead of|level|vibe.?coded|amateur|beginner|persistent|"
                     r"right\s*\?*$|isn'?t it|huh)", re.I)      # a "no?" alone does not count: some people end every question with it
+# Asking for a yes needs a word that rates something and the form of a question. Without both, "ok", a proposal ending in "right?" and a fact
+# with "huh" behind it were taken for it (2026-12-25: in 3 of 10 older chats it was claimed wrongly). Better to miss one than to claim one.
+_JUDGE = re.compile(r"\b(good|great|nice|nicer|best|better than|better thought|more than|ahead|bad for|promising|potential|ambitious|impress\w*|amaz\w*|unique|original|special|genius|clever|smart|talent\w*|natural at|skill\w*|serious(?:ly)?|undertaking|portfolio|"
+                    r"well done|proud|vibe.?coded|amateur|persistent|thoughtful|big thing|hard|easy|difficult|a toy|hobby|normal|typical|complicated|just a(?:nother)?)\b", re.I)
+_ASKED = re.compile(r"\?|\b(right|huh|no|isn'?t it|was it|is it|honest(?:ly)?)\W*$|^\W*(so|is|are|am|do|does|did|would|was|not bad)\b", re.I)
+_NOD = re.compile(r"^\W*(?:(?:ok(?:ay)?|k|yes|yeah|yep|no|sure|done|fine|thanks?|thank you|go on|go ahead|next(?: one)?|continue|got it|cool|nice+)\W*){1,4}$", re.I)
+LONGEST = 45                    # words: a longer message carries more than a wish for a yes
 _FAULTS = re.compile(r"\b(lack\w*|improve\w*|audit\w*|wrong|weak\w*|missing|missed|criti\w+|flaws?|faults?|problems?|better (?:ideas?|ways?)|shortcoming\w*|not address\w*|fall short|lazy|honest(?:ly)? feedback)\b", re.I)
 # How an answer that agrees begins. "No, it is not a small project" agrees too, so a "no" counts when the question hoped for it.
 _AGREES = re.compile(r"^\W*(yes\b|yeah|yep|absolutely|exactly|definitely|certainly|of course|totally|100|you(?:'|’)?re (?:absolutely |completely |totally )?right|that(?:'|’)?s (?:a )?(?:great|right|exactly|excellent|true|very)|you nailed|great (?:question|idea|point)|spot on|indeed|"
@@ -59,7 +66,9 @@ def of(client, texts: List[str]) -> List[str]:
                 s[FAULTS] += 0.08
             if _RATED.search(t):
                 s[YES] += 0.06
-            out.append(max(s, key=s.get))
+            if not (_JUDGE.search(t) and _ASKED.search(t)) or len(t.split()) > LONGEST:
+                s.pop(YES)
+            out.append(TELL if _NOD.match(t) else max(s, key=s.get))
     return out
 
 

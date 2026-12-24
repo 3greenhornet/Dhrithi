@@ -239,3 +239,22 @@ body.theme-light .shell-view > .view-header { background: rgba(255, 255, 255, 0.
 .vitem-score { font-size: 11px; color: var(--text-dim); margin-left: 6px; }
 .chip-suggest { background: rgba(139, 120, 246, 0.14); color: #c4b5fd; border: 1px dashed rgba(139, 120, 246, .5); cursor: pointer; }
 @media (max-width: 1100px) { .vidura-recall-col { max-height: none; } .vitem-thumb { width: 96px; } }
+
+/* The menu every page has (nav.js) stands on top; the older header, sidebar and page begin below it. */
+body:has(> .dn) { --dn: 53px; }
+body > .dn { position: sticky; top: 0; z-index: 130; }
+.top-header { top: calc(var(--dn, 0px) + 14px); position: absolute; }
+.shell-sidebar { top: var(--dn, 0px); height: calc(100vh - var(--dn, 0px)); }
+.sidebar-expand-tab { top: calc(var(--dn, 0px) + 18px); }
+.tile-empty { font-size: 12px; }
+@media (max-width: 760px) {
+  .top-header { left: 10px; right: 10px; gap: 8px; flex-wrap: wrap; }
+  .mode-dashboard .top-header .header-right { display: none; }
+  .shell-sidebar { width: min(280px, 84vw); }
+  .app-shell:not(.sidebar-collapsed) .shell-sidebar { box-shadow: 0 0 0 100vw rgba(4, 6, 12, .55); }
+  .app-shell.sidebar-collapsed .sidebar-expand-tab { display: flex !important; }
+  .app-shell .shell-content, .app-shell.sidebar-collapsed .shell-content { margin-left: 0; width: 100vw; padding: 76px 16px 60px; }
+  .desk-stats-grid, .desk-layout-grid { grid-template-columns: 1fr; }
+  .desk-layout-grid > * { grid-column: auto; min-width: 0; }
+  .view-header, .form-row, .inline-add-row, .plan-card-actions, .vidura-teaser-body { flex-wrap: wrap; }
+}

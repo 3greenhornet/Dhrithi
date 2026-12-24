@@ -443,13 +443,17 @@ class Daemon:
             from . import browser_history
             from . import ideas
             from . import observer
+            from . import works
             browser_history.start(self.home)
             ideas.start(self.home)
             observer.start(self.home, self.db)
+            works.did(self.home, "daemon", "started")
         ticks = 0
         try:
             while not self._stop:
                 self._tick()
+                if max_ticks is None:
+                    works.did(self.home, "daemon")
                 if max_ticks is not None:
                     ticks += 1
                     if ticks >= max_ticks:

@@ -20,12 +20,16 @@
 
   const host = location.hostname;
   const SITE = {
-    "chatgpt.com": { user: '[data-message-author-role="user"]', bot: '[data-message-author-role="assistant"]' },
-    "chat.openai.com": { user: '[data-message-author-role="user"]', bot: '[data-message-author-role="assistant"]' },
+    "chatgpt.com": { user: '[data-message-author-role="user"], [data-user-message-bubble]', bot: '[data-message-author-role="assistant"], [data-turn-response]' },
+    "chat.openai.com": { user: '[data-message-author-role="user"], [data-user-message-bubble]', bot: '[data-message-author-role="assistant"], [data-turn-response]' },
     "claude.ai": { user: '[data-testid="user-message"]', bot: '.font-claude-response, .font-claude-message, [data-is-streaming]' },
     "gemini.google.com": { user: "user-query", bot: "model-response" },
     "chat.deepseek.com": { user: null, bot: ".ds-markdown" },
   }[host] || { user: null, bot: null };
+
+  // ChatGPT keeps the chats opened before in the same page, hidden (2026-12-25): only what is laid out belongs to this one.
+  const SAID = /^\s*ChatGPT said:\s*/;
+  const shown = (sel) => [...document.querySelectorAll(sel)].filter((n) => n.getClientRects().length > 0);
 
   const level = () => (self.__dhriti ? self.__dhriti.level("chat_guard") : Promise.resolve("watch"));
   const ask = (type, body) => new Promise((res) => {
@@ -57,7 +61,7 @@
   // ------------------------------------------------------ fold an answer
   function lastBot() {
     if (!SITE.bot) return null;
-    const all = document.querySelectorAll(SITE.bot);
+    const all = shown(SITE.bot);
     let n = all[all.length - 1] || null;
     if (n && host === "chat.deepseek.com") n = n.parentElement || n;
     return n;
@@ -112,7 +116,7 @@
   // The first exchange and the last four as they stand on the page, without the question just sent.
   // They go to the daemon on this laptop, are compared there and dropped (dhriti/chat_context.py).
   function talk(text) {
-    const all = [...document.querySelectorAll([SITE.user, SITE.bot].filter(Boolean).join(",") || "x-none")].filter((n) => !SITE.bot || !(n.parentElement && n.parentElement.closest(SITE.bot)));
+    const all = shown([SITE.user, SITE.bot].filter(Boolean).join(",") || "x-none").filter((n) => !SITE.bot || !(n.parentElement && n.parentElement.closest(SITE.bot)));
     const mine = (n) => !!SITE.user && n.matches(SITE.user), asked = all.some(mine), pairs = [];
     for (const n of all) {
       if (mine(n)) pairs.push({ q: n, a: [] });
@@ -120,10 +124,10 @@
       else if (!asked) pairs.push({ q: null, a: [n] });        // a site whose questions cannot be told apart: the answers alone
     }
     const flat = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max), now = flat(text, 80);
-    const read = (p) => ({ q: p.q ? flat(p.q.textContent, 300) : "", a: flat(p.a.map((n) => n.textContent).join(" "), 700) });
+    const read = (p) => ({ q: p.q ? flat(p.q.textContent, 300) : "", a: flat(p.a.map((n) => n.textContent.replace(SAID, "")).join(" "), 700) });
     const is = (p) => text !== "\u0000" && p && p.q && (flat(p.q.innerText || p.q.textContent, 400).includes(now) || !p.a.length);
     if (is(pairs[pairs.length - 1])) pairs.pop();
-    const whole = (p) => ({ q: flat(p.q && (p.q.innerText || p.q.textContent), 6000), a: flat(p.a.map((n) => n.innerText || n.textContent).join(" "), 20000) });
+    const whole = (p) => ({ q: flat(p.q && (p.q.innerText || p.q.textContent), 6000), a: flat(p.a.map((n) => (n.innerText || n.textContent).replace(SAID, "")).join(" "), 20000) });
     return { first: pairs.length ? read(pairs[0]) : null, last: pairs.slice(-4).map(read), all: asked ? pairs.slice(-60).map(whole) : [] };
   }
   /** For the pill's "Read this whole chat": what stands on the page now, nothing sent to the chat. */
@@ -134,7 +138,7 @@
   setInterval(async () => {
     try { if (!chrome.runtime.id) return; } catch (_) { return; }
     if (document.hidden || !SITE.user || stood.done === location.href) return;
-    const n = document.querySelectorAll(SITE.user + "," + SITE.bot).length;
+    const n = shown(SITE.user + "," + SITE.bot).length;
     stood = stood.at === location.href && stood.n === n ? { ...stood, same: stood.same + 1 } : { ...stood, at: location.href, n, same: 0 };
     if (!n || stood.same < 3 || Date.now() - lastSent < 60000) return;      // still loading, or a live message that is kept by itself
     stood.done = location.href;
@@ -150,7 +154,7 @@
     try { if (!chrome.runtime.id) return; } catch (_) { return; }   // cut off by an extension update
     text = (text || "").trim();
     if (text.length < 3) return;
-    const key = text.slice(0, 200);
+    const key = text.replace(/\s+/g, " ").slice(0, 200);        // the box and the page break lines differently
     if (recent.has(key) && Date.now() - recent.get(key) < 15000) return;
     recent.set(key, Date.now());
     chat(); lastSent = Date.now();
@@ -180,9 +184,9 @@
     // on focus when the answer is about the goal. One reply never acts;
     // only several off-focus replies does (limit on the tester page).
     // Sites rename the parts of their pages (ChatGPT did): when the known mark is nowhere, what stands after the question counts.
-    const byText = SITE.bot ? new Promise((r) => setTimeout(() => r(!document.querySelector(SITE.bot)), 6000)) : Promise.resolve(true), wait = byText.then((lost) => (lost ? textAfter(text) : null));
+    const byText = SITE.bot ? new Promise((r) => setTimeout(() => r(!shown(SITE.bot).length), 6000)) : Promise.resolve(true), wait = byText.then((lost) => (lost ? textAfter(text) : null));
     const node = SITE.bot ? await Promise.race([waitReply(before), wait.then((t) => (t === null ? new Promise(() => {}) : null))]) : null;
-    const reply = node ? (node.innerText || node.textContent || "").slice(0, 20000) : (await wait) || "";
+    const reply = node ? (node.innerText || node.textContent || "").replace(SAID, "").slice(0, 20000) : (await wait) || "";
     keep(reply);
     if (lv === "off" && !watching) return;
     if (id) live({ phase: "checking", trail: kept });
@@ -197,12 +201,20 @@
 
   // 1) Rendered user messages (most reliable where selectors are known).
   if (SITE.user) {
+    let acted = 0;              // Enter or a button, by the person: a link to an older chat does not send anything
+    document.addEventListener("keydown", (e) => { if (e.isTrusted && e.key === "Enter") acted = Date.now(); }, true);
+    document.addEventListener("click", (e) => {
+      const t = e.isTrusted && e.target && e.target.closest ? e.target : null;
+      if (t && t.closest("a[href]")) acted = 0; else if (t && t.closest("button, [role='button']")) acted = Date.now();
+    }, true);
     const seen = new WeakSet();
     document.querySelectorAll(SITE.user).forEach((n) => seen.add(n)); // history already on the page
     new MutationObserver(() => {
       document.querySelectorAll(SITE.user).forEach((n) => {
         if (seen.has(n)) return;
         seen.add(n);
+        // An older chat that is opened, and older messages that load while scrolling (ChatGPT, 2026-12-25), are new to the page and not new.
+        if (Date.now() - acted > 10000 || shown(SITE.user).pop() !== n) return;
         setTimeout(() => onPrompt(n.innerText || n.textContent), 300);
       });
     }).observe(document.documentElement, { childList: true, subtree: true });

@@ -19,7 +19,7 @@
   let d = null, found = null, last = "";
   const typing = () => document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName);
 
-  async function load(quiet) { try { const n = await api("get"), s = JSON.stringify(n); if (quiet && (s === last || typing())) return; d = n; last = s; $("msg").textContent = ""; draw(); } catch (e) { fail(e); } }
+  async function load(quiet) { try { const n = await api("get"), s = JSON.stringify(n); $("msg").textContent = quiet && s !== last ? $("msg").textContent : ""; if (quiet && (s === last || typing())) return; d = n; last = s; $("msg").textContent = ""; draw(); } catch (e) { fail(e); } }
   const act = async (path, body) => { try { d = await api(path, body); last = ""; dispatchEvent(new Event("dhriti-promises")); $("msg").textContent = ""; draw(); return true; } catch (e) { fail(e); return false; } };
   const look = async () => { try { found = (await api("found")).found; suggestions(); } catch (_) { found = []; } };
 

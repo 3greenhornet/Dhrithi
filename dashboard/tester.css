@@ -169,3 +169,8 @@ h1, h2, h3, .panel-title, .brand, .chip, .seg button, summary { font-family: "Aq
 .lock-bad b{background:#a32626;color:#fff;border-radius:3px}
 .lock-in.bad{border-color:#ff5c5c}
 .lock-msg{min-height:1.4em;margin:8px 0 0}
+
+.notebar summary { cursor: pointer; padding: 4px 0; } .notebar[open] summary { margin-bottom: 8px; } .notebar:not([open]) { position: static; }
+.find { display: flex; gap: 10px; margin-bottom: 14px; } .find input { flex: 1; min-width: 0; background: var(--panel-2); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font: inherit; } .find button[aria-pressed="true"] { background: var(--panel-2); outline: 1px solid currentColor; }
+.group > h3 { margin: 26px 0 4px; } .group:first-child > h3 { margin-top: 6px; } .feature[hidden], .group[hidden] { display: none; }
+.feature { scroll-margin-top: 90px; } .feature.here { outline: 2px solid #b4a8fb; outline-offset: 6px; border-radius: 8px; }

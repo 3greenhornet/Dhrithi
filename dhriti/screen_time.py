@@ -373,12 +373,13 @@ def start(home, db, stop: threading.Event, quiet: Callable[[], bool] = lambda: F
     if os.name != "nt":
         return
     from . import blocklist
-    from .daily_copy import ensure
+    from .daily_copy import copies, ensure
     from .doing import _examples, kind_of
     from .intent import IntentService, reads_explicit
     from .semantic import SidecarClient, normalize
     from .tester import TesterStore
     from .word_rules import in_site, in_text
+    from .works import did, job, plain
     client = SidecarClient(home, timeout=20)
     level = {"at": 0.0, "on": False}
 
@@ -404,11 +405,16 @@ def start(home, db, stop: threading.Event, quiet: Callable[[], bool] = lambda: F
     s = Sampler(home, Windows(), subject, on)
 
     def looking():
+        bad = 0
         while not stop.wait(STEP):
             try:
                 s.tick()
-            except Exception:           # one bad look must not end the day's record
-                pass
+                bad = 0
+                did(home, "screen")
+            except Exception as e:      # one bad look must not end the day's record
+                bad += 1
+                if bad > 2:
+                    did(home, "screen", failed=plain(e))
         try:
             s._write()
         except Exception:
@@ -423,12 +429,15 @@ def start(home, db, stop: threading.Event, quiet: Callable[[], bool] = lambda: F
                     _examples(client, home)
                 except Exception:
                     pass
-            s.name_waiting()
+            try:
+                s.name_waiting()
+            except Exception as e:      # this thread also makes the daily copy: it must not end here
+                did(home, "screen", failed=plain(e))
             n += 1
             if n % 900 == 75:           # after five minutes, then hourly: today's copy of the data, if there is none
-                try:
+                with job(home, "copy") as j:
+                    before = len(copies(home)), copies(home)[-1:]
                     ensure(home)
-                except Exception:
-                    pass
+                    j.said = "today's copy made" if (len(copies(home)), copies(home)[-1:]) != before else ""
     for f in (looking, naming):
         threading.Thread(target=f, daemon=True, name="dhriti-screen-" + f.__name__).start()

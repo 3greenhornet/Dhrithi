@@ -11,7 +11,7 @@
   };
   const fail = (e) => { $("msg").textContent = e.name === "TypeError" ? "Dhriti's background program is not running." : e.message; };
   const when = (t) => { const d = new Date(t * 1000), h = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); return d.toDateString() === new Date().toDateString() ? "today " + h : d.toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " " + h; };
-  const WHO = { groq: "Read by Groq from your questions", groq2: "Read by Groq's smaller model from your questions", laptop: "Read on this laptop", you: "Corrected by you", "": "Not read yet" };
+  const WHO = { groq: "Read by Groq from your questions", groq2: "Read by Groq's smaller model from your questions", laptop: "Read on this laptop", you: "Corrected by you", "": "First sorting on this laptop, not read as a whole yet" };
   const many = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   const spans = (ns) => { const o = []; for (const n of ns) { const l = o[o.length - 1]; if (l && n === l[1] + 1) l[1] = n; else o.push([n, n]); } return o.map(([a, b]) => (a === b ? a : `${a} to ${b}`)).join(", "); };
   let list = null, chat = null, last = "", id = /^[0-9a-f]{16}$/.test(location.hash.slice(1)) ? location.hash.slice(1) : "";
@@ -32,7 +32,7 @@
 
   function draw() {
     const n = list.chats.length, s = list.score, seen = s.right + s.wrong;
-    $("sum").textContent = !n ? "No chat recorded yet." : seen ? `You checked ${many(seen, "exchange", "exchanges")}: ${s.right} read right, ${s.wrong} read wrong.` : "Check how each exchange was read. Right, or move it to where it belongs.";
+    $("sum").textContent = !n ? !list.on ? "Keeping chats is switched off, see below." : list.waiting ? `${many(list.waiting, "message is", "messages are")} waiting; the chat is put together within two minutes.` : "No chat recorded yet." : seen ? `You checked ${many(seen, "exchange", "exchanges")}: ${s.right} read right, ${s.wrong} read wrong.` : "Check how each exchange was read. Right, or move it to where it belongs.";
     const g = (list.left || [])[0]; if (g) $("sum").append(mk("small", { textContent: ` Groq answers ${g.of} requests a day on your key, ${g.left} were left ${when(g.at)}.` }));
     $("list").replaceChildren(...list.chats.map((c) => mk("button", { type: "button", aria: { current: String(c.id === id) }, onclick: () => { id = c.id; history.replaceState(null, "", "#" + id); load(); scrollTo(0, 0); } },
       mk("b", { textContent: c.lines[0] || "Not read yet" }), mk("span", { className: "w", textContent: `${c.private ? "Private window, " : ""}${c.place}, ${many(c.count, "exchange", "exchanges")}${c.lines.length > 1 ? `, ${c.lines.length} subjects` : ""}, ${when(c.last)}` }))));

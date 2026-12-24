@@ -96,12 +96,15 @@ def start(home) -> None:
     def go():
         from .record import wanted
         from .tester import TesterStore
+        from .works import job
         time.sleep(40)
         while True:
             try:
                 lv = TesterStore(home).load()["features"]
                 if wanted(lv, False) and lv.get("record_history", "off") == "on":
-                    collect(Record(home))
+                    with job(home, "history") as j:
+                        n = collect(Record(home))["new"]
+                        j.said, j.n = f"{n} visits copied" if n else "", n
             except Exception as e:
                 print(f"browser history not read: {type(e).__name__}", flush=True)
             time.sleep(EVERY)

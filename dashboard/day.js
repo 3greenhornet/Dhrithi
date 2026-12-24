@@ -2,6 +2,7 @@
  * Only what was recorded; what is not clear is shown as not clear; a pattern carries the numbers it rests on. */
 (() => {
   "use strict";
+  const nm = (x) => (x === "Other topic" ? "Subject not recognised" : x);
   const $ = (id) => document.getElementById(id);
   const mk = (tag, props, ...kids) => { const { aria = {}, data = {}, ...p } = props || {}, e = Object.assign(document.createElement(tag), p); for (const k in aria) e.setAttribute("aria-" + k, aria[k]); Object.assign(e.dataset, data); e.append(...kids.filter(Boolean)); return e; };
   const api = async (path, body) => {
@@ -59,7 +60,13 @@
     const facts = [g.days > 1 ? `Day ${g.days}, since ${date(g.since, { weekday: "short", day: "numeric", month: "short" })}` : "Since today", split(g) || "nothing recorded for it yet"].join(" · ");
     return mk("div", { className: "card" }, mk("h4", { textContent: g.text }), mk("p", { className: "w", textContent: facts }), mini(g),
       g.covered.length ? mk("p", { textContent: "So far: " + g.covered.join(", ") }) : null,
-      mk("div", { className: "acts2" }, chip("Done", async () => { await act("/api/focus/done", { id: g.id }); const i = $("goals").querySelector(".done input"); if (i) i.focus(); }, true), quiet("Not doing this", () => act("/api/focus/remove", { id: g.id }))));
+      mk("div", { className: "acts2" }, chip("Done", async () => { await finish(g); const i = $("goals").querySelector(".done input"); if (i) i.focus(); }, true), quiet("Not doing this", () => act("/api/focus/remove", { id: g.id }))));
+  }
+  async function finish(g) {
+    let r; try { r = await api("/api/focus/done", { id: g.id }); } catch (e) { return fail(e); }
+    await load();
+    const w = r.waiting || [], undo = quiet("Undo", async () => { try { await api("/api/focus/undone", { id: g.id }); for (const x of w) await api("/api/focus/trail_branch", { id: x.id, flag: "" }); await load(); $("msg").textContent = "Undone: the goal is open again" + (w.length ? " and nothing is parked." : "."); } catch (e) { fail(e); } });
+    $("msg").replaceChildren(`Finished: ${g.text}. ` + (w.length ? `Parked for later, because they belonged to no goal: ${w.map((x) => x.title || nm(x.name)).join(", ")}. They wait on the page Trail. ` : ""), undo);
   }
   function doneCard(r) {
     const took = r.days > 1 ? `Finished at ${clock(r.at)} after ${r.days} days` : `Finished at ${clock(r.at)}`;
@@ -75,7 +82,7 @@
   const FLAG = { parked: "Parked", purpose: "Exploring on purpose", gone: "Let go" };
   function thread(t) {
     const know = t.kind === "know" || !t.kind, set = (b) => () => act("/api/focus/trail_branch", { id: t.id, ...b });
-    const title = t.title || (t.path.length > 1 ? `${t.path[0]} to ${t.path[t.path.length - 1]}` : t.name);
+    const title = t.title || (t.path.length > 1 ? `${nm(t.path[0])} to ${nm(t.path[t.path.length - 1])}` : nm(t.name));
     const h = mk("h4", {}, title + " ");
     const facts = [tally(t.tally), t.secs >= 60 ? long(t.secs) : "", `${clock(t.start)}${clock(t.end) !== clock(t.start) ? " to " + clock(t.end) : ""}`].filter(Boolean).join(" · ");
     const box = mk("div", { className: "card" }, mk("p", { className: "state", textContent: [FLAG[t.flag], !t.kind ? "Not clear if this was doing or knowing" : "", t.guessed ? "Underneath, maybe" : ""].filter(Boolean).join(" · ") }), h, mk("p", { className: "w", textContent: facts }),
@@ -150,8 +157,8 @@
     $("prev").disabled = !past.length; $("next").disabled = !later.length;
     $("prev").onclick = () => go(past[0]); $("next").onclick = () => go(later.sort()[0]);
     const some = d.secs >= 60, long1 = d.longest && `The longest time on one subject was ${long(d.longest.secs)}: ${d.longest.name}, from ${clock(d.longest.at)}.`;
-    $("sum").replaceChildren(!some ? (d.on ? (day === today ? "Nothing recorded yet today. It starts by itself while you use the laptop." : "Nothing recorded on this day.") : "Screen time is switched off.")
-      : `${k.make >= 60 ? long(k.make) : "No time"} in an editor, exercise or document, ${k.hand >= 60 ? long(k.hand) + " handing work to an AI, " : ""}${k.join >= 60 ? long(k.join) : "no time"} asking and talking, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
+    $("sum").replaceChildren(!some ? (d.on ? (day === today ? "Nothing recorded yet today. It starts by itself while you use the laptop." : "Nothing recorded on this day.") : "Screen time is switched off, so there are no times here. Searches and chats are still listed. ")
+      : `${k.make >= 60 ? long(k.make) : "No time"} in an editor, exercise or document, ${k.hand >= 60 ? long(k.hand) + " handing work to an AI, " : ""}${k.join >= 60 ? long(k.join) : "no time"} asking and talking, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(!some && !d.on ? [quiet("Switch it on", () => act("/api/tester/feature", { id: "screen_time", level: "on" }))] : []), ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
     ribbon(); columns(); week(); patterns(); details();
     $("skipped").replaceChildren(...(d.skip.length ? ["Not recorded at your wish: ", ...d.skip.flatMap((x, n) => [n ? ", " : "", x + " ", quiet("record again", () => act("/api/screen/skip", { what: x, on: false }))])] : []));
     $("power").textContent = d.on ? "Switch screen time off" : "Switch screen time on";

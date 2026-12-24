@@ -19,7 +19,7 @@
   const STAGE = { deepening: "you go further in", shelf: "you go back to it", followed: "followed", asleep: "quiet for longer than usual", "awake again": "back after a long pause", everyday: "a tool of every day" };
   const quote = (t, n = 60) => `"${t.length > n ? t.slice(0, n - 1).trim() + "…" : t}"`;
   const label = (s) => (s.hidden ? "(not shown: a word of your list)" : s.text);
-  let d = null, day = "", priv = false, last = "", edit = "";
+  let d = null, day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : "", priv = false, last = "", edit = "";
   async function load(quiet) {
     try {
       const n = await api("view", { day, private: priv }), s = JSON.stringify(n);
@@ -78,7 +78,7 @@
   }
   function stage(k) {
     const have = `${many(k.steps, "step")} on ${many(k.days, "day")}`;
-    if (!k.steps) return "New here. Nothing noticed yet: the first steps appear a few minutes after you search, ask, watch or open something.";
+    if (!k.steps) return `New here, watching since ${new Date(d.born * 1000).toLocaleString([], { weekday: "long", hour: "2-digit", minute: "2-digit" })}. What you did before that is not read. The first steps appear about two minutes after you search, ask, watch or open something.`;
     if (k.stage === "new") return `New here: ${have}. It can say what led to what. What you come back to shows from the third day on.`;
     if (k.stage === "noticing") return `${have}. It notices lines of thought, but nothing has come back on three different days yet.`;
     if (k.stage === "recognising") return `${have}. ${many(k.again, "thing")} came back on three days or more. Your rhythm needs three weeks, day ${k.span} now.`;

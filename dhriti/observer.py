@@ -287,6 +287,7 @@ def _think(home, lv: dict, db) -> None:
     """The sentence for a line, by Groq, within the switch for searches and AI questions. Quiet when Groq is."""
     if db is None or lv.get("trail_links", "off") != "on":
         return
+    from .works import did
     from .focus import FocusStore
     from .intent import IntentService, reads_explicit
     from .thought import Thoughts
@@ -297,9 +298,9 @@ def _think(home, lv: dict, db) -> None:
     client = SidecarClient(home, timeout=20)
     svc, env = IntentService(db, client, home=home), FocusStore(home).day()["llm"]["env_file"]
     hidden = lambda t: svc.listed(t)["verdict"] == "block" or reads_explicit(svc, normalize(client.embed([t[:1500]], kind="plain")[0]), True)
-    o, why = Observer(home), ""
+    o, why, sent, n = Observer(home), "", [], 0
     try:
-        Thoughts(o).think(lambda p: ask_whole(env, p, 25), hidden)
+        n = Thoughts(o).think(lambda p: sent.append(1) or ask_whole(env, p, 25), hidden)
     except Busy as b:
         _wait["until"], why = time.time() + min(b.wait, 300), "Groq's limit is reached"
     except SidecarUnavailable:
@@ -308,41 +309,45 @@ def _think(home, lv: dict, db) -> None:
         why = "there is no Groq key"
     except (OSError, ValueError) as e:              # no net, or an answer that cannot be read: later again, but never silently
         why = f"Groq did not answer properly ({getattr(e, 'code', '') or type(e).__name__})"
+    if sent or why:                     # a round in which nothing was asked says nothing about whether asking works
+        did(home, "sentence", "" if why or not n else f"{n} sentence{'s' if n != 1 else ''} written", failed=why)
     if why:
         o.run("DELETE FROM mark WHERE name LIKE 'failed %'")
         o.run("INSERT OR REPLACE INTO mark VALUES (?,?)", (f"failed {why}", time.time()))
 
 
-def _chats(home, lv: dict, db) -> None:
+def _chats(home, lv: dict, db) -> str:
     """The page Chats, kept in step with the raw log: whole chats with their answers (talks.py)."""
     if db is None or lv.get("chat_record", "off") != "on":
-        return
+        return ""
     from .intent import IntentService, reads_explicit
     from .talks import follow
     client = SidecarClient(home, timeout=40)
     svc = IntentService(db, client, home=home)
     def hidden(t, answer=False):
         return svc.listed(t)["verdict"] == "block" or (not answer and reads_explicit(svc, normalize(client.embed([t[:1500]], kind="plain")[0]), True))
-    try:
-        follow(home, client, hidden, private=lv.get("record_private", "off") == "on")
-    except (SidecarUnavailable, OSError):
-        pass                                        # the local model is asleep: next time
+    n = follow(home, client, hidden, private=lv.get("record_private", "off") == "on")
+    return f"{n} chat{'s' if n != 1 else ''} brought up to date" if n else ""
 
 
 def start(home, db=None) -> None:
     def go():
         from .record import wanted
         from .tester import TesterStore
+        from .works import job
         time.sleep(75)
         while True:
             try:
                 lv = TesterStore(home).load()["features"]
                 if wanted(lv, False) and lv.get("observer", "on") == "on":
-                    Observer(home).reread("chats hold together")
-                    Observer(home).tick()
+                    with job(home, "observer") as j:
+                        Observer(home).reread("chats hold together")
+                        n = Observer(home).tick()
+                        j.said, j.n = f"{n} step{'s' if n != 1 else ''} read and linked" if n else "", n
                     _think(home, lv, db)
-                if wanted(lv, False):
-                    _chats(home, lv, db)
+                if wanted(lv, False) and lv.get("chat_record", "off") == "on":
+                    with job(home, "chats") as j:
+                        j.said = _chats(home, lv, db)
             except Exception as e:
                 print(f"observer: {type(e).__name__}", flush=True)
             time.sleep(EVERY)

@@ -1,4 +1,4 @@
-/* popup.js: on or paused, doors to the four pages, where you are (the trail),
+/* popup.js: on or paused, what it is doing right now, doors to every page, where you are (the trail),
  * park a thought, today's goals, the sites that ask for time, and one line that
  * says whether everything works. Switches live on the tester page. Absence is shown, never made up (L-12). */
 (() => {
@@ -59,7 +59,22 @@
     const text = $("goal").value.trim(); if (!text) return;
     try { await goals(await api("/api/focus/add", { text, source: "popup" })); $("goal").value = ""; } catch (err) { say("goal-msg", "Not added. " + why(err)); }
   });
-  for (const [id, path] of [["go-dash", "/dashboard"], ["go-day", "/day"], ["go-trail", "/trail"], ["go-videos", "/vidura"], ["go-settings", "/tester"]]) $(id).addEventListener("click", () => show(BASE + path));
+  for (const [id, path] of [["go-now", "/now"], ["go-find", "/find"], ["go-noticed", "/noticed"], ["go-chats", "/chats"], ["go-word", "/word"], ["go-record", "/record"], ["go-dash", "/dashboard"], ["go-day", "/day"], ["go-trail", "/trail"], ["go-videos", "/vidura"], ["go-settings", "/tester"]]) $(id).addEventListener("click", () => show(BASE + path));
+
+  // ------------------------------------------------------------- what it is doing (dhriti/works.py), as long as the popup is open
+  async function doing() {
+    let d; try { d = await api("/api/now"); } catch (e) { $("doing-say").className = "gone"; $("doing-now").textContent = why(e); return $("doing-last").replaceChildren(); }
+    const busy = d.jobs.filter((j) => j.state === "busy"), bad = d.jobs.filter((j) => j.state === "trouble");
+    const ago = (at) => { const s = d.now - at; return s < 8 ? "now" : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`; };
+    $("doing-say").className = bad.length ? "bad" : busy.length ? "busy" : "on";
+    $("doing-now").textContent = bad.length ? bad.map((j) => `${j.name}: ${j.failed || "not heard of for a while"}`).join(". ") : busy.length ? `Working on it: ${busy.map((j) => j.name.toLowerCase()).join(", ")}` : "Ready, waiting for the next thing";
+    const said = (x) => x.kind === "job" ? `${x.job}: ${x.said}` : x.private ? "Something in a private window was kept" : x.hidden ? "Something was kept, its words not shown" : `${x.verb.replace(/^You /, "").replace(/^./, (c) => c.toUpperCase())}: ${x.text}`;
+    const then = (x) => { const s = (x.read || []).find((r) => r.what === "subject"); return s && s.said !== "Other topic" ? `read as ${s.said}` : (x.read || []).length ? "read" : ""; };
+    const { dhriti_typed: q = [] } = await chrome.storage.local.get("dhriti_typed");
+    if (q.length > 5) $("doing-now").textContent += `. ${q.length} things wait in the browser to be handed over`;
+    $("doing-last").replaceChildren(...d.feed.slice(0, 3).map((x) => mk("li", {}, mk("span", {}, said(x).slice(0, 90), then(x) ? mk("span", { className: "sub", textContent: " " + then(x) }) : null), mk("span", { className: "sub at", textContent: ago(x.at) }))));
+  }
+  (async function go() { await doing(); setTimeout(go, 3000); })();
 
   // testing mode: one button puts every block back. Undo only right here; later the switch is in Settings.
   function testing(on, undo) {

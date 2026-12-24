@@ -19,7 +19,8 @@ a customer and does not code: plain words, no menus of technical choices.
 | Reasons | asked on `/record`, learned in `lessons.json`, one lesson so far |
 | The observer (`steps.py`, `links.py`, `interests.py`, `observer.py`, page `/noticed`) | first version, started empty on 2026-12-24. On 119 unseen labelled steps: 89% right, 93% where it commits (best simple method 84%). Does not feed the trail or the pill yet |
 | Testing mode (`mark_only`) | on: blocks are marks only. Why, and how to turn blocking back on: `docs/SWITCHES.md` |
-| AI chats (`talks.py`, `chats.py`) | rebuilt 2026-12-25: whole chats with their answers from the raw log, private ones too; one chat holds together in the observer. Weak: a change of subject inside a private chat is mostly missed, since only the laptop may read it |
+| AI chats (`talks.py`, `chats.py`) | rebuilt 2026-12-25: whole chats with their answers from the raw log, private ones too; one chat holds together in the observer. Checked on 10 older chats: chats about the same matter 2 of 3 groups, none invented. Weak: the laptop alone found none of 4 changes of subject; so one inside a private chat is mostly missed, since only the laptop may read it |
+| Seeing it work (`works.py`, `/now`, popup, the mark on every page) and finding (`find.py`, `/find`) | since 2026-12-25; every background job reports, failures too. Tried with invented days by two critics and by hand, not yet on many real days |
 | Trail, goals, screen time | work; the trail still uses fixed subjects and its own links. Next: it reads from the observer (stage 3) |
 
 ## Rules that were learned the hard way
@@ -32,6 +33,8 @@ a customer and does not code: plain words, no menus of technical choices.
 6. No locks, waits or required steps that were not asked for.
 7. The record is temporary. No copies left behind, nothing of it in the repository, tests or commit messages, nothing private online.
 8. Build in a git worktree, run the suite, merge, check that the running version is the new one.
+
+9. A thing that works where nobody can see it counts as not done: it needs a place that shows it, a receipt after a button, and a plain reason when it fails. "Saved" is said only after it is saved.
 
 ## For the next AI
 
@@ -112,6 +115,9 @@ Done when: over two weeks the person finds most of them worth it. If not: back t
 Meanwhile the operator uses it normally. Blind reading stays the rule for every change: real days first, own reading, then compare.
 
 ## Known gaps
+
+- The dashboard is still the oldest part: its contract, session and decompression parts were relabelled and no longer invent numbers, but were not redesigned. Tasks "for another day" live in the browser only.
+- `/find` finds words, not meanings. Thoughts and lines are parked in two places (Dashboard and Trail).
 
 - Links that only knowledge of the world gives: 11 of 30 unseen pairs (`scripts/check_knowledge.py`), stage 2. On the operator's real days they were rare; whether they help there is not shown yet.
 - An open editor counts as being in an editor, not as making; whether something came out of it is not seen.

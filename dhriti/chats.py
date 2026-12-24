@@ -66,7 +66,7 @@ _RETURN = re.compile(r"^\W*(?:(?:ok|okay|so|and|but|anyway|anyways|now)[\s,.]+)*
 def own_words(text: str, n: int = 34) -> str:
     """A name in the operator's own words, in their order: leaving out a small word like "not" turns it around."""
     text = re.sub(r"https?://\S+", "", str(text or ""))
-    text = " ".join(text.split())
+    text = " ".join(re.sub(r"[\u2190-\u21ff\u2500-\u25ff]+", " ", text).split())       # drawn boxes and arrows
     out = ""
     for w in (_LEAD.sub("", text) or text).split():
         if out and len(out) + len(w) + 1 > n:
@@ -337,7 +337,7 @@ class Chats:
             if u["line"] and u["line"] not in have:
                 have[u["line"]] = {}
                 mine = [x for x in us if x["line"] == u["line"] and not x["hidden"]]
-                u = next((x for x in mine if len(self.text(x).split()) > 3), mine[0] if mine else u)
+                u = next((x for x in mine if 3 < len(self.text(x).split()) <= 60), next((x for x in mine if len(self.text(x).split()) > 3), mine[0] if mine else u))     # not a pasted page
                 self.run("INSERT OR REPLACE INTO line VALUES (?,?,?,?,?,?,?,?)", (conv, u["line"], ("" if u["hidden"] else own_words(self.text(u))) or ("Words not shown" if u["hidden"] else "No name yet"), "", "", 0, "low", 0))
         for n in set(have) - {u["line"] for u in self.units(conv)}:
             self.run("DELETE FROM line WHERE conv=? AND line=? AND hand=0", (conv, n))
@@ -511,6 +511,13 @@ class Chats:
             size = {k: sum(u["line"] == k for u in us) for k in lines}
             out.append({"id": c["id"], "place": c["place"], "last": c["last"], "start": c["start"], "count": len(us), "reader": c["reader"], "private": bool(c["private"]), "kin": kin.get(c["id"], []), "lines": [lines[k]["name"] for k in sorted(size, key=lambda k: -size[k])]})
         return out
+
+    def waiting(self) -> int:
+        """Messages sent in an AI chat and not yet put into a chat here: sync() comes every two minutes."""
+        from .record import Record
+        from .talks import chat_of
+        last = max([r["at"] or 0 for r in self.run("SELECT MAX(at) AS at FROM unit")] + [self.now() - 600])
+        return sum(1 for r in Record(self.home).run("SELECT url FROM typed WHERE at>? AND how<>'address'", (last + 5,)) if chat_of(r["url"]))
 
     def score(self) -> dict:
         """How the reading did where the operator looked: moved = wrong, ticked = right."""

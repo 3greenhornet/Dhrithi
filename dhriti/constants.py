@@ -336,6 +336,8 @@ def load_config(home: Path) -> dict:
     if path.exists():
         user = json.loads(path.read_text(encoding="utf-8"))
         _deep_merge(cfg, user)
+    if os.environ.get("DHRITI_PORT", "").isdigit():        # a second Dhriti beside the real one, for trying things
+        cfg["bridge"]["port"] = int(os.environ["DHRITI_PORT"])
     return cfg
 
 

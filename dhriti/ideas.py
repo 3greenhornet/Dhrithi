@@ -162,14 +162,14 @@ def say(o: dict, at: float) -> str:
 
 
 def start(home) -> None:
+    from .works import job
+
     def go():
         time.sleep(60)
         while True:
-            try:
+            with job(home, "ideas"):
                 keep(Record(home))
                 from . import paths
                 paths.keep(Record(home))
-            except Exception as e:
-                print(f"ideas not worked out: {type(e).__name__}", flush=True)
             time.sleep(120)
     threading.Thread(target=go, daemon=True, name="dhriti-ideas").start()

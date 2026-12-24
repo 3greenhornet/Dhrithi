@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · now</title>
+<link rel="stylesheet" href="/trail.css">
+<link rel="stylesheet" href="/now.css">
+</head>
+<body>
+<header class="top"><h1>Now</h1></header>
+<main>
+  <p id="sum" role="status">Asking Dhriti…</p>
+  <p class="hint" id="day"></p>
+  <ul id="wrong"></ul>
+  <section>
+    <h2>Just now</h2>
+    <p class="hint">What you did, and what Dhriti made of it. The newest is on top; it renews itself every three seconds.</p>
+    <div class="chips"><button type="button" class="chip" data-f="all" aria-pressed="true">Everything</button><button type="button" class="chip" data-f="you" aria-pressed="false">What I did</button><button type="button" class="chip" data-f="job" aria-pressed="false">Background work</button><button type="button" class="chip" id="hold" aria-pressed="false">Hold still</button></div>
+    <ol id="feed"></ol>
+    <p class="none" id="empty" hidden></p>
+  </section>
+  <section>
+    <h2>The parts at work</h2>
+    <p class="hint">A turning gear is working this moment. The others wait for their next turn or for something to happen.</p>
+    <div id="jobs"></div>
+    <p class="hint" id="groq"></p>
+  </section>
+</main>
+<script src="/nav.js"></script>
+<script src="/now.js"></script>
+</body>
+</html>

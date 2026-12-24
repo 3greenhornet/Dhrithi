@@ -354,11 +354,10 @@ class Trail:
                 _wait["until"] = self.now() + b.wait
                 return {"wait": round(b.wait)}
             except Exception as x:      # no key, no network, a broken answer: the local links stay
-                _wait["until"], _wait["failed"] = self.now() + 60, _wait["failed"] + 1
-                if _wait["failed"] >= 3:
-                    _wait["failed"] = 0
-                    _queue.clear()
-                return {"error": type(x).__name__, "wait": 60}
+                _wait["failed"] += 1
+                hold = 60 if _wait["failed"] < 3 else 600       # they stay in the queue and are asked again, less often; the gear rests meanwhile
+                _wait["until"] = self.now() + hold
+                return {"error": type(x).__name__, "wait": hold}
             _wait["failed"] = 0
             got = {i["n"]: i for i in items if isinstance(i.get("n"), int)}
             with _lock:

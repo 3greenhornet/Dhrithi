@@ -145,13 +145,18 @@ class SidecarHandler(BaseHTTPRequestHandler):
         pass
 
 
+class OnePort(ThreadingHTTPServer):
+    """Windows lets two programs listen on one port when this is on, and requests then reach either of them (2026-12-25)."""
+    allow_reuse_address = os.name != "nt"
+
+
 def serve(port: int = 8765, token: str = "", host: str = "127.0.0.1"):
     if not token:
         raise SystemExit("refusing to start without a token "
                          "(generate: python -c \"import secrets;"
                          "print(secrets.token_urlsafe(32))\")")
     SidecarHandler.token = token
-    srv = ThreadingHTTPServer((host, port), SidecarHandler)
+    srv = OnePort((host, port), SidecarHandler)
     print(f"sidecar on http://{host}:{port} (escalate-only sensor)")
     try:
         srv.serve_forever()

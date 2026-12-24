@@ -200,6 +200,11 @@ class TestExtensionCopies(unittest.TestCase):
         self.assertEqual(self._js_defaults("extension/features.js", "DEFAULTS"), py)
         self.assertEqual(self._js_defaults("extension/background.js", "TESTER_DEFAULTS"), py)
 
+    def test_every_switch_stands_in_one_group_of_the_page(self):
+        js = (ROOT / "dashboard/tester.js").read_text(encoding="utf-8")
+        box = js[js.index("const GROUPS = {"):js.index("};", js.index("const GROUPS = {"))]
+        self.assertEqual(sorted(re.findall(r'"([a-z_]+)"', box)), sorted(f["id"] for f in T.FEATURES))
+
     def test_every_content_script_loads_the_switch_helper_first(self):
         m = json.loads((ROOT / "extension/manifest.json").read_text(encoding="utf-8"))
         for cs in m["content_scripts"]:

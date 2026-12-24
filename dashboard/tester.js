@@ -92,6 +92,34 @@
   }
 
   // ------------------------------------------------------------ features
+  // every switch stands in one group (tests/test_tester_kit.py checks that none is left out)
+  const GROUPS = {
+    "Testing": ["mark_only"],
+    "What is stopped": ["site_blocking", "block_list", "image_search_block", "images_exile", "image_blur", "page_check", "adult_intent", "adult_query_filter", "surface_suppression", "search_escape", "close_blocked_tabs", "incognito_close"],
+    "Staying with today's goals": ["checklist_overlay", "chat_guard", "focus_search", "youtube_rabbit_hole", "llm_judge"],
+    "Following your line of thought": ["springboard", "trail_links", "observer", "screen_time"],
+    "When it speaks up": ["evening_summary", "parked_return", "goal_return", "pack_curious", "guidance"],
+    "What is recorded for the teaching": ["full_record", "record_private", "record_history", "chat_record"],
+    "Dhriti checks itself": ["self_check"],
+  };
+  let onlyOn = false;
+  function siftFeatures() {
+    const words = $("feature-find").value.trim().toLowerCase().split(/\s+/).filter(Boolean); let n = 0;
+    for (const box of $("feature-list").children) {
+      let some = 0;
+      for (const f of box.querySelectorAll(".feature")) { const hit = words.every((w) => f.textContent.toLowerCase().includes(w)) && (!onlyOn || f.dataset.level !== "off"); f.hidden = !hit; some += hit; }
+      box.hidden = !some; n += some;
+    }
+    $("feature-none").hidden = n > 0;
+  }
+  $("feature-find").addEventListener("input", siftFeatures);
+  $("feature-on").addEventListener("click", (e) => { onlyOn = !onlyOn; e.target.setAttribute("aria-pressed", String(onlyOn)); siftFeatures(); });
+  function goToSwitch() {                    // other pages link to one switch: /tester#feat-<id>
+    const f = /^#feat-\w+$/.test(location.hash) && document.querySelector(location.hash);
+    if (f) { f.scrollIntoView({ block: "center" }); f.classList.add("here"); setTimeout(() => f.classList.remove("here"), 4000); }
+  }
+  addEventListener("hashchange", goToSwitch);
+
   function renderFeatures(watchRows) {
     const counts = {};
     const today = new Date().toDateString();
@@ -99,8 +127,10 @@
       if (new Date(r.ts).toDateString() === today) counts[r.feature] = (counts[r.feature] || 0) + 1;
     }
     const list = $("feature-list");
-    list.replaceChildren();
-    for (const f of STATE.registry) {
+    const boxes = {}, named = Object.values(GROUPS).flat();
+    for (const g of [...Object.keys(GROUPS), "Others"]) boxes[g] = el("section", { class: "group", "aria-label": g }, el("h3", { text: g }));
+    list.replaceChildren(...Object.values(boxes));
+    for (const f of [...STATE.registry].sort((a, b) => named.indexOf(a.id) - named.indexOf(b.id))) {
       const level = STATE.settings.features[f.id];
       const unavailable = f.available === false;
       const seg = el("div", { class: "seg", role: "radiogroup", "aria-label": f.name + " level" });
@@ -118,18 +148,19 @@
       const effect = el("div", { class: "effect", "data-level": level, text:
         (level === "off" ? OFF_TEXT : (f.level_help[level] || "Active.")) });
       const meta = el("div", { class: "meta" },
-        el("span", { text: `${counts[f.id] || 0} watch event(s) today` }),
+        counts[f.id] ? el("span", { text: level === "watch" ? `would have acted ${counts[f.id]} times today` : `${counts[f.id]} in the watch log today` }) : null,
         el("button", { type: "button", text: "Note about this", onclick: () => focusNote(f.id) }),
         f.id === "image_blur" && STATE.pictures ? el("span", { text: `today: ${STATE.pictures.checked} checked, ${STATE.pictures.blurred} blurred, ${STATE.pictures.skipped} icons skipped, ${STATE.pictures.failed} could not be checked${STATE.pictures.why.length ? " (" + STATE.pictures.why.join(", ") + ")" : ""}${STATE.pictures.wrong_blur + STATE.pictures.missed ? `, ${STATE.pictures.wrong_blur + STATE.pictures.missed} corrected by you` : ""}` }) : null,
         level !== f.default ? el("button", { type: "button", text: `↺ default (${f.default})`, onclick: () => changeLevel(f.id, f.default) }) : null,
       );
-      list.appendChild(el("div", { class: "feature" + (unavailable ? " unavailable" : ""), id: "feat-" + f.id },
+      boxes[Object.keys(GROUPS).find((g) => GROUPS[g].includes(f.id)) || "Others"].appendChild(el("div", { class: "feature" + (unavailable ? " unavailable" : ""), id: "feat-" + f.id, "data-level": level },
         el("div", {}, el("span", { class: "name", text: f.name }), el("span", { class: "surface", text: f.surface })),
         el("div", { class: "controls" }, seg, meta),
         el("div", { class: "what", text: f.what }),
         effect,
       ));
     }
+    siftFeatures();
   }
 
   const LOCKED_OFF = ["image_search_block", "block_list"];
@@ -300,7 +331,7 @@
     for (let i = 0; i < 40; i++) {      // the extension picks it up within a second, or within a minute when it slept
       await new Promise((r) => setTimeout(r, 3000));
       const c = await loadCheck(); if (c && c.at > before && !c.running) return;
-      if (c && !c.running) { $("check-now").disabled = true; $("check-line").textContent = "Waiting for the extension…"; }
+      if (c && !c.running) { $("check-now").disabled = true; $("check-line").textContent = i < 4 ? "Waiting for the extension…" : "Still waiting for the extension in Brave. It answers within a minute; if Brave is closed or the extension is off there, nothing can be tested."; }
     }
     $("check-now").disabled = false; $("check-line").textContent = "The extension did not answer. Is Dhriti switched on in this browser?";
   }
@@ -443,7 +474,9 @@
       STATE = next;
       lastWatch = w.rows || [];
       if (!changed) return;
+      const first = !lastFingerprint;
       renderAll();
+      if (first) goToSwitch();
       renderWatch(lastWatch);
     } catch (e) {
       $("status-line").replaceChildren(el("span", { class: "bad",

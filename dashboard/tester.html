@@ -3,23 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dhriti · Tester</title>
+<title>Dhriti · settings</title>
 <link rel="stylesheet" href="/tester.css">
 </head>
 <body>
 <header class="top">
   <div class="brand">
-    <span class="logo">Dhriti</span>
-    <span class="tag">beta · tester kit</span>
+    <span class="logo">Settings</span>
+    <span class="tag">beta test</span>
   </div>
   <div class="status" id="status-line">connecting…</div>
   <div class="top-actions">
     <button type="button" class="master" id="master-btn" aria-pressed="false">…</button>
-    <a class="link" href="/dashboard">Dashboard</a>
   </div>
 </header>
 
-<section class="notebar" aria-label="Quick note">
+<details class="notebar" id="notebar">
+  <summary>Write a note: something wrong, annoying, or a thought</summary>
   <textarea id="note-text" rows="2" placeholder="Something wrong, annoying, or a thought? Write it here. Ctrl+Enter saves."></textarea>
   <div class="note-controls">
     <div class="chips" id="note-kinds" role="radiogroup" aria-label="Note kind"></div>
@@ -27,17 +27,32 @@
     <button type="button" class="primary" id="note-save">Save note</button>
   </div>
   <div class="note-flash" id="note-flash" role="status" aria-live="polite"></div>
-</section>
+</details>
 
 <main>
   <nav class="toc" aria-label="Sections">
     <a href="#features">Switches</a>
+    <a href="#focus">Focus</a>
+    <a href="#self-check">Self-check</a>
     <a href="#blocklist">Blocklist</a>
     <a href="#images-policy">Images in private windows</a>
     <a href="#watch">Watch log</a>
     <a href="#notes">Notes</a>
     <a href="#help">Help &amp; glossary</a>
   </nav>
+
+  <section class="panel" id="features" data-collapsible>
+    <div class="panel-head">
+      <h2>Switches</h2>
+      <p class="sub">Changes apply immediately, survive restarts, and are recorded on the ledger. The extension picks them up within a few seconds.</p>
+      <button type="button" class="ghost" id="reset-all">Reset all to beta defaults</button>
+    </div>
+    <div class="panel-body">
+      <div class="find"><input id="feature-find" type="search" placeholder="Find a switch: a word is enough" aria-label="Find a switch"><button type="button" class="ghost" id="feature-on" aria-pressed="false">Only what is on</button></div>
+      <p class="sub" id="feature-none" hidden>No switch with that word.</p>
+      <div id="feature-list"></div>
+    </div>
+  </section>
 
   <section class="panel" id="focus" data-collapsible>
     <div class="panel-head">
@@ -63,15 +78,6 @@
       <div class="sub" id="llm-out"></div>
       <div class="sub" id="focus-today"></div>
     </div>
-  </section>
-
-  <section class="panel" id="features" data-collapsible>
-    <div class="panel-head">
-      <h2>Switches</h2>
-      <p class="sub">Changes apply immediately, survive restarts, and are recorded on the ledger. The extension picks them up within a few seconds.</p>
-      <button type="button" class="ghost" id="reset-all">Reset all to beta defaults</button>
-    </div>
-    <div class="panel-body" id="feature-list"></div>
   </section>
 
   <section class="panel" id="model-checks" data-collapsible>
@@ -221,5 +227,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="/tester.js"></script>
+<script src="/nav.js"></script>
 </body>
 </html>

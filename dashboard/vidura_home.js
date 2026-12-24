@@ -98,7 +98,7 @@
       if (mine !== turn) return;
       if (d.error) {
         groupsOf.delete(goal);
-        return sec.replaceChildren(head(goal), mk("div", { className: "empty" }, mk("p", { textContent: "Could not sort this goal: " + d.error }), mk("button", { type: "button", className: "btn", textContent: "Try again", onclick: render })));
+        return sec.replaceChildren(head(goal), mk("div", { className: "empty" }, mk("p", { textContent: /not indexed/.test(d.error) ? "No videos are saved yet, so there is nothing to sort. How to add some stands below." : "Could not sort this goal: " + d.error }), mk("button", { type: "button", className: "btn", textContent: "Try again", onclick: render })));
       }
       const groups = d.groups.map((g) => ({ name: g.name, all: g.ids.map((i) => byId.get(i)).filter((v) => live(v) && !started(v)) })).filter((g) => g.all.length);
       const all = groups.flatMap((g) => g.all), shown = all.filter(fits);
@@ -133,6 +133,7 @@
     const n = new Map(); for (const v of videos) if (live(v) && fits(v)) n.set(v.topic || "no topic", (n.get(v.topic || "no topic") || 0) + 1);
     const chip = (t) => mk("button", { type: "button", className: "chip", onclick: () => goHash("topic", t) }, t.replace(/-/g, " ") + " ", mk("small", { textContent: n.get(t) }));
     const names = [...n.keys()].sort((a, b) => n.get(b) - n.get(a));
+    if (!videos.length) { out.push(mk("section", { className: "sec" }, head("No videos saved yet"), mk("div", { className: "empty" }, mk("p", { textContent: "What you put in Watch Later or like on YouTube comes here: open Dashboard, Saved videos, and press Sync YouTube." }), mk("a", { href: "/dashboard#vidura", textContent: "Go there" })))); return out; }
     out.push(mk("section", { className: "sec" }, head("Browse everything you saved", info),
       mk("div", { className: "chips subs" }, ...names.filter((t) => WORK.includes(t)).map(chip)), mk("div", { className: "chips" }, ...names.filter((t) => !WORK.includes(t)).map(chip))));
     return out;

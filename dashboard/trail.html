@@ -14,13 +14,6 @@
     <span id="day"></span>
     <button type="button" id="next" aria-label="Later day">›</button>
   </nav>
-  <a class="plain" href="/day">Your day</a>
-  <a class="plain" href="/vidura">Your videos</a>
-  <a class="plain" href="/chats">Chats</a>
-  <a class="plain" href="/word">Your word</a>
-  <a class="plain" href="/record">Record</a>
-  <a class="plain" href="/noticed">Noticed</a>
-  <a class="plain" href="/dashboard">Dashboard</a>
 </header>
 <main>
   <p id="sum"></p>
@@ -31,10 +24,11 @@
   <div id="list"></div>
   <footer>
     <p>Kept here: a short name for each entry, what led to it, the place and the time. Your full text is not kept. Blocked searches and private windows are not kept either.</p>
-    <p>To find what led to what, your searches and AI questions go to Groq with your own key. Switch it off under "Trail: what led to what" in <a href="/tester">Settings</a>.</p>
+    <p>To find what led to what, your searches and AI questions go to Groq with your own key. Switch it off under "Trail: what led to what" <a href="/tester#feat-trail_links">in Settings</a>.</p>
     <button type="button" id="clear" class="link" hidden>Delete this day</button>
   </footer>
 </main>
+<script src="/nav.js"></script>
 <script src="/trail.js"></script>
 </body>
 </html>

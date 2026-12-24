@@ -964,7 +964,10 @@ async function ensureConnected(reason) {
       try { tokenOk = (await fetch(base + "/status", { headers: { "X-Dhriti-Token": token }, cache: "no-store", signal: AbortSignal.timeout(4000) })).status !== 401; } catch (_) {}
     }
     st.token = tokenOk ? "ok" : "refreshing";
-    const needHost = !st.daemon || !tokenOk || reason === "button";
+    // the local model can die alone: then its part is in trouble at the daemon, and the host starts it again
+    let modelDown = false;
+    if (st.daemon) try { modelDown = (await (await fetch(base + "/api/now/pulse", { cache: "no-store", signal: AbortSignal.timeout(4000) })).json()).trouble.some((t) => t.id === "model"); } catch (_) {}
+    const needHost = !st.daemon || !tokenOk || modelDown || reason === "button";
     if (needHost) {
       try {
         const r = await chrome.runtime.sendNativeMessage("com.dhriti.host", { cmd: "start" });

@@ -293,6 +293,11 @@ class IntentService:
                 out[r["label"]].append(list(from_blob(r["vec"])))
         return out
 
+    def on_list(self, text: str = "") -> bool:
+        """The same question as listed(), for a page that asks every few seconds: nothing is written about it."""
+        words = self._list()["words"]
+        return bool(text) and any(in_text(p, words) or bool(disguised_hit(p, words) and not spelling_guess(p, words)) for p in (text[i:i + 500] for i in range(0, min(len(text), 20000), 450)))
+
     def listed(self, text: str = "", host: str = "") -> dict:
         """The operator's list only: no model, no guesses. Also holds while Dhriti is paused."""
         words, text = self._list()["words"], (text or "").strip()[:500]

@@ -89,7 +89,7 @@
             onclick: () => { if (on) delete S.filters[key]; else S.filters[key] = v; S.offset = 0; load(); },
           }, el("span", { text: (names && names[v]) || v }), el("span", { class: "vchip-n", text: n }));
         })));
-    }));
+    }).filter(Boolean));
     const mine = (c.labelled_by_you && c.labelled_by_you.domain) || 0;
     const total = Object.values(c.status || {}).reduce((a, b) => a + b, 0);
     const unopened = (c.status || {}).unopened || 0;
