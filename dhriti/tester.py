@@ -374,7 +374,7 @@ FEATURES = [
                 "It started with nothing and knows only what it has seen since. Works from the full record, on this laptop, asks nobody online, blocks and suggests nothing.",
         "levels": ["off", "on"],
         "default": "on",
-        "level_help": {"off": "Notes nothing new. What it has stays until the record is deleted.", "on": "Its notes go when the record goes."},
+        "level_help": {"off": "Notes nothing new. What it has stays until the record is deleted.", "on": "Steps go after 90 days. Names of what you come back to stay until you delete the whole record; never from private windows."},
     },
     {
         "id": "record_private",

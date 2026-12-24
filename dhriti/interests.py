@@ -42,7 +42,7 @@ class Interests:
         near = dot(i["vec"], s["vec"]) if i["vec"] is not None and s.get("vec") is not None else None
         if near is not None and near < JOIN_TWO:
             return 0.0
-        core = [v for v, n in i["words"].items() if n > 1 or len(i["steps"]) < 4]
+        core = [v for v, n in i["words"].items() if n > 1 or i["n"] < 4]
         both = [r for r in (max((alike(w, v) * self.rare(v) for v in core), default=0.0) for w in s["words"][:12]) if r >= 2.0]
         if near is None:
             return sum(both) / 7.0
@@ -62,22 +62,40 @@ class Interests:
                 best, top = i, f
         if best is None:
             k = into or s["id"]
-            best = self.all[k] = {"id": k, "private": s["private"], "steps": [], "words": Counter(), "texts": Counter(), "vec": None, "first": s["at"], "days": {}, "fresh": {}, "own": {}}
+            best = self.all[k] = {"id": k, "private": s["private"], "n": 0, "kinds": Counter(), "again": 0, "words": Counter(), "texts": Counter(), "vec": None, "first": s["at"], "last": s["at"], "days": {}, "fresh": {}, "own": {}}
         self.of[s["id"]] = best["id"]
         d = s["day"]
         new = [w for w in s["words"][:12] if w not in best["words"]]
         self.n.update(new)
         best["words"].update(s["words"][:12])
         best["texts"][s["text"].lower()[:200]] += 1
-        best["steps"].append({"id": s["id"], "at": s["at"], "kind": s["kind"]})
+        best["n"] += 1
+        best["kinds"][s["kind"]] += 1
+        best["last"] = max(best["last"], s["at"])
         best["days"][d] = best["days"].get(d, 0) + 1
         best["fresh"][d] = best["fresh"].get(d, 0) + len(new)
         if s["kind"] in OWN and new:
             best["own"][d] = best["own"].get(d, 0) + 1
         if s.get("vec") is not None:
-            k = min(len(best["steps"]), 12)     # an interest moves on: the last dozen steps say where it is now
+            k = min(best["n"], 12)     # an interest moves on: the last dozen steps say where it is now
             best["vec"] = normalize([a * (k - 1) / k + b / k for a, b in zip(best["vec"], s["vec"])]) if best["vec"] is not None else list(s["vec"])
         return best["id"]
+
+    # -------------------------------------------------------- what stays when its steps go
+    @staticmethod
+    def core(i: dict, whole: dict) -> dict:
+        """What is kept of an interest for good: its recurring words, days and counts. No search, title or address.
+        i: the part whose steps go. whole: the same interest with what is still there; steps go one by one, so only
+        this one knows which words recur."""
+        words = {w: i["words"][w] for w, c in whole["words"].most_common() if c > 1 and w in i["words"]}
+        words = dict(list(words.items())[:12])
+        return {"id": i["id"], "first": i["first"], "last": i["last"], "n": i["n"], "kinds": dict(i["kinds"]), "words": words,
+                "again": i["again"] + sum(c for t, c in i["texts"].items() if whole["texts"][t] > 1), **{k: {str(d): v for d, v in i[k].items()} for k in ("days", "fresh", "own")}}
+
+    def put_back(self, c: dict, vec=None) -> None:
+        """A kept one, before the steps that are still there are added to it."""
+        self.all[c["id"]] = {**c, "private": False, "kinds": Counter(c["kinds"]), "words": Counter(c["words"]), "texts": Counter(), "vec": vec, **{k: {int(d): v for d, v in c[k].items()} for k in ("days", "fresh", "own")}}
+        self.n.update(c["words"].keys())
 
     # -------------------------------------------------------- what can be said about one
     @staticmethod
@@ -87,19 +105,19 @@ class Interests:
     def name(self, i: dict, n: int = 3) -> List[str]:
         """Its own words: those it keeps coming back to and others do not have."""
         got = sorted(i["words"].items(), key=lambda x: -(x[1] ** 0.7) * self.rare(x[0]))
-        return [w for w, c in got if c > 1 or len(i["steps"]) < 3][:n]
+        return [w for w, c in got if c > 1 or i["n"] < 3][:n]
 
     def stage(self, i: dict, today: int) -> dict:
-        ds, n = sorted(i["days"]), len(i["steps"])
+        ds, n = sorted(i["days"]), i["n"]
         gaps = [b - a for a, b in zip(ds, ds[1:])]
         usual = sorted(gaps)[len(gaps) // 2] if gaps else 0
         quiet = today - ds[-1]
         sleep = lambda g, before: len(before) >= RHYTHM - 1 and g > max(7, 3 * sorted(before)[len(before) // 2])
-        kinds = Counter(s["kind"] for s in i["steps"])
-        same = sum(c for c in i["texts"].values() if c > 1) / n
+        kinds = i["kinds"]
+        same = (i["again"] + sum(c for c in i["texts"].values() if c > 1)) / n
         further = sum(v for d, v in i["own"].items() if d != ds[0])
         out = {"days": len(ds), "steps": n, "usual": usual, "quiet": quiet, "alive": round(self.alive(i, today), 2), "kinds": dict(kinds), "further": further}
-        if kinds["page"] + kinds["chat"] == n and (same >= 0.4 or len(i["texts"]) < 4):
+        if kinds["page"] + kinds["chat"] == n and (same >= 0.4 or 0 < len(i["texts"]) < 4):
             st = "everyday" if len(ds) >= 3 else "touched"
         elif len(ds) >= 4 and kinds["page"] + kinds["chat"] > n * 0.7 and same >= 0.5:
             st = "everyday"
@@ -125,5 +143,5 @@ class Interests:
                 continue
             s = self.stage(i, today)
             if s["stage"] != "touched":
-                out.append({"id": i["id"], "name": self.name(i), "first": i["first"], "last": i["steps"][-1]["at"], **s})
+                out.append({"id": i["id"], "name": self.name(i), "first": i["first"], "last": i["last"], **s})
         return sorted(out, key=lambda x: -x["alive"])

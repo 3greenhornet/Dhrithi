@@ -174,7 +174,7 @@ private steps, anything on the shelf, anything already answered. No answer is a 
 |---|---|---|
 | General | weights, thresholds, how bridges are recognised | yes, may go into the repository once it holds no text |
 | Personal habit | how often each bridge occurs, usual pause length | yes, on the laptop only |
-| Personal content | names of interests, words of qualities | **open: the person decides before anything of 4.6 is stored** |
+| Personal content | names of interests, words of qualities | no. Decided 2026-12-24: interests stay past the 90 days as recurring words, days and counts, never from private windows or touched by a listed word; finishing or deleting the record deletes them |
 | Raw | steps, pages, answers | no |
 
 ### 4.9 Growing, from the first day on

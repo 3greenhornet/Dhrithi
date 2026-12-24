@@ -180,6 +180,73 @@ class NotebookTests(unittest.TestCase):
         self.ob.tick()
         self.assertEqual(self.ob.run("SELECT COUNT(*) AS n FROM step")[0]["n"], 0)
 
+    def weeks(self, private=False, word="hive"):
+        for n in range(4):
+            self.go(f"https://www.google.com/search?q=bee+{word}+honey+question{n}", "x", private=private, wait=2 * 86400)
+            self.t += 100
+            self.ob.tick()
+
+    def test_an_interest_outlives_its_steps_without_their_words(self):
+        self.weeks()
+        before = self.ob.interests()[0]
+        self.t += 91 * 86400
+        self.ob.tick()
+        self.assertEqual(self.ob.run("SELECT COUNT(*) AS n FROM step")[0]["n"], 0)
+        after = self.ob.interests()[0]
+        self.assertEqual([(x["id"], x["days"], x["steps"], x["name"]) for x in (before, after)], [(before["id"], 4, 4, before["name"])] * 2)
+        self.assertEqual(after["stage"], "asleep")
+        self.assertNotIn("question", str(self.ob.run("SELECT what FROM kept")))         # what was typed once is gone
+        self.go("https://www.google.com/search?q=bee+hive+honey", "x")
+        self.t += 100
+        self.ob.tick()
+        now = self.ob.interests()
+        self.assertEqual([(x["id"], x["days"], x["stage"]) for x in now], [(before["id"], 5, "awake again")])
+        ob._mind.clear()
+        self.assertEqual(self.ob.interests(), now)
+
+    def test_an_interest_that_is_half_old_is_counted_once(self):
+        self.weeks()
+        self.t += 87 * 86400            # the first two are over 90 days, the others not
+        self.ob.tick()
+        self.ob.tick()
+        self.assertEqual(self.ob.run("SELECT COUNT(*) AS n FROM step")[0]["n"], 2)
+        self.assertEqual([(x["days"], x["steps"]) for x in self.ob.interests()], [(4, 4)])
+        self.t += 10 * 86400
+        self.ob.tick()
+        self.assertEqual([(x["days"], x["steps"]) for x in self.ob.interests()], [(4, 4)])
+
+    def test_steps_that_go_one_by_one_leave_the_same_interest(self):
+        for n, q in enumerate(("bee hive honey", "bee hive wax", "bee hive smoker", "bee hive queen", "bee hive queen cells", "bee hive queen sale")):
+            self.go("https://www.google.com/search?q=" + q.replace(" ", "+"), "x", wait=86400)
+            self.t += 100
+            self.ob.tick()
+        before = self.ob.interests()[0]
+        self.t += 83 * 86400
+        for _ in range(9):
+            self.t += 86400
+            self.ob.tick()
+            self.assertEqual([(x["id"], x["days"], x["steps"]) for x in self.ob.interests()], [(before["id"], 6, 6)])
+        self.assertEqual(self.ob.run("SELECT COUNT(*) AS n FROM step")[0]["n"], 0)
+        self.assertEqual(self.ob.interests()[0]["name"], before["name"])
+        words = json.loads(self.ob.run("SELECT what FROM kept")[0]["what"])["words"]
+        self.assertEqual(sorted(words), ["bee", "hive", "queen"])           # what was typed once is gone
+
+    def test_never_kept_private_or_listed(self):
+        (self.home / "blocklist.txt").write_text("[words]\nquibblewort\n", encoding="utf-8")
+        self.weeks(private=True)
+        self.weeks(word="quibblewort")
+        self.t += 91 * 86400
+        self.ob.tick()
+        self.assertEqual(self.ob.run("SELECT * FROM kept"), [])
+
+    def test_deleting_the_record_deletes_what_was_kept(self):
+        self.weeks()
+        self.t += 91 * 86400
+        self.ob.tick()
+        self.assertEqual(len(self.ob.run("SELECT * FROM kept")), 1)
+        self.rec.finish()
+        self.assertEqual((self.ob.run("SELECT * FROM kept"), self.ob.interests()), ([], []))
+
     def test_a_day_becomes_lines(self):
         a = "https://www.google.com/search?q=bee+hive+in+winter"
         self.go(a, "x", "search in the address bar")

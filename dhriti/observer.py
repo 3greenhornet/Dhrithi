@@ -4,8 +4,10 @@ Every two minutes it takes the new steps out of the record (steps.py), reads whe
 what it belongs to (interests.py), and writes that into its own notebook, <home>/observer.sqlite3. It is never fed
 a history. It keeps to itself: nothing here blocks, asks, notifies or suggests.
 
-The notebook lives as long as the record: 90 days at most, not in the daily copy, deleted with it. Private windows
-are kept apart from the rest and never named beside it. A correction by hand stands above everything else.
+Steps stay 90 days, like the record. Interests stay longer (the operator's decision, 2026-12-24), as their recurring
+words, days and counts: never one from a private window, nor one a word of the block list touches. Deleting the record
+or finishing the teaching deletes them too; nothing of this is in the daily copy. Private windows are kept apart from
+the rest and never named beside it. A correction by hand stands above everything else.
 """
 from __future__ import annotations
 
@@ -48,6 +50,7 @@ class Observer:
                 c.execute("CREATE TABLE IF NOT EXISTS step (id TEXT PRIMARY KEY, at REAL, last REAL, private INTEGER, kind TEXT, surface TEXT, text TEXT, says TEXT, url TEXT, led TEXT, saw TEXT, self INTEGER, vec BLOB,"
                           " parent TEXT, share REAL, sure TEXT, line TEXT, bridge TEXT, words TEXT, move TEXT, interest TEXT, hand TEXT)")
                 c.execute("CREATE INDEX IF NOT EXISTS step_at ON step (at)")
+                c.execute("CREATE TABLE IF NOT EXISTS kept (id TEXT PRIMARY KEY, what TEXT, vec BLOB)")
                 c.execute("CREATE TABLE IF NOT EXISTS mark (name TEXT PRIMARY KEY, at REAL)")
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
                 c.commit()
@@ -66,9 +69,39 @@ class Observer:
         with _lock:
             if k not in _mind:
                 _mind[k] = m = {"links": Links(), "interests": Interests()}
+                self._kept_into(m["interests"])
                 for r in self.run(f"SELECT {COLS} FROM step ORDER BY at"):
                     self._put(m, r)
             return _mind[k]
+
+    def _kept_into(self, i: Interests) -> None:
+        for r in self.run("SELECT * FROM kept"):
+            i.put_back(json.loads(r["what"]), list(from_blob(r["vec"])) if r["vec"] else None)
+
+    def _let_go(self, old: float) -> None:
+        """Steps from before this moment go. What was a real interest stays as a summary."""
+        from .blocklist import load
+        from .word_rules import in_site, in_text
+        with _lock:
+            gone = self.run(f"SELECT {COLS} FROM step WHERE at<? ORDER BY at", (old,))
+            whole = self.mind()["interests"]
+            real = {i["id"] for i in whole.seen(_day(self.now())) if i["stage"] != "everyday"}
+            lists = load(self.home)
+            listed = [*lists.get("words", []), *lists.get("risky", [])]
+            bad = {r["interest"] for r in self.run("SELECT interest, text, says, surface FROM step") if in_text(f"{r['text']} {r['says']}", listed) or in_site(r["surface"], listed)}
+            part = {"links": Links(), "interests": Interests()}
+            self._kept_into(part["interests"])
+            for r in gone:
+                if r["interest"] in real and not r["private"]:
+                    self._put(part, r)
+            for k, i in part["interests"].all.items():
+                core = Interests.core(i, whole.all[k])
+                if k in bad or not core["words"] or in_text(" ".join(core["words"]), listed):
+                    self.run("DELETE FROM kept WHERE id=?", (k,))
+                else:
+                    self.run("INSERT OR REPLACE INTO kept VALUES (?,?,?)", (k, json.dumps(core, ensure_ascii=False), to_blob(i["vec"]) if i["vec"] is not None else None))
+            self.run("DELETE FROM step WHERE at<?", (old,))
+            _mind.pop(str(self.path), None)
 
     @staticmethod
     def _put(m: dict, r: dict) -> None:
@@ -89,17 +122,15 @@ class Observer:
         """Take in what is new. Says how many steps that were."""
         born, old = self.born(), self.now() - KEEP_DAYS * 86400
         if self.run("SELECT 1 FROM step WHERE at<? LIMIT 1", (old,)):
-            with _lock:
-                self.run("DELETE FROM step WHERE at<?", (old,))
-                _mind.pop(str(self.path), None)
+            self._let_go(old)
         rec, n = Record(self.home, self.now), 0
         from . import ideas
         ideas.keep(rec)                                     # where the words stood before: steps.py needs it
         last = self.run("SELECT MAX(at) AS t FROM step")[0]["t"] or born
-        day, today = _dt.date.fromtimestamp(last), _dt.date.fromtimestamp(self.now())
-        while day <= today:
-            n += self._day_in([s for s in steps(rec, day.isoformat()) if s["at"] >= born])
-            day += _dt.timedelta(days=1)
+        a = _dt.datetime.combine(_dt.date.fromtimestamp(max(last, old)), _dt.time()).timestamp()
+        got = rec.run("SELECT at FROM moves WHERE at>=? UNION SELECT at FROM typed WHERE at>=?", (a, a))
+        for day in sorted({_dt.date.fromtimestamp(r["at"]).isoformat() for r in got}):      # empty days cost nothing
+            n += self._day_in([s for s in steps(rec, day) if s["at"] >= max(born, old)])
         return n
 
     def _day_in(self, ss: List[dict]) -> int:
@@ -151,6 +182,8 @@ class Observer:
             return
         with _lock:
             self.run("DELETE FROM step" if all_ else "DELETE FROM step WHERE private=1" if private else "DELETE FROM step WHERE id=?", () if all_ or private else (sid,))
+            if all_:
+                self.run("DELETE FROM kept")
             _mind.pop(str(self.path), None)
 
     # ------------------------------------------------------------ what it can say
