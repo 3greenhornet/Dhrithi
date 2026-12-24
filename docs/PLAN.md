@@ -35,6 +35,7 @@ a customer and does not code: plain words, no menus of technical choices.
 
 Stages 2 to 4 in detail, with formulas, measures and order of work: `docs/UNDERSTANDING.md`. The aim is how people
 move between ideas, for any person, not a profile of one.
+Dhriti itself starts empty, like a new butler, and learns by noticing. Reading histories is for designing and testing only.
 
 **1. Stable (now).** No new features. The operator uses it normally for two or three days.
 Done when: the self-check is clean, `missed()` stays at 0, and a reading of one full day finds no kind of thing that was on the screen and is not in the record.
@@ -47,7 +48,7 @@ Done when: there is a table of the two readings and the operator has corrected b
   - names that link two things through a third (actor, composer, maker): use `facts`
   - boredom: many short looks without a shared name or quality should be called that, not a path
   - words of `QUALITIES` in other languages
-Done when: the measures in `UNDERSTANDING.md` section 5 are met on days not used for tuning (200 steps, not 10), and wrong reasons are never stated as facts.
+Done when: the measures in `UNDERSTANDING.md` section 5 are met on days not used for tuning (200 steps, not 10), replayed from empty, and wrong reasons are never stated as facts.
 
 **4. Put it to use.** The trail and the pill speak of paths instead of subjects: at most one short question a day, only for a path that is clear. Goals are compared with what is carried, not with the subject alone.
 Done when: a week passes in which the operator finds the questions worth answering.

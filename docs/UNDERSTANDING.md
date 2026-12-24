@@ -9,7 +9,7 @@ Given the steps a person takes (searches, videos, questions to an AI, pages), sa
 
 | Label | Question | Values |
 |---|---|---|
-| **Move** | is it a jump at all? | `start`, `on` (same line), `jump` (new line that came out of an old one), `return` (back to an open tab or line), `beside` (a second line running along, such as music), `unseen` (cause not visible) |
+| **Move** | is it a jump at all? | `start`, `on` (same line), `jump` (new line that came out of an old one), `return` (back to an open tab or line), `beside` (a second line running along, such as music), `new` (nothing seen led here: a line starts) |
 | **Parent** | which earlier step did it come from? | a step, or none |
 | **Bridge** | what carried the person across? | `question`, `name`, `quality`, `half-memory`, `see-it-done`, `offered`, `keep-near`, `next-in-line` (just the next thing) |
 | **Stage** | where is this interest in its life? | `touched`, `followed`, `deepening`, `shelf`, `asleep`, `awake again`, `making` |
@@ -20,6 +20,14 @@ Every label can be "not sure". Subject stays as an ordinary field and is no long
 Made-up example: a video on lighthouses -> "who lived in lighthouses" (`question`) -> the name of a keeper
 (`name`) -> a storm glass seen on a page (`offered`) -> "that thing with crystals that shows weather" typed two
 weeks later (`half-memory`, awake again) -> how to build one (`see-it-done`, making).
+
+**It starts empty.** Dhriti is like a new butler: it knows how people in general move from one thing to the next, and
+nothing about this person. It is not given a past to read, and nobody has to teach it by going through old lists.
+It notices from the first day on and builds up from there (section 4.9). Old histories were read once, by the
+designers, to find out which moves exist; they are not part of the product.
+
+**New is simply new.** Something remembered, heard somewhere or thought of has no visible cause. Dhriti does not look
+for one, does not ask and does not guess "you remembered this". It marks the step `new` and follows from there.
 
 **General and personal are kept apart.** The kinds of moves and the way they are recognised are meant for
 anybody. How often a person makes each move is learned per person. What the steps were about is private and is
@@ -90,10 +98,10 @@ model    the online model's proposal, 0 or 1; absent for private steps and video
 `P(parent = i) = exp(s_i) / (exp(s_none) + sum over k of exp(s_k))`
 
 "None" is always a candidate, so a step may start fresh. Candidates: the last 40 steps of the same privacy, plus
-the best 5 older ones by rare name or quality, so that something from weeks ago can be found again.
+the best 5 older ones by rare name or quality, so that something from weeks ago can be found again. Only what Dhriti saw itself counts as earlier.
 
-A link is stated only if the best is well ahead of the second. Otherwise `unseen` or "maybe". Starting weights are
-set by hand; from about 200 labelled steps on, they are fitted by logistic regression over the candidates (which one was the parent), with a pull towards the
+A link is stated only if the best is well ahead of the second. If nothing earlier fits, the step is `new`; if two fit equally, "maybe".
+Starting weights are set by hand and shipped, so it works on the first day. The designers may fit them by logistic regression over the candidates (which one was the parent), with a pull towards the
 hand-set values. That is a page of plain Python, needs no package, and each weight can be read and questioned.
 
 Why not a large model alone: it cannot see clicks and openers, tells a neat story when there is none, may not
@@ -147,7 +155,8 @@ An interest is a set of linked lines across days. How alive it is:
 | asleep | `A` below the person's own usual level |
 | awake again | a visit after being asleep |
 
-The first day in the data is where the data starts, not where the interest starts; it is shown as "at least since".
+The first day Dhriti saw something is not where the interest began; it says "since I have seen it", never "new interest".
+`asleep` and `shelf` are not used before there are enough days to know the person's usual rhythm.
 Stages describe an interest, never a person. A shelf is left alone: no suggestions, no remark about drifting.
 
 ### 4.7 Asking
@@ -168,16 +177,41 @@ private steps, anything on the shelf, anything already answered. No answer is a 
 | Personal content | names of interests, words of qualities | **open: the person decides before anything of 4.6 is stored** |
 | Raw | steps, pages, answers | no |
 
+### 4.9 Growing, from the first day on
+
+What it may say depends on what it has seen, not on the calendar. The numbers are first values to test.
+
+| It is | It has seen | It may |
+|---|---|---|
+| **new in the house** | nothing yet | note steps, link clicks, mark `new`; say nothing about the person |
+| **noticing** | 3 days or 100 steps | show lines of a day and what carried them |
+| **recognising** | the same line on 3 different days | say "this again", "deeper than last time" |
+| **knowing the rhythm** | 3 weeks | tell shelf, asleep, awake again; know what is usual at which hour |
+| **guiding** | lines the person has confirmed, and a wish or goal they stated | suggest and notify, see below |
+
+One right / wrong on a line it shows is the only teaching, always optional. A wrong mark lowers the hint that
+misled it, for this person only.
+
+**Suggestions and notifications come last.** They need a line that is clear, a moment that fits and a reason the person
+gave (a goal, a promise, a parked thought). Silence is the rule (`nudge.py`). Never suggested: more of a shelf, or
+anything just because it resembles what was watched. That is what the sites already do.
+
 ## 5. How we know it works
 
+**Replay from empty.** The main test: an empty Dhriti gets real days one after another, in order, as if living through
+them, and is judged on what it says after day 1, 7 and 21, using only what it could have known by then. Test days
+are used by the designers only and never loaded into anyone's Dhriti.
+
 **Labelled set.** Steps from days that were not used for tuning, drawn at random across kinds and hours, lines and
-returns included. The reader labels blind; the operator corrects. One in five is shown without a suggested answer,
-because people tend to agree with what is already filled in. It lives in `<home>`, never in the repository; tests
+returns included. The reader labels them blind, before seeing what Dhriti says. The operator is asked only
+about those that are unclear or matter, about 40, not hundreds; one in five without a suggested answer, because
+people tend to agree with what is already filled in. A reader's label is an opinion: results are given for all
+steps and for the operator's 40 apart. It lives in `<home>`, never in the repository; tests
 in the repository use invented walks.
 
 **Split by time**: earlier days to tune, later days to judge. Never two halves of one day.
 
-**Size.** 8 right out of 10 can mean anything from 49% to 94%. 160 of 200 means 74% to 85%. So: 200 steps to tune, 200 to judge.
+**Size.** 8 right out of 10 can mean anything from 49% to 94%. 160 of 200 means 74% to 85%. So: 200 steps to tune, 200 to judge, labelled by the reader.
 
 | Measure | Goal | Why |
 |---|---|---|
@@ -201,16 +235,17 @@ data stays on their own computer and from which only scores come back. Until the
 
 | Step | Work | Go on when | If not |
 |---|---|---|---|
-| A | repair the opener in the history copy; one list of steps; mark returns, advertisements, autoplay | a full day read by eye has no missing or doubled step | fix the record first |
-| B | page for labelling, 20 cards at a time, right / wrong / not sure | 200 steps corrected | fewer cards, simpler questions |
+| A | one list of steps from what Dhriti sees live; mark returns, advertisements, autoplay, `new`; repair the opener in the history copy, for test days only | a full day read by eye has no missing or doubled step | fix the record first |
+| B | the replay from empty; steps labelled by the reader, the unclear ones put to the operator | 400 labelled, 40 of them by the operator | fewer, simpler questions |
 | C | baselines and one scoring script | numbers for all baselines | |
 | D | link score with hand-set weights, then fitted | beats every baseline on later days | read the misses by kind, or stop and keep the best baseline |
 | E | bridges | 70%, and the kinds make sense to the person | merge kinds that cannot be told apart |
 | F | interests over weeks, stages | the person recognises 8 of their 10 largest interests and their stages | show only "last seen" |
 | G | trail, pill and paths read from it; old link logic removed | a normal week without a wrong claim that annoys | switch back; the old logic stays until this passes |
-| H | another person | same measures hold | say plainly that it is personal |
+| H | suggestions and notifications, one kind at a time | the person finds most of them worth it, over two weeks | back to silence |
+| I | another person, from empty | same measures hold | say plainly that it is personal |
 
-Each step is used for real before the next begins. A to C change nothing the operator sees except the labelling page.
+Each step is used for real before the next begins. A to C change nothing the operator sees.
 
 ## 7. Tools
 
@@ -225,8 +260,8 @@ Each step is used for real before the next begins. A to C change nothing the ope
 ## 8. Where this can go wrong
 
 - **Neat stories.** The reader has linked things because they fitted. Hence facts first, "none" always possible, and blind labels.
-- **Missing causes.** Memory, a talk, television, the phone. Hence `unseen`; it is not counted as a jump.
-- **One person's habits taken as human nature.** Hence step H.
+- **Missing causes.** Memory, a talk, television, the phone. Hence `new`; it is not counted as a jump and not asked about.
+- **One person's habits taken as human nature.** Hence step I.
 - **Turning into a judge.** Many steps mean nothing. Dhriti describes a move and does not rate it.
 - **Too many questions.** One a day at most.
 - **Private data.** Everything raw goes at the end; nothing private goes online at any step.
