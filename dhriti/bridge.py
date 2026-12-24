@@ -455,7 +455,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 ctx = payload.get("context") if isinstance(payload.get("context"), dict) else {}
                 try:
                     Chats(home, client).add(e["id"], str(payload["key"])[:200], str(payload.get("place", ""))[:60], str(payload.get("text", "")), ctx.get("all"),
-                                            (lv or {}).get("chat_record", "on") == "on", self._chat_hidden(home, client)[0])
+                                            (lv or {}).get("chat_record", "off") == "on", self._chat_hidden(home, client)[0])
                 except Exception as x:      # the record must never cost the trail its entry
                     print(f"chat not recorded: {type(x).__name__}: {x}", flush=True)
             if e and not private and payload.get("surface") == "search" and (lv or {}).get("search_escape") != "off":
@@ -502,7 +502,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             rows, key = payload.get("all") if isinstance(payload.get("all"), list) else [], str(payload.get("key", ""))[:200]
             if private or not rows or not key:
                 raise ValueError("private windows are not kept" if private else "no question and answer found on this page")
-            if (lv or {}).get("chat_record", "on") != "on":
+            if (lv or {}).get("chat_record", "off") != "on":
                 raise ValueError("keeping AI chats is switched off in Settings")
             Chats(home, client).add("", key, str(payload.get("place", ""))[:60], "", rows, True, self._chat_hidden(home, client)[0])
             conv = conv_id(key)
@@ -638,7 +638,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             got = ideas_on(r, day)
             led = lambda x: [("" if x.get("hidden") else o["term"] + ": ") + say(o, x["at"]) for o in got.get(x["id"], [])][:12]
             rows = [x if not x["hidden"] else {**x, "blocked": blocked(x), "marked": marked(x), "text": "", "answer": "", "title": "", "url": "", "page": "", "place": "", "steps": [s for s in x["steps"] if s["what"] == "block"]} for x in r.day(day)]
-            return self._send(200, {"ok": True, "day": day, "days": sorted({*days, today}), "items": rows, "typed": [{**x, "led": led(x)} for x in self._typed_rows(r.typed_on(day))], "moves": [{**x, "led": led(x)} for x in self._move_rows(r.steps_on(day))], "history": len(r.history_on(day)), "missed": len(missed(r, day)), "score": r.score(), "on": lv.get("full_record", "on") == "on", "private": lv.get("record_private", "on") == "on"})
+            return self._send(200, {"ok": True, "day": day, "days": sorted({*days, today}), "items": rows, "typed": [{**x, "led": led(x)} for x in self._typed_rows(r.typed_on(day))], "moves": [{**x, "led": led(x)} for x in self._move_rows(r.steps_on(day))], "history": len(r.history_on(day)), "missed": len(missed(r, day)), "score": r.score(), "on": lv.get("full_record", "off") == "on", "private": lv.get("record_private", "off") == "on"})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
@@ -673,7 +673,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     s.update(hidden=True, text="", url="", words=[], surface="")
             ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
             lv = TesterStore(home).load()["features"]
-            return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "on") == "on",
+            return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
                                     "knows": o.knows(private), "lines": lines, "interests": ints, "ways": o.ways(private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
@@ -747,7 +747,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             client, lv = SidecarClient(home, timeout=20), TesterStore(home).load()["features"]
             ch, conv, out = Chats(home, client), str(payload.get("conv", ""))[:40], {}
             if path == "/api/chats/list":
-                return self._send(200, {"ok": True, "on": lv.get("chat_record", "on") == "on", "online": lv.get("trail_links", "on") == "on", "chats": ch.list(), "score": ch.score(),
+                return self._send(200, {"ok": True, "on": lv.get("chat_record", "off") == "on", "online": lv.get("trail_links", "off") == "on", "chats": ch.list(), "score": ch.score(),
                                         "left": [{"left": LEFT[m][0], "of": LEFT[m][1], "at": LEFT[m][2]} for m in (MODEL, SECOND) if m in LEFT]})
             if path == "/api/chats/move":
                 conv = ch.move(str(payload.get("id", ""))[:40], int(payload.get("line") or 0))
@@ -759,7 +759,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "deleted": ch.forget("" if payload.get("all") is True else conv or "none")})
             elif path == "/api/chats/read":
                 ch.run("UPDATE conv SET upto=0 WHERE id=?", (conv,))
-                out = self._read_chat(home, client, lv.get("trail_links", "on") == "on", FocusStore(home).day()["llm"].get("env_file", DEFAULT_ENV_FILE), conv)
+                out = self._read_chat(home, client, lv.get("trail_links", "off") == "on", FocusStore(home).day()["llm"].get("env_file", DEFAULT_ENV_FILE), conv)
             elif path != "/api/chats/view":
                 return self._send(404, {"error": "unknown endpoint"})
             if any(not u["line"] for u in ch.units(conv)):       # the tab was closed before its last message was placed
@@ -899,7 +899,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     try: self.ledger.record("focus_" + what, source_adapter=src, observed=obs, action_taken=what)
                     except Exception: pass
             if path.startswith("/api/focus/trail") or path.startswith("/api/focus/park"):
-                out = self._trail_route(path, payload, home, judge, links_on=lv.get("trail_links", "on") == "on", lv=lv)
+                out = self._trail_route(path, payload, home, judge, links_on=lv.get("trail_links", "off") == "on", lv=lv)
                 return self._send(200, {"ok": True, **out}) if out is not None else self._send(404, {"error": "unknown endpoint"})
             if (method == "GET" and path == "/api/focus") or path == "/api/focus/get":
                 return self._send(200, day())
@@ -952,7 +952,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 text = str(payload.get("text", ""))
                 if payload.get("reply") and payload.get("trail_id") and not payload.get("private"):     # first of all: the check below may fail
                     from .chats import Chats
-                    Chats(home, judge.client).answer(str(payload["trail_id"])[:40], str(payload["reply"]), lv.get("chat_record", "on") == "on", self._chat_hidden(home, judge.client)[0])
+                    Chats(home, judge.client).answer(str(payload["trail_id"])[:40], str(payload["reply"]), lv.get("chat_record", "off") == "on", self._chat_hidden(home, judge.client)[0])
                 rec = self._record(home, lv, bool(payload.get("private"))) if payload.get("trail_id") else None
                 if rec and payload.get("reply"):
                     rec.answer(str(payload["trail_id"])[:40], str(payload["reply"]))

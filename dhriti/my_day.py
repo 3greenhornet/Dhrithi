@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from .doing import JOIN, KNOW, MAKE, READ, TRY, UNCLEAR, WATCH, Kinds, by_place, role
+from .doing import HAND, JOIN, KNOW, MAKE, READ, TRY, UNCLEAR, WATCH, Kinds, by_place, role
 from .focus import FocusStore
 from .screen_time import ScreenTime
 from .trail import OTHER, Trail, _bounds, name
@@ -56,16 +56,20 @@ class MyDay:
         k = by_place(s["app"], s["site"]) or s["kind"] or (e["kind"] if e else UNCLEAR)
         return READ if e and e["mark"] == "on" and k in (KNOW, UNCLEAR) else k
 
+    def _fixed(self, s: dict, e: Optional[dict]) -> bool:
+        return bool(e and e["kind"].endswith("!")) or any(k and k.lower() in self.fixed for k in (s["site"] or s["app"], s["topic"]))
+
     def rows(self, a: float, b: float) -> List[dict]:
         rows = self.screen.rows(a, b)
         by = self._entries(r["entry"] for r in rows)
         out = [{**r, "secs": r["end"] - r["start"], "k": self.kind(r, by.get(r["entry"])), "e": by.get(r["entry"])} for r in rows]
-        return [{**r, "r": role(r["app"], r["site"], r["k"])} for r in out]
+        # what an AI was told to make is read afterwards: in the two piles it counts as reading, never as trying
+        return [{**r, "r": role(r["app"], r["site"], r["k"], self._fixed(r, r["e"])), "k": READ if r["k"] == HAND else r["k"]} for r in out]
 
     @staticmethod
     def parts(rows) -> dict:
-        """The operator's part in it: audience, taking part, making."""
-        t = {MAKE: 0, JOIN: 0, WATCH: 0, "unclear": 0}
+        """The operator's part in it: audience, taking part, handed to an AI, in a place where things get made."""
+        t = {MAKE: 0, HAND: 0, JOIN: 0, WATCH: 0, "unclear": 0}
         for r in rows:
             t[r["r"] or "unclear"] += r["secs"]
         return {k: round(v) for k, v in t.items()}
@@ -88,7 +92,7 @@ class MyDay:
                 if r["entry"] in ids or (r["topic"] in topics and r["k"] in (TRY, READ))]
         t = self.add(mine)
         if not mine:                    # screen time is off: the seconds the pages themselves counted
-            t = self.add([{"k": (e["kind"] or "").rstrip("!") or READ, "secs": e["secs"] or 0} for e in es])
+            t = self.add([{"k": {HAND: READ}.get(e["kind"], (e["kind"] or "").rstrip("!") or READ), "secs": e["secs"] or 0} for e in es])
         covered = list(dict.fromkeys(name(e) for e in es if e["link"] != "again" and name(e) != OTHER))
         return {TRY: t[TRY], READ: t[READ] + t[KNOW] + t["unclear"], "steps": len({e["id"] for e in es if e["link"] != "again"}), "covered": covered[:12]}
 
@@ -111,7 +115,7 @@ class MyDay:
             tally, kinds = {}, {}
             for n in nodes:
                 tally[SURFACE.get(n["surface"], "searches")] = tally.get(SURFACE.get(n["surface"], "searches"), 0) + n["times"]
-                k = n["kind"].rstrip("!")
+                k = {HAND: READ}.get(n["kind"], n["kind"].rstrip("!"))
                 kinds[k] = kinds.get(k, 0) + 1
             hand = next((n["kind"][:-1] for n in nodes if n["kind"].endswith("!")), "")
             doing = kinds.get(TRY, 0) + kinds.get(READ, 0)

@@ -6,7 +6,7 @@ from test_plumbing import DhritiTestCase
 
 from dhriti import trail as T
 from dhriti.beliefs import Beliefs, sentences
-from dhriti.doing import role
+from dhriti.doing import handed, role
 from dhriti.nudge import Nudges, small_step
 from dhriti.promises import OPEN, SLIP, WAIT, Promises
 
@@ -15,8 +15,22 @@ class TestRole(unittest.TestCase):
     def test_audience_taking_part_making(self):
         for app, site, kind, want in (("Brave", "youtube.com", "read", "watch"), ("Brave", "youtube.com", "know", "watch"), ("Brave", "netflix.com", "know", "watch"), ("Brave", "chatgpt.com", "know", "join"),
                                       ("Brave", "leetcode.com", "try", "make"), ("VS Code", "", "try", "make"), ("Word", "", "", "make"), ("Brave", "docs.google.com", "", "make"), ("WhatsApp", "", "", "join"),
-                                      ("Brave", "google.com", "know", "join"), ("Brave", "notgoogle.community", "read", "watch"), ("File Explorer", "", "", "")):
+                                      ("Brave", "google.com", "know", "join"), ("Brave", "notgoogle.community", "read", "watch"), ("File Explorer", "", "", ""),
+                                      # what a text is about does not make it the operator's work: only the place does
+                                      ("Brave", "chatgpt.com", "try", "join"), ("Brave", "chatgpt.com", "hand", "hand"), ("Claude app", "", "hand", "hand"), ("Brave", "google.com", "try", "join"), ("Brave", "youtube.com", "try", "watch"),
+                                      ("Brave", "leetcode.com", "read", "make")):
             self.assertEqual(role(app, site, kind), want, (app, site, kind))
+
+
+        self.assertEqual(role("Word Processor X", "", "try", sure=True), "make")            # the operator said so
+
+    def test_an_order_to_an_ai_is_not_practice(self):
+        for x in ("write a program to find prime numbers", "Can you please build me a small web shop", "yes fix them and add tests", "ok now generate the css", "give me the full code", "create a study plan for two weeks",
+                  "please rewrite this email so it sounds friendly", "could you refactor this class", "I want you to design a logo", "implement login with google", "Make a table of these numbers", "translate this into French"):
+            self.assertTrue(handed(x), x)
+        for x in ("why does my loop never stop", "how do i write a program to find primes", "what is a build tool", "is my answer correct", "make sense of this paragraph", "my code fails, what am i doing wrong",
+                  "explain how to create a table in sql", "design patterns explained", "who wrote this song", "make it clear why this works", "here is my solution, check it", "coding interview tips", ""):
+            self.assertFalse(handed(x), x)
 
 
 class TestPromises(DhritiTestCase):

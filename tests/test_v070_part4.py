@@ -352,7 +352,7 @@ class TestArchive(DhritiTestCase):
         result = archive.generate(2026, 4)
         path = Path(result["path"])
         self.assertTrue(path.exists())
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         self.assertIn("# Dhriti archive — 2026-Q4", text)
         self.assertIn("Contracts (1)", text)
         self.assertIn("reverse the array", text)

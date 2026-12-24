@@ -269,7 +269,7 @@ FEATURES = [
                 "led to which and to name each branch. Not sent: blocked searches, private windows, AI answers, video titles. "
                 "Email addresses, links and long numbers are cut out first. Off = nothing is sent; only entries on the same subject are linked.",
         "levels": ["off", "on"],
-        "default": "on",
+        "default": "off",
         "level_help": {"on": "Searches and AI questions are sent to Groq."},
     },
     {
@@ -330,7 +330,7 @@ FEATURES = [
         "what": "Testing stage: keeps each question with its answer (the first 6000 characters) on this laptop, with how it was read, why and what it was compared with, so you can check and correct it. "
                 "Answers never leave this laptop. Private windows, listed words and explicit text are not kept there (the full record has its own switches). Off = only the reading is kept, not the words.",
         "levels": ["off", "on"],
-        "default": "on",
+        "default": "off",
         "level_help": {"on": "Each chat, or all of them, can be deleted on the page Chats."},
     },
     {
@@ -341,7 +341,7 @@ FEATURES = [
                 "next to what Dhriti made of each. Stays on this laptop, is never sent to Groq from here, and goes after 90 days at the latest, or when you finish the teaching on the page Record. "
                 "Of the pages of mail, bank, payment, message and sign-in sites only the site's name is kept. Blocked words are kept but not shown on any page.",
         "levels": ["off", "on"],
-        "default": "on",
+        "default": "off",
         "level_help": {"on": "See and delete it on the page Record."},
     },
     {
@@ -363,7 +363,7 @@ FEATURES = [
         "what": "Copies the last 30 days of the browsers' own history into the full record every ten minutes, to find searches the recorder missed. "
                 "Stays on this laptop. Private windows leave no history. Sign-in, bank and payment sites are left out.",
         "levels": ["off", "on"],
-        "default": "on",
+        "default": "off",
         "level_help": {"on": "What was cleared in the browser stays in the record until you delete the whole record."},
     },
     {
@@ -382,7 +382,7 @@ FEATURES = [
         "surface": "private windows",
         "what": "Also keeps what you do in private windows, marked as private, on this laptop only. Nothing from a private window goes online. Off = private windows leave nothing behind.",
         "levels": ["off", "on"],
-        "default": "on",
+        "default": "off",
         "level_help": {"on": "Can be deleted separately on the page Record."},
     },
     {

@@ -100,7 +100,7 @@ def start(home) -> None:
         while True:
             try:
                 lv = TesterStore(home).load()["features"]
-                if wanted(lv, False) and lv.get("record_history", "on") == "on":
+                if wanted(lv, False) and lv.get("record_history", "off") == "on":
                     collect(Record(home))
             except Exception as e:
                 print(f"browser history not read: {type(e).__name__}", flush=True)

@@ -3,6 +3,7 @@
     try    practising: own code, an exercise, an error being solved
     read   studying: a lesson, a concept, documentation, revision
     know   being an audience: news, people, history, films, opinions, discussions
+    hand   an AI was told to make it ("write a program that ..."): asked for, not practised
     ""     not clear, and shown as that
 
 The local model compares a search, question or title with the examples below;
@@ -21,7 +22,8 @@ from typing import Dict, List
 from .semantic import SidecarClient, dot, normalize
 
 TRY, READ, KNOW, UNCLEAR = "try", "read", "know", ""
-KINDS = (TRY, READ, KNOW)
+KINDS = (TRY, READ, KNOW)       # what the operator can choose; HAND is only ever noticed
+HAND = "hand"
 MARGIN = 0.02           # closer than this between doing and knowing: not clear
 EXAMPLES: Dict[str, List[str]] = {
     TRY: ["my query returns duplicate rows, what am i doing wrong", "why is my code giving a null pointer exception", "TypeError list object is not callable", "check my solution to this problem",
@@ -41,6 +43,10 @@ EXAMPLES: Dict[str, List[str]] = {
 PROGRAMS = {"VS Code": TRY, "IntelliJ IDEA": TRY, "PyCharm": TRY, "Android Studio": TRY, "Terminal": TRY, "PowerShell": TRY, "Notepad++": TRY}
 PRACTICE = re.compile(r"(^|\.)(leetcode\.com|hackerrank\.com|codechef\.com|codeforces\.com|codewars\.com|sqlzoo\.net|replit\.com|colab\.research\.google\.com|exercism\.org|atcoder\.jp|codingbat\.com|onlinegdb\.com|programiz\.pro)$")
 FEEDS = re.compile(r"(^|\.)(instagram|facebook|x|twitter|reddit|netflix|primevideo|hotstar|cricbuzz|espncricinfo)\.com$")
+# An order to make something, at the start of the message or after "can you". "Make sense of", "write down for me what it means" are questions.
+ORDER = re.compile(r"^\W*(?:(?:ok(?:ay)?|yes|yeah|now|then|so|and|also|please|pls|hey|hi|first|next|just|can you|could you|will you|would you|i want you to|i need you to|help me(?: to)?|go ahead and|let'?s)\W+){0,5}"
+                   r"(?:(?:write|build|create|generate|implement|develop|rewrite|refactor|add|fix|convert|translate|make|(?:code|design|draft|program)(?= (?:a|an|the|me|this|that|it|my|our|some|one)\b))\b(?!\s+(?:sense|sure|it (?:clear|simple|short)|me understand|down|up my mind))"
+                   r"|give me (?:the |a |an |full |complete |whole |working |entire )*(?:code|script|program|app|template|essay|cover letter|resume|function|query)\b)", re.I)
 _vecs: Dict[str, list] = {}
 _lock = threading.Lock()
 
@@ -101,14 +107,22 @@ JOIN_SITES = re.compile(r"(^|\.)(chatgpt\.com|chat\.openai\.com|claude\.ai|gemin
                         r"|google\.[a-z.]{2,6}|bing\.com|duckduckgo\.com|search\.brave\.com)$")
 
 
-def role(app: str, site: str, kind: str) -> str:
-    """make = something comes out of it (code, an exercise, a text), join = asking, searching, talking, watch = audience of somebody else's work.
-    A lesson is watched or read: also audience. "" = not clear."""
-    if kind == TRY or (site and MAKE_SITES.search(site)) or (not site and app in MAKES):
+def role(app: str, site: str, kind: str, sure: bool = False) -> str:
+    """make = in a place where things get made (editor, exercise, document) and using it; whether anything came out is not seen.
+    hand = an AI was told to make it, join = asking, searching, talking, watch = audience of somebody else's work. A lesson is watched
+    or read: also audience. "" = not clear. What a text is about never makes it "make": only the place does, or the operator (sure)."""
+    if sure and kind == TRY:
+        return MAKE
+    if by_place(app, site) == TRY or (site and MAKE_SITES.search(site)) or (not site and app in MAKES):
         return MAKE
     if (site and JOIN_SITES.search(site)) or (not site and app in JOINS):
-        return JOIN
+        return HAND if kind == HAND else JOIN
     return WATCH if site or app in WATCHES else UNCLEAR
+
+
+def handed(text: str) -> bool:
+    """A message to an AI that tells it to make something. What comes back is the AI's work, steered by the operator."""
+    return bool(ORDER.match(" ".join(str(text or "").split())[:400]))
 
 
 class Kinds:

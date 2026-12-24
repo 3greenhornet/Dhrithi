@@ -36,7 +36,7 @@ from typing import Dict, List, Optional
 
 from .chat_context import read
 from .chats import conv_id
-from .doing import KINDS, kind_of
+from .doing import HAND, KINDS, handed, kind_of
 from .semantic import SidecarClient, dot, normalize
 from .trail_links import Busy, ask_prompt, keep_not, prompt, scrub, tidy
 from .trail_topics import TOPICS, related
@@ -185,7 +185,7 @@ class Trail:
             return {"entry": None, "hidden": True}
         topic, score = self._name([vec])[0]
         try:
-            kind = kind_of(self.client, vec, text, "" if topic == OTHER else topic, self.home)
+            kind = HAND if surface == "chat" and handed(text) else kind_of(self.client, vec, text, "" if topic == OTHER else topic, self.home)
         except Exception:               # the examples are still being prepared: not clear, the entry stays
             kind = ""
         weak, same = False, None

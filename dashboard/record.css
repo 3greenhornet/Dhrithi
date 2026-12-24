@@ -9,3 +9,4 @@ main { max-width:1120px; }
 .fix input { flex:1; min-width:180px; font:inherit; font-size:14px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 9px; }
 @media (max-width:760px) { .it { grid-template-columns:minmax(0,1fr); gap:8px; } .fix { grid-column:auto; margin-top:0; } }
 .why { min-width:0; } .why .fix { margin-top:6px; } .why .chip { text-align:left; }
+table { border-collapse:collapse; margin:10px 0 14px; } th,td { text-align:left; vertical-align:top; padding:5px 14px 5px 0; border-top:1px solid var(--line); } th { color:var(--soft); font-weight:500; }

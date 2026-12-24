@@ -14,7 +14,7 @@
   const date = (x) => new Date(x + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "long" });
   const when = (t) => new Date(t * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const link = (text, fn) => mk("button", { type: "button", className: "link", textContent: text, onclick: fn }), chip = (text, fn) => mk("button", { type: "button", className: "chip", textContent: text, onclick: fn });
-  const WHAT = { make: "made or practised", join: "taking part", watch: "as audience" };
+  const WHAT = { make: "in an editor, exercise or document", join: "asking and talking", watch: "as audience" };
   const TOWARD = [["make", "making and practising"], ["less", "being audience less"], ["join", "taking part"], ["", "nothing, just keep it"]];
   let d = null, found = null, last = "";
   const typing = () => document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName);
@@ -26,7 +26,7 @@
   function belief(b) {
     const w = b.week, q = mk("blockquote", { textContent: b.text });
     const said = b.source === "written by you" ? `Written on ${date(b.since)}` : `${b.source[0].toUpperCase() + b.source.slice(1)}${b.said ? ` on ${date(b.said)}` : ""}`;
-    const facts = !w.what ? null : d.days < 1 ? "No screen time recorded yet to put beside it." : `Last 7 days: ${long(w.secs)} ${WHAT[w.what]}${w.what !== "watch" ? `, ${long(d.week.watch)} as audience` : `, ${long(d.week.make)} made or practised`}.${w.before != null ? ` The 7 days before: ${long(w.before)} ${WHAT[w.what]}.` : ""}${d.days < 4 ? ` Only ${d.days} ${d.days === 1 ? "day is" : "days are"} recorded.` : ""}`;
+    const facts = !w.what ? null : d.days < 1 ? "No screen time recorded yet to put beside it." : `Last 7 days: ${long(w.secs)} ${WHAT[w.what]}${w.what !== "watch" ? `, ${long(d.week.watch)} as audience` : `, ${long(d.week.make)} in an editor, exercise or document`}.${w.before != null ? ` The 7 days before: ${long(w.before)} ${WHAT[w.what]}.` : ""}${d.days < 4 ? ` Only ${d.days} ${d.days === 1 ? "day is" : "days are"} recorded.` : ""}`;
     const sel = mk("select", { aria: { label: "Compare with" }, onchange: (e) => { const v = e.target.value; e.target.blur(); act("change", { id: b.id, toward: v }); } }, ...TOWARD.map(([v, t]) => mk("option", { value: v, textContent: "Compare with " + t, selected: v === b.toward })));
     const box = mk("div", { className: "b" + (b.state === "rest" ? " rest" : "") }, q, facts && b.state === "on" ? mk("p", { textContent: facts }) : null,
       mk("p", { className: "w", textContent: said + (b.state === "rest" ? ". Resting: not compared, not shown" : "") + (b.before.length ? `. Before: “${b.before[b.before.length - 1].text}”` : "") + "." }));

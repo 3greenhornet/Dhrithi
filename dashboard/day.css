@@ -1,10 +1,10 @@
-/* Your day: on top of trail.css. Green = doing (deep: trying, pale: reading), lavender = knowing, grey = not clear. The same everywhere on the page. */
-:root { --try:#2fb286; --read:#a5e3cb; --know:#b4a8fb; --unclear:#4b5278; }
+/* Your day: on top of trail.css. Green = doing (deep: trying, pale: reading), lavender = knowing, amber = handed to an AI, grey = not clear. The same everywhere on the page. */
+:root { --try:#2fb286; --read:#a5e3cb; --know:#b4a8fb; --hand:#e2b566; --unclear:#4b5278; }
 main { max-width:1020px; }
 #sum { margin-bottom:22px; max-width:34em; } #sum small { display:block; font-size:15px; color:var(--mut); margin-top:4px; }
 section { margin-bottom:38px; } h3 { font-size:15px; font-weight:400; color:var(--mut); margin:0 0 8px; } .hint { margin:0 0 14px; color:var(--mut); font-size:14px; }
 .two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 36px; }
-.k-try { background:var(--try); } .k-read { background:var(--read); } .k-know { background:var(--know); } .k-unclear { background:var(--unclear); }
+.k-try { background:var(--try); } .k-read { background:var(--read); } .k-know { background:var(--know); } .k-hand { background:var(--hand); } .k-unclear { background:var(--unclear); }
 .strip { position:relative; height:52px; background:var(--panel); border-radius:10px; overflow:hidden; }
 .strip i { position:absolute; top:0; bottom:0; min-width:2px; transition:opacity .15s; } .strip.pick i:not(.lit) { opacity:.14; }
 .hours { position:relative; height:24px; color:var(--mut); font-size:12.5px; font-variant-numeric:tabular-nums; } .hours span { position:absolute; top:5px; transform:translateX(-50%); }

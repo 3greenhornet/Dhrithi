@@ -10,12 +10,24 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Full test suite (pure stdlib — no install step)
-        run: python -m unittest discover -s tests -v
+      # The core needs nothing. These are for the tests only: ten files are written for pytest, one draws a picture, Windows has no time zones.
+      - run: python -m pip install -q pytest pillow tzdata
+      - name: Tests written for unittest
+        run: python scripts/run_tests.py unittest
+      - name: Tests written for pytest
+        if: always()
+        run: python scripts/run_tests.py pytest
       - name: Surface lint (design laws on files)
+        if: always()
         run: python scripts/lint_surfaces.py

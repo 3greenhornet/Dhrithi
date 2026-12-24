@@ -7,7 +7,7 @@ from pathlib import Path
 
 from test_plumbing import DhritiTestCase
 
-from dhriti import daily_copy
+from dhriti import daily_copy, tester
 from dhriti.chats import Chats, conv_id
 from dhriti.record import KEEP_DAYS, Record, address, blocked, cut, wanted
 
@@ -115,10 +115,18 @@ class TestLeftOut(RecordCase):
         self.assertEqual(address("javascript:alert(1)"), "")
 
     def test_switches(self):
-        self.assertTrue(wanted({}, True))
-        self.assertFalse(wanted({"record_private": "off"}, True))
-        self.assertTrue(wanted({"record_private": "off"}, False))
-        self.assertFalse(wanted({"full_record": "off"}, False))
+        on = {"full_record": "on", "record_private": "on"}
+        self.assertTrue(wanted(on, True))
+        self.assertFalse(wanted({**on, "record_private": "off"}, True))
+        self.assertTrue(wanted({**on, "record_private": "off"}, False))
+        self.assertFalse(wanted({**on, "full_record": "off"}, False))
+
+    def test_unknown_means_off_and_a_new_installation_keeps_no_words(self):
+        for lv in (None, {}, {"full_record": "on"}):
+            self.assertFalse(wanted(lv, True))
+        self.assertFalse(wanted({}, False))
+        off = {f["id"] for f in tester.FEATURES if f["default"] == "off"}
+        self.assertLessEqual({"full_record", "record_private", "record_history", "chat_record", "trail_links"}, off)
 
     def test_old_goes_and_the_daily_copy_has_none(self):
         self.r.item("old", "search")

@@ -103,8 +103,8 @@ def test_vidura_daily_evening_surfacing_and_recall(temp_vidura):
     assert item["title"] == "Deep Diving Into Memory Architectures"
 
     card = surf.prepare_recall_card(item)
-    assert card["revealed"] is False
-    assert "Before revealing the link" in card["prompt"]
+    assert card["revealed"] is True         # opened at once since 2026-11: nothing to guess first
+    assert card["prompt"].startswith("Saved ")
 
     # Submit recall response
     revealed = surf.submit_recall_response(item["id"], "Studying memory caching")

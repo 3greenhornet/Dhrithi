@@ -1,0 +1,97 @@
+"""The end of the teaching, proven: a word that exists nowhere else goes in through every door, then "Finish", then every byte is searched.
+
+A new place that keeps words of searches, chats or pages belongs in `through_every_door`. What the operator wrote on purpose
+(goals, notes, parked thoughts, convictions) is not raw material and stays."""
+import sqlite3
+import unittest
+import zipfile
+
+from test_observer import Model, vec
+from test_plumbing import DhritiTestCase
+
+from dhriti import daily_copy, ideas, paths
+from dhriti.chats import Chats
+from dhriti.content_store import ContentStore
+from dhriti.observer import Observer
+from dhriti.record import Record
+from dhriti.tester import TesterStore
+from dhriti.topic_gate import TopicGate
+from dhriti.trail import Trail
+
+WORD, NEXT = "zwirbelquartz", "plomferlaub"
+
+
+def places(home, word=WORD) -> set:
+    """Every file that holds it, also inside the daily copies."""
+    out = set()
+    for f in home.rglob("*"):
+        if not f.is_file():
+            continue
+        b = f.read_bytes().lower()
+        if word.encode() in b or word.encode("utf-16-le") in b:
+            out.add(f.name)
+        if zipfile.is_zipfile(f):
+            with zipfile.ZipFile(f) as z:
+                out |= {f"{f.name}:{n}" for n in z.namelist() if word.encode() in z.read(n).lower()}
+    return out
+
+
+class TestDeletion(DhritiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.t = 1_793_600_000.0
+        self.r = Record(self.home, lambda: self.t)
+
+    def through_every_door(self, w):
+        r, private = self.r, (False, True)
+        for p in private:
+            n = f"{w}{int(p)}"
+            i = r.item(f"what is {w}", "search", "Google search", p, f"https://www.google.com/search?q={w}", entry="e" + n)
+            r.answer("e" + n, f"{w} is a stone"); r.step(i, "subject", "laptop", w, w)
+            r.seen({"url": f"https://a.example/{w}", "title": f"About {w}", "page": f"{w} honey " * 20, "secs": 30}, p)
+            r.typed({"id": "t" + n, "text": f"more about {w}", "how": "enter", "url": "https://b.example/", "title": w, "after": w}, p)
+            r.move({"id": "m" + n, "how": "click", "label": w, "url": f"https://a.example/{w}", "came": "https://b.example/", "title": w, "detail": {"description": f"{w} honey", "shown": [w]}}, p)
+        r.run("INSERT INTO history VALUES (?,?,?,?,?,?,?,?)", ("h" + w, self.t - 60, "Brave", w, w, f"https://c.example/{w}", "typed", ""))
+        ideas.keep(r); paths.keep(r)
+        o = Observer(self.home, lambda: self.t, Model())
+        o.born()
+        o.run("INSERT INTO kept (id, first, last, n, words) VALUES (?,?,?,?,?)", ("k" + w, self.t, self.t, 3, f'{{"{w}": 3}}')) if "words" in {c["name"] for c in o.run("PRAGMA table_info(kept)")} else None
+        for q in (f"{w} honey", f"{w} hive"):
+            self.t += 30
+            r.item(q, "search", "Google search", False, f"https://www.google.com/search?q={q}")
+        self.t += 1200
+        o.tick()
+        c = Chats(self.home, None, lambda: self.t)
+        c.add("c" + w, f"https://chatgpt.com/c/{w}", "ChatGPT", f"tell me about {w}", [{"q": f"first {w}", "a": f"{w}!"}]); c.answer("c" + w, f"{w} again")
+        t = Trail(self.home, Model(), now=lambda: self.t)
+        t._save({"id": "r" + w, "at": self.t, "surface": "chat", "place": "", "topic": w, "step": "start", "mark": "", "goal": "", "points": [w], "h": "", "parent": "", "also": "", "link": "", "sure": "", "move": "",
+                 "label": w, "guess": f"Looking at {w}", "secs": 0, "flag": "", "said": "", "worth": "", "kind": "", "ask": w, "title": w, "chat": ""}, False)
+        g = ContentStore(str(self.home / "guard_content.sqlite3"))
+        g.put_text(f"a hidden answer about {w}", "hidden_response", meta={"why": w}); g.kv_set("state", {"last": w}); g.conn.close()
+        TopicGate(self.db).check_query(f"{w} pictures", [])
+        self.db.execute("INSERT INTO query_eval_log (query_text, allowed, score, reason, created_at) VALUES (?,0,0,'','')", (f"older {w}",))
+        with (self.home / "tester_watch.jsonl").open("a", encoding="utf-8") as f:
+            f.write(f'{{"feature": "x", "url": "https://{w}.example/"}}\n')
+
+    def test_a_marked_word_is_nowhere_afterwards(self):
+        import datetime as dt
+        self.through_every_door(WORD)
+        daily_copy.ensure(self.home, dt.date(2026, 11, 1))
+        self.through_every_door(NEXT)
+        before = places(self.home)
+        self.assertLessEqual({"record.sqlite3", "observer.sqlite3", "chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3", "dhriti.sqlite3", "tester_watch.jsonl",
+                              "dhriti-2026-11-01.zip:chats.sqlite3", "dhriti-2026-11-01.zip:trail.sqlite3", "dhriti-2026-11-01.zip:dhriti.sqlite3"}, before)      # or the test proves nothing
+        self.r.finish()
+        self.assertEqual((places(self.home), places(self.home, NEXT)), (set(), set()))
+        with zipfile.ZipFile(self.home / "backups" / "dhriti-2026-11-01.zip") as z:            # the rest of the copy is still good
+            self.assertIn("dhriti.sqlite3", z.namelist())
+            self.assertIsNone(z.testzip())
+        self.assertEqual(self.db.query("PRAGMA integrity_check")[0]["integrity_check"], "ok")
+
+    def test_the_main_database_no_longer_gets_the_words(self):
+        TopicGate(self.db).check_query(f"{WORD} pictures", [{"text": "sql"}])
+        self.assertEqual({r["query_text"] for r in self.db.query("SELECT query_text FROM query_eval_log")} - {""}, set())
+
+
+if __name__ == "__main__":
+    unittest.main()

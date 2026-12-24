@@ -212,11 +212,12 @@ class TopicGate:
         }
 
     def _log_eval(self, query: str, allowed: bool, score: float, reason: str):
+        """The result only. The words belong in the record, which can be deleted as a whole."""
         now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
         try:
             self.db.execute("""
                 INSERT INTO query_eval_log (query_text, allowed, score, reason, created_at)
                 VALUES (?, ?, ?, ?, ?)
-            """, (query[:200], 1 if allowed else 0, score, reason, now_iso))
+            """, ("", 1 if allowed else 0, score, reason, now_iso))
         except Exception:
             pass

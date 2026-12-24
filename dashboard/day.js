@@ -17,7 +17,7 @@
   const date = (x, o) => new Date(x + "T12:00").toLocaleDateString(undefined, o || { weekday: "long", day: "numeric", month: "long" });
   const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : n + " times");
   const KIND = { try: "Trying", read: "Reading", know: "Knowing", unclear: "Not clear" };
-  const PART = { make: "Made or practised", join: "Took part", watch: "Audience", unclear: "Not clear" }, SHADE = { make: "try", join: "read", watch: "know", unclear: "unclear" };
+  const PART = { make: "In an editor, exercise or document", hand: "Handed to an AI", join: "Asking and talking", watch: "Audience", unclear: "Not clear" }, SHADE = { make: "try", hand: "hand", join: "read", watch: "know", unclear: "unclear" };
   const today = iso(new Date());
   let day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : today, d = null, last = "", lit = "", all = false, wide = false;
 
@@ -103,14 +103,14 @@
 
   // ---------------------------------------------------------------- week
   function week() {
-    const sum = (x) => x.parts.make + x.parts.join + x.parts.watch + x.parts.unclear, top = Math.max(3600, ...d.week.map(sum)), fin = d.week.filter((x) => x.finished.length);
+    const sum = (x) => x.parts.make + (x.parts.hand || 0) + x.parts.join + x.parts.watch + x.parts.unclear, top = Math.max(3600, ...d.week.map(sum)), fin = d.week.filter((x) => x.finished.length);
     $("wk").hidden = !d.week.some(sum);
     $("week").replaceChildren(...d.week.map((x) => {
-      const col = mk("span", { className: "col" }, ...["unclear", "watch", "join", "make"].filter((k) => x.parts[k] >= 30).map((k) => { const i = mk("i", { className: "k-" + SHADE[k] }); i.style.height = (100 * x.parts[k]) / top + "%"; return i; }));
-      const say = `${date(x.day)}: ${sum(x) < 60 ? "nothing recorded" : ["make", "join", "watch"].map((k) => `${PART[k].toLowerCase()} ${x.parts[k] >= 60 ? long(x.parts[k]) : "0 min"}`).join(", ")}`;
+      const col = mk("span", { className: "col" }, ...["unclear", "watch", "join", "hand", "make"].filter((k) => x.parts[k] >= 30).map((k) => { const i = mk("i", { className: "k-" + SHADE[k] }); i.style.height = (100 * x.parts[k]) / top + "%"; return i; }));
+      const say = `${date(x.day)}: ${sum(x) < 60 ? "nothing recorded" : ["make", "hand", "join", "watch"].map((k) => `${PART[k].toLowerCase()} ${x.parts[k] >= 60 ? long(x.parts[k]) : "0 min"}`).join(", ")}`;
       return mk("button", { type: "button", className: "wd", title: say, aria: { label: say, current: String(x.day === day) }, onclick: () => go(x.day) }, col, mk("b", { textContent: sum(x) < 60 ? "–" : x.parts.make >= 60 ? long(x.parts.make) : "0 min" }), date(x.day, { weekday: "short" }));
     }));
-    $("fin").textContent = "The time under a day is what you made or practised." + (fin.length ? " Finished: " + fin.map((x) => `${x.finished.join(", ")} (${date(x.day, { weekday: "short" })})`).join(", ") + "." : "");
+    $("fin").textContent = "The time under a day is the time in an editor, an exercise or a document. What came out of it is not seen." + (fin.length ? " Finished: " + fin.map((x) => `${x.finished.join(", ")} (${date(x.day, { weekday: "short" })})`).join(", ") + "." : "");
   }
   function patterns() {
     const p = d.patterns, out = [], fact = (t, s) => out.push(mk("p", { className: "fact" }, t, s ? mk("small", { textContent: s }) : null));
@@ -151,7 +151,7 @@
     $("prev").onclick = () => go(past[0]); $("next").onclick = () => go(later.sort()[0]);
     const some = d.secs >= 60, long1 = d.longest && `The longest time on one subject was ${long(d.longest.secs)}: ${d.longest.name}, from ${clock(d.longest.at)}.`;
     $("sum").replaceChildren(!some ? (d.on ? (day === today ? "Nothing recorded yet today. It starts by itself while you use the laptop." : "Nothing recorded on this day.") : "Screen time is switched off.")
-      : `${k.make >= 60 ? long(k.make) : "Nothing"} made or practised, ${k.join >= 60 ? long(k.join) : "no time"} taking part, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
+      : `${k.make >= 60 ? long(k.make) : "No time"} in an editor, exercise or document, ${k.hand >= 60 ? long(k.hand) + " handing work to an AI, " : ""}${k.join >= 60 ? long(k.join) : "no time"} asking and talking, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
     ribbon(); columns(); week(); patterns(); details();
     $("skipped").replaceChildren(...(d.skip.length ? ["Not recorded at your wish: ", ...d.skip.flatMap((x, n) => [n ? ", " : "", x + " ", quiet("record again", () => act("/api/screen/skip", { what: x, on: false }))])] : []));
     $("power").textContent = d.on ? "Switch screen time off" : "Switch screen time on";

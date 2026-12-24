@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""All tests, whichever of the two runners they are written for.
+
+    python scripts/run_tests.py             both, several files at a time
+    python scripts/run_tests.py unittest    only the first kind
+    python scripts/run_tests.py pytest      only the second (needs: pip install pytest pillow)
+
+`unittest discover` runs NOTHING of a file written for pytest and calls that OK; that hid a failing test for weeks.
+On GitHub the names of failing tests are also written as annotations, which can be read without signing in.
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+AT_ONCE = 4
+
+
+def files() -> dict:
+    out = {"unittest": [], "pytest": []}
+    for f in sorted((ROOT / "tests").glob("test_*.py")):
+        t = f.read_text(encoding="utf-8")
+        if "def test_" in t:                # test_plumbing.py only helps the others
+            out["pytest" if re.search(r"^import pytest|^def test_", t, re.M) else "unittest"].append(f.name)
+    return out
+
+
+def one(kind: str, name: str) -> tuple:
+    cmd = [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", name] if kind == "unittest" else \
+          [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"tests/{name}"]
+    a = time.time()
+    p = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"})
+    n = re.search(r"Ran (\d+) test" if kind == "unittest" else r"(\d+) passed", p.stdout)
+    ran = int(n[1]) if n else 0
+    return name, p.returncode == 0 and ran > 0, ran, time.time() - a, p.stdout
+
+
+def main() -> int:
+    want, bad, total = sys.argv[1:] or ["unittest", "pytest"], [], 0
+    for kind in want:
+        with ThreadPoolExecutor(AT_ONCE) as pool:
+            for name, ok, ran, secs, said in pool.map(lambda f: one(kind, f), files()[kind]):
+                total += ran
+                print(f"{'ok  ' if ok else 'FAIL'} {name:44} {ran:4} tests {secs:6.1f} s", flush=True)
+                if not ok:
+                    bad.append(name)
+                    print(said[-6000:], flush=True)
+                    if os.environ.get("GITHUB_ACTIONS"):
+                        which = re.findall(r"^(?:FAIL|ERROR|FAILED):? .*|^\w*(?:Error|Exception)\b.*", said, re.M)[:14]
+                        print(f"::error title={name}::" + "%0A".join(x[:220].replace("%", "%25") for x in which or [said[-600:].replace(chr(10), "%0A")]), flush=True)
+    print(f"{total} tests, {len(bad)} files with failures" + (": " + ", ".join(bad) if bad else ""))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

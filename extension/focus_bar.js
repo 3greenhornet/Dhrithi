@@ -318,7 +318,7 @@
     const since = new Date(n.since * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
     const line = document.createElement("input"); line.maxLength = 300; line.placeholder = "One sentence of your own about it, then Enter"; line.setAttribute("aria-label", "Your own sentence about " + n.topic);
     line.onkeydown = async (e) => { const v = line.value.trim(); if (e.key !== "Enter" || !v) return; if (await park(v)) { line.replaceWith(el("span", "", "Written down, in your parked thoughts.")); call("/api/focus/nudged", { id: n.id, got: "do" }); } };
-    notice(`Since ${since}: ${long(n.secs)} as audience, ${n.made >= 60 ? long(n.made) : "nothing"} made`, n.words ? (n.from === "goal" ? "Today's goal: " : "You said: ") + n.words : "Most of it was other people's work.", n.step ? n.step + "." : "",
+    notice(`Since ${since}: ${long(n.secs)} as audience, ${n.made >= 60 ? long(n.made) : "no time"} in an editor, exercise or document`, n.words ? (n.from === "goal" ? "Today's goal: " : "You said: ") + n.words : "Most of it was other people's work.", n.step ? n.step + "." : "",
       [...(n.step.startsWith("Write what") ? [line] : []), btn("I will make something", () => got("do"), "b"), btn("On purpose", () => got("purpose"), "b"), btn("Not today", () => got("today"), "b")]);
     return true;
   }
@@ -347,7 +347,7 @@
       const r = await call("/api/focus/trail_evening", {}), s = r.ok && r.short;
       trail.evening = false;
       const k = s && s.kinds && s.kinds.parts;
-      if (s) notice("Today so far", k && (k.make >= 60 || k.watch >= 60) ? `${k.make >= 60 ? long(k.make) : "Nothing"} made or practised, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience` : `${long(s.secs)} on searches, AI chats and videos`,
+      if (s) notice("Today so far", k && (k.make >= 60 || k.watch >= 60) ? `${k.make >= 60 ? long(k.make) : "No time"} in an editor, exercise or document, ${k.hand >= 60 ? long(k.hand) + " handing work to an AI, " : ""}${k.watch >= 60 ? long(k.watch) : "no time"} as audience` : `${long(s.secs)} on searches, AI chats and videos`,
         s.top.map((b) => `${b.name} ${long(b.secs)}`).join(", ") + "." + (s.away ? ` The longest change of subject: ${s.away.from} to ${s.away.to}, ${long(s.away.secs)}.` : "") + ((s.waiting || []).length ? ` Parked for later: ${s.waiting.slice(0, 3).join("; ")}` : ""),
         [toDay(), shut("Close")]);
     }

@@ -27,7 +27,7 @@ from typing import Callable, Dict, List, Optional
 
 from .trail import OTHER, Trail, _bounds, name as entry_name
 
-STEP, IDLE = 5, 180
+STEP, IDLE, PAGE = 5, 180, 420      # PAGE: a long text is read without touching the mouse
 AWAY = 10 * 60          # a break this long: "where you were" is shown on return
 STRETCH = 10 * 60       # this long on one subject counts as being in it
 LEFT = 2 * 60           # and this long elsewhere as having left it
@@ -186,7 +186,7 @@ class Sampler:
         if self.cur and self.cur["start"] <= _forgot["at"]:
             self.cur, self.waiting = None, []
         idle = self.probe.idle() if seen else 0
-        away = idle >= (FILM if seen and seen["sound"] else IDLE)
+        away = idle >= (FILM if seen and seen["sound"] else PAGE if seen and (seen["site"] or seen["app"] == "Acrobat") else IDLE)
         gap = self.last and now - self.last > 6 * STEP       # the laptop slept
         if gap or not seen or away:
             if self.cur:

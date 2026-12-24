@@ -1,7 +1,7 @@
 # Ideas: what was proposed, and what becomes of each
 
 Written 2026-12-24 from the operator's own proposals and a long outside review by another AI. Every idea is here so
-that none has to be found again. Work happens in the order of `docs/PLAN.md`. Nothing is dropped silently: "no" has a reason,
+that none has to be found again; section 8 holds what a second, full reading added. Work happens in the order of `docs/PLAN.md`. Nothing is dropped silently: "no" has a reason,
 and "later" says what has to be true first. The outside review is advice, not a decision.
 
 **Verdicts:** `have` exists and works · `part` exists in part · `do` is in the plan (stage) · `test` try and measure first ·
@@ -169,3 +169,79 @@ wins the exam on this kind of laptop. That keeps the idea alive when the tool ch
 4. **Thinking at rest.** Once a day, idle and on mains power: join split interests, look at waiting steps again, rewrite sentences.
 5. **Saying when it is no use.** If the reasoner is wrong more often than it helps for a week, it switches itself off and the health line says so.
 6. **Second person early.** Some hours of a made-up person with other habits and another language run in the tests at every change, so that it does not grow to fit one person.
+
+## 8. Found in the second reading
+
+2026-12-24: every pasted conversation was read again from the first line to the last, also the ones from 9 December, 23 December
+and this morning, which had not been listed. These were missing above. *(op)* = the operator's own.
+
+**Understanding**
+
+| Idea | Verdict |
+|---|---|
+| *(op)* Whether what someone thinks or says and what they do go together | `part`: goals and convictions against the day. `do` 5 |
+| *(op)* Being audience, taking part, making: watching something excellent is still watching | `have` (`/day`); wrong cases: `do` 1 |
+| Three things kept apart: what it is (watching, making), whether it was worth it, whether it fits what the person set out to do | `do` 5. The second only the person can say |
+| Several things at once: following a lesson while typing along is both | `do` 1: more than one mark on a stretch of time |
+| Steps of getting able: met it, understood it, recalled it, tried it, it worked, did it alone. A failed attempt is an attempt | first four `later` with the editor question; "able" is never claimed |
+| Nothing recorded does not mean nothing done (a book, a lecture, thinking, rest) | `do` 3: said wherever a gap is shown |
+| Reading a long page without touching the mouse is not being away | `do` 1: 3 minutes is too short for a text; scrolling and the page in front count |
+| Scenario A, B, C for a waiting step: joins the old line, starts a line of its own with its followers, or stays a detour | `do` 2, all three as tests |
+| Earlier lines from days ago are candidates too, not only the last 40 steps | `do` 2 |
+| Not asking again what is already known: a pair of names once joined stays known | `do` 2 |
+| Saying where a link comes from: seen, known from the world, worked out, corrected | `do` 2 |
+| How far from the start, how many branches, how often back: numbers of one exploration | `do` 3 |
+| Five or six branches are shown; how many there are is not limited | `do` 3 |
+| A new subject is not a distraction; branching again and again without deciding to is worth showing | `have` as a rule |
+| Three jumps before asking is a fixed number | `part` (`lesson()`), `do` 4: the person's own rhythm |
+| Patterns the person has not seen: how an interest usually begins, what tends to push the plan aside, when things get made | `do` 4, with numbers, as something noticed, not a trait |
+| Unsolved leads kept open over days (from ICE) | `do` 4 |
+| A new model is compared with the old one before it takes over; vectors carry the model's name | `part`; `do` 2 |
+
+**The butler** (all `do` 5 or later, because suggestions come last)
+
+| Idea | Verdict |
+|---|---|
+| *(op)* Nobody has to keep a diary, explain or chat for it to understand | `have` as a rule |
+| *(op)* Not a parent, not a therapist, not a cheerful friend; it may bring back the person's own words | `do` 5: exactly their words, with the date, and only then |
+| *(op)* The mast: what was tied in a calm hour holds also against the later wish | `have` (`promises.py`) |
+| *(op)* A conviction stays without goals, and says little on days without one | `have` (`beliefs.py`, `nudge.py`) |
+| Three lengths: conviction (years), direction (weeks), goal (today) | the middle one is missing: `do` 5 |
+| Convictions and goals can change; now and then ask whether one still holds; a goal put off several times: ask once | `do` 5 |
+| May disagree, and says why | `do` 5 |
+| A new thought finds what was explored weeks ago | `do` 4 |
+| A parked thought knows its line and comes back when the goal it interrupted is gone | `part`: `do` 3 |
+| Goals without a "done" ceremony: closing one keeps what happened and does not claim it was finished | `have` |
+| Doing permitted jobs: putting notes in order, preparing material | `ask`, after 5 |
+| A page of one's own landscape: interests, paths, time, by day, week, month | `do` 4 |
+| A wrong block costs more than a missed one | `do` 6: count both, weigh them so |
+| Someone who knows is not yet someone who should speak: two separate decisions | `do` 5 |
+
+**From the first long message (9 December), all the operator's**
+
+| Idea | Verdict |
+|---|---|
+| Spending all day on building tools counts as work, though the plan was 2 to 4 hours and then study | `do` 1 to say what it was (asking an AI, steering it), `do` 5 for "the hours you gave it are used" |
+| Hopping on YouTube: see how many in a row and how many had to do with the goal | `have` (chain, trail); one number in the popup: `do` 3 |
+| From harmless pictures through "similar images" to something else, step by step | `have` as marks; the *path* to it as one line: `do` 3 |
+| A chat keeps to its subject; a new subject belongs in a new chat; the answer is folded, the question never blocked | `have` (`chat_guard`), marks only for now |
+| Curious thoughts come back at 9 or 10 in the evening | `have` |
+| Settings show at once what they look like | `do` 3 for what remains; no empty buttons or dummy parts anywhere: checked by hand at each stage |
+| Everything from the page or the popup, never from a file | `have` as a rule |
+| Hiding the endless home feeds of Reddit and Instagram | `later`, with 6; other extensions do it well today |
+| Phone: DNS lists, barcode locks, filters for the mobile browser | `later`, 8 |
+| Typing a reason before an AI site opens; a program between browser and AI; asking AI only from the editor | `no`: a required step, and it breaks ordinary use |
+| "Discomfort is the key" | an early sentence. What was said later holds: no lock or wait that was not asked for |
+| Learn from other fields | radar, forum threads, process mining, libraries: sections 5 and 7 |
+
+**How to work**
+
+| Idea | Verdict |
+|---|---|
+| For each larger part: look at what exists, doubt it, look at how others solved it, compare, decide with a reason, test, write down | `have` as the way of working |
+| Four columns for a test day: what happened, what was recorded, what was concluded, what was shown | `do` 1, the form of the whole-day tests |
+| Five words for a feature: planned, partly there, works, tested, proven in daily use | `do` 1, in the README |
+| Pause must work even when a page or the program hangs; each source can be paused and deleted alone | pause `have`; per source `do` 1 |
+| After a break the observer goes on without doubles and in order; failures are visible | order `have`; a test with a break: `do` 1 |
+| A stand-in model never counts as a result | `have` |
+| Looking at Dhriti must not become the next distraction | `do` 3: pages open short, details on demand |

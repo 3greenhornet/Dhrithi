@@ -81,7 +81,7 @@ def address(url: str) -> str:
 
 def wanted(levels: Optional[dict], private: bool) -> bool:
     lv = levels or {}
-    return lv.get("full_record", "on") == "on" and (not private or lv.get("record_private", "on") == "on")
+    return lv.get("full_record", "off") == "on" and (not private or lv.get("record_private", "off") == "on")
 
 
 def blocked(item: dict) -> bool:
@@ -92,6 +92,27 @@ def blocked(item: dict) -> bool:
 def marked(item: dict) -> bool:
     """True when it was opened with a mark: in the testing mode (switch mark_only) nothing is blocked."""
     return any(s["what"] == "block" and str(s["said"]).startswith("would block") for s in item.get("steps", []))
+
+
+# What "Finish the teaching" empties besides the record itself: tests/test_deletion.py sends a marked word through every door and looks for it in every file.
+RAW = ("chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3")
+NOTED = ("tester_watch.jsonl", "observer_labels.json")
+MAIN, SEARCHES = "dhriti.sqlite3", ("query_eval_log",)
+
+
+def emptied(path, tables=()) -> int:
+    """Every row out of these tables (or all of them), and out of the file: overwritten, not only marked as free."""
+    c, n = sqlite3.connect(path, timeout=20), 0
+    try:
+        c.execute("PRAGMA secure_delete=ON")
+        for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%'").fetchall():
+            if not tables or t in tables:
+                n += c.execute(f'DELETE FROM "{t}"').rowcount
+        c.commit()
+        c.execute("VACUUM")
+    finally:
+        c.close()
+    return n
 
 
 class Record:
@@ -426,31 +447,30 @@ class Record:
         import zipfile
         from .daily_copy import copies
         gone = {"record": self.forget(all_=True), "copies": 0}
-        for name in ("chats.sqlite3", "trail.sqlite3"):
-            f = self.home / name
-            if not f.exists():
-                continue
-            c, n = sqlite3.connect(f, timeout=20), 0
-            try:
-                c.execute("PRAGMA secure_delete=ON")
-                for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall():
-                    n += c.execute(f'DELETE FROM "{t}"').rowcount
-                c.commit()
-                c.execute("VACUUM")
-            finally:
-                c.close()
-            gone[name.split(".")[0]] = n
+        for name in RAW:
+            if (self.home / name).exists():
+                gone[name.split(".")[0]] = emptied(self.home / name)
+        if (self.home / MAIN).exists():
+            emptied(self.home / MAIN, SEARCHES)
+        for name in NOTED:
+            (self.home / name).unlink(missing_ok=True)
         for z in copies(self.home):
-            with zipfile.ZipFile(z) as a:
-                if not {"chats.sqlite3", "trail.sqlite3"} & set(a.namelist()):
+            with zipfile.ZipFile(z) as a, tempfile.TemporaryDirectory() as tmp:
+                names = set(a.namelist())
+                if not names & {*RAW, *NOTED, MAIN}:
                     continue
-                fd, tmp = tempfile.mkstemp(dir=z.parent, suffix=".part")
+                fd, new = tempfile.mkstemp(dir=z.parent, suffix=".part")
                 os.close(fd)
-                with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as b:
+                with zipfile.ZipFile(new, "w", zipfile.ZIP_DEFLATED) as b:
                     for x in a.namelist():
-                        if x not in ("chats.sqlite3", "trail.sqlite3"):
+                        if x == MAIN:
+                            f = Path(tmp) / MAIN
+                            f.write_bytes(a.read(x))
+                            emptied(f, SEARCHES)
+                            b.write(f, x)
+                        elif x not in RAW and x not in NOTED:
                             b.writestr(x, a.read(x))
-            os.replace(tmp, z)
+            os.replace(new, z)
             gone["copies"] += 1
         with _lock:
             c = sqlite3.connect(self.path, timeout=20)
