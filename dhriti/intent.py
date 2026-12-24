@@ -126,6 +126,9 @@ def disguised_hit(q: str, extra_words: Optional[List[str]] = None) -> Optional[s
         hit = risky_hit(q, phrases)
         if hit:
             return hit
+    # numbers are not disguised words: "3-1 score" and "python 3.10" were read as letters and blocked (2026-12-24)
+    q = " ".join(t for t in q.split() if re.search(r"[^\W\d_]", t))
+    star = bool(re.search(r"[A-Za-z0-9][*#%^~]+[A-Za-z0-9]", q))      # stands for a missing letter; a dot or hyphen only separates
     cleaned = clean_query(q)
     words = BLOCK_WORDS + [w for w in extra if " " not in w.strip()]
     words = [_squeeze(b) for b in words]
@@ -135,9 +138,12 @@ def disguised_hit(q: str, extra_words: Optional[List[str]] = None) -> Optional[s
             if len(w) < 3:
                 continue
             if "?" in w:   # wildcard: "hen?ai" matches hentai if the other letters agree
-                if len(w) == len(b) and all(x == "?" or x == y for x, y in zip(w, b)):
+                bare = w.replace("?", "")
+                if _squeeze(bare) == b:         # s.e.x, p-o-r-n
                     return b
-                if abs(len(w) - len(b)) <= 1 and _edit(w.replace("?", ""), b) <= 1 + w.count("?"):
+                if (star or len(b) >= 5) and len(bare) >= 2 and len(w) == len(b) and all(x == "?" or x == y for x, y in zip(w, b)):
+                    return b
+                if len(b) >= 6 and len(bare) >= 4 and abs(len(w) - len(b)) <= 1 and _edit(bare, b) <= 1 + w.count("?"):
                     return b
             elif w == b or (len(b) >= 7 and w[0] == b[0] and abs(len(w) - len(b)) <= 1 and _edit(w, b) <= 1):   # same first letter: hamster is not xhamster
                 return b

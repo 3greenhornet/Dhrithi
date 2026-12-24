@@ -64,7 +64,7 @@ def in_text(text: str, words: List[str]) -> bool:
     toks = re.findall(r"[a-z0-9]+", _plain(text))
     line, ws = " " + " ".join(toks) + " ", _words(words)
     short = {w for w in ws if w.isalpha()}
-    return any((" " + w + " " in line or any(t.startswith(j) and t[len(j):] in ("", *AFTER) for j in [w.replace(" ", "")] for t in toks)) if " " in w else any(_token(t, w, short) for t in toks) for w in ws)
+    return any((" " + w + " " in line or " " + w + "s " in line or any(t.startswith(j) and t[len(j):] in ("", *AFTER) for j in [w.replace(" ", "")] for t in toks)) if " " in w else any(_token(t, w, short) for t in toks) for w in ws)
 
 
 def in_site(host: str, words: List[str]) -> bool:
@@ -91,7 +91,7 @@ def url_rules(words: List[str]) -> List[str]:
     short = [w for w in ws if w.isalpha() and not _long(w)]
     for w in ws:
         if " " in w:
-            out.append(_B + (_B + "*").join(w.split()) + _E)
+            out.append(_B + (_B + "*").join(w.split()) + "s?" + _E)
             out += [f"{_B}{w.replace(' ', '')}(?:{x}){_E}" for x in _split(AFTER)]
         elif _long(w):
             out += [_B + w, w + _E]
