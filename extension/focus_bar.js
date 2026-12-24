@@ -108,7 +108,7 @@
         <h4>Park a thought</h4><input class="park" placeholder="Write it down for later, then Enter" aria-label="Park a thought for later" maxlength="200">
         <div class="msg" role="status"></div>
         <div class="fix"></div>
-        <div class="foot"><span class="yt"></span><span><button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Your day</button></span></div>
+        <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Your day</button></span></div>
       </div></div></div>
       <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="guess"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
       <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
@@ -148,6 +148,13 @@
       if (e.key === "Enter" && text && await park(text)) e.target.value = "";
     });
     $(".trailp").onclick = () => send({ type: "TRAIL_GO", page: "trail" });
+    $(".chatp").hidden = $(".readp").hidden = !window.__dhritiChat || !!(chrome.extension && chrome.extension.inIncognitoContext);
+    $(".chatp").onclick = () => send({ type: "TRAIL_GO", page: "chats" });
+    $(".readp").onclick = async (e) => {      // also what was said before Dhriti watched; the answers stay on this laptop
+      const b = e.currentTarget, c = window.__dhritiChat(); b.disabled = true; b.textContent = `Reading ${c.all.length} exchanges`;
+      const r = await call("/api/focus/trail_chat", c); b.disabled = false; b.textContent = "Read this whole chat";
+      if (r.ok) send({ type: "TRAIL_GO", page: "chats", conv: r.conv }); else say("Not read: " + r.error);
+    };
     $(".dayp").onclick = () => send({ type: "TRAIL_GO", page: "day" });
     $(".watch").onclick = async () => {      // the one switch for all of it; blocking is not touched
       const to = watching ? "off" : "on", r = await send({ type: "TESTER_SET", id: "springboard", level: to });
@@ -304,6 +311,17 @@
     notice(`Finished ${ago === 1 ? "yesterday" : ago + " days ago"}`, `${g.text}: what do you still remember?`, "Say it to yourself first, then choose.",
       [btn("Most of it", answer("yes"), "b"), btn("Some", answer("partly"), "b"), btn("Nothing", answer("no"), "b"), btn("Tomorrow", answer("later"), "b"), btn("Do not ask again", answer("stop"), "b")]);
   }
+  /** A long stretch as audience (dhriti/nudge.py): the numbers, the operator's own words, one small thing to make. */
+  function nudge(n) {
+    if (!free()) return false;
+    const got = (g) => { call("/api/focus/nudged", { id: n.id, got: g }); sticky = false; lower(0); };
+    const since = new Date(n.since * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    const line = document.createElement("input"); line.maxLength = 300; line.placeholder = "One sentence of your own about it, then Enter"; line.setAttribute("aria-label", "Your own sentence about " + n.topic);
+    line.onkeydown = async (e) => { const v = line.value.trim(); if (e.key !== "Enter" || !v) return; if (await park(v)) { line.replaceWith(el("span", "", "Written down, in your parked thoughts.")); call("/api/focus/nudged", { id: n.id, got: "do" }); } };
+    notice(`Since ${since}: ${long(n.secs)} as audience, ${n.made >= 60 ? long(n.made) : "nothing"} made`, n.words ? (n.from === "goal" ? "Today's goal: " : "You said: ") + n.words : "Most of it was other people's work.", n.step ? n.step + "." : "",
+      [...(n.step.startsWith("Write what") ? [line] : []), btn("I will make something", () => got("do"), "b"), btn("On purpose", () => got("purpose"), "b"), btn("Not today", () => got("today"), "b")]);
+    return true;
+  }
   async function once() {
     const broken = (day && day.check) || [];
     if (broken.length && free()) {
@@ -328,8 +346,8 @@
     if (trail && trail.evening && free() && !(location.hostname === "127.0.0.1" && location.pathname === "/trail")) {     // that page shows it already
       const r = await call("/api/focus/trail_evening", {}), s = r.ok && r.short;
       trail.evening = false;
-      const k = s && s.kinds, did = k ? k.try + k.read : 0;
-      if (s) notice("Today so far", did >= 60 || (k && k.know >= 60) ? `${did >= 60 ? long(did) : "No time"} doing, ${k.know >= 60 ? long(k.know) : "no time"} knowing` : `${long(s.secs)} on searches, AI chats and videos`,
+      const k = s && s.kinds && s.kinds.parts;
+      if (s) notice("Today so far", k && (k.make >= 60 || k.watch >= 60) ? `${k.make >= 60 ? long(k.make) : "Nothing"} made or practised, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience` : `${long(s.secs)} on searches, AI chats and videos`,
         s.top.map((b) => `${b.name} ${long(b.secs)}`).join(", ") + "." + (s.away ? ` The longest change of subject: ${s.away.from} to ${s.away.to}, ${long(s.away.secs)}.` : "") + ((s.waiting || []).length ? ` Parked for later: ${s.waiting.slice(0, 3).join("; ")}` : ""),
         [toDay(), shut("Close")]);
     }
@@ -488,6 +506,8 @@
   }
 
   window.__dhritiFocus = { prompt, refresh, call, live, get day() { return day; } };
+  if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) addEventListener("dhriti-promises", () => send({ type: "PROMISE_SYNC" }));     // tied on /word: hold it now, not in a minute
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => { if (msg && msg.type === "NUDGE") { ensure(); reply({ ok: nudge(msg.nudge) }); } return false; });
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === "TRAIL") live(msg.st);
     if (msg && msg.type === "FOCUS_PROMPT") {

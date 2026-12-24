@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · your word</title>
+<link rel="stylesheet" href="/trail.css">
+<link rel="stylesheet" href="/word.css">
+</head>
+<body>
+<header class="top">
+  <h1>Your word</h1>
+  <span class="days"></span>
+  <a class="plain" href="/day">Your day</a>
+  <a class="plain" href="/trail">Trail</a>
+  <a class="plain" href="/chats">Chats</a>
+  <a class="plain" href="/vidura">Your videos</a>
+  <a class="plain" href="/dashboard">Dashboard</a>
+</header>
+<main>
+  <p class="msg" id="msg" role="status"></p>
+  <section>
+    <h2>What you stand for</h2>
+    <p class="hint">These stay, also on days without a goal. They block nothing.</p>
+    <div id="beliefs"></div>
+    <form id="add"><input id="new" maxlength="240" placeholder="In your own words, then Enter" aria-label="Add what you stand for" autocomplete="off"></form>
+    <div id="found"></div>
+  </section>
+  <section>
+    <h2>The mast</h2>
+    <p class="hint">Something you tie now, for later. Dhriti holds it until its end, also while paused.</p>
+    <div id="held"></div>
+    <button type="button" class="chip main" id="start">Tie a promise</button>
+    <form id="tie" hidden>
+      <label class="q" for="say">What do you promise?</label>
+      <input id="say" maxlength="200" placeholder="No films until my test" autocomplete="off">
+      <fieldset><legend class="q">What stays closed?</legend><div id="groups" class="opts"></div>
+        <input id="sites" placeholder="Other sites, like example.com, with commas" aria-label="Other sites" autocomplete="off"><p class="hint" id="which"></p></fieldset>
+      <fieldset><legend class="q">Until when?</legend><div id="until" class="opts"></div><input type="datetime-local" id="at" aria-label="Date and time" hidden></fieldset>
+      <fieldset><legend class="q">If you want in before that?</legend><div id="knot" class="opts col"></div></fieldset>
+      <p id="sumup"></p>
+      <button type="submit" class="chip main" id="go">Tie it</button> <button type="button" class="link" id="cancel">Cancel</button>
+      <p class="hint">Undo is possible for the first 10 minutes.</p>
+    </form>
+  </section>
+  <footer>
+    <p id="use"></p>
+    <p>All of this is kept on this laptop only. Proposed sentences are found here too, in your AI questions, parked thoughts and lines about goals. Notices are switched under "Notices from your own words" in <a href="/tester">Settings</a>.</p>
+  </footer>
+</main>
+<script src="/word.js"></script>
+</body>
+</html>

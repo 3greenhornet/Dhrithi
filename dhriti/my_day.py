@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from .doing import KNOW, READ, TRY, UNCLEAR, Kinds, by_place
+from .doing import JOIN, KNOW, MAKE, READ, TRY, UNCLEAR, WATCH, Kinds, by_place, role
 from .focus import FocusStore
 from .screen_time import ScreenTime
 from .trail import OTHER, Trail, _bounds, name
@@ -59,7 +59,16 @@ class MyDay:
     def rows(self, a: float, b: float) -> List[dict]:
         rows = self.screen.rows(a, b)
         by = self._entries(r["entry"] for r in rows)
-        return [{**r, "secs": r["end"] - r["start"], "k": self.kind(r, by.get(r["entry"])), "e": by.get(r["entry"])} for r in rows]
+        out = [{**r, "secs": r["end"] - r["start"], "k": self.kind(r, by.get(r["entry"])), "e": by.get(r["entry"])} for r in rows]
+        return [{**r, "r": role(r["app"], r["site"], r["k"])} for r in out]
+
+    @staticmethod
+    def parts(rows) -> dict:
+        """The operator's part in it: audience, taking part, making."""
+        t = {MAKE: 0, JOIN: 0, WATCH: 0, "unclear": 0}
+        for r in rows:
+            t[r["r"] or "unclear"] += r["secs"]
+        return {k: round(v) for k, v in t.items()}
 
     @staticmethod
     def add(rows) -> dict:
@@ -157,10 +166,10 @@ class MyDay:
         strip: List[dict] = []
         for r in rows:
             p = strip[-1] if strip else None
-            if p and p["kind"] == (r["k"] or "unclear") and r["start"] - p["end"] < 60:
+            if p and p["kind"] == (r["k"] or "unclear") and p["part"] == (r["r"] or "unclear") and r["start"] - p["end"] < 60:
                 p["end"] = r["end"]
             else:
-                strip.append({"at": r["start"], "end": r["end"], "kind": r["k"] or "unclear"})
+                strip.append({"at": r["start"], "end": r["end"], "kind": r["k"] or "unclear", "part": r["r"] or "unclear"})
         where: Dict[str, dict] = {}
         for r in rows:
             for what, key in (("place", r["site"] or r["app"]), ("topic", r["topic"])):
@@ -170,7 +179,7 @@ class MyDay:
                     x["by"][r["k"] or "unclear"] += r["secs"]
         kinds = {w: {x["name"]: {"kind": max(x["by"], key=x["by"].get), "fixed": x["name"].lower() in self.fixed} for x in where.values() if x["what"] == w} for w in ("place", "topic")}
         done = [r for r in self.focus.finished() if a <= r["at"] < b]
-        return {"kinds": self.add(rows), "strip": strip, "kind_of": kinds, "threads": threads,
+        return {"kinds": self.add(rows), "parts": self.parts(rows), "strip": strip, "kind_of": kinds, "threads": threads,
                 "goals": [{**g, **self.goal(g)} for g in self.focus.day()["goals"]] if day == self.today() else [],
                 "finished": done, "week": self.week(day)}
 
@@ -179,5 +188,6 @@ class MyDay:
         for i in range(6, -1, -1):
             d = (last - _dt.timedelta(days=i)).isoformat()
             a, b = _bounds(d)
-            out.append({"day": d, **self.add(self.rows(a, b)), "finished": [r["text"] for r in fin if a <= r["at"] < b]})
+            rows = self.rows(a, b)
+            out.append({"day": d, **self.add(rows), "parts": self.parts(rows), "finished": [r["text"] for r in fin if a <= r["at"] < b]})
         return out

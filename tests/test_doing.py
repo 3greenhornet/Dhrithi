@@ -25,7 +25,7 @@ class DayCase(DhritiTestCase):
     def entry(self, eid, at, parent="", surface="search", topic="Politics", label="", kind="know", mark="off", goal="", **kw):
         e = {"id": eid, "at": self.t + at, "surface": surface, "place": "", "topic": topic, "step": "close", "mark": mark, "goal": goal, "points": [], "h": "",
              "parent": parent, "also": "", "link": "", "sure": "", "move": "deeper", "label": label or eid, "guess": "", "secs": 0, "flag": "", "said": "", "worth": "",
-             "kind": kind, "ask": "", "title": "", **kw}
+             "kind": kind, "ask": "", "title": "", "chat": "", **kw}
         self.d.trail._save(e, False)
 
     def story(self):

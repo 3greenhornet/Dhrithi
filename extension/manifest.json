@@ -6,6 +6,7 @@
   "description": "Local commitment enforcement. The wall does not respond. Your own contract is the only voice. Requires the Dhriti daemon.",
   "permissions": [
     "storage",
+    "notifications",
     "declarativeNetRequest",
     "tabs",
     "alarms",

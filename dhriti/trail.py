@@ -35,9 +35,10 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .chat_context import read
+from .chats import conv_id
 from .doing import KINDS, kind_of
 from .semantic import SidecarClient, dot, normalize
-from .trail_links import Busy, ask_prompt, prompt, scrub, tidy
+from .trail_links import Busy, ask_prompt, keep_not, prompt, scrub, tidy
 from .trail_topics import TOPICS, related
 
 OTHER = "Other topic"
@@ -59,8 +60,8 @@ _hushed: Dict[str, float] = {}    # hashes of blocked texts; memory only
 _calm: Dict[bool, float] = {}     # private? -> when the operator answered the last reminder
 # "explain that again", "why?", "give an example": about whatever the chat was about
 FOLLOW_UP = re.compile(r"\b(it|this|that|these|those|above|again|more|examples?|continue|simpler|shorter|longer|next|yes|no|ok|okay|why|mean)\b", re.I)
-FIELDS = "id, at, surface, place, topic, step, mark, goal, points, h, parent, also, link, sure, move, label, guess, secs, flag, said, worth, kind, ask, title"
-ADDED = {"secs": "REAL DEFAULT 0", **{k: "TEXT DEFAULT ''" for k in ("parent", "also", "link", "sure", "move", "label", "guess", "flag", "said", "worth", "kind", "ask", "title")}}
+FIELDS = "id, at, surface, place, topic, step, mark, goal, points, h, parent, also, link, sure, move, label, guess, secs, flag, said, worth, kind, ask, title, chat"
+ADDED = {"secs": "REAL DEFAULT 0", **{k: "TEXT DEFAULT ''" for k in ("parent", "also", "link", "sure", "move", "label", "guess", "flag", "said", "worth", "kind", "ask", "title", "chat")}}
 _ready: set = set()               # database files whose columns were checked
 
 
@@ -196,8 +197,10 @@ class Trail:
                 return {"entry": None, "hidden": True}
             last = self._last(private)
             prev = last[-1] if last else None
+            chat = conv_id(key) if surface == "chat" and key else ""
+            if chat:            # stored, so a restart in the middle of a chat does not cut it in two
+                same = next((e for e in reversed(last) if e["chat"] == chat), None) or self._of_chat(chat, private)
             if talk:
-                same = next((e for e in reversed(last) if key and (_live.get(e["id"]) or {}).get("key") == key), None)
                 if talk["rel"] == "on" and topic != (same["topic"] if same else about) and (score < SURE_FROM or topic == "Small talk"):
                     topic = same["topic"] if same else about         # a short question inside a chat has the chat's subject
                 weak = topic == OTHER
@@ -205,12 +208,11 @@ class Trail:
                     kind = same["kind"].rstrip("!")
             elif surface == "chat" and (topic in (OTHER, "Small talk") or (len(text.split()) <= 8 and FOLLOW_UP.search(text))):
                 weak = True        # the answer may still name it better: see mark()
-                same = next((e for e in reversed(last) if key and (_live.get(e["id"]) or {}).get("key") == key), None)
                 topic = same["topic"] if same else topic
             e = {"id": uuid.uuid4().hex[:12], "at": now, "surface": str(surface)[:20], "place": str(place)[:60], "topic": topic,
                  "step": "back" if again else self._step(topic, vec, prev, now), "mark": "pending", "goal": "", "points": [], "h": "",
                  "parent": "", "also": "", "link": "", "sure": "", "move": "", "label": "", "guess": "", "secs": 0, "flag": "", "said": "", "worth": "",
-                 "kind": kind, "ask": "", "title": ""}
+                 "kind": kind, "ask": "", "title": "", "chat": chat}
             if surface == "youtube":
                 e["label"] = short_title(text)
                 if score < SURE_FROM:
@@ -223,14 +225,14 @@ class Trail:
                 e.update(parent=again["id"], link="again", sure="fact", move="deeper", label=again["label"], guess=again["guess"])
             elif talk and same:
                 gone, home = talk["rel"] == "away", talk["rel"] == "back"
-                up = next((x for x in last if (_live.get(x["id"]) or {}).get("key") == key), same) if home else same
+                up = next((x for x in last if x["chat"] == chat), same) if home else same
                 e.update(parent=up["id"], link="same chat", sure="clear", move="away" if gone else "deeper",
-                         step="jump" if gone else "back" if home or prev["id"] != same["id"] else "same" if topic == same["topic"] else "close")
+                         step="jump" if gone else "back" if home or not prev or prev["id"] != same["id"] else "same" if topic == same["topic"] else "close")
                 if not gone and topic == up["topic"]:
                     e.update(label=up["label"], guess=up["guess"])
             elif talk and talk["rel"] == "away":
                 e.update(step="jump")          # the chat is older than the trail: nothing here to link it to
-            elif weak and same:
+            elif same:
                 e.update(parent=same["id"], link="same chat", sure="clear", move="deeper", label=same["label"], guess=same["guess"])
             elif clicked:
                 e.update(parent=clicked["id"], link="clicked from there", sure="fact", move="deeper" if self._near(e, clicked) else "away")
@@ -238,13 +240,59 @@ class Trail:
                 self._link_here(e, near)
             if talk:
                 _live[e["id"]].update(fixed=bool(same) or talk["rel"] == "away", talk={"rel": talk["rel"], "turns": talk["turns"], "about": "" if about == OTHER else about, "began": "" if began == OTHER else began})
-            if online and _live[e["id"]]["text"] and not again and not e["label"] and not (weak and same):
+            if online and _live[e["id"]]["text"] and not again and not e["label"] and not same:
                 _queue.append(e["id"])
                 del _queue[:-12]
             while len(_live) > 300:
                 _live.pop(next(iter(_live)))
             self._save(e, private)
         return {"entry": e, "hidden": False}
+
+    def _of_chat(self, chat: str, private: bool) -> Optional[dict]:
+        if private:
+            return next((dict(x) for x in reversed(_private) if x["chat"] == chat), None)
+        rows = self._run(f"SELECT {FIELDS} FROM trail WHERE chat=? ORDER BY at DESC LIMIT 1", (chat,))
+        return {**rows[0], "points": json.loads(rows[0]["points"] or "[]")} if rows else None
+
+    def _chats_due(self) -> str:
+        from .chats import Chats
+        return Chats(self.home, now=self.now).due() if (self.home / "chats.sqlite3").exists() else ""
+
+    def from_chat(self, view: dict) -> None:
+        """A chat was read as a whole (chats.py): its entries here get their line's subject, their own short name and their place in it."""
+        lines = {l["line"]: l for l in view["lines"]}
+        us = [u for u in view["units"] if u["line"] in lines]
+        named = {n: l for n, l in lines.items() if l["aim"]}
+        topics = {}
+        if named:
+            for n, (t, _) in zip(named, self._name([normalize(v) for v in self.client.embed([f"{l['name']}. {l['aim']}" for l in named.values()], kind="plain")])):
+                topics[n] = t if t != "Small talk" else OTHER
+        with _lock:
+            rows = {r["id"]: {**r, "points": json.loads(r["points"] or "[]")} for r in self._run(f"SELECT {FIELDS} FROM trail WHERE chat=?", (view["id"],))}
+            last_of: Dict[int, str] = {}
+            before = None
+            for i, u in enumerate(us):
+                e, l = rows.get(u["id"]), lines[u["line"]]
+                if not e:
+                    continue
+                back = u["line"] in last_of
+                if u["line"] in topics:
+                    e["topic"] = topics[u["line"]]
+                elif back:                          # not read yet: the subject of its line, never one of 84 guessed from a short remark
+                    e["topic"] = rows[last_of[u["line"]]]["topic"]
+                e["label"] = u["about"] or e["label"]
+                e["guess"] = l["aim"] and (l["aim"][:1].upper() + l["aim"][1:])
+                if e["sure"] not in ("fact", "you") and not (i == 0 and not back):          # the first message of the chat may come from a search or a video
+                    up = last_of.get(u["line"]) or last_of.get(l["up"], "")
+                    if before or up:
+                        e.update(parent=up, also="", link=("same chat" if back else "grew out of it, same chat") if up else "", sure=("you" if u["hand"] else "clear") if up else "",
+                                 move=("deeper" if back else "away") if up else "",
+                                 step=("same" if before["line"] == u["line"] else "back") if back and before else "jump")
+                if not back and l["name"] and l["aim"] and not e["ask"]:
+                    e["ask"] = f"0|{l['name']}"
+                last_of[u["line"]], before = e["id"], u
+                _live.setdefault(e["id"], {"h": "", "vec": None, "key": "", "weak": False, "sure": True, "video": False, "text": ""})["fixed"] = True
+                self._save(e, False)
 
     # -------------------------------------------------------------- links
     def _near(self, a: dict, b: dict) -> bool:
@@ -338,6 +386,7 @@ class Trail:
             return
         text = lambda k, w, c: (lambda s: s if s and clean(s) else "")(tidy(i.get(k), w, c))
         e["label"], e["guess"] = (x[:1].upper() + x[1:] for x in (text("label", 4, 28), text("guess", 18, 120)))
+        e["label"] = keep_not((_live.get(eid) or {}).get("text", ""), e["label"])
         older = lambda n: by[n]["id"] if isinstance(n, int) and n in by and n < num[eid] and self._get(by[n]["id"], False) else ""
         away = i.get("move") != "deeper"
         if e["sure"] == "fact":
@@ -574,7 +623,7 @@ class Trail:
     def state(self, private: bool = False) -> dict:
         last = [e for e in self._last(private, 12) if self.now() - e["at"] < 3 * 3600]
         return {"recent": [{**e, "name": name(e)} for e in last[-3:]], "run": self.run(private), "here": self.here(private),
-                "linking": not private and bool(_queue) and self.now() >= _wait["until"],
+                "linking": not private and (bool(_queue) or bool(self._chats_due())) and self.now() >= _wait["until"],
                 "talk": (_live.get(last[-1]["id"]) or {}).get("talk") if last else None,
                 "back": (_live.get(last[-1]["id"]) or {}).get("back") if last and not private else None,
                 "evening": not private and self._evening_due()}

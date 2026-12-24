@@ -99,10 +99,13 @@
     }
     const flat = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max), now = flat(text, 80);
     const read = (p) => ({ q: p.q ? flat(p.q.textContent, 300) : "", a: flat(p.a.map((n) => n.textContent).join(" "), 700) });
-    const is = (p) => p && p.q && (flat(p.q.innerText || p.q.textContent, 400).includes(now) || !p.a.length);
+    const is = (p) => text !== "\u0000" && p && p.q && (flat(p.q.innerText || p.q.textContent, 400).includes(now) || !p.a.length);
     if (is(pairs[pairs.length - 1])) pairs.pop();
-    return { first: pairs.length ? read(pairs[0]) : null, last: pairs.slice(-4).map(read) };
+    const whole = (p) => ({ q: flat(p.q && (p.q.innerText || p.q.textContent), 6000), a: flat(p.a.map((n) => n.innerText || n.textContent).join(" "), 6000) });
+    return { first: pairs.length ? read(pairs[0]) : null, last: pairs.slice(-4).map(read), all: asked ? pairs.slice(-60).map(whole) : [] };
   }
+  /** For the pill's "Read this whole chat": what stands on the page now, nothing sent to the chat. */
+  window.__dhritiChat = () => ({ key: chat(), place: PLACE, all: talk("\u0000").all });
 
   // -------------------------------------------------- detect prompts sent
   const recent = new Map();
@@ -123,7 +126,11 @@
     if (watching) {
       const context = talk(text);
       live({ phase: "reading", turns: context.last.length });
-      kept = await daemon("/api/focus/trail_add", { text, surface: "chat", place: PLACE, key: tkey, context });
+      const body = { text, surface: "chat", place: PLACE, key: tkey, context };
+      kept = await daemon("/api/focus/trail_add", body);
+      for (let i = 0; i < 6 && kept.error === "daemon unreachable"; i++) {     // it restarts itself after an update: a message sent just then must not be lost
+        await new Promise((r) => setTimeout(r, 5000)); kept = await daemon("/api/focus/trail_add", body);
+      }
       id = kept.entry ? kept.entry.id : "";
       live(!kept.ok ? { phase: "done", error: kept.error } : kept.hidden ? { phase: "done", hidden: true } : { phase: "answer", trail: kept });
     }

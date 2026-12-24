@@ -17,6 +17,7 @@
   const date = (x, o) => new Date(x + "T12:00").toLocaleDateString(undefined, o || { weekday: "long", day: "numeric", month: "long" });
   const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : n + " times");
   const KIND = { try: "Trying", read: "Reading", know: "Knowing", unclear: "Not clear" };
+  const PART = { make: "Made or practised", join: "Took part", watch: "Audience", unclear: "Not clear" }, SHADE = { make: "try", join: "read", watch: "know", unclear: "unclear" };
   const today = iso(new Date());
   let day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : today, d = null, last = "", lit = "", all = false, wide = false;
 
@@ -48,9 +49,9 @@
     const h = (t, up) => { const x = new Date(t * 1000); if (up && (x.getMinutes() || x.getSeconds())) x.setHours(x.getHours() + 1); x.setMinutes(0, 0, 0); return x / 1000; };
     const a = h(S[0].at), z = Math.max(h(S[S.length - 1].end, true), a + 3600), pc = (t) => ((t - a) / (z - a)) * 100 + "%", every = Math.ceil((z - a) / 3600 / 8), marks = [];
     for (let t = a + every * 3600; t < z; t += every * 3600) { const s = mk("span", { textContent: clock(t) }); s.style.left = pc(t); marks.push(s); }
-    const strip = mk("div", { className: "strip" + (lit ? " pick" : "") }, ...S.map((b) => { const i = mk("i", { className: `k-${b.kind}${b.kind === lit ? " lit" : ""}`, title: `${clock(b.at)} to ${clock(b.end)}: ${KIND[b.kind].toLowerCase()}` }); i.style.left = pc(b.at); i.style.width = ((b.end - b.at) / (z - a)) * 100 + "%"; return i; }));
-    $("ribbon").replaceChildren(strip, mk("div", { className: "hours" }, ...marks), mk("div", { className: "legend" }, ...Object.keys(KIND).filter((k) => d.kinds[k] >= 30).map((k) =>
-      mk("button", { type: "button", aria: { pressed: String(lit === k) }, onclick: () => { lit = lit === k ? "" : k; ribbon(); } }, mk("span", { className: "sq k-" + k }), `${KIND[k]} ${long(d.kinds[k])}`))));
+    const strip = mk("div", { className: "strip" + (lit ? " pick" : "") }, ...S.map((b) => { const i = mk("i", { className: `k-${SHADE[b.part]}${b.part === lit ? " lit" : ""}`, title: `${clock(b.at)} to ${clock(b.end)}: ${PART[b.part].toLowerCase()}` }); i.style.left = pc(b.at); i.style.width = ((b.end - b.at) / (z - a)) * 100 + "%"; return i; }));
+    $("ribbon").replaceChildren(strip, mk("div", { className: "hours" }, ...marks), mk("div", { className: "legend" }, ...Object.keys(PART).filter((k) => d.parts[k] >= 30).map((k) =>
+      mk("button", { type: "button", aria: { pressed: String(lit === k) }, onclick: () => { lit = lit === k ? "" : k; ribbon(); } }, mk("span", { className: "sq k-" + SHADE[k] }), `${PART[k]} ${long(d.parts[k])}`))));
   }
 
   // --------------------------------------------------------------- doing
@@ -102,14 +103,14 @@
 
   // ---------------------------------------------------------------- week
   function week() {
-    const sum = (x) => x.try + x.read + x.know + x.unclear, top = Math.max(3600, ...d.week.map(sum)), fin = d.week.filter((x) => x.finished.length);
+    const sum = (x) => x.parts.make + x.parts.join + x.parts.watch + x.parts.unclear, top = Math.max(3600, ...d.week.map(sum)), fin = d.week.filter((x) => x.finished.length);
     $("wk").hidden = !d.week.some(sum);
     $("week").replaceChildren(...d.week.map((x) => {
-      const col = mk("span", { className: "col" }, ...["unclear", "know", "read", "try"].filter((k) => x[k] >= 30).map((k) => { const i = mk("i", { className: "k-" + k }); i.style.height = (100 * x[k]) / top + "%"; return i; }));
-      const say = `${date(x.day)}: ${sum(x) < 60 ? "nothing recorded" : `${x.try + x.read >= 60 ? long(x.try + x.read) : "no time"} doing, ${x.know >= 60 ? long(x.know) : "no time"} knowing`}`;
-      return mk("button", { type: "button", className: "wd", title: say, aria: { label: say, current: String(x.day === day) }, onclick: () => go(x.day) }, col, mk("b", { textContent: sum(x) < 60 ? "–" : x.try + x.read >= 60 ? long(x.try + x.read) : "0 min" }), date(x.day, { weekday: "short" }));
+      const col = mk("span", { className: "col" }, ...["unclear", "watch", "join", "make"].filter((k) => x.parts[k] >= 30).map((k) => { const i = mk("i", { className: "k-" + SHADE[k] }); i.style.height = (100 * x.parts[k]) / top + "%"; return i; }));
+      const say = `${date(x.day)}: ${sum(x) < 60 ? "nothing recorded" : ["make", "join", "watch"].map((k) => `${PART[k].toLowerCase()} ${x.parts[k] >= 60 ? long(x.parts[k]) : "0 min"}`).join(", ")}`;
+      return mk("button", { type: "button", className: "wd", title: say, aria: { label: say, current: String(x.day === day) }, onclick: () => go(x.day) }, col, mk("b", { textContent: sum(x) < 60 ? "–" : x.parts.make >= 60 ? long(x.parts.make) : "0 min" }), date(x.day, { weekday: "short" }));
     }));
-    $("fin").textContent = "The time under a day is doing." + (fin.length ? " Finished: " + fin.map((x) => `${x.finished.join(", ")} (${date(x.day, { weekday: "short" })})`).join(", ") + "." : "");
+    $("fin").textContent = "The time under a day is what you made or practised." + (fin.length ? " Finished: " + fin.map((x) => `${x.finished.join(", ")} (${date(x.day, { weekday: "short" })})`).join(", ") + "." : "");
   }
   function patterns() {
     const p = d.patterns, out = [], fact = (t, s) => out.push(mk("p", { className: "fact" }, t, s ? mk("small", { textContent: s }) : null));
@@ -144,13 +145,13 @@
   }
 
   function draw() {
-    const past = d.days.filter((x) => x < day), later = d.days.filter((x) => x > day).concat(day < today ? [today] : []), k = d.kinds, doing = k.try + k.read;
+    const past = d.days.filter((x) => x < day), later = d.days.filter((x) => x > day).concat(day < today ? [today] : []), k = d.parts;
     $("day").textContent = day === today ? "Today" : date(day);
     $("prev").disabled = !past.length; $("next").disabled = !later.length;
     $("prev").onclick = () => go(past[0]); $("next").onclick = () => go(later.sort()[0]);
     const some = d.secs >= 60, long1 = d.longest && `The longest time on one subject was ${long(d.longest.secs)}: ${d.longest.name}, from ${clock(d.longest.at)}.`;
     $("sum").replaceChildren(!some ? (d.on ? (day === today ? "Nothing recorded yet today. It starts by itself while you use the laptop." : "Nothing recorded on this day.") : "Screen time is switched off.")
-      : `${doing >= 60 ? long(doing) : "No time"} doing, ${k.know >= 60 ? long(k.know) : "no time"} knowing.`, ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
+      : `${k.make >= 60 ? long(k.make) : "Nothing"} made or practised, ${k.join >= 60 ? long(k.join) : "no time"} taking part, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
     ribbon(); columns(); week(); patterns(); details();
     $("skipped").replaceChildren(...(d.skip.length ? ["Not recorded at your wish: ", ...d.skip.flatMap((x, n) => [n ? ", " : "", x + " ", quiet("record again", () => act("/api/screen/skip", { what: x, on: false }))])] : []));
     $("power").textContent = d.on ? "Switch screen time off" : "Switch screen time on";

@@ -38,10 +38,10 @@ const TESTER_KEY = "dhriti_tester";
 const TESTER_DEFAULTS = {
   site_blocking: "watch", images_exile: "on", adult_query_filter: "watch",
   surface_suppression: "watch", search_escape: "watch", checklist_overlay: "on",
-  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on", springboard: "on", screen_time: "on", pack_curious: "on", goal_return: "on",
+  close_blocked_tabs: "off", incognito_close: "off", chat_guard: "watch", image_search_block: "on", adult_intent: "watch", block_list: "on", page_check: "on", image_blur: "on", youtube_rabbit_hole: "watch", focus_search: "watch", llm_judge: "on", trail_links: "on", self_check: "on", evening_summary: "on", parked_return: "on", springboard: "on", guidance: "on", chat_record: "on", screen_time: "on", pack_curious: "on", goal_return: "on",
 };
 // Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).
-const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time", "pack_curious", "goal_return"];
+const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "screen_time", "pack_curious", "goal_return"];
 const NEVER_BLOCK_FALLBACK = ["chatgpt.com", "chat.openai.com", "claude.ai",
   "gemini.google.com", "chat.deepseek.com", "127.0.0.1", "localhost"];
 
@@ -1322,6 +1322,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     if (msg.page === "day") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" + (/^\d{4}-\d\d-\d\d$/.test(msg.day || "") ? "#" + msg.day : "") }); return reply({ ok: true }); }
     if (msg.page === "trail") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/trail" + (/^\d{4}-\d\d-\d\d$/.test(msg.day || "") ? "#" + msg.day : "") }); return reply({ ok: true }); }
+    if (msg.page === "word") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/word" }); return reply({ ok: true }); }
+    if (msg.page === "chats") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/chats" + (/^[0-9a-f]{16}$/.test(msg.conv || "") ? "#" + msg.conv : "") }); return reply({ ok: true }); }
     if (msg.page === "search") {     // a parked thought: look it up with the search engine this tab uses
       const at = { bing: "https://www.bing.com/search?q=", duckduckgo: "https://duckduckgo.com/?q=", brave: "https://search.brave.com/search?q=" }[(searchQueryOf((sender.tab || {}).url || "") || {}).engine] || "https://www.google.com/search?q=";
       await chrome.tabs.create({ url: at + encodeURIComponent(String(msg.text || "").slice(0, 200)) }); return reply({ ok: true });
@@ -1662,3 +1664,68 @@ chrome.tabs.onUpdated.addListener(async (_id, info) => {
   const { dhriti_list_sites: list = [] } = await chrome.storage.local.get("dhriti_list_sites");
   if (list.some((d) => h === d || h.endsWith("." + d))) queueWatch("block_list", "would wall a listed site", "list");
 });
+
+// ------------------------------------------------------------ promises (the mast)
+// Tied by the operator on /word (dhriti/promises.py). The rules carry the operator's own list and end by the
+// stored time, so they hold and end also when the daemon is down, and a pause does not lift them.
+const PROMISE_RULE_BASE = 40000, PROMISE_RULE_MAX = 40;
+const promisesHeld = (ps) => (ps || []).filter((p) => p.on && p.until * 1000 > Date.now() && !(p.open * 1000 > Date.now()));
+let promiseWork = Promise.resolve();
+const applyPromises = (fresh) => (promiseWork = promiseWork.then(() => applyPromisesNow(fresh)).catch(() => {}));
+async function wordPost(path, body) {
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  const r = await fetch(base + "/api/word/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Dhriti did not answer");
+  return j;
+}
+async function applyPromisesNow(fresh) {
+  if (!fresh) { try { fresh = (await wordPost("promises")).promises; } catch (_) {} }
+  if (fresh) await chrome.storage.local.set({ dhriti_promises: fresh });
+  const { dhriti_promises: ps = [] } = await chrome.storage.local.get("dhriti_promises"), held = promisesHeld(ps).slice(0, PROMISE_RULE_MAX);
+  const add = held.map((p, i) => ({ id: PROMISE_RULE_BASE + i, priority: 50,
+    action: { type: "redirect", redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + `?f=promise&pid=${p.id}` + String.raw`&u=\0` } },
+    condition: { regexFilter: "^https?://.*", requestDomains: p.sites, resourceTypes: ["main_frame"] } }));
+  const now = (await chrome.declarativeNetRequest.getDynamicRules()).filter((r) => r.id >= PROMISE_RULE_BASE && r.id < PROMISE_RULE_BASE + PROMISE_RULE_MAX);
+  const same = JSON.stringify(now.map((r) => [r.id, r.action.redirect.regexSubstitution, r.condition.requestDomains])) === JSON.stringify(add.map((r) => [r.id, r.action.redirect.regexSubstitution, r.condition.requestDomains]));
+  if (!same) await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: now.map((r) => r.id), addRules: add });
+  for (const p of held) for (const t of await chrome.tabs.query({ url: p.sites.flatMap((s) => [`*://${s}/*`, `*://*.${s}/*`]) })) wallTab(t.id, t.url, "", { f: "promise", pid: p.id });
+  const next = Math.min(...ps.flatMap((p) => [p.until, p.open, p.opens_at]).filter((t) => t * 1000 > Date.now()));
+  if (Number.isFinite(next)) chrome.alarms.create("dhriti-promise", { when: next * 1000 + 800 });
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect" || a.name === "dhriti-promise") applyPromises(); });
+chrome.runtime.onStartup.addListener(() => applyPromises());
+chrome.runtime.onInstalled.addListener(() => applyPromises());
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || !/^PROMISE_(GET|ASK|SYNC)$/.test(msg.type)) return false;
+  (async () => {
+    if (msg.type === "PROMISE_SYNC") { await applyPromises(); return reply({ ok: true }); }
+    if (msg.type === "PROMISE_ASK") {
+      try { const r = await wordPost("ask", { id: msg.id, why: msg.why }); await applyPromises(r.promises); return reply({ ok: true, promise: r.promise }); }
+      catch (e) { return reply({ ok: false, error: e.message }); }
+    }
+    const { dhriti_promises: ps = [] } = await chrome.storage.local.get("dhriti_promises");
+    reply({ ok: true, promise: ps.find((p) => p.id === msg.id) || null });
+  })();
+  return true;
+});
+
+// ------------------------------------------------------------ notices from the operator's own words
+// dhriti/nudge.py decides; here only where it is shown: the pill in the tab in front, or a Windows
+// notification when that tab is full screen or cannot show the pill.
+async function guide() {
+  if (levelOf(await getTester(), "guidance") === "off") return;
+  const has = (await wordPost("nudge")).nudge; if (!has) return;
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tab && tab.incognito) return;
+  const { nudge } = await wordPost("nudge", { take: true }); if (!nudge) return;
+  const seen = tab && await chrome.tabs.sendMessage(tab.id, { type: "NUDGE", nudge }).catch(() => null);
+  if (seen && seen.ok) return;
+  const h = (s) => { const m = Math.round(s / 60); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+  chrome.notifications.create("nudge|" + nudge.id, { type: "basic", iconUrl: chrome.runtime.getURL("notice.png"), title: `${h(nudge.secs)} as audience, ${nudge.made >= 60 ? h(nudge.made) : "nothing"} made`,
+    message: [nudge.words ? (nudge.from === "goal" ? "Today's goal: " : "Your words: ") + nudge.words : "", nudge.step].filter(Boolean).join("\n") || "Since " + new Date(nudge.since * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    buttons: [{ title: "On purpose" }, { title: "Not today" }] });
+}
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") guide().catch(() => {}); });
+chrome.notifications.onButtonClicked.addListener((id, i) => { if (id.startsWith("nudge|")) { wordPost("nudged", { id: id.slice(6), got: i ? "today" : "purpose" }).catch(() => {}); chrome.notifications.clear(id); } });
+chrome.notifications.onClicked.addListener((id) => { if (id.startsWith("nudge|")) { chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" }); chrome.notifications.clear(id); } });

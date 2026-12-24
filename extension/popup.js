@@ -69,7 +69,7 @@
     const long = (s) => { const m = Math.round(s / 60); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`; };
     try {
       const d = await api("/api/screen/day", {}), m = Math.round(d.secs / 60);
-      if (d.on && m) $("screen-now").textContent = `today ${m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`}` + `, ${long(d.kinds.try + d.kinds.read)} doing, ${long(d.kinds.know)} knowing`;
+      if (d.on && m) $("screen-now").textContent = `today ${m < 60 ? m + " min" : `${Math.floor(m / 60)} h ${m % 60} min`}` + `, ${long(d.parts.make)} made, ${long(d.parts.watch)} as audience`;
     } catch (_) {}
   }
 

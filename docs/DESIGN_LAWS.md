@@ -30,6 +30,11 @@ bounded sovereign actions: [Back to Target], [Add as Today's Topic / Pivot], or
 notifications (maximum 3/day) are permitted strictly for: day-open ritual reminders,
 overdue commitments, or daemon health alerts.
 
+**Amendment (2026-12-24, operator request).** One more kind: a notice after a long stretch as audience
+(`dhriti/nudge.py`): the recorded numbers, the operator's own sentence, one small thing to make. At most 3 a
+day with goals and 1 without, 90 minutes apart, shown in the pill and as a Windows notification only when the
+pill cannot be seen. No other code may call the notification API.
+
 *Tests:* `tests/test_design_laws.py` — the wall page carries no links,
 no buttons, no forms; no surface text contains engagement phrases.
 

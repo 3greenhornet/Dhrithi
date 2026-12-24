@@ -1,0 +1,13 @@
+/* Your word: convictions as quotes, promises as cards. On top of trail.css. */
+main { max-width:760px; } section { margin-bottom:52px; } .hint { color:var(--mut); font-size:14px; margin:2px 0 14px; }
+main input:not([type=checkbox]):not([type=radio]) { width:100%; font:inherit; font-size:15.5px; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:9px 13px; color-scheme:dark; } main input::placeholder { color:var(--mut); }
+.b { padding:18px 0 14px; border-top:1px solid var(--line); } .b:first-child { border-top:0; padding-top:4px; } .b.rest { opacity:.6; }
+.b blockquote { margin:0; font-size:21px; line-height:1.4; text-wrap:balance; overflow-wrap:anywhere; } .b p { margin:5px 0 0; font-size:14.5px; color:var(--soft); } .b .w { color:var(--mut); }
+.do { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin-top:9px; } select { font:inherit; font-size:13.5px; color:var(--soft); background:var(--bg); border:1px solid var(--line); border-radius:999px; padding:3px 9px; }
+#found { margin-top:26px; } #found h3 { font-size:15px; font-weight:400; color:var(--mut); margin:0 0 4px; } .f { padding:11px 0; border-top:1px solid var(--line); } .f p { margin:0; overflow-wrap:anywhere; } .f .w { display:block; }
+.chip.main { background:var(--ink); color:#141726; border-color:var(--ink); } .chip.main:disabled { opacity:.45; cursor:default; }
+.card { background:var(--panel); border-radius:14px; padding:16px 20px; margin-bottom:12px; } .card h3 { margin:0; font-size:18px; overflow-wrap:anywhere; } .card p { margin:3px 0 0; font-size:14.5px; color:var(--soft); overflow-wrap:anywhere; } .card.over { background:none; padding:9px 0; border-top:1px solid var(--line); border-radius:0; margin:0; } .card.over h3 { font-size:15.5px; font-weight:400; }
+.card input { margin-top:10px; background:var(--bg) !important; }
+#tie { background:var(--panel); border-radius:14px; padding:20px 22px; } #tie input:not([type=radio]):not([type=checkbox]) { background:var(--bg); } fieldset { border:0; padding:0; margin:22px 0 0; min-width:0; } .q { display:block; font-weight:700; margin-bottom:8px; padding:0; }
+.opts { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; } .opts.col { display:grid; } .opts label { display:flex; gap:9px; align-items:baseline; border:1px solid var(--line); border-radius:12px; padding:7px 13px; font-size:15px; cursor:pointer; } .opts label:has(:checked) { border-color:var(--acc); background:rgba(180,168,251,.1); } .opts input { accent-color:var(--acc); } .opts small { display:block; color:var(--mut); font-size:13.5px; }
+#sumup { margin:20px 0 12px; color:var(--soft); } #tie .hint { margin:12px 0 0; }

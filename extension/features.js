@@ -38,13 +38,15 @@
     evening_summary: "on",
     parked_return: "on",
     springboard: "on",
+    guidance: "on",
+    chat_record: "on",
     screen_time: "on",
     pack_curious: "on",
     goal_return: "on",
   };
 
   // Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).
-  const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time", "pack_curious", "goal_return"];
+  const THROUGH_PAUSE = ["checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "screen_time", "pack_curious", "goal_return"];
 
   let snapshot = null;
   const listeners = new Set();

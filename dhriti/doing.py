@@ -91,6 +91,26 @@ def kind_of(client, vec, text: str = "", topic: str = "", home=None) -> str:
     return KNOW if s[KNOW] > doing else TRY if s[TRY] > s[READ] else READ
 
 
+# What part the operator has in it, which is not the same as its worth: an excellent film is still watched.
+MAKE, JOIN, WATCH = "make", "join", "watch"
+MAKES = {"Word", "Excel", "PowerPoint", "Photoshop", "Premiere Pro", "Blender", "Figma", "DaVinci Resolve"}
+JOINS = {"WhatsApp", "Telegram", "Teams", "Slack", "Discord", "Zoom", "Claude app", "ChatGPT app", "Outlook", "OneNote"}
+WATCHES = {"VLC", "Media Player", "Netflix", "Spotify", "Acrobat"}
+MAKE_SITES = re.compile(r"(^|\.)(docs\.google\.com|figma\.com|canva\.com|overleaf\.com|codepen\.io|codesandbox\.io|github\.dev)$")
+JOIN_SITES = re.compile(r"(^|\.)(chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|chat\.deepseek\.com|web\.whatsapp\.com|web\.telegram\.org|mail\.google\.com|meet\.google\.com|teams\.microsoft\.com|discord\.com"
+                        r"|google\.[a-z.]{2,6}|bing\.com|duckduckgo\.com|search\.brave\.com)$")
+
+
+def role(app: str, site: str, kind: str) -> str:
+    """make = something comes out of it (code, an exercise, a text), join = asking, searching, talking, watch = audience of somebody else's work.
+    A lesson is watched or read: also audience. "" = not clear."""
+    if kind == TRY or (site and MAKE_SITES.search(site)) or (not site and app in MAKES):
+        return MAKE
+    if (site and JOIN_SITES.search(site)) or (not site and app in JOINS):
+        return JOIN
+    return WATCH if site or app in WATCHES else UNCLEAR
+
+
 class Kinds:
     """The operator's corrections: a site, program or subject that always counts as one kind."""
     def __init__(self, home):

@@ -18,6 +18,8 @@ from typing import Dict, List
 
 MAX_TEXT = 240
 MODEL = "openai/gpt-oss-120b"
+SECOND = "openai/gpt-oss-20b"       # has a daily limit of its own; used for chats when the first is used up
+LEFT: Dict[str, tuple] = {}         # model -> (requests left today, allowed a day, when it was seen), from Groq's own headers. A free key: 100 a day
 _SCRUB = [(re.compile(r"\S+@\S+\.\w+"), "[email]"), (re.compile(r"https?://\S+"), "[link]"),
           (re.compile(r"(?<!\w)\+?\d[\d\s().-]{7,}\d(?!\w)"), "[number]"),
           (re.compile(r"\b(?=\w*\d)(?=\w*[A-Za-z])[\w-]{20,}\b"), "[code]")]
@@ -67,29 +69,60 @@ def ask_prompt(texts: List[str]) -> str:
 
 
 def ask_groq(env_file: str, text: str, timeout: float = 9.0) -> List[dict]:
+    items = ask_whole(env_file, text, timeout).get("items")
+    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+
+
+def ask_whole(env_file: str, text: str, timeout: float = 9.0, model: str = MODEL) -> dict:
     from .focus import PROVIDERS, _env_keys, open_online
     name, url, _ = PROVIDERS[0]
     key = _env_keys(env_file).get(name)
     if not key:
         raise LookupError("no Groq key")
-    body = {"model": MODEL, "temperature": 0, "max_tokens": 1600, "reasoning_effort": "low",
+    body = {"model": model, "temperature": 0, "max_tokens": 2400, "reasoning_effort": "low",
             "response_format": {"type": "json_object"},
             "messages": [{"role": "user", "content": text}]}
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={
         "Content-Type": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "dhriti/0.7"})
     try:
         with open_online(req, timeout) as r:
+            _count(model, r.headers)
             out = json.loads(r.read())["choices"][0]["message"]["content"]
     except urllib.error.HTTPError as e:
         if e.code == 429:
+            _count(model, e.headers)
             try:
                 wait = float(e.headers.get("retry-after") or 20)
             except ValueError:
                 wait = 20.0
-            raise Busy(max(2.0, min(wait, 600.0)))
+            raise Busy(max(2.0, min(wait, 1800.0)))
         raise
-    items = json.loads(out[out.find("{"):out.rfind("}") + 1]).get("items")
-    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+    got = json.loads(out[out.find("{"):out.rfind("}") + 1])
+    return got if isinstance(got, dict) else {}
+
+
+def _count(model: str, headers) -> None:
+    import time
+    try:
+        LEFT[model] = (int(headers.get("x-ratelimit-remaining-requests")), int(headers.get("x-ratelimit-limit-requests")), time.time())
+    except (TypeError, ValueError):
+        pass
+
+
+_NOT = re.compile(r"\b(not|no|never|without|don'?t|avoid|stop)\s+(?:(?:to|be|being|a|an|the|so|too|get|getting)\s+)?([a-z]+)", re.I)
+
+
+def keep_not(text: str, label: str) -> str:
+    """A short label must not turn the question around: "rice not sticky" is never "Rice sticky"."""
+    if not label or re.search(r"\b(not|no|never|without|don'?t|avoid\w*|stop\w*|prevent\w*|non|less)\b", label, re.I):
+        return label
+    for m in _NOT.finditer(str(text or "")):
+        word = re.search(rf"\b{re.escape(m.group(2))}\b", label, re.I)
+        if word and len(m.group(2)) > 2:
+            neg = "not" if m.group(1).lower().startswith("don") else m.group(1).lower()
+            out = f"{label[:word.start()]}{neg} {word.group(0).lower()}{label[word.end():]}"
+            return out[:1].upper() + out[1:]
+    return label
 
 
 def tidy(v, words: int, chars: int) -> str:

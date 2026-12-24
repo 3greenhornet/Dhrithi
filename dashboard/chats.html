@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · your chats</title>
+<link rel="stylesheet" href="/trail.css">
+<link rel="stylesheet" href="/chats.css">
+</head>
+<body>
+<header class="top">
+  <h1>Chats</h1>
+  <span class="days"></span>
+  <a class="plain" href="/day">Your day</a>
+  <a class="plain" href="/trail">Trail</a>
+  <a class="plain" href="/vidura">Your videos</a>
+  <a class="plain" href="/word">Your word</a>
+  <a class="plain" href="/dashboard">Dashboard</a>
+</header>
+<main>
+  <p id="sum"></p>
+  <p class="msg" id="msg" role="status"></p>
+  <div class="split">
+    <nav id="list" aria-label="Chats"></nav>
+    <article id="one"></article>
+  </div>
+  <footer>
+    <p>One question with its answer is one exchange. They are kept on this laptop only, for checking how Dhriti reads them. Private windows, listed words and explicit text are not kept.</p>
+    <p>To sort a chat, Groq gets your questions, never the answers. The answers are compared on this laptop.</p>
+    <p><button type="button" class="link" id="power"></button> &nbsp; <button type="button" class="link" id="wipe">Delete all kept chats</button></p>
+  </footer>
+</main>
+<script src="/chats.js"></script>
+</body>
+</html>

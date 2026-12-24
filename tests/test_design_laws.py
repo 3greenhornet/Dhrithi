@@ -91,7 +91,15 @@ class TestShameSafetyExtension(unittest.TestCase):
         # notifications are engagement surfaces; the wall does not talk
         for rel in EXTENSION_SURFACES:
             text = (ROOT / rel).read_text(encoding="utf-8")
+            if rel.endswith("background.js"):       # asked for by the operator on 2026-12-24: one kind only, dhriti/nudge.py decides
+                self.assertEqual(text.count("chrome.notifications.create("), 1)
+                self.assertIn('chrome.notifications.create("nudge|"', text)
+                continue
             self.assertNotIn("chrome.notifications", text)
+        from dhriti.nudge import GAP, MOST
+        self.assertLessEqual(max(MOST.values()), 3)     # the law's limit
+        self.assertEqual(MOST[False], 1)
+        self.assertGreaterEqual(GAP, 90 * 60)
 
     def test_wall_count_is_a_fact_not_a_nudge(self):
         """§3.9: the count line is a plain number — not a link, not a

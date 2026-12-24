@@ -308,10 +308,30 @@ FEATURES = [
         "surface": "the pill · searches, AI chats, videos",
         "what": "Follows where your searches, AI questions and videos lead, with or without a goal: the turning gear, the trail and the question after several jumps. "
                 "In ChatGPT, Claude, Gemini and DeepSeek it reads the last four answers on the page to tell going deeper from going away. "
-                "The answers stay on this laptop and are not kept. Never blocks; a pause of the blocking does not stop it.",
+                "The answers stay on this laptop; whether they are kept there is the switch \"AI chats kept for checking\". Never blocks; a pause of the blocking does not stop it.",
         "levels": ["off", "on"],
         "default": "on",
         "level_help": {"on": "Watching. Also switched in the pill and the popup."},
+    },
+    {
+        "id": "guidance",
+        "name": "Notices from your own words",
+        "surface": "the pill, or a Windows notification when the pill cannot be seen",
+        "what": "After a long stretch as audience (videos, feeds, reading) with next to nothing made: the numbers, your goal or a sentence from Your word, and one small thing to make. "
+                "With goals at most three a day, without goals one. Never blocks.",
+        "levels": ["off", "watch", "on"],
+        "default": "on",
+        "level_help": {"watch": "Noticed but not shown.", "on": "Shown. Each notice can be closed for two hours or for the day."},
+    },
+    {
+        "id": "chat_record",
+        "name": "AI chats kept for checking",
+        "surface": "the page Chats",
+        "what": "Testing stage: keeps each question with its answer (the first 6000 characters) on this laptop, with how it was read, why and what it was compared with, so you can check and correct it. "
+                "Answers never leave this laptop. Private windows, listed words and explicit text are not kept. Off = only the reading is kept, not the words.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Each chat, or all of them, can be deleted on the page Chats."},
     },
     {
         "id": "screen_time",
@@ -346,7 +366,7 @@ FEATURES = [
 ]
 
 # Watching, not blocking: a pause leaves these running (same list in features.js and background.js).
-THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "screen_time", "pack_curious", "goal_return")
+THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "screen_time", "pack_curious", "goal_return")
 
 FEATURE_IDS = [f["id"] for f in FEATURES]
 NOTE_KINDS = ("bug", "annoying", "idea", "works", "question")

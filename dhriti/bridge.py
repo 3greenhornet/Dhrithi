@@ -416,6 +416,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                          came_from=str(payload.get("came_from", ""))[:40], online=links_on and not private and not named,
                          context=payload.get("context"))
             e = out["entry"]
+            if e and chat and not private and payload.get("key"):
+                from .chats import Chats
+                ctx = payload.get("context") if isinstance(payload.get("context"), dict) else {}
+                try:
+                    Chats(home, client).add(e["id"], str(payload["key"])[:200], str(payload.get("place", ""))[:60], str(payload.get("text", "")), ctx.get("all"),
+                                            (lv or {}).get("chat_record", "on") == "on", self._chat_hidden(home, client)[0])
+                except Exception as x:      # the record must never cost the trail its entry
+                    print(f"chat not recorded: {type(x).__name__}: {x}", flush=True)
             if e and not private and payload.get("surface") == "search" and (lv or {}).get("search_escape") != "off":
                 from .search_escape import SearchEscapeDetector
                 try:
@@ -454,8 +462,26 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if (m.get("back") or {}).get("id") == eid:
                     m["back"] = None
             return tr.state(private)
+        if path == "/api/focus/trail_chat":       # the pill's button: read the chat that stands on this page
+            from .chats import Chats, conv_id
+            from .focus import DEFAULT_ENV_FILE
+            rows, key = payload.get("all") if isinstance(payload.get("all"), list) else [], str(payload.get("key", ""))[:200]
+            if private or not rows or not key:
+                raise ValueError("private windows are not kept" if private else "no question and answer found on this page")
+            if (lv or {}).get("chat_record", "on") != "on":
+                raise ValueError("keeping AI chats is switched off in Settings")
+            Chats(home, client).add("", key, str(payload.get("place", ""))[:60], "", rows, True, self._chat_hidden(home, client)[0])
+            conv = conv_id(key)
+            Chats(home, client).run("UPDATE conv SET upto=0, last=? WHERE id=?", (tr.now(), conv))
+            out = self._read_chat(home, client, links_on, judge.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), conv)
+            v = Chats(home, client).view(conv)
+            return {**out, "conv": conv, "count": v["count"], "lines": [l["name"] for l in v["lines"]]}
         if path == "/api/focus/trail_link":      # waits for the answer; the pill's gear turns meanwhile
             out = {}
+            if not private:
+                from .focus import DEFAULT_ENV_FILE
+                self._read_chat(home, client, links_on, judge.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE))
+                self._place_chat(home, client, tr)
             if links_on and not private:
                 from .focus import DEFAULT_ENV_FILE
                 from .trail_links import ask_groq
@@ -475,6 +501,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             tr.mark(eid, "none", private=private)
         elif path == "/api/focus/trail_drop":
             tr.drop(eid)
+            from .chats import Chats
+            Chats(home).run("DELETE FROM unit WHERE id=?", (eid,))
         elif path == "/api/focus/trail_clear":
             return {"cleared": tr.clear(str(payload.get("day", "")))}
         elif path == "/api/focus/trail_calm":
@@ -485,6 +513,170 @@ class BridgeHandler(BaseHTTPRequestHandler):
         else:
             return None
         return tr.state(private)
+
+    def _chat_hidden(self, home, client):
+        """What of an AI chat may not be kept: a listed word anywhere, an explicit question."""
+        from .intent import IntentService, reads_explicit
+        from .semantic import normalize
+        svc = IntentService(self._main_db(), client, home=home)
+        def hidden(t, answer=False):
+            return svc.listed(t)["verdict"] == "block" or (not answer and reads_explicit(svc, normalize(client.embed([t[:1500]], kind="plain")[0]), True))
+        return hidden, lambda t: svc.listed(t)["verdict"] != "block"
+
+    def _read_chat(self, home, client, links_on, env, conv="") -> dict:
+        """Read the chat that is due, whole. Groq sees the questions; when it is off or silent, this laptop's reading stands."""
+        from .chats import Chats
+        from .trail import Trail, _wait
+        from .trail_links import MODEL, SECOND, Busy, ask_whole
+        ch, tr = Chats(home, client), Trail(home, client)
+        conv = conv or ch.due()
+        if not conv:
+            return {}
+        clean = self._chat_hidden(home, client)[1]
+        out = {}
+        if not links_on:
+            ch.here(conv)
+        elif tr.now() < _wait["until"]:
+            ch.here(conv)
+            out = {"wait": round(_wait["until"] - tr.now())}
+        else:
+            try:
+                try:
+                    ch.read(conv, lambda p: ask_whole(env, p, 12), clean)
+                except Busy as b:
+                    if b.wait < 60:
+                        raise
+                    ch.read(conv, lambda p: ask_whole(env, p, 12, SECOND), clean, "groq2")     # the first model's day is used up
+            except Busy as b:
+                _wait["until"] = tr.now() + min(b.wait, 300)
+                out = {"wait": round(b.wait)}
+            except (OSError, ValueError, LookupError) as x:
+                _wait["until"] = tr.now() + 60
+                out = {"wait": 60, "error": type(x).__name__}
+        tr.from_chat(ch.view(conv))
+        return {**out, "conv": conv}
+
+    def _place_chat(self, home, client, tr) -> None:
+        """A new exchange that waits for its reading: this laptop's place for it, now."""
+        from .chats import Chats
+        last = tr._last(False, 1)
+        if last and last[0]["chat"]:
+            ch = Chats(home, client)
+            u = ch.run("SELECT line, reader FROM unit WHERE id=?", (last[0]["id"],))
+            if u and u[0]["reader"] in ("", "laptop"):
+                ch.here(last[0]["chat"])
+                tr.from_chat(ch.view(last[0]["chat"]))
+
+    def _chats_route(self, path, payload):
+        """AI chats as they were read, for the page /chats (dhriti/chats.py)."""
+        from .chats import Chats
+        from .focus import DEFAULT_ENV_FILE, FocusStore
+        from .semantic import SidecarClient, SidecarUnavailable
+        from .tester import TesterStore
+        from .trail import Trail
+        from .trail_links import LEFT, MODEL, SECOND
+        home = self.home or Path.home() / ".dhriti"
+        payload = payload or {}
+        try:
+            client, lv = SidecarClient(home, timeout=20), TesterStore(home).load()["features"]
+            ch, conv, out = Chats(home, client), str(payload.get("conv", ""))[:40], {}
+            if path == "/api/chats/list":
+                return self._send(200, {"ok": True, "on": lv.get("chat_record", "on") == "on", "online": lv.get("trail_links", "on") == "on", "chats": ch.list(), "score": ch.score(),
+                                        "left": [{"left": LEFT[m][0], "of": LEFT[m][1], "at": LEFT[m][2]} for m in (MODEL, SECOND) if m in LEFT]})
+            if path == "/api/chats/move":
+                conv = ch.move(str(payload.get("id", ""))[:40], int(payload.get("line") or 0))
+                Trail(home, client).from_chat(ch.view(conv))
+            elif path == "/api/chats/rename":
+                ch.rename(conv, int(payload.get("line") or 0), str(payload.get("name", "")))
+                Trail(home, client).from_chat(ch.view(conv))
+            elif path == "/api/chats/forget":
+                return self._send(200, {"ok": True, "deleted": ch.forget("" if payload.get("all") is True else conv or "none")})
+            elif path == "/api/chats/read":
+                ch.run("UPDATE conv SET upto=0 WHERE id=?", (conv,))
+                out = self._read_chat(home, client, lv.get("trail_links", "on") == "on", FocusStore(home).day()["llm"].get("env_file", DEFAULT_ENV_FILE), conv)
+            elif path != "/api/chats/view":
+                return self._send(404, {"error": "unknown endpoint"})
+            if any(not u["line"] for u in ch.units(conv)):       # the tab was closed before its last message was placed
+                try:
+                    ch.here(conv)
+                    Trail(home, client).from_chat(ch.view(conv))
+                except SidecarUnavailable:
+                    pass
+            v = ch.view(conv)
+            return self._send(200, {"ok": True, **out, "chat": v}) if v else self._send(404, {"error": "that chat is not here any more"})
+        except SidecarUnavailable:
+            return self._send(503, {"error": "the local model is busy or not running"})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+
+    def _word_route(self, path, payload):
+        """The operator's word: convictions (beliefs.py), promises (promises.py) and the notices that rest on them (nudge.py)."""
+        import datetime as _dt
+        import time as _t
+        from .beliefs import Beliefs
+        from .my_day import MyDay
+        from .nudge import Nudges
+        from .promises import GROUPS, Promises
+        from .semantic import SidecarClient
+        from .tester import TesterStore
+        home = self.home or Path.home() / ".dhriti"
+        p = payload or {}
+        try:
+            client, level = SidecarClient(home, timeout=15), TesterStore(home).load()["features"].get("guidance", "on")
+            bs, ps, one = Beliefs(home, client), Promises(home), str(p.get("id", ""))[:20]
+            if path == "/api/word/promises":            # for the browser: what holds now
+                return self._send(200, {"ok": True, "promises": ps.active()})
+            if path == "/api/word/ask":
+                return self._send(200, {"ok": True, "promise": ps.ask(one, p.get("why", "")), "promises": ps.active()})
+            if path == "/api/word/nudge":
+                n = Nudges(home, client=client)
+                got = n.due() if level != "off" and not p.get("private") else None
+                if got and p.get("take"):
+                    got = {**got, "id": n.say(got)}
+                return self._send(200, {"ok": True, "nudge": got if level == "on" else None})
+            if path == "/api/word/nudged":
+                Nudges(home).answer(one, str(p.get("got", "")))
+                return self._send(200, {"ok": True})
+            if path == "/api/word/found":               # asks the local model, so on its own: the page does not wait for it
+                from .chats import Chats
+                from .review import ParkingLotService
+                clean = self._chat_hidden(home, client)[1]
+                day = lambda t: _dt.date.fromtimestamp(t).isoformat() if t else ""
+                texts = [(u["q"], day(u["at"]), "asked in " + u["place"]) for u in Chats(home).run("SELECT u.q, u.at, c.place FROM unit u JOIN conv c ON c.id=u.conv WHERE u.q<>'' ORDER BY c.last, u.n")] if (home / "chats.sqlite3").exists() else []
+                texts += [(r["question"] or "", str(r["created_at"] or "")[:10], "a parked thought") for r in ParkingLotService(self._main_db()).pending()]
+                texts += [(r.get("note") or "", day(r["at"]), "written about a goal") for r in MyDay(home).focus.finished()]
+                return self._send(200, {"ok": True, "found": bs.found(texts, clean)})
+            if path == "/api/word/keep":
+                bs.add(p.get("text", ""), str(p.get("source") or "written by you"), str(p.get("said", ""))[:10])
+                if p.get("key"):
+                    bs.refuse(str(p["key"]))            # answered: not proposed again
+            elif path == "/api/word/refuse":
+                bs.refuse(str(p.get("key", "")))
+            elif path == "/api/word/change":
+                bs.change(one, p.get("text"), p.get("state"), p.get("toward"))
+            elif path == "/api/word/tie":
+                ps.tie(p.get("text", ""), p.get("groups") or [], p.get("sites") or [], p.get("until") or 0, str(p.get("knot", "")))
+            elif path == "/api/word/stay":
+                ps.stay(one)
+            elif path == "/api/word/end":
+                ps.end(one)
+            elif path == "/api/word/longer":
+                ps.longer(one, p.get("until") or 0)
+            elif path != "/api/word/get":
+                return self._send(404, {"error": "unknown endpoint"})
+            md, now = MyDay(home), _t.time()
+            rows = md.rows(now - 14 * 86400, now + 1)
+            week, old = [r for r in rows if r["start"] >= now - 7 * 86400], [r for r in rows if r["start"] < now - 7 * 86400]
+            parts, before = md.parts(week), md.parts(old) if len({_dt.date.fromtimestamp(r["start"]) for r in old}) >= 3 else None
+            days = len({_dt.date.fromtimestamp(r["start"]) for r in week})
+            return self._send(200, {"ok": True, "beliefs": [{**b, "week": bs.beside(b, parts, before)} for b in bs.all()], "week": parts, "days": days,
+                                    "promises": sorted(ps.all(), key=lambda x: (not x["on"], -x["at"]))[:30], "groups": GROUPS, "guidance": level, "use": Nudges(home).use()})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": f"{type(e).__name__}: {e}"})
 
     def _screen_route(self, path, payload):
         """Screen time (dhriti/screen_time.py): what the extension says about the tab in front, and the page Your day."""
@@ -569,6 +761,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 else:
                     out = {"goal": st.recalled(gid, str(payload.get("got", "")))}
                 return self._send(200, {**day(), **out})
+            if path == "/api/focus/nudged":
+                from .nudge import Nudges
+                Nudges(home).answer(str(payload.get("id", ""))[:20], str(payload.get("got", ""))); return self._send(200, {"ok": True})
             if path == "/api/focus/carry":
                 st.carry_yesterday(); return self._send(200, day())
             if path == "/api/focus/playlist":
@@ -591,6 +786,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path in ("/api/focus/judge", "/api/focus/test"):
                 surface = str(payload.get("surface", ""))[:20]
                 text = str(payload.get("text", ""))
+                if payload.get("reply") and payload.get("trail_id") and not payload.get("private"):     # first of all: the check below may fail
+                    from .chats import Chats
+                    Chats(home, judge.client).answer(str(payload["trail_id"])[:40], str(payload["reply"]), lv.get("chat_record", "on") == "on", self._chat_hidden(home, judge.client)[0])
                 pl = str(payload.get("list_id", ""))
                 if payload.get("private"):
                     judge.llm_enabled = False           # nothing from a private window leaves this laptop
@@ -652,8 +850,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
         return self._send(404, {"error": "unknown endpoint"})
 
+    def _foreign(self) -> bool:
+        """A web page calling a private address of this laptop: it cannot read the answer, but it must not give orders either."""
+        import re
+        host, origin = (self.headers.get("Host") or "").rsplit(":", 1)[0], self.headers.get("Origin")
+        return host not in ("127.0.0.1", "localhost", "") or bool(origin and not re.match(r"(https?://(127\.0\.0\.1|localhost)(:\d+)?|(chrome|moz)-extension://[\w-]+)$", origin))
+
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
+        if path.startswith(("/api/chats/", "/api/word/", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
+            return False
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = (self.headers.get("X-Dhriti-Token") == self.token) or (token_param == self.token)
         dashboard_paths = (
@@ -666,7 +872,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/"):
+        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/word", "/word/") or path.startswith(("/api/chats/", "/api/word/")):
             return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
@@ -962,7 +1168,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
             self._send(200, snap["policy"] or {
                 "enforce": False, "reason": "no active policy (dormant)"})
-        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/"):
+        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/word", "/word/"):
             self._send_bytes(200, (dashboard_dir / (path.strip("/") + ".html")).read_bytes(), "text/html; charset=utf-8")
             return
         elif path == "/api/vidura/home":
@@ -1401,6 +1607,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         elif path.startswith("/api/focus/"):
             self._focus_route("POST", path, payload)
+            return
+        if path.startswith("/api/chats/"):
+            self._chats_route(path, payload)
+            return
+        if path.startswith("/api/word/"):
+            self._word_route(path, payload)
             return
         if path.startswith("/api/screen/"):
             self._screen_route(path, payload)

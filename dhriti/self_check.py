@@ -214,7 +214,7 @@ class SelfCheck:
 
     def _data(self) -> str:
         n = 0
-        for f in ("dhriti.sqlite3", "trail.sqlite3", "vidura.sqlite3"):
+        for f in ("dhriti.sqlite3", "trail.sqlite3", "chats.sqlite3", "vidura.sqlite3"):
             p = self.home / f
             if not p.exists():
                 continue
