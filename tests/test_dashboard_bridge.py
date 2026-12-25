@@ -30,7 +30,7 @@ def test_dashboard_static_routes():
             assert 'src="/wall.js"' in html      # the opening painting
 
         # 2. The shared look and the menu of every page
-        for path, kind, holds in (("/base.css", "text/css", "Lora"), ("/nav.js", "javascript", "PLACES"), ("/wall.js", "javascript", "paintings.json")):
+        for path, kind, holds in (("/base.css", "text/css", "Lora"), ("/nav.js", "javascript", "PLACES"), ("/nav.js", "javascript", "paintings.json"), ("/wall.js", "javascript", "sentences()")):
             with urllib.request.urlopen(f"{base_url}{path}") as resp:
                 assert resp.status == 200
                 assert kind in resp.headers.get("Content-Type")
