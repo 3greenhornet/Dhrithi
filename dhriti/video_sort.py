@@ -326,10 +326,11 @@ class Sorter:
         from . import vidura_semantic as vs
         from .semantic import dot, normalize
         self.guessed = self.clock()
-        st = vs.build_index(self.lib.path, self.client)
+        n = self.lib.guess(self.client.embed, dot, normalize)         # what has its meaning already does not wait for the rest
+        st = vs.build_index(self.lib.path, self.client, batch=12)     # about half a second for each on a busy laptop: 64 at once took over a minute
         if st.get("error"):
             raise OSError("the local model did not answer")
-        return self.lib.guess(self.client.embed, dot, normalize)
+        return n + self.lib.guess(self.client.embed, dot, normalize)
 
 
 def start(home, db, path) -> None:
@@ -343,13 +344,20 @@ def start(home, db, path) -> None:
         from .tester import TesterStore
         from .works import did, job
         time.sleep(40)
-        s, told = None, 0.0
+        s, told, by_side = None, 0.0, None
+
+        def aside():                    # the laptop's part takes minutes: reading and asking go on meanwhile
+            try:
+                s.laptop()
+            except Exception as e:
+                did(home, "sorting", failed="the local model did not answer")
+                print(f"library not compared: {type(e).__name__}", flush=True)
         while True:
             try:
                 if not path.exists():
                     time.sleep(300)
                     continue
-                s = s or Sorter(home, path, IntentService(db, None, home=home).on_list, SidecarClient(home, timeout=60))
+                s = s or Sorter(home, path, IntentService(db, None, home=home).on_list, SidecarClient(home, timeout=120))
                 on = TesterStore(home).load()["features"].get("library_sort", "off") == "on"
                 n = 0
                 if on:
@@ -359,13 +367,15 @@ def start(home, db, path) -> None:
                     except Exception as e:
                         did(home, "sorting", failed="YouTube asked for a rest; Dhriti tries again later" if type(e).__name__ == "Refused" else "a page of YouTube could not be read")
                     n = s.judge()
-                g = s.laptop()
-                if n or g or time.time() - told > 600:
+                if not (by_side and by_side.is_alive()):
+                    by_side = threading.Thread(target=aside, daemon=True, name="dhriti-library-laptop")
+                    by_side.start()
+                if n or time.time() - told > 300:
                     told, st = time.time(), s.lib.state()
-                    if on or g:
+                    if on:
                         did(home, "sorting", f"{st['read']} of {st['videos']} videos read, {st['judged']} sorted")
             except Exception as e:
-                did(home, "sorting", failed="the local model did not answer" if isinstance(e, OSError) else "sorting stopped for a moment")
+                did(home, "sorting", failed="Groq did not answer" if isinstance(e, OSError) else "sorting stopped for a moment")
                 print(f"library not sorted: {type(e).__name__}", flush=True)
                 time.sleep(60)
             time.sleep(FACT_EVERY)
