@@ -121,6 +121,15 @@ flowchart LR
     several GB on disk (`ask`). Lines of earlier days as candidates without a shared name.
 Done when: 20 of 30 unseen pairs, at most 2 invented; the ordinary exam not worse than 89% (is 90%); the sentence helps to foretell the next step (`IDEAS.md` 7.2).
 
+**2b. The living hypothesis (the operator's own idea of 2026-12-23, only half built; comes before the pill is redesigned).** Checked 2026-12-25:
+  - *There:* a sentence for each line, with the steps it rests on, up to two other readings and its earlier versions. *Missing:* nothing uses it. `links.py`, `interests.py`
+    and `pieces.py` never look at the sentence when the next step arrives, though that comparison was the idea.
+  - *To build:* two or three rival readings of a line; each new step speaks for, against or for neither; the strongest is shown, "not sure" when they are close; a step that fits none waits
+    or starts something new. A reading never overrides a click or a correction, and never holds a motive.
+  - *From Hari and ICE (ideas only, their code is not used):* thin evidence is pulled towards "not sure"; a time of rest after something was said or asked; a quiet round that goes over
+    the day's open readings; leads that stay open over days. None of these four is built for readings yet.
+  - *Test:* with the reading, is the real next step picked out of ten more often than without it (`IDEAS.md` 7.2)? If not, the reading is decoration and stays out of the pill.
+
 **3. One mind, one tree.** Trail, pill and paths read from the observer; the old link logic is removed after a week side by side.
   The tree: five or six branches, each opens into its own, with time spent, "also from", what Dhriti thought before, and merge, split, correct.
 Done when: a normal week without two parts saying different things, and the operator finds a branch from yesterday without help.
