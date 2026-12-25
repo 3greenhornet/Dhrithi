@@ -38,6 +38,12 @@ Points 1 and 2 are small and need no new understanding. Points 3 and 4 belong to
 ## 3. Understanding (stages 2, 2b, 3, 4)
 
 - [?] One switchboard and one daily budget for all model requests; Groq only for the person's texts
+- [~] Never pay twice for the same thing (caching). Kept on disk: meanings of steps and saved videos, sorted videos, pieces, sentences. Still missing:
+  - [ ] answers of the goal check and the safety check are only in memory, so every restart and every update asks again. Kept by fingerprint, with model, prompt version and goals; thrown away when one of them changes; deleted with "Finish the teaching"
+  - [ ] a longer chat or line is sent again with its old messages. Send a short state, what is new, and the few old steps that matter
+  - [ ] now and then a sentence is checked against the real steps, so that it does not become a summary of summaries
+  - [ ] the count of requests used survives a restart and is one count for all parts
+  - [ ] a diary of requests: why, how large, and whether the answer changed anything
 - [ ] One ledger of what helped, was wrong or was ignored
 - [ ] Rival readings of a line, compared with each new step (`FROM_ICE_AND_HARI.md`, section 2)
 - [ ] The exam "next step out of ten": first without readings, then with
