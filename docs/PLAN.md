@@ -2,6 +2,7 @@
 
 Read this first in a new session, then `CLAUDE.md` for the part you touch. State: 2026-12-25.
 This file is public: nothing from anybody's record belongs in it.
+Everything still open in one list, and which file is current: `WORK_LEFT.md`. What is learned from ICE and Hari: `FROM_ICE_AND_HARI.md`.
 
 ## What Dhriti is for
 
@@ -128,6 +129,7 @@ Done when: 20 of 30 unseen pairs, at most 2 invented; the ordinary exam not wors
     or starts something new. A reading never overrides a click or a correction, and never holds a motive.
   - *From Hari and ICE (ideas only, their code is not used):* thin evidence is pulled towards "not sure"; a time of rest after something was said or asked; a quiet round that goes over
     the day's open readings; leads that stay open over days. None of these four is built for readings yet.
+    The rules, an example and the order of small steps: `FROM_ICE_AND_HARI.md`, section 2.
   - *Test:* with the reading, is the real next step picked out of ten more often than without it (`IDEAS.md` 7.2)? If not, the reading is decoration and stays out of the pill.
 
 **3. One mind, one tree.** Trail, pill and paths read from the observer; the old link logic is removed after a week side by side.

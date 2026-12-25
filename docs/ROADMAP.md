@@ -1,5 +1,7 @@
 # Roadmap
 
+> History (November 2026). The plan of today is `PLAN.md`, the open work `WORK_LEFT.md`.
+
 The implementation plan, phased. v0.7.0 (§4.22) restructures Phase 0
 into 0a/0b — the bug-fix pass and the source-vs-docs audit are
 different disciplines and were previously conflated under one "Phase

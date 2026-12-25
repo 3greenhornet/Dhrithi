@@ -108,7 +108,7 @@ wins the exam on this kind of laptop. That keeps the idea alive when the tool ch
 | Active learning: asking where methods disagree (query by committee) or an answer teaches most | `do` 5, at most one question a day |
 | Contextual bandits, Thompson, LinUCB, POMDP | `later`, 5: only which suggestion, never what is true and never what is blocked |
 | Trials that vary suggestions at random | `ask`: an experiment on a person needs their yes |
-| Hari, ICE | read on 2026-12-24: refractory time, consolidation, evidence pulled towards a prior. Used as ideas in 4 and 5. RepoIntel: fusion of searches and recomputing only what changed, 2 |
+| Hari, ICE | read on 2026-12-24: refractory time, consolidation, evidence pulled towards a prior. Used as ideas in 2b, 4 and 5, one by one in `FROM_ICE_AND_HARI.md`. RepoIntel: fusion of searches and recomputing only what changed, 2 |
 
 ## 6. Design proposals
 

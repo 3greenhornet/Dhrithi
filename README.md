@@ -26,7 +26,7 @@ Five words, used strictly: **planned** (only written down) · **partly** (some o
 | Suggestions | planned | On purpose the last thing to be built |
 | Phones, several computers, other people | planned | |
 
-`docs/IDEAS.md` has every idea with a verdict, `docs/PLAN.md` the order of work, `docs/UNDERSTANDING.md` how it follows a line of thought.
+`docs/IDEAS.md` has every idea with a verdict, `docs/PLAN.md` the order of work, `docs/WORK_LEFT.md` everything still open, `docs/UNDERSTANDING.md` how it follows a line of thought.
 
 ## What stays on the laptop
 
