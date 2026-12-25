@@ -50,6 +50,29 @@ You are the designer, builder and tester here, not somebody who waits for orders
 6. Say what is not done before what is. Plain, short words. List problems you notice without being asked.
 7. Record as you go: numbers in this file, decisions in `IDEAS.md`, switches in `SWITCHES.md`, how the code works in `CLAUDE.md`. Then merge and push.
 
+### Easily misread (2026-12-25)
+
+| It looks like | What was agreed |
+|---|---|
+| `IDEAS.md` is a list of work to do | It is a memory, so that nothing has to be said twice. An idea or a pasted AI review is raw material, not an order. If it conflicts with something the operator said earlier, say so before building |
+| Blocking is broken | Testing mode is on, on purpose. Only the operator ends it |
+| `VOICE.md` can be switched on | A draft. The operator has not decided what popups look like or which lines stay. Proposed, not agreed: begin with two kinds (drifting from a goal, the ten minutes being over) |
+| The operator's own lines may be translated, imitated or toned down | Used word for word or not at all; never in this repository |
+| The butler should be stern because the operator talks sternly to themselves | The butler is firm, never shaming. "You asked me to" is as far as it goes |
+| Blocking an AI answer means blocking the chat | One answer, one video, one page. Never the whole chat or site, and only what the person tied beforehand |
+| Many subjects are a problem to be limited | No limit on subjects. Endless wandering is not good either: show the way taken and ask, do not cut it |
+| An explanation of why somebody does something is a feature request | It is for your understanding. No button, category, guess, example or test of it |
+| Drifting is known from one step | A film can lead to a car, and a new subject may only be new. Say "not sure" rather than invent a link |
+| Groups with odd names, or steps left loose, need a special rule | Fix kinds of mistakes and measure on held-back samples (`check_pieces.py`). Loose is better than wrongly joined |
+| Names given by hand can be tidied up | What the person corrected is never overwritten |
+| Groq can read all of it again to be sure | Only what is new, once. The free allowance is shared with daily use |
+| The record breaks privacy and should be cut down | It is scaffolding for teaching, all of it, until the operator presses "Finish the teaching". Then all of it goes |
+| A new design may drop what does not fit | List what disappears and ask. Gestures, bubbles and other parts were lost that way once |
+| "Modular monolith" was accepted | Only its rule: one owner for each store. No large rebuilding |
+| "Yes" to one thing covers the next | It covers that thing. Do not ask again what was answered or passed over either |
+
+**Still open, the operator decides:** the look of messages, the parts under "Without a page" in `SWITCHES.md`, when testing mode ends.
+
 **Next, proposed on 2026-12-25 and not yet agreed:** one small switchboard for all online requests, with one shared daily budget and no question asked twice
 (four pieces of code call the models today, one of them counts), several Groq models since each has its own daily limit, Groq only for the person's texts
 (the goal check and the check for disguised words can still fall back to OpenRouter or OpenAI when Groq fails), and unclear links settled in the same request as the sentence. After that stage 3.
