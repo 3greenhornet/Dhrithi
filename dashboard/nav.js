@@ -51,7 +51,7 @@
     const [f, ours, mine] = await Promise.all([get("/api/fresh").catch(() => null), fetch("/art/paintings.json").then((r) => r.json()).catch(() => []), get("/api/gallery/images").then((d) => d.images || []).catch(() => [])]);
     fresh = f; const pick = store("dhriti_art") || {}, skip = store("dhriti_skip") || {};
     const own = mine.map((x) => ({ id: "mine:" + x.filename, url: x.url, file: x.filename, title: (x.title || x.filename || "").replace(/\.\w+$/, "").replace(/_?\s*\d{9,}\s*$/, "").replace(/_+/g, " ").trim(), by: "" })), kept = ours.map((x) => ({ ...x, url: `/art/${x.id}.jpg`, small: `/art/${x.id}-s.jpg` })), daily = (f && f.all.painting) || [];
-    const every = [...daily, ...kept, ...own], turn = pick.from === "mine" && own.length ? own : pick.from === "ours" ? kept : daily.length ? daily : kept; pool = pick.from === "mine" ? turn : pick.from === "ours" ? kept : [...daily, ...kept];
+    const every = [...daily, ...kept, ...own], turn = pick.from === "mine" && own.length ? own : pick.from === "ours" ? kept : daily.length ? daily : kept; pool = pick.from === "mine" ? turn : pick.from === "ours" ? kept : [...daily, ...own, ...kept];
     const at = turn === daily && f.now.painting ? f.now.painting : turn[(nth * 3 + (f ? f.part : 0)) % turn.length];
     const x = every.find((e) => e.id === pick.keep) || (skip.at === stamp() && every.find((e) => e.id === skip.art)) || at;
     if (x) await behind(x.small || x.url);
@@ -127,7 +127,7 @@
   function openGo() {
     if (!box) {
       inp = el("input", { type: "text", placeholder: "Where to, or what are you looking for?", autocomplete: "off", role: "combobox", aria: { label: "Go or find", expanded: "true", controls: "golist" } }); list = el("ul", { id: "golist", role: "listbox" });
-      box = el("dialog", { className: "go", aria: { label: "Go or find" } }, inp, list, el("p", { className: "w", textContent: "Arrow keys to choose, Enter to go, Esc to close." }));
+      box = el("dialog", { className: "go", aria: { label: "Go or find" } }, inp, list, el("p", { className: "w", textContent: "Arrow keys to choose, Enter to go, Esc to close. Press ? on any page for all keys and gestures." }));
       inp.oninput = sift; box.onclick = (e) => { if (e.target === box) box.close(); };
       inp.onkeydown = (e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); at = (at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % (items.length || 1); paint(); } else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); run(at); } };
       document.body.append(box);
@@ -135,6 +135,27 @@
     if (box.open) return box.close(); inp.value = ""; box.showModal(); sift(); inp.focus();
   }
   document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); openGo(); } });
+
+  // ------------------------------------------ hands and keys, the same on every page
+  const KEYS = [["Triple-click", "On the painting: another one, with another sentence. On an empty spot of any page: back to the painting"], ["Esc", "From the painting to Today, from any page back to the painting"], ["1 to 5", "Today, Thoughts, Library, Goals, Settings"], ["Left and right", "On the opening page: the picture before and after. Swiping sideways does the same"], ["Enter", "On the opening page: open Today"], ["Space", "On the timer: start and pause"], ["Ctrl K", "Go anywhere, find, do"], ["Ctrl P", "Park a thought"], ["?", "This list"]];
+  let sheet = null;
+  function keys() { if (!sheet) { sheet = el("dialog", { className: "go keys", aria: { label: "Keys and gestures" } }, el("h2", { textContent: "Keys and gestures" }), el("dl", {}, ...KEYS.flatMap(([k, t]) => [el("dt", { textContent: k }), el("dd", { textContent: t })])), el("p", { className: "w", textContent: "Esc to close." })); sheet.onclick = (e) => { if (e.target === sheet) sheet.close(); }; document.body.append(sheet); } if (!sheet.open) sheet.showModal(); }
+  ACTS.push(["Keys and gestures", keys]); window.Dhriti.keys = keys;
+  function park() { const i = el("input", { type: "text", maxLength: 300, placeholder: "What should wait for later?", aria: { label: "Park a thought" } }), d = el("dialog", { className: "go", aria: { label: "Park a thought" } }, i, el("p", { className: "w", textContent: "Enter to park it, Esc to close." })); i.onkeydown = async (e) => { if (e.key !== "Enter" || e.isComposing || !i.value.trim()) return; e.preventDefault(); try { await post("/api/focus/park", { text: i.value.trim(), source: "page" }); d.close(); note("Parked. It waits in Library, Parked."); } catch (x) { note(say(x)); } }; d.onclose = () => d.remove(); document.body.append(d); d.showModal(); i.focus(); }
+  const inField = (t) => /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable;
+  document.addEventListener("keydown", (e) => {
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey; if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") { e.preventDefault(); return park(); }
+    if (!plain || inField(e.target)) return;
+    if (e.key === "Escape") location.href = here === "/dashboard" ? "/day" : "/dashboard"; else if (e.key === "?") keys(); else if (/^[1-5]$/.test(e.key) && PLACES[e.key - 1]) location.href = PLACES[e.key - 1][1][0][0];
+  });
+  let taps = [];
+  document.addEventListener("click", (e) => {
+    const t = e.target, words = [...t.childNodes].some((n) => n.nodeType === 3 && n.data.trim());       // text stays text: three clicks there select it, as everywhere
+    if (e.button || t.closest("a, button, input, textarea, select, label, summary, canvas, dialog, svg, [contenteditable]") || (here !== "/dashboard" && words)) { taps = []; return; }
+    taps = [...taps, e.timeStamp].filter((x) => e.timeStamp - x <= 600); if (taps.length < 3) return; taps = []; getSelection()?.removeAllRanges();
+    if (here === "/dashboard") window.dispatchEvent(new Event("dhriti-others")); else location.href = "/dashboard";
+  });
 
   // ----------------------------- the small print of a page: there, but folded
   const foot = document.querySelector("main > footer");

@@ -19,6 +19,7 @@
   $("go").onclick = start; $("reset").onclick = () => put({ phase: "focus", end: 0, left: 0 });
   $("own").onsubmit = (e) => { e.preventDefault(); const n = (id, d) => Math.max(1, Math.min(240, parseInt($(id).value, 10) || d)); put({ lens: [n("f", 50), n("b", 15)], end: 0, left: 0 }); lens(); };
   $("vol").value = store("dhriti_noise_vol") ?? 30; $("vol").oninput = () => { store("dhriti_noise_vol", +$("vol").value); if (A()) A().setNoiseVolume($("vol").value / 100); };
+  document.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !/^(INPUT|BUTTON|SELECT|TEXTAREA|A)$/.test(e.target.tagName) && !document.querySelector("dialog[open]")) { e.preventDefault(); start(); } });
   window.addEventListener("dhriti-timer", draw);
   lens(); bells(); hum(); draw(); setInterval(draw, 500);
   if (location.hash === "#go") { history.replaceState(null, "", "/timer"); if (!get().end) start(); }

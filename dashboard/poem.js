@@ -8,6 +8,14 @@
   $("another").onclick = () => { i = (i + 1) % poems.length; show(); };
   $("land").replaceChildren(...Object.entries(LANDS).map(([value, textContent]) => el("option", { value, textContent }))); $("land").value = store("dhriti_land") || "japan"; const land = () => { store("dhriti_land", $("land").value); window.DhritiChimes?.setCountry($("land").value); }; $("land").onchange = land;
   $("plain").onclick = () => { const on = $("text").hidden; $("text").hidden = !on; document.querySelector(".poem").hidden = on; $("plain").textContent = on ? "Back to the cloth" : "Read it as text"; $("plain").setAttribute("aria-pressed", String(on)); };
-  show(); land(); document.fonts.ready.then(show);
+  // how it sounds and hangs: kept in this browser
+  const KNOBS = [["chimeVolume", "Loudness", 0, 1, .01, .28], ["gridW", "Strings", 11, 61, 2, 33], ["gravity", "Weight", 0, 2, .05, .2], ["mouseSize", "How far your hand reaches", 100, 10000, 100, 5000], ["mouseStrength", "How hard it pushes", 1, 10, 1, 4]];
+  const tune = () => { const saved = store("dhriti_cloth") || {}, now = Object.fromEntries(KNOBS.map(([k, , , , , d]) => [k, saved[k] ?? d])); window.DhritiChimes?.updateConfig(now); return now; };
+  function knobs() {
+    const now = tune();
+    $("cloth").replaceChildren(...KNOBS.map(([k, name, min, max, step]) => { const i = el("input", { type: "range" }); i.min = min; i.max = max; i.step = step; i.value = now[k]; i.oninput = () => { store("dhriti_cloth", { ...(store("dhriti_cloth") || {}), [k]: +i.value }); tune(); if (k === "gridW") window.DhritiChimes?.rebuild(); }; return el("label", {}, el("span", { textContent: name }), i); }),
+      el("button", { type: "button", className: "link", textContent: "As it was", onclick: () => { store("dhriti_cloth", null); knobs(); window.DhritiChimes?.rebuild(); } }));
+  }
+  knobs(); show(); land(); document.fonts.ready.then(show);
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) $("plain").click();
 })();

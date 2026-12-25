@@ -1,7 +1,7 @@
 /* The opening page: the time of day, one true sentence about today, a way in, and a painting that changes by the day. */
 (() => {
   "use strict";
-  const $ = (id) => document.getElementById(id), { post, el, store, art, sentences, other, onChange } = window.Dhriti;
+  const $ = (id) => document.getElementById(id), { post, el, store, note, say, art, sentences, other, onChange } = window.Dhriti;
   const now = new Date(), h = now.getHours();
   $("hello").textContent = now.toLocaleDateString(undefined, { weekday: "long" }) + (h < 5 ? " night" : h < 12 ? " morning" : h < 17 ? " afternoon" : h < 22 ? " evening" : " night");
   const long = (s) => { const m = Math.round(s / 60), a = Math.floor(m / 60), b = m % 60; return [a ? `${a} hour${a === 1 ? "" : "s"}` : "", b ? `${b} minute${b === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and "); };
@@ -22,16 +22,37 @@
   async function hang() {
     have = await art(); const x = have.now, q = sentences().now;
     $("saying").hidden = store("dhriti_quote_off") === true || !q; if (q) { $("saying").querySelector("blockquote").textContent = q.text; $("saying").querySelector("figcaption").textContent = q.by; }
-    if (!x || x.id === seen) return; seen = x.id;
-    const im = $("art"); im.classList.remove("in"); im.onload = () => im.classList.add("in"); im.onerror = () => { im.onerror = null; if (have.kept.length) im.src = have.kept[0].url; }; im.src = x.url; im.alt = [x.title, x.by].filter(Boolean).join(", ");
+    if (x && x.id !== seen) put(x); hall();
+  }
+  function put(x) {
+    seen = x.id; const im = $("art"); im.classList.remove("in"); im.onload = () => im.classList.add("in"); im.onerror = () => { im.onerror = null; if (have.kept.length) im.src = have.kept[0].url; }; im.src = x.url; im.alt = [x.title, x.by].filter(Boolean).join(", ");
     $("label").replaceChildren(el("em", { textContent: x.title }), [x.by && ", " + x.by, x.year && ", " + x.year].filter(Boolean).join(""), x.where ? el("span", { className: "w where", textContent: x.where }) : "");
   }
-  $("next").onclick = () => {
-    const p = have ? have.pool : [], all = sentences().all, q = sentences().now; if (!p.length) return;
-    const x = p[(p.findIndex((e) => e.id === seen) + 1) % p.length], s = all[(all.findIndex((e) => e.text === (q || {}).text) + 1) % all.length], pick = store("dhriti_art") || {};
-    if (pick.keep) store("dhriti_art", { ...pick, keep: x.id });
-    other({ art: x.id, said: s ? s.text : "" });
-  };
+  const choose = (x, said) => { const pick = store("dhriti_art") || {}; if (pick.keep) store("dhriti_art", { ...pick, keep: x.id }); put(x); other({ art: x.id, ...(said === undefined ? {} : { said }) }); };
+  function turn(by, words) {          // the next or the one before, own pictures among them
+    const p = have ? have.pool : []; if (!p.length) return;
+    const i = p.findIndex((e) => e.id === seen), x = p[(i + by + p.length) % p.length], all = sentences().all, q = sentences().now; new Image().src = p[(i + 2 * by + 2 * p.length) % p.length].url;
+    choose(x, words ? (all[(all.findIndex((e) => e.text === (q || {}).text) + 1) % all.length] || {}).text || "" : undefined);
+  }
+  $("next").onclick = () => turn(1, true); window.addEventListener("dhriti-others", () => turn(1, true));
+  document.addEventListener("keydown", (e) => { if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && scrollY < innerHeight / 2) { e.preventDefault(); turn(e.key === "ArrowRight" ? 1 : -1); } });
+  const frame = document.querySelector(".art"); let from = null, rest = 0;      // swiped with a finger or dragged, or two fingers sideways on the touchpad
+  frame.addEventListener("pointerdown", (e) => { from = e.clientX; }); addEventListener("pointerup", (e) => { if (from !== null && Math.abs(e.clientX - from) > 60) turn(e.clientX < from ? 1 : -1); from = null; }); addEventListener("pointercancel", () => { from = null; });
+  frame.addEventListener("wheel", (e) => { if (Math.abs(e.deltaX) < 25 || Math.abs(e.deltaX) < 2 * Math.abs(e.deltaY)) return; e.preventDefault(); if (e.timeStamp - rest > 500) turn(e.deltaX > 0 ? 1 : -1); rest = e.timeStamp; }, { passive: false });
+
+  // ------------------------------------------- all pictures, further down
+  let shown = "";
+  function hall() {
+    const s = JSON.stringify([have.own, have.daily, have.kept].map((l) => l.map((x) => x.id))); if (s !== shown) { shown = s;
+      $("hall").replaceChildren(...[["Your own", have.own], ["New in the last days", have.daily], ["Came with Dhriti", have.kept]].filter(([, l]) => l.length).flatMap(([name, l]) => [el("h3", { textContent: name }), el("div", { className: "hung" }, ...l.map((x) => { const b = el("button", { type: "button", onclick: () => { choose(x); scrollTo({ top: 0 }); } }, el("img", { src: x.small || x.url, alt: "", onload: (e) => { const r = e.target.naturalWidth / e.target.naturalHeight, w = Math.min(innerWidth - 60, 280 * r, 620); b.style.flex = `${r} 1 ${w}px`; b.style.maxWidth = `${1.35 * w}px`; } }), el("span", { textContent: [x.title, x.by].filter(Boolean).join(", ") })); b.dataset.id = x.id; return b; }))])); }
+    for (const b of $("hall").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.id === seen));
+  }
+  async function add(files) {
+    let n = 0; for (const f of files) if (f.type.startsWith("image/")) { try { const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); await post("/api/gallery/upload", { filename: f.name, data }); n++; } catch (e) { note(say(e)); } }
+    if (n) { note(n === 1 ? "The picture is added." : `${n} pictures are added.`); hang(); }
+  }
+  $("up").onchange = (e) => { add([...e.target.files]).then(() => { e.target.value = ""; }); };
+  const hallway = $("pictures"); hallway.addEventListener("dragover", (e) => { e.preventDefault(); hallway.classList.add("drop"); }); hallway.addEventListener("dragleave", () => hallway.classList.remove("drop")); hallway.addEventListener("drop", (e) => { e.preventDefault(); hallway.classList.remove("drop"); add([...e.dataTransfer.files]); });
   window.addEventListener("dhriti-look", hang); onChange(["fresh"], hang); hang();
   // going in through any of the links; coming back with the browser's button finds the wall as it was
   const calm = matchMedia("(prefers-reduced-motion:reduce)"), leave = (href) => { if (calm.matches) { location.href = href; return; } document.body.classList.add("going"); setTimeout(() => { location.href = href; }, 420); };

@@ -442,33 +442,43 @@
     });
   }
 
+  // --- Where the cards hang ---
+  // One to three side by side, four as two and two, five as three and two, six as three and three; always around the
+  // middle, a shorter last row too. A narrow window takes fewer in a row. The cloth has an odd number of strings, so there is a middle one.
+  function place(cards, room) {
+    const gridW = CONFIG.gridW | 1, gap = 46, n = cards.length, widest = Math.max(300, ...cards.map((c) => c._cardW));
+    let width = Math.min(room, CONFIG.width), cell = width / (gridW - 1);
+    const step = (k, c) => { let s = Math.ceil((widest + gap) / c); if (k % 2 === 0 && s % 2) s++; return s; };      // even, so that two cards stand evenly beside the middle string
+    let row = n <= 3 ? n : n === 4 ? 2 : 3;
+    while (row > 1 && (row - 1) * step(row, room / (gridW - 1)) * (room / (gridW - 1)) + widest > room) row--;
+    const need = Math.min(room, Math.max(width, row * (widest + gap)));
+    width = need; cell = width / (gridW - 1);
+    const rows = []; for (let i = 0; i < n; i += row) rows.push(cards.slice(i, i + row).map((c, k) => [c, i + k]));
+    const tall = rows.map((r) => Math.max(...r.map(([c]) => c._cardH))), all = tall.reduce((x, y) => x + y, 0) + gap * (rows.length - 1);
+    const line = CONFIG.height / (CONFIG.gridH - 1), height = Math.max(CONFIG.height, all + 150), gridH = Math.round(height / line) + 1;
+    const places = []; let y = Math.max(line * 2, (height - all) / 2 - 24);
+    rows.forEach((r, i) => {
+      const s = step(r.length, cell);
+      r.forEach(([, idx], k) => places.push({ col: Math.max(0, Math.min(gridW - 1, Math.round((gridW - 1) / 2 + (k - (r.length - 1) / 2) * s))), startRow: Math.round(y / line), stanzaIdx: idx }));
+      y += tall[i] + gap;
+    });
+    return { gridW, gridH, cellWidth: cell, cellHeight: line, width, height, places };
+  }
+  let layout = null;
+
   // --- Cloth & Stanza Network Builder ---
   function buildCloth() {
     if (!canvas) return;
 
     // Center cloth horizontally on canvas
-    originX = Math.max(20, (canvasW - CONFIG.width) / 2);
+    originX = Math.max(0, (canvasW - layout.width) / 2);
     originY = 25;
 
     particles = [];
     constraints = [];
     activeStanzaAnchors = [];
 
-    const gridW = CONFIG.gridW;
-    const gridH = CONFIG.gridH;
-    const cellWidth = CONFIG.width / (gridW - 1);
-    const cellHeight = CONFIG.height / (gridH - 1);
-
-    // Staggered Stanza Column Mapping:
-    // Stanzas are distributed across 3 distinct columns with ample spacing
-    const stanzaConfigs = [
-      { col: 4,  startRow: 3,  stanzaIdx: 0 },
-      { col: 4,  startRow: 15, stanzaIdx: 1 },
-      { col: 15, startRow: 5,  stanzaIdx: 2 },
-      { col: 15, startRow: 17, stanzaIdx: 3 },
-      { col: 26, startRow: 4,  stanzaIdx: 4 },
-      { col: 26, startRow: 16, stanzaIdx: 5 }
-    ];
+    const { gridW, gridH, cellWidth, cellHeight, places: stanzaConfigs } = layout;
 
     // 1. Create Particles
     for (let i = 0; i < gridW; i++) {
@@ -705,7 +715,7 @@
         x: pt.x,
         y: pt.y,
         particle: nearest,
-        gridW: CONFIG.gridW,
+        gridW: layout.gridW,
         intensity: 0.2 + closeness * 0.7
       });
     }
@@ -736,7 +746,7 @@
             x: pt.x,
             y: pt.y,
             particle: p,
-            gridW: CONFIG.gridW,
+            gridW: layout.gridW,
             intensity: 0.85,
             force: true
           });
@@ -772,19 +782,18 @@
     if (!container) return;
 
     canvasW = container.clientWidth || window.innerWidth || 1200;
-    // Exactly sized to the chains length (CONFIG.height = 680) plus ~80px breathing room below
-    canvasH = Math.ceil(CONFIG.height + 80);
     dpr = window.devicePixelRatio || 1;
+    preRenderAssets();
+    layout = place(stanzaCanvases, Math.max(280, canvasW - 40));
 
+    // Exactly sized to the length of the chains plus breathing room below
+    canvasH = Math.ceil(layout.height + 80);
     canvas.width = Math.ceil(canvasW * dpr);
     canvas.height = Math.ceil(canvasH * dpr);
     canvas.style.width = `${canvasW}px`;
     canvas.style.height = `${canvasH}px`;
-
-    originX = Math.max(10, (canvasW - CONFIG.width) / 2);
+    originX = Math.max(0, (canvasW - layout.width) / 2);
     originY = 25;
-
-    preRenderAssets();
     buildCloth();
   }
 
@@ -800,7 +809,7 @@
     // Re-render stanza text cards once web fonts (Lora / Poiret One) finish loading
     if (typeof document !== "undefined" && document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
-        preRenderAssets();
+        resizeCanvas();
       }).catch(() => {});
     }
 
@@ -808,10 +817,13 @@
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
 
-    isSimulating = true;
-    lastSim = performance.now();
-    if (simRaf) cancelAnimationFrame(simRaf);
-    simRaf = requestAnimationFrame(simLoop);
+    // it moves only while it can be seen
+    new IntersectionObserver(([e]) => {
+      isSimulating = e.isIntersecting;
+      if (simRaf) cancelAnimationFrame(simRaf);
+      lastSim = performance.now();
+      if (isSimulating) simRaf = requestAnimationFrame(simLoop);
+    }).observe(canvas);
   }
 
   function updateConfig(newOpts = {}) {
@@ -822,8 +834,7 @@
   }
 
   function rebuild() {
-    preRenderAssets();
-    buildCloth();
+    resizeCanvas();
   }
 
   function setPoem(poemData) {
@@ -854,6 +865,7 @@
     rebuild,
     setPoem,
     setCountry,
+    place,
     brush
   };
 

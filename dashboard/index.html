@@ -6,6 +6,7 @@
 <title>Dhriti</title>
 <script src="/look.js"></script>
 <link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/poem.css">
 <link rel="stylesheet" href="/wall.css">
 </head>
 <body data-bare>
@@ -16,11 +17,18 @@
     <p id="line" role="status"></p>
     <p class="doors"><a class="chip main" href="/day" id="in">Open today</a> <button type="button" class="link" id="thread" hidden>Pick up where you left off</button></p>
     <figure id="saying"><blockquote></blockquote><figcaption class="w"></figcaption></figure>
-    <p class="quiet"><a class="link" href="/timer">Timer</a> <a class="link" href="/poem">A poem</a> <button type="button" class="link" id="next">Show me others</button></p>
+    <p class="quiet"><a class="link" href="/timer">Timer</a> <a class="link" href="#poem">The chimes</a> <a class="link" href="#pictures">Your pictures</a> <button type="button" class="link" id="next">Show me others</button></p>
   </section>
   <figure class="art"><img id="art" alt=""><figcaption id="label"></figcaption></figure>
 </main>
+<section class="poem" id="poem"><canvas id="chimes-canvas" aria-label="A poem, printed on a cloth of small chimes. Drag it to move it and hear it."></canvas></section>
+<div class="under"><p id="who"></p><button type="button" class="link" id="another">Another poem</button><label class="w">Chimes of <select id="land"></select></label><details class="cloth"><summary>Sound and cloth</summary><div id="cloth"></div></details><button type="button" class="link" id="plain" aria-pressed="false">Read it as text</button></div>
+<article id="text" hidden></article>
+<section id="pictures"><h2>Pictures</h2><p class="hint">Press one and it hangs on the wall until the next part of the day. Drop a file here, or <label class="link up">choose one<input type="file" id="up" accept="image/*" multiple hidden></label>, to add your own.</p><div id="hall"></div></section>
 <script src="/nav.js"></script>
+<script src="/audio_synth.js"></script>
+<script src="/physics_chimes.js"></script>
+<script src="/poem.js"></script>
 <script src="/wall.js"></script>
 </body>
 </html>

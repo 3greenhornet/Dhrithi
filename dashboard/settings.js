@@ -26,6 +26,7 @@
   look(); arts(); window.Dhriti.onChange(["fresh"], arts);
 
   // ---------------------------------------------------------------- help
+  $("keys").onclick = () => window.Dhriti.keys();
   $("restart").onclick = safe(async () => { const r = await post("/api/tester/restart", { force: true }); note(r.restarting ? "Dhriti starts again. That takes about a minute." : "Not now: a work session is running."); });
   $("glass").onsubmit = safe(async (e) => { e.preventDefault(); await post("/break-glass/emergency", { reason: $("glasswhy").value }); $("glasswhy").value = ""; note("Open for 30 minutes."); });
   $("log").ontoggle = safe(async () => { if (!$("log").open) return; const d = await get("/ledger/recent?limit=50"); $("logtable").replaceChildren(...d.events.map((x) => el("tr", {}, el("td", { className: "w", textContent: new Date(x.occurred_at_utc).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }), el("td", { textContent: x.event_type.replace(/_/g, " ") }), el("td", { textContent: x.action_taken || "" })))); });
