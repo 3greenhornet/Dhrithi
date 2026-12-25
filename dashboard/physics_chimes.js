@@ -446,7 +446,7 @@
   // One to three side by side, four as two and two, five as three and two, six as three and three; always around the
   // middle, a shorter last row too. A narrow window takes fewer in a row. The cloth has an odd number of strings, so there is a middle one.
   function place(cards, room) {
-    const gridW = CONFIG.gridW | 1, gap = 46, n = cards.length, widest = Math.max(300, ...cards.map((c) => c._cardW));
+    const gridW = Math.max(9, Math.min(CONFIG.gridW, Math.floor(room / 26))) | 1, gap = 46, n = cards.length, widest = Math.max(300, ...cards.map((c) => c._cardW));
     let width = Math.min(room, CONFIG.width), cell = width / (gridW - 1);
     const step = (k, c) => { let s = Math.ceil((widest + gap) / c); if (k % 2 === 0 && s % 2) s++; return s; };      // even, so that two cards stand evenly beside the middle string
     let row = n <= 3 ? n : n === 4 ? 2 : 3;
