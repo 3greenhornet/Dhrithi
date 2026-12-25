@@ -33,5 +33,9 @@
     other({ art: x.id, said: s ? s.text : "" });
   };
   window.addEventListener("dhriti-look", hang); onChange(["fresh"], hang); hang();
-  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === document.body) location.href = "/day"; });
+  // going in through any of the links; coming back with the browser's button finds the wall as it was
+  const calm = matchMedia("(prefers-reduced-motion:reduce)"), leave = (href) => { if (calm.matches) { location.href = href; return; } document.body.classList.add("going"); setTimeout(() => { location.href = href; }, 420); };
+  document.addEventListener("click", (e) => { const a = e.target.closest("a[href^='/']"); if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); leave(a.getAttribute("href")); });
+  addEventListener("pageshow", () => document.body.classList.remove("going"));
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === document.body) leave("/day"); });
 })();

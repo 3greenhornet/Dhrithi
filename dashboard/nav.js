@@ -32,7 +32,7 @@
   const parts = [], late = new Set(), typing = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && (a.tagName === "SELECT" || a.value) || document.querySelector("dialog[open]:not(.go)"); };
   const renew = (f) => { if (typing()) late.add(f); else Promise.resolve().then(f).catch(() => {}); };       // never under somebody's typing: afterwards
   document.addEventListener("focusout", () => setTimeout(() => { if (typing()) return; for (const f of late) { late.delete(f); renew(f); } }, 200));
-  let marks = null;
+  let marks = null, code = "";
   function compare(m) { const was = marks; marks = m || {}; if (was) for (const [names, f] of parts) if (names.some((n) => was[n] !== marks[n])) renew(f); }
   const onChange = (names, f) => { parts.push([names, f]); };
   if (line) line.onmessage = () => look();
@@ -84,7 +84,8 @@
     try {
       const r = await fetch("/api/now/pulse", { cache: "no-store" }), d = await r.json();
       if (!r.ok) throw new Error();
-      compare(d.marks);
+      if (code && d.run && d.run !== code && !typing()) return location.reload();      // Dhriti was updated: a page left open never stays the old one
+      code = code || d.run; compare(d.marks);
       if (d.trouble.length) mark("bad", d.trouble.length === 1 ? `${d.trouble[0].name}: not working` : `${d.trouble.length} parts are not working`, d.trouble.map((t) => `${t.name}: ${t.why}`).join("\n"));
       else if (d.paused) mark("", "Paused", "Dhriti is paused. Watching goes on.");
       else mark(d.busy.length ? "on busy" : "on", "Working", d.busy.length ? "This moment: " + d.busy.join(", ") : "Everything is working. Open to see what it does.");

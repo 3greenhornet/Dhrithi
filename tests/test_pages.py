@@ -126,5 +126,25 @@ class TestWeb(unittest.TestCase):
         self.assertEqual(book.web(Fake(), {"x", "y"}), [{"a": "x", "b": "y", "n": 1, "maybe": 1}])
 
 
+class TestOldPages(unittest.TestCase):
+    def test_every_script_can_be_read_by_a_browser(self):
+        """A name used twice in nav.js once took the menu and the painting away, and no test saw it."""
+        import shutil
+        import subprocess
+        if not shutil.which("node"):
+            self.skipTest("node is not installed")
+        files = [*(ROOT / "dashboard").glob("*.js"), *(ROOT / "extension").glob("*.js")]
+        self.assertGreater(len(files), 30)
+        bad = [f.name for f in files if subprocess.run(["node", "--check", str(f)], capture_output=True, timeout=60).returncode]
+        self.assertEqual(bad, [])
+
+    def test_a_page_left_open_renews_itself_after_an_update(self):
+        """On 2026-12-25 the operator looked at the old dashboard in an open tab, minutes after the new one was live."""
+        nav, bg = [(ROOT / p).read_text(encoding="utf-8") for p in ("dashboard/nav.js", "extension/background.js")]
+        self.assertRegex(nav, r"d\.run !== code && !typing\(\)\) return location\.reload")
+        self.assertIn(".then(renewOldPages)", bg)
+        self.assertIn('"run": RUNNING', (ROOT / "dhriti/bridge.py").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

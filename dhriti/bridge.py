@@ -751,7 +751,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
         home = self.home or Path.home() / ".dhriti"
         try:
             if path == "/api/now/pulse":
-                return self._send(200, {"ok": True, **works.pulse(home), "marks": self._marks(home)})
+                from .version import RUNNING
+                return self._send(200, {"ok": True, **works.pulse(home), "run": RUNNING[:10], "marks": self._marks(home)})
             svc = IntentService(self._main_db(), None, home=home)
             self._send(200, works.now(home, svc.on_list))
         except Exception as e:

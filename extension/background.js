@@ -1000,7 +1000,7 @@ async function ensureConnected(reason) {
 }
 chrome.runtime.onStartup.addListener(() => ensureConnected("browser start"));
 chrome.alarms.create("dhriti-connect", { periodInMinutes: 1 });
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") ensureConnected("check").then(updateDaemon).then(selfUpdate).then(selfCheck); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") ensureConnected("check").then(updateDaemon).then(selfUpdate).then(renewOldPages).then(selfCheck); });
 
 // ---- Daily self-check (dhriti/self_check.py): do the blocks really block? ----
 // The daemon says when it is due. Site names are never sent, only counts.
@@ -1095,6 +1095,21 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg && msg.type === "CONNECT_NOW") { ensureConnected("button").then(reply); return true; }
   return false;
 });
+
+// Dhriti's own pages from before 2026-12-25 cannot renew themselves (nav.js does it since): an old tab kept showing the old dashboard.
+async function renewOldPages() {
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  try {
+    if (!(await fetch(base + "/nav.js", { cache: "no-store", signal: AbortSignal.timeout(5000) }).then((r) => r.text())).includes("onChange")) return;       // the program is not the new one yet
+    for (const t of await chrome.tabs.query({ url: new URL(base).origin.replace(/:\d+$/, "") + "/*" })) {
+      if (!t.id || t.discarded || !String(t.url).startsWith(base + "/")) continue;
+      await chrome.scripting.executeScript({ target: { tabId: t.id }, world: "MAIN", func: () => {
+        const a = document.activeElement, typing = a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value;
+        if (document.querySelector('script[src*="nav.js"], script[src*="app.js"]') && !(window.Dhriti && window.Dhriti.onChange) && !typing) location.reload();
+      } }).catch(() => {});
+    }
+  } catch (_) { /* daemon away */ }
+}
 
 // Tabs opened before an install/reload keep the OLD content scripts, cut
 // off from this worker ("daemon off"). Inject the current ones into every

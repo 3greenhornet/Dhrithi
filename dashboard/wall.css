@@ -7,5 +7,8 @@ body { min-height:100vh; } .wall { max-width:none; min-height:100vh; padding:0; 
 .quiet { margin-top:auto !important; display:flex; flex-wrap:wrap; gap:6px 26px; }
 .art { margin:0; background:var(--deep); min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; padding:clamp(20px,4vh,48px) clamp(20px,3vw,56px); }
 .art img { max-width:100%; max-height:calc(100vh - 150px); display:block; box-shadow:0 18px 60px rgba(0,0,0,.45); opacity:0; transition:opacity .4s ease; } .art img.in { opacity:1; } .art figcaption { color:var(--mut); font-size:16px; text-align:center; }
+/* going in: the painting opens and softens until it is what lies behind the next page. Nothing else is shown on the way */
+.wall { overflow:hidden; } .art { transition:background-color .4s ease; } .going .art { background-color:transparent; } .words, .art figcaption { transition:opacity .22s ease; } .going .words, .going .art figcaption { opacity:0; }
+.going .art img { transition:transform .5s cubic-bezier(.4,0,.2,1), filter .5s ease, opacity .5s ease; transform:scale(2.4); filter:blur(40px) brightness(.45); opacity:0; }
 .where { display:block; margin-top:5px; }
 @media (max-width:860px) { .wall { grid-template-columns:minmax(0,1fr); } .art { order:-1; min-height:0; } .art img { max-height:52vh; } .words { padding:28px 20px 40px; } .name { margin-bottom:8px !important; } }

@@ -63,5 +63,6 @@ footer { margin-top:70px; padding-top:22px; border-top:1px solid var(--line); co
 @media (max-width:860px) { .dn .row1 { padding:0 18px; gap:4px 20px; flex-wrap:wrap; } .dn .place { padding:12px 0 10px; } .dn .home { width:auto; margin:14px 0; } .dn .right { margin-left:auto; gap:16px; } .dn .places { order:3; width:100%; overflow-x:auto; scrollbar-width:none; } .dn kbd { display:none; } .dn .row2 { padding:0 18px; overflow-x:auto; scrollbar-width:none; } .gonebar { padding:12px 18px; }
   .top { padding:32px 18px 0; } h1 { font-size:40px; } main { padding:22px 18px 80px; } #sum { font-size:21px; } .days { margin-left:0; } .bar { grid-template-columns:minmax(0,1fr) 90px; gap:3px 12px; } .rl { grid-row:2; grid-column:1 / 3; } .card { padding:20px 18px; } }
 .dn .places { display:flex; gap:0 28px; }
-@media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
+.wait main { opacity:0; animation:there .01s 1.2s forwards; } main { transition:opacity .25s ease; } @keyframes there { to { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } .wait main { opacity:1; } }
 @media (max-width:480px) { .dn .places { display:flex; justify-content:space-between; font-size:14px; } .dn .places a { margin:0; } }
