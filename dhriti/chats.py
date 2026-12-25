@@ -523,6 +523,7 @@ class Chats:
 
     # --------------------------------------------------------------- page
     def view(self, conv: str) -> Optional[dict]:
+        from .compares import against
         c = self.run("SELECT * FROM conv WHERE id=?", (conv,))
         if not c:
             return None
@@ -535,7 +536,7 @@ class Chats:
                 hist.append({"at": r["at"], "upto": r["upto"], "reader": r["reader"], "lines": now})
             last = key
         return {**{k: v for k, v in c[0].items() if k != "mid"}, "count": len(us), "lines": [{**{k: l[k] for k in ("line", "name", "aim", "changed", "up", "sure", "hand")}, "messages": [u["n"] for u in us if u["line"] == n]} for n, l in sorted(lines.items(), key=lambda x: min([u["n"] for u in us if u["line"] == x[0]] or [0]))],
-                "units": [{**{k: u[k] for k in ("id", "n", "at", "q", "a", "hidden", "line", "about", "why", "reader", "score", "hand", "said")}, "seen": json.loads(u["seen"])} for u in us], "history": hist[-30:]}
+                "units": [{**{k: u[k] for k in ("id", "n", "at", "q", "a", "hidden", "line", "about", "why", "reader", "score", "hand", "said")}, "seen": json.loads(u["seen"]), "verdict": against(u["q"], u["a"])} for u in us], "history": hist[-30:]}
 
     def list(self, n: int = 60) -> List[dict]:
         out = []

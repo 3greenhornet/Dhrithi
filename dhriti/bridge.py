@@ -809,20 +809,26 @@ class BridgeHandler(BaseHTTPRequestHandler):
                                   "not_sure": bool(n == 0 and r["lead"] < CLOSE), "yours": r["by"] == "you"} for n, r in enumerate(rs)]
             ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
             from .stands import Stands
+            all_stands = Stands(o).of(private)
             keep = {q["id"] for q in pieces["pieces"]}
             stands = {}
-            for pid, st in Stands(o).of(private).items():
+            for pid, st in all_stands.items():
                 if pid not in keep:
                     continue
                 for e in [*st["story"], *st["fed"], *st["out"]]:
                     e["text"] = "" if bad(e["text"]) else e["text"]
                 st["first"]["text"] = "" if bad(st["first"]["text"]) else st["first"]["text"]
                 stands[pid] = st
+            from .compares import Before
+            before = {}
+            for pid, others in Before(o).of(private, all_stands).items():
+                if pid in keep:
+                    before[pid] = [{**e, "name": "" if bad(e["name"]) else e["name"], "decided": "" if bad(e["decided"]) else e["decided"]} for e in others]
             from .helped import Helped
             lv = TesterStore(home).load()["features"]
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
                                     "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "helped": {} if private else Helped(home).tally(), "asking": Helped(home).asking(),
-                                    "lines": lines, "pieces": pieces, "stands": stands, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
+                                    "lines": lines, "pieces": pieces, "stands": stands, "before": before, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:

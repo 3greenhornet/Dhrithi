@@ -70,7 +70,7 @@
       return mk("section", { className: `x ${col[u.line] || ""}${turn ? " turn" : ""}`, id: "u" + u.n },
         mk("header", {}, mk("h3", { textContent: `${u.n}${u.about ? ". " + u.about : ""}` }), l ? mk("span", { className: "to", textContent: l.name }) : null, mk("span", { className: "w", textContent: u.at ? when(u.at) : "before Dhriti watched" })),
         q, u.q.length > 330 ? quietly(open.has(u.id) ? "Show less" : "Show all", () => { open.has(u.id) ? open.delete(u.id) : open.add(u.id); one(); }) : null,
-        u.a ? mk("details", {}, mk("summary", { textContent: "The answer" }), mk("p", { textContent: u.a })) : null,
+        u.a ? mk("details", {}, mk("summary", { textContent: "The answer" }), mk("p", { textContent: u.a }), u.verdict && u.verdict.said ? mk("p", { className: "w", textContent: `Against the question: ${u.verdict.said}.` }) : null) : null,
         mk("p", { className: "because" }, mk("b", { textContent: "Why here: " + (u.why || "not read yet") + ". " }), facts ? facts[0].toUpperCase() + facts.slice(1) + "." : ""),
         mk("div", { className: "fix" }, mk("button", { type: "button", className: "chip", textContent: u.said === "right" ? "You said: right" : "Right", disabled: u.said === "right", onclick: () => act("/api/chats/move", { id: u.id, line: u.line }) }), sel));
     });
