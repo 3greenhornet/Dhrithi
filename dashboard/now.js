@@ -69,6 +69,21 @@
   }
   document.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => { filter = b.dataset.f; document.querySelectorAll("[data-f]").forEach((x) => x.setAttribute("aria-pressed", x === b)); const h = hold; hold = false; draw(); hold = h; }));
   $("hold").addEventListener("click", () => { hold = !hold; $("hold").setAttribute("aria-pressed", hold); $("hold").textContent = hold ? "Held, press to go on" : "Hold still"; if (!hold) draw(); });
+  // the butler's drafts (dhriti/butler.py): kept wordings may be said, struck ones never again
+  async function butler() {
+    let d; try { const r = await fetch("/api/now/butler", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); d = await r.json(); if (!d.ok) return; } catch (_) { return; }
+    $("butsec").hidden = false;
+    const post = async (b) => { try { await fetch("/api/now/butler", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }); } catch (_) {} butler(); };
+    $("butler").replaceChildren(...d.wordings.map((w) => mk("p", { className: w.struck ? "w" : "" }, mk("em", { textContent: w.text }), " ",
+      mk("button", { type: "button", className: "chip", textContent: w.kept ? "Kept" : "Keep", disabled: w.kept || w.struck, onclick: () => post({ wording: w.n, keep: true }) }), " ",
+      mk("button", { type: "button", className: "chip", textContent: w.struck ? "Struck" : "Strike", disabled: w.struck, onclick: () => post({ wording: w.n, keep: false }) }))));
+    const own = d.form === d.own && d.own ? d.own : "";
+    const sel = mk("select", { "aria-label": "How the butler addresses you" }, ...d.forms.map((f) => mk("option", { value: f, textContent: f === "the name they gave" ? "A name of my own" : f, selected: f === d.form || (f === "the name they gave" && !!own) })));
+    const name = mk("input", { placeholder: "The name itself", value: own, maxLength: 40, hidden: !(d.form === "the name they gave") });
+    sel.onchange = () => { name.hidden = sel.value !== "the name they gave"; };
+    $("butform").replaceChildren(mk("label", { className: "w", textContent: "Addresses me as: " }), sel, " ", name, " ", mk("button", { type: "button", className: "chip", textContent: "Set", onclick: () => post({ form: sel.value, own: name.value }) }));
+  }
+  butler();
   (async function go() { if (!document.hidden) await load(); setTimeout(go, 3000); })();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 })();

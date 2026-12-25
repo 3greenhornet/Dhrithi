@@ -731,7 +731,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         except Exception as e:
             self._send(500, {"error": plain(e)})
 
-    def _now_route(self, path):
+    def _now_route(self, path, p=None):
         """What Dhriti is doing (dhriti/works.py): the page /now and the mark on every page."""
         from . import works
         from .intent import IntentService
@@ -740,6 +740,19 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/api/now/pulse":
                 from .version import RUNNING
                 return self._send(200, {"ok": True, **works.pulse(home), "run": RUNNING[:10], "marks": self._marks(home)})
+            if path == "/api/now/butler":
+                from .observer import Observer
+                from .week_note import WeekNote
+                from .butler import Butler
+                p = p or {}
+                b = Butler(home)
+                if p.get("form") is not None:
+                    return self._send(200, {"ok": True, "was": b.choose(str(p.get("form") or "you")[:40], str(p.get("own") or "")[:40])})
+                if p.get("wording") is not None:
+                    b.verdict(int(p.get("wording")), p.get("keep") is not False)
+                    return self._send(200, {"ok": True})
+                now = lambda: time.time()
+                return self._send(200, {"ok": True, **b.drafts(WeekNote(Observer(home, now=now)).of(p.get("private") is True))})
             svc = IntentService(self._main_db(), None, home=home)
             self._send(200, works.now(home, svc.on_list))
         except Exception as e:
@@ -1374,10 +1387,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if self.headers.get("Origin", "").startswith("chrome-extension://"):
             self._heard()
-        if path in ("/api/now", "/api/now/pulse"):
+        if path in ("/api/now", "/api/now/pulse", "/api/now/butler"):
             if self._foreign():
                 return self._send(403, {"error": "only from Dhriti's own pages"})
-            return self._now_route(path)
+            return self._now_route(path, payload)
         if path == "/healthz":
             self._send(200, {"ok": True})
             return
