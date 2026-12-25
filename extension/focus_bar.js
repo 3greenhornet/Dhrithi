@@ -4,8 +4,10 @@
  * - Small: today's goal and the topic you are on. Drag to move, click to open.
  * - Raised: while a search, chat message or video is being worked out, and a few
  *   seconds after. Shows the branch: where it started --> what led here --> this
- *   one (solid line = same subject, broken line = the subject changed) and
- *   whether it fits a goal. The gear turns only while an answer is outstanding.
+ *   one. The line between two says how the second was reached: solid = a click
+ *   or the person's own correction, dotted = a guess, no line = not known; a
+ *   broken middle = the subject itself changed. Also whether it fits a goal.
+ *   The gear turns only while an answer is outstanding.
  * - After several jumps in a row it stays raised and asks (dhriti/trail.py).
  * - Also says, once each: a parked thought whose subject came up, the day in
  *   short in the evening, and what the daily self-check found broken.
@@ -76,7 +78,7 @@
       .tp.now{color:#fff;font-size:13.5px;font-weight:600;background:#2a2c3b;border-radius:999px;padding:4px 12px;flex:none}
       .tp.wait{width:104px;height:28px;padding:0;background:linear-gradient(100deg,#20253d 30%,#3a4166 50%,#20253d 70%) 0 0/220% 100%;animation:load 1.1s linear infinite}
       @keyframes load{from{background-position:120% 0}to{background-position:-100% 0}}
-      .ln{flex:none;width:30px;height:12px;margin:0 6px;color:#8d95b8}.ln.jump{color:#ffb27a}
+      .ln{flex:none;width:30px;height:12px;margin:0 6px;color:#8d95b8}.ln.jump{color:#ffb27a}.ln.guess .way{stroke-dasharray:1.6 3.4}.ln.none{width:14px}
       .guess{color:#fff;margin-top:9px;font-size:13.5px}.guess:empty{display:none}.guess.maybe::before{content:"Maybe: ";color:#a8a5b8}
       .say{color:#d3cedb;margin-top:9px}.guess:not(:empty)+.say{margin-top:3px}.say:empty{display:none}
       .acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}.acts:empty{display:none}
@@ -190,10 +192,20 @@
 
   // ---------------------------------------------------------------- render
   const mark = (m) => { const e = el("span", "m m-" + m); if (MARK[m]) { e.textContent = MARK[m][0]; e.title = MARK[m][1]; } return e; };
-  function line(step) {
-    const s = el("span"); s.title = STEP[step] || "";
-    s.innerHTML = `<svg class="ln ${step === "jump" ? "jump" : ""}" viewBox="0 0 30 12" role="img" aria-label="${STEP[step] || ""}"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
-      d="${step === "jump" ? "M1 6h6M12 2.5l-2 7M17 2.5l-2 7M20 6h8" : /^(same|close|back)$/.test(step) ? "M1 6h27" : "M1 6h1M8 6h1M15 6h1M22 6h6"}M24.5 2.5 28 6l-3.5 3.5"/></svg>`;
+  // How one thing was reached from the one before. item: {step, sure} or a plain step name.
+  // sure of the link: fact (a click) or you (the person's own correction) draw a solid line, clear and maybe (guesses)
+  // a dotted one, and what is not known draws no arrow at all. The broken middle says the subject itself changed.
+  const SURE = { fact: "", you: "", clear: "guess", maybe: "guess" };
+  const SAID = { fact: "opened from there", you: "you said where it came from", clear: "a good guess", maybe: "a guess" };
+  function line(item) {
+    const step = typeof item === "string" ? item : item.step, sure = (typeof item === "object" && item.sure) || "";
+    const way = step === "jump" ? "M1 6h6M12 2.5l-2 7M17 2.5l-2 7M20 6h8" : /^(same|close|back)$/.test(step) ? "M1 6h27" : "M1 6h1M8 6h1M15 6h1M22 6h6";
+    const t = [STEP[step] || "", SAID[sure] || (step === "unclear" ? "" : "how it followed is not known")].filter(Boolean).join(", ");
+    const s = el("span"); s.title = t;
+    if (!sure && step !== "unclear") return (s.className = "ln none", s);          // no link known: no arrow, no claim
+    s.innerHTML = `<svg class="ln${step === "jump" ? " jump" : ""}${SURE[sure] ? " " + SURE[sure] : ""}" viewBox="0 0 30 12" role="img" aria-label="${t}">
+      <path class="way" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="${way}"/>
+      <path class="head" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M24.5 2.5 28 6l-3.5 3.5"/></svg>`;
     return s.firstChild;
   }
   const latest = () => { const r = (trail && trail.recent) || []; return r[r.length - 1]; };
@@ -377,7 +389,7 @@
         : `${n[0].toUpperCase() + n.slice(1)} ${k.turns > 1 ? "were" : "was"} about ${k.about || "something else"}. This is another subject.`)
       : h && h.link === "same chat" ? "Same chat, same subject." : from ? (h.sure === "maybe" ? "Maybe came from " : h.sure === "fact" ? "Opened from " : "Came from ") + from.name + how + "."
         + (h.steps > 1 ? ` ${h.steps} changes of subject since ${h.path[0].name}.` : "")
-      : t.mark === "on" ? "" : { back: `Back to ${t.name}.`, same: "Same topic as before.", close: `Close to ${prev ? prev.name : "the last one"}.`, jump: prev ? `Not connected to ${prev.name}.` : "" }[t.step] || "";
+      : t.mark === "on" ? "" : { back: `Back to ${t.name}.`, same: "Same topic as before.", close: `Close to ${prev ? prev.name : "the last one"}.`, jump: "New, or I do not see the link." }[t.step] || "";
     const b = t.mark === "on" ? `Fits "${t.goal || goalList()[0] || "your goal"}".` : t.mark === "off" ? `Not about "${goalList()[0] || "your goals"}"${goalList().length > 1 ? " or your other goals" : ""}.`
       : t.mark === "unsure" ? "Not clear if it fits your goals." : "";
     const c = (t.points || []).length ? `The answer covers: ${t.points.join(", ")}.` : "";
@@ -394,7 +406,7 @@
       const p = h.path.map((x) => ({ ...x, step: x.move === "away" ? "jump" : "close" }));
       return p.length > 4 ? [p[0], { name: "…", step: "unclear" }, ...p.slice(-2)] : p;
     }
-    return r.slice(-2).map((e) => ({ name: e.name || e.topic, mark: e.mark, step: e.step }));
+    return r.slice(-2).map((e) => ({ name: e.name || e.topic, mark: e.mark, step: e.step, sure: e.sure }));
   }
   /** Ask for the link once the rest is known. The daemon answers when Groq has. */
   async function findLinks(st) {
@@ -414,7 +426,7 @@
     $(".place").textContent = st.place + (st.error ? "" : { reading: `: reading your ${kind}` + (st.turns ? st.turns > 1 ? ` and the last ${st.turns} answers` : " and the answer before it" : ""), answer: ": waiting for the full answer", checking: goalList().length ? ": comparing with your goals" : ": comparing", linking: ": looking for what led here" }[st.phase] || "");
     const track = $(".track"); track.replaceChildren();
     items.forEach((e, i) => {
-      if (i) track.append(line(e.step));
+      if (i) track.append(line(e));
       const chip = el("span", "tp" + (!fresh && i === items.length - 1 && !st.hidden && !st.error ? " now" : ""));
       chip.append(el("span", "", e.name)); if (e.mark) chip.append(mark(e.mark)); track.append(chip);
     });

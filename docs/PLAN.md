@@ -18,6 +18,8 @@ a customer and does not code: plain words, no menus of technical choices.
 | Where an idea came from (`ideas.py`) | works; address bar suggestions of the browser cannot be seen |
 | The observer (`steps.py`, `links.py`, `interests.py`, `observer.py`, page `/noticed`) | first version, started empty on 2026-12-24. On 119 unseen labelled steps: 89% right, 93% where it commits (best simple method 84%). Does not feed the trail or the pill yet |
 | What someone was on (`pieces.py`, first on `/thoughts`) | built 2026-12-25. Held-back invented people: 98% belong together, 72% of what belongs together found; private windows (laptop only) 91% and 48%. Real days: one afternoon looked at |
+| The reading of a line (`readings.py`, on `/thoughts`) | built 2026-12-25: two or three rival readings, each new step speaks for, against or for neither, one source one witness, thin evidence pulled towards "not sure". The exam of invented people: the next step out of ten 16 of 39 with them, 8 without. Real days: not yet judged |
+| The ledger of what helped (`helped.py`, one line on `/thoughts`) | built 2026-12-25: sentences kept or not it, questions answered or passed over, marks right or wrong, of the last week |
 | Testing mode (`mark_only`) | on: blocks are marks only. Why, and how to turn blocking back on: `docs/SWITCHES.md` |
 | AI chats (`talks.py`, `chats.py`) | rebuilt 2026-12-25: whole chats with their answers from the raw log, private ones too; one chat holds together in the observer. Checked on 10 older chats: chats about the same matter 2 of 3 groups, none invented. Weak: the laptop alone found none of 4 changes of subject; so one inside a private chat is mostly missed, since only the laptop may read it |
 | Seeing it work (`works.py`, `/now`, popup, the mark on every page) and finding (`find.py`, `/find`) | since 2026-12-25; every background job reports, failures too. Tried with invented days by two critics and by hand, not yet on many real days |
@@ -122,15 +124,18 @@ flowchart LR
     several GB on disk (`ask`). Lines of earlier days as candidates without a shared name.
 Done when: 20 of 30 unseen pairs, at most 2 invented; the ordinary exam not worse than 89% (is 90%); the sentence helps to foretell the next step (`IDEAS.md` 7.2).
 
-**2b. The living hypothesis (the operator's own idea of 2026-12-23, only half built; comes before the pill is redesigned).** Checked 2026-12-25:
-  - *There:* a sentence for each line, with the steps it rests on, up to two other readings and its earlier versions. *Missing:* nothing uses it. `links.py`, `interests.py`
-    and `pieces.py` never look at the sentence when the next step arrives, though that comparison was the idea.
-  - *To build:* two or three rival readings of a line; each new step speaks for, against or for neither; the strongest is shown, "not sure" when they are close; a step that fits none waits
-    or starts something new. A reading never overrides a click or a correction, and never holds a motive.
-  - *From Hari and ICE (ideas only, their code is not used):* thin evidence is pulled towards "not sure"; a time of rest after something was said or asked; a quiet round that goes over
-    the day's open readings; leads that stay open over days. None of these four is built for readings yet.
-    The rules, an example and the order of small steps: `FROM_ICE_AND_HARI.md`, section 2.
-  - *Test:* with the reading, is the real next step picked out of ten more often than without it (`IDEAS.md` 7.2)? If not, the reading is decoration and stays out of the pill.
+**2b. The living hypothesis (the operator's own idea of 2026-12-23). Built on 2026-12-25; the exam of real days still stands before it.**
+  - *Built:* `dhriti/readings.py` — the sentence and its others become two or three rival readings of a line, born with no witnesses
+    (a sentence from Groq is no evidence for itself). Each new step of the line speaks for a reading, against it or for neither, compared on
+    this laptop only; one source is one witness (the same words again, a run picked from one list); sureness is `(for - against) / (for + against + 2)`;
+    close readings are "not sure"; a fallen reading keeps its place with its counts; the person's own words stand above and never fall.
+    Shown on `/thoughts`: the strongest with its sureness and the runner-up. `dhriti/helped.py` — the ledger of what was said or guessed
+    and what became of it. `trail.py` — once a question about a stretch of wandering was asked it stands, none until something new happened,
+    and a link the person took away is never proposed again, not even after a restart (`no` table).
+  - *The exam* (`scripts/check_readings.py`, invented people, no request): the real next step among nine from other people — 8 of 39 without
+    the readings, 16 of 39 with them (6 of the 39 were turns where no reading pointed; the leading reading fit the real step on 28 of the
+    other 33). It won, so the reading is shown. **Before the pill may read from it, the same exam has to be run on held-back real days;
+    if it loses there, the showing goes and this is marked "tried, no use".**
 
 **3. One mind, one tree.** Trail, pill and paths read from the observer; the old link logic is removed after a week side by side.
   The tree: five or six branches, each opens into its own, with time spent, "also from", what Dhriti thought before, and merge, split, correct.

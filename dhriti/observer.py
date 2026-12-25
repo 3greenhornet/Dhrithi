@@ -23,6 +23,7 @@ from typing import List, Optional
 from . import knowledge
 from .interests import RHYTHM, Interests
 from .links import Links, words
+from .readings import Readings
 from .record import KEEP_DAYS, Record
 from .semantic import SidecarClient, SidecarUnavailable, from_blob, normalize, to_blob
 from .steps import steps
@@ -75,7 +76,7 @@ class Observer:
         k = str(self.path)
         with _lock:
             if k not in _mind:
-                _mind[k] = m = {"links": Links(know=knowledge.load(self.home)), "interests": Interests()}
+                _mind[k] = m = {"links": Links(know=knowledge.load(self.home)), "interests": Interests(), "readings": Readings(self)}
                 self._kept_into(m["interests"])
                 for r in self.run(f"SELECT {COLS} FROM step ORDER BY at"):
                     self._put(m, r)
@@ -110,6 +111,7 @@ class Observer:
             self.run("DELETE FROM step WHERE at<?", (old,))
             self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
+            self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
             self._pieces()
             _mind.pop(str(self.path), None)
 
@@ -187,6 +189,7 @@ class Observer:
                      (s["id"], s["at"], s.get("last") or s["at"], int(bool(s["private"])), s["kind"], s["surface"], s["text"], s.get("says", ""), "" if s["private"] else s.get("url", ""), s.get("led", ""), json.dumps(s.get("saw") or []),
                       int(bool(s.get("self"))), to_blob(s["vec"]) if s.get("vec") else None, got["parent"], got["share"], got["sure"], got["line"], got["bridge"], json.dumps(got["words"], ensure_ascii=False), got["move"], iid, s.get("hand"), json.dumps(got.get("other") or []), s.get("chat", "")))
             if s["kind"] != "music":
+                m["readings"].see(full, got, m["links"])      # the living hypothesis: what the new step says about the line's readings
                 for w, before, why in m["links"].explains(full, got["line"]):
                     self._joins(m, w, before, why, s["id"])
 
@@ -228,6 +231,7 @@ class Observer:
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
             if sid:                                 # a sentence made with a step that is gone goes too
                 self.run("DELETE FROM thought WHERE steps LIKE ?", (f'%"{sid}"%',))
+            self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
             if all_:
                 self.run("DELETE FROM kept")
             self._pieces()

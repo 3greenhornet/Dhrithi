@@ -15,12 +15,14 @@ Five words, used strictly: **planned** (only written down) · **partly** (some o
 | Observer (`/noticed`) | tested | Which search, video, page or question came out of which. Starts empty. 90% of 119 unseen, labelled steps right; the best simple rule gets 85%. Links that only knowledge of the world gives (a film, then the car in it): 11 of 30 unseen, made-up pairs, from an offline encyclopedia (optional, `scripts/build_knowledge.py`). For each line a guess at what it is about, with its reasons (online model, optional; new, not yet judged on real days) |
 | Trail (`/trail`) and the pill | works | The older tree of topics; will read from the observer |
 | AI chats as lines of thought (`/chats`) | tested | Which question belongs to which line, with every earlier reading |
+| The reading of a line, rival readings (`/thoughts`) | works | Two or three readings per line; each new step speaks for, against or for neither; the strongest with "not sure" and the runner-up. On invented people the next step out of ten: 16 of 39 with them, 8 without |
 | Your day (`/day`) | tested | Time as audience, asking, handing work to an AI, or in an editor, exercise or document. It cannot see whether something came out of it |
 | Convictions and promises (`/word`) | tested | Convictions block nothing. A promise closes only the sites the person named, for the time they named |
 | Full record (`/record`) | tested | For teaching only, **off unless switched on**. Everything goes at once with "Finish the teaching"; `tests/test_deletion.py` searches every file for what was in it |
 | Blocking: own list, image search, explicit pages | works | Right now in testing mode on the author's laptop: marks instead of blocks ([why, and how to turn it back on](docs/SWITCHES.md)) |
 | What it is doing (`/now`, also in the popup) | tested | Each part that works in the background: when it last ran, what came of it, and why when it failed. What you did a moment ago and how it was read |
 | Search over everything kept (`/find`) | tested | Plain words over searches, chats, lines, trail, parked thoughts, goals and videos. Private and listed things are only counted. No search by meaning |
+| What became of the guesses (helped.py) | works | One line on `/thoughts`: sentences kept, not it or in the person's own words; questions answered or passed over; marks right or wrong |
 | Saved videos (`/vidura`) | works | Rows per goal; brings saved things back |
 | Contracts, sessions, day window, hash chain | tested | The first version of Dhriti (v0.3 to v0.7), still in the core |
 | Suggestions | planned | On purpose the last thing to be built |

@@ -77,8 +77,17 @@
     box.replaceChildren(el("p", { className: "w", textContent: `${time(s.at)}, ${s.hidden ? "not shown" : [own(s) ? (s.kind === "ask" ? "you asked" : "you searched") : s.kind === "video" ? "a video" : s.kind === "music" ? "music" : "a page", s.surface].filter(Boolean).join(", ")}` }), el("h2", { textContent: text(s) }), acts,
       el("h3", { textContent: way.length > 1 ? "How you got here" : "It starts here" }), way.length > 1 || s.from ? el("ol", { className: "way" }, ...(way[0].parent && way[0].from ? [el("li", {}, way[0].from, el("small", { textContent: "earlier" }))] : []), ...way.map((x, i) => el("li", { className: way[i + 1] && way[i + 1].sure === "maybe" ? "maybe" : "" }, x.id === s.id ? el("span", { textContent: text(x) }) : el("button", { type: "button", textContent: text(x), onclick: () => pick(x.id) }), el("small", { textContent: [time(x.at), x.parent ? (x.sure === "maybe" ? "perhaps " : "") + (HOW[x.bridge] || "came from it") + (x.words.length && /name|question/.test(x.bridge) ? ": " + x.words.join(", ") : "") + (x.sure === "you" ? ", your word" : "") : "new"].join(", ") })))) : el("p", { className: "hint", textContent: "Nothing before it explains it." }),
       kids.length ? el("h3", { textContent: "And then" }) : "", ...kids.map((x) => el("p", {}, chip(text(x), () => pick(x.id), "link"))),
-      g && g.seems ? el("div", {}, el("h3", { textContent: "This line" }), g.by === "you" ? el("p", { textContent: g.seems }) : el("p", {}, el("em", { textContent: `Seems to be ${g.seems}.` }))) : "", wrong(s));
+      read(l, g), wrong(s));
     box.scrollTop = 0;
+  }
+  // the line's readings: the strongest, how sure, and the runner-up (dhriti/readings.py)
+  function read(l, g) {
+    const rs = (l && l.readings) || [], r = rs[0];
+    if (!r) return g && g.seems ? el("div", {}, el("h3", { textContent: "This line" }), g.by === "you" ? el("p", { textContent: g.seems }) : el("p", {}, el("em", { textContent: `Seems to be ${g.seems}.` }))) : "";
+    return el("div", {}, el("h3", { textContent: "This line" }),
+      el("p", {}, el("em", { textContent: `${r.yours ? "Your words: " : "Seems to be "}${r.text}.` }),
+        el("small", { textContent: r.not_sure ? " not sure" : ` ${r.for}${r.for === 1 ? " step" : " steps"} for it${r.against ? `, ${r.against} against` : ""}` })),
+      r.runner ? el("p", { className: "w", textContent: r.not_sure ? `Not sure: it could also be ${r.runner}.` : `Or: ${r.runner}.` }) : "");
   }
   function wrong(s) {
     const before = all.filter((b) => b.at < s.at).slice(-40).reverse(); if (!before.length) return "";
@@ -92,12 +101,25 @@
     const stop = () => { clearInterval(growing); growing = 0; box.classList.remove("grow"); $("grow").textContent = "Watch the day grow"; }, ms = Math.max(90, Math.min(600, 22000 / all.length)); $("grow").textContent = "Show all of it";
     growing = setInterval(() => { n++; if (n >= all.length) return stop(); for (const e of late) if (+e.dataset.n === n) e.classList.remove("late"); pick(all[n].id); const c = svg.querySelector(".pt.at circle"); if (c) { box.scrollLeft = Math.max(0, +c.getAttribute("cx") - box.clientWidth * 0.7); box.scrollTop = Math.max(0, +c.getAttribute("cy") - box.clientHeight * 0.7); } }, ms); $("grow").onclick = () => { stop(); $("grow").onclick = grow; };
   }
+  // the ledger of what was guessed and what became of it (dhriti/helped.py); counts only
+  const LEDGER = {
+    kept: (n) => `${n} held up`, not_it: (n) => `${n} ${n === 1 ? "was" : "were"} not it`, yours: (n) => `${n} in your own words`,
+    open: (n) => `${n} still open`, nothing: (n) => `${n} came to nothing`, answered: (n) => `${n} answered`, passed: (n) => `${n} passed over`,
+    right: (n) => `${n} right`, wrong: (n) => `${n} wrong`,
+  };
+  function helped(h) {
+    const bits = (o) => Object.entries(o || {}).filter(([, n]) => n > 0).map(([k, n]) => LEDGER[k] && LEDGER[k](n)).filter(Boolean).join(", ");
+    if (!h || !h.sentence) return "";
+    const parts = [["sentences", bits(h.sentence)], ["questions", bits(h.ask)], ["marks", bits(h.mark)]].filter(([, t]) => t);
+    return parts.length ? `Of Dhriti's guesses this week — ${parts.map(([name, t]) => `${name}: ${t}`).join("; ")}.` : "";
+  }
   function draw(fresh) {
     const k = d.days.indexOf(d.day), go = (x) => { day = x; at = ""; clearInterval(growing); growing = 0; $("tree").classList.remove("grow"); history.replaceState(null, "", "#" + x); load(); };
     $("day").textContent = new Date(d.day + "T12:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long" }); $("prev").disabled = k <= 0; $("next").disabled = k < 0 || k >= d.days.length - 1; $("prev").onclick = () => go(d.days[k - 1]); $("next").onclick = () => go(d.days[k + 1]);
     lineOf = new Map(); by = new Map(); all = d.lines.flatMap((l) => l.steps.map((s) => { lineOf.set(s.id, l); return s; })).filter((s) => s.kind !== "music").sort((a, b) => a.at - b.at); for (const s of all) by.set(s.id, s);
     const some = all.length > 0, off = all.filter((s) => s.move === "jump").length, typed = all.filter(own).length;
     $("sum").textContent = !d.on ? "The observer is switched off, so no tree grows." : !some ? "Nothing was noticed on this day." : `${many(all.length, "step")}, ${typed} of them typed by you.` + (off ? ` ${off === 1 ? "Once" : off === 2 ? "Twice" : off + " times"} you went off to something else.` : "") ;
+    $("helped").hidden = !(d.day === d.days[d.days.length - 1] || k < 0); $("helped").textContent = $("helped").hidden ? "" : helped(d.helped);
     $("chips").replaceChildren(some ? el("button", { type: "button", className: "chip", id: "grow", textContent: "Watch the day grow", onclick: grow }) : "", chip(priv ? "Show ordinary windows" : "Show private windows", () => { priv = !priv; at = ""; load(); }, "link"));
     $("stage").hidden = $("legend").hidden = $("treeh").hidden = !some; pieces(); if (!some) return; const sl = $("tree").scrollLeft, st = $("tree").scrollTop; tree(); if (!by.has(at)) at = all[all.length - 1].id; pick(at); if (fresh) $("tree").scrollLeft = 1e6; else { $("tree").scrollLeft = sl; $("tree").scrollTop = st; }
   }

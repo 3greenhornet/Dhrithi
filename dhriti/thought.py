@@ -15,6 +15,7 @@ import json
 import time
 from typing import Callable, List
 
+from .readings import Readings
 from .trail_links import LEFT, MODEL, scrub, tidy
 
 OWN = ("search", "ask")             # what the person typed; the rest is only "opened a page"
@@ -61,7 +62,9 @@ class Thoughts:
         if not self.o.run("SELECT 1 FROM step WHERE id=?", (line,)):
             raise ValueError("that line is gone")
         typed = self.o.run("SELECT typed FROM thought WHERE line=? ORDER BY at DESC, rowid DESC LIMIT 1", (line,))
-        self._put(line, tidy(words, 40, 240), "you", [], [], "you" if words.strip() else "no", typed[0]["typed"] if typed else 0)
+        mine = tidy(words, 40, 240)
+        self._put(line, mine, "you", [], [], "you" if words.strip() else "no", typed[0]["typed"] if typed else 0)
+        Readings(self.o).add(line, mine, "you") if mine else Readings(self.o).not_it(line)      # the person's reading of the line, or: not it
 
     def _put(self, line, seems, sure, steps, others, by, typed) -> None:
         self.o.run("INSERT INTO thought VALUES (?,?,?,?,?,?,?,?)", (line, self.o.now(), seems, sure, json.dumps(steps), json.dumps(others, ensure_ascii=False), by, typed))
@@ -113,4 +116,6 @@ class Thoughts:
         ok = bool(seems) and len(on) >= 2 and not hidden(seems)
         sure = i.get("sure") if i.get("sure") in ("high", "medium", "low") else "low"
         self._put(x["id"], seems if ok else "", sure, on if ok else [], others if ok else [], "groq", x["typed"])      # an empty one: thought about, nothing to say
+        if ok:
+            Readings(self.o).taken(x["id"], [(seems, "groq"), *[(t, "groq") for t in others]], hidden)      # the rival readings begin here
         return ok

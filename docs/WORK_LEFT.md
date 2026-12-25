@@ -1,6 +1,6 @@
 # Everything that is left
 
-State: 2026-12-25. One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
+State: 2026-12-25, after the evening of the living hypothesis. One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
 `[ ]` open · `[~]` partly there · `[?]` the operator decides first.
 
 ## 1. Which file to read (also for an AI that only sees GitHub)
@@ -24,8 +24,8 @@ The operator's raw conversations and records are not in this repository and will
 
 Looked at on 2026-12-25: its code read, and five states drawn with invented data. It is readable and calm, but plain, and it is **not yet convincing about what belongs together**. The causes, most important first:
 
-1. [ ] **It says "Not connected to ..." when it only does not know.** `focus_bar.js`, `sentence()`: a jump without a link becomes a statement. A film and then the car from that film gets exactly this sentence. It should say "New, or I do not see the link."
-2. [ ] **A guess and a click look the same.** Both get the same solid arrow; only one word below differs ("Maybe came from", "Opened from"). Proposal: solid for a click or a correction, dotted for a guess, no arrow when unknown.
+1. [x] **It says "Not connected to ..." when it only does not know.** `focus_bar.js`, `sentence()`: a jump now says "New, or I do not see the link." (2026-12-25)
+2. [x] **A guess and a click look the same.** Both got the same solid arrow; only one word below differed ("Maybe came from", "Opened from"). Now: solid for a click or a correction, dotted for a guess, no arrow when unknown (`focus_bar.js`, `line()`; `trail.py` carries the `sure` of every step in the path). (2026-12-25)
 3. [ ] **It uses the older of two minds.** The pill reads the trail: 90 fixed subjects and one closeness number. Two searches can be joined only because they fall under the same subject. The observer (90% on its exam) is not connected to the pill.
 4. [ ] **It gives no reason.** "Maybe came from X" without why. The observer knows why (a click, a shared name, near in meaning, the encyclopedia) and can say it in a few words.
 5. [ ] **Correcting is hidden.** "... did not come from there" stands only in the opened pill, and one cannot choose the right origin there.
@@ -44,11 +44,11 @@ Points 1 and 2 are small and need no new understanding. Points 3 and 4 belong to
   - [ ] now and then a sentence is checked against the real steps, so that it does not become a summary of summaries
   - [ ] the count of requests used survives a restart and is one count for all parts
   - [ ] a diary of requests: why, how large, and whether the answer changed anything
-- [ ] One ledger of what helped, was wrong or was ignored
-- [ ] Rival readings of a line, compared with each new step (`FROM_ICE_AND_HARI.md`, section 2)
-- [ ] The exam "next step out of ten": first without readings, then with
+- [x] One ledger of what helped, was wrong or was ignored (`dhriti/helped.py`, one line on `/thoughts`; 2026-12-25)
+- [x] Rival readings of a line, compared with each new step (`dhriti/readings.py`; each step speaks for, against or for neither, one source one witness, thin evidence pulled towards "not sure", a fallen reading keeps its place; 2026-12-25)
+- [~] The exam "next step out of ten": first without readings, then with (`scripts/check_readings.py`; on invented people without 8 of 39, with 16 of 39. Still to be run on held-back real days before the pill reads from it)
 - [~] Links that need knowledge of the world: 11 of 30, goal 20 of 30
-- [~] The sentence for a line: works on invented lines, not judged on real days
+- [~] The sentence for a line: works on invented lines, not judged on real days. Since 2026-12-25 it is used: the rival readings of a line are born from it (`readings.py`, shown on `/thoughts` with its sureness and the runner-up)
 - [~] What someone was on (`pieces.py`): 72% of what belongs together is found; in private windows, laptop only, 48%
 - [ ] Changes of subject inside a private chat: mostly missed
 - [ ] Mixed languages, and one name for one thing across languages

@@ -5,6 +5,46 @@ test suite, and each release line states the decision-register rows
 (`docs/DECISIONS_PROPOSED.md`) it implements. Formats follow the
 project's own rules — facts and dates, no spin.
 
+## Unreleased — 2026-12-25 — the living hypothesis, stage 2b
+
+> The operator's idea of 2026-12-23, built after the plan's own order:
+> the ledger first, then the exam without readings, then the readings,
+> then the exam again. The numbers are from invented people; the exam
+> of held-back real days still stands before the pill may read from
+> any of it (`docs/FROM_ICE_AND_HARI.md`, section 5).
+
+- **Rival readings of a line** (`dhriti/readings.py`): the sentence of
+  a line and its others become two or three rival readings. Every new
+  step of the line speaks for a reading, against it (rare) or for
+  neither, compared on the laptop only. One source is one witness; thin
+  evidence is pulled towards "not sure" (`(for - against) / (for +
+  against + 2)`); a fallen reading keeps its place; the person's own
+  words never fall. A reading never overrides a click or a correction,
+  and a sentence from Groq is no evidence for itself.
+- **The exam of the readings** (`scripts/check_readings.py`, invented
+  people, nothing asked online): the real next step picked out of ten —
+  8 of 39 without the readings, 16 of 39 with them. It won, so
+  `/thoughts` shows the strongest reading with its sureness, "not
+  sure" and the runner-up.
+- **The ledger of what helped** (`dhriti/helped.py`): one line on
+  `/thoughts` — sentences kept, not it or in the person's own words,
+  questions answered or passed over, marks right or wrong, of the last
+  week. Reads only; counts only.
+- **The pill stops claiming what it does not know** (`focus_bar.js`):
+  a jump now says "New, or I do not see the link." instead of "Not
+  connected to …" (WORK_LEFT 2.1), and the arrows carry the evidence:
+  solid for a click or the person's correction, dotted for a guess, no
+  arrow when unknown (WORK_LEFT 2.2; `trail.py` sends the `sure` of
+  every step in the path).
+- **One question, once** (`trail.py`, table `ask`): after the pill
+  asked about a stretch of wandering, none about that stretch until
+  something new happened; a question never answered is read as passed
+  over after two days.
+- **A rejected link stays rejected** (`trail.py`, table `no`): a link
+  the person took away is never proposed again, not even after a
+  restart, not in other words.
+- Tests: 877 → 899, all green; `scripts/lint_surfaces.py` clean.
+
 ## v0.7.0 — 2026-11-15 — the mirror, the ladder, and the rituals
 
 > The addendum specification's Parts 3 and 4, built in full. Nothing

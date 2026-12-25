@@ -11,7 +11,7 @@ and "later" says what has to be true first. The outside review is advice, not a 
 
 | Idea | Today | Verdict |
 |---|---|---|
-| Write a sentence or two about what the person seems to be exploring, compare every next step with it, and rewrite it when it no longer fits | the trail has one sentence per line from an online model; the observer has none | `do` 2, the heart of the next work |
+| Write a sentence or two about what the person seems to be exploring, compare every next step with it, and rewrite it when it no longer fits | built 2026-12-25: the sentence (`thought.py`) births rival readings (`readings.py`), every new step is weighed against them, and the sentence's own words are re-read when it no longer fits | measured on invented people: the next step out of ten 16 of 39 with them, 8 without (`scripts/check_readings.py`); real days open |
 | Something truly random is simply new; later it may turn out to belong | new: yes. Later: no | `do` 2, "waiting" |
 | Know that a car belongs to a film although no word is shared | almost blind: 1 of 30 (section 3) | `do` 2 |
 | What an AI answer brought up is not what the person brought up | `ideas.py` knows own word / seen / new | `part`, `do` 2: brought up, taken up, followed |
@@ -167,6 +167,7 @@ wins the exam on this kind of laptop. That keeps the idea alive when the tool ch
 
 1. **Free answers from clicks.** A recorded click says for certain where a step came from. Hide it, let the observer guess, compare. Every ordinary day becomes an exam, for anybody, without labels and without anything leaving the laptop. Clicks differ from typed steps, so it does not replace the exam.
 2. **A sentence is good if it helps to foretell.** Take the real next step and nine from other days; with the sentence, is the real one picked more often than without? If not, the sentence is decoration. This also stops neat stories.
+   *Measured 2026-12-25 on invented people (`scripts/check_readings.py`): 16 of 39 with the readings, 8 of 39 without. The exam has to be run on held-back real days before the pill reads from it.*
 3. **Deletion with a marked word.** Send an invented word through every door (search, chat, page, private window), press "Finish", then look for it in every byte of the folder and the copies.
 4. **Thinking at rest.** Once a day, idle and on mains power: join split interests, look at waiting steps again, rewrite sentences.
 5. **Saying when it is no use.** If the reasoner is wrong more often than it helps for a week, it switches itself off and the health line says so.

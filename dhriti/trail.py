@@ -51,6 +51,7 @@ CLOSE_FROM = 0.62       # "pandas have tails" / "pandas groupby" is 0.60 and is 
 GAP = 30 * 60           # a longer break starts a new trail
 EVENING = 20            # the hour from which the pill shows the day once; changed on the trail page
 JUMPS = 3               # jumps in a row, none of them on a goal, before the pill asks
+STALE = 2 * 86400       # so long an unanswered question is dropped; what it asked about stays "not sure"
 REACH = 3 * 3600        # how far back something may still have led to a new search
 _lock, _naming, _linking = threading.RLock(), threading.Lock(), threading.Lock()
 _queue: List[str] = []            # entry ids waiting for Groq; memory only, like their texts in _live
@@ -85,6 +86,8 @@ class Trail:
                 c.row_factory = sqlite3.Row
                 c.execute("CREATE TABLE IF NOT EXISTS trail (id TEXT PRIMARY KEY, at REAL, surface TEXT, place TEXT,"
                           " topic TEXT, step TEXT, mark TEXT, goal TEXT, points TEXT, h TEXT)")
+                c.execute("CREATE TABLE IF NOT EXISTS ask (root TEXT, at REAL, answered REAL)")
+                c.execute("CREATE TABLE IF NOT EXISTS no (entry TEXT, parent TEXT, at REAL, PRIMARY KEY (entry, parent))")
                 if str(self.path) not in _ready:
                     have = {r[1] for r in c.execute("PRAGMA table_info(trail)")}
                     for k, kind in ADDED.items():
@@ -408,7 +411,8 @@ class Trail:
             pass            # the whole conversation was read here; Groq saw only the questions
         elif e["sure"] != "you":
             p = older(i.get("parent")) if i.get("sure") in ("high", "medium") else ""
-            if p in ((_live.get(eid) or {}).get("not") or ()):
+            no = {r["parent"] for r in self._run("SELECT parent FROM no WHERE entry=?", (eid,))} if self.path.exists() else set()
+            if p and (p in ((_live.get(eid) or {}).get("not") or ()) or p in no):
                 p = ""
             if p or not e["parent"] or e["parent"] in {r["id"] for r in by.values()}:       # a video it was not shown: the local link stays
                 e.update(parent=p, sure=("clear" if i["sure"] == "high" else "maybe") if p else "", move=("away" if away else "deeper") if p else "",
@@ -439,8 +443,11 @@ class Trail:
             e, p = self._get(eid, private), self._get(parent, private) if parent else None
             if not e or (parent and (not p or any(x["id"] == eid for x in self.path_to(p, private)))):
                 raise ValueError("that would put a branch under itself")
-            if e["parent"] and e["parent"] != parent and eid in _live:
-                _live[eid].setdefault("not", []).append(e["parent"])
+            if e["parent"] and e["parent"] != parent:
+                if eid in _live:
+                    _live[eid].setdefault("not", []).append(e["parent"])
+                if not private:
+                    self._run("INSERT OR IGNORE INTO no VALUES (?,?,?)", (eid, e["parent"], self.now()))   # never proposed again, also after a restart
             e.update(parent=parent, also="", link="linked by you" if parent else "", sure="you", move=("deeper" if p and self._near(e, p) else "away") if p else "")
             if not private:
                 self._restep(e)
@@ -484,7 +491,7 @@ class Trail:
         e, path = last[0], self.path_to(last[0], private)
         rows, root = self.branch(e["id"], private), path[0]
         shown = [x for x, after in zip(path, path[1:] + [None]) if not after or name(after) != name(x) or after["move"] == "away"]
-        return {"root": root["id"], "path": [{"id": x["id"], "name": name(x), "mark": x["mark"], "move": x["move"]} for x in shown],
+        return {"root": root["id"], "path": [{"id": x["id"], "name": name(x), "mark": x["mark"], "move": x["move"], "sure": x["sure"]} for x in shown],
                 "steps": sum(x["move"] == "away" for x in path[1:]), "link": path[-1]["link"], "sure": path[-1]["sure"],
                 "guess": root["said"] or e["guess"], "count": sum(r["link"] != "again" for r in rows),
                 "secs": round(sum(r["secs"] or 0 for r in rows)), "flag": root["flag"], "title": question(root),
@@ -604,11 +611,28 @@ class Trail:
         return n
 
     def calm(self, private: bool = False) -> None:
+        if not private and self.path.exists():
+            _, first, _, _ = self._stretch(False)          # before _calm moves: the stretch the question was about
+            if first:
+                self._run("UPDATE ask SET answered=? WHERE root=? AND answered IS NULL", (self.now(), first["id"]))
         _calm[private] = self.now()
 
+    def _may_ask(self, first, newest_at: float, now: float) -> bool:
+        """One question about a stretch of wandering, then none about it until something new happened
+        (ICE's refractory time, changed for Dhriti; docs/FROM_ICE_AND_HARI.md, 3). The row of an
+        unanswered question stands: after two days the ledger reads it as passed over."""
+        if not first:
+            return True
+        root = first["id"]
+        rows = self._run("SELECT answered FROM ask WHERE root=? ORDER BY at DESC LIMIT 1", (root,))
+        if not rows or (rows[0]["answered"] is not None and newest_at > rows[0]["answered"]):
+            self._run("INSERT INTO ask VALUES (?,?,NULL)", (root, now))     # a question stands: once asked, once
+            return True
+        return rows[0]["answered"] is None
+
     # ----------------------------------------------------------- reading
-    def run(self, private: bool = False) -> dict:
-        """The unbroken row of jumps that ends at the newest entry."""
+    def _stretch(self, private: bool = False) -> tuple:
+        """The unbroken row of jumps that ends at the newest entry: (last, its first entry, jumps, topics)."""
         last, now = self._last(private), self.now()
         jumps, topics, first = 0, [], None
         if last and last[-1]["step"] == "jump" and last[-1]["mark"] != "on" and now - last[-1]["at"] < GAP:
@@ -621,15 +645,21 @@ class Trail:
                 jumps += e["step"] == "jump" and e["mark"] != "on"
                 if e["mark"] == "on" or e["step"] in ("start", "back"):
                     break
+        return last, first, jumps, topics
+
+    def run(self, private: bool = False) -> dict:
+        """The unbroken row of jumps that ends at the newest entry."""
+        last, first, jumps, topics = self._stretch(private)
         ask, why = JUMPS, {"yes": 0, "no": 0}
         if jumps >= 2:
             why = self.lesson(last[-1]["topic"])
             ask += -1 if why["no"] >= 2 and why["no"] > why["yes"] else 2 if why["yes"] >= 2 and why["yes"] > why["no"] else 0
-        waiting = bool(last) and last[-1]["id"] in _queue and now >= _wait["until"]
+        waiting = bool(last) and last[-1]["id"] in _queue and self.now() >= _wait["until"]
         calm = bool(last) and self.path_to(last[-1], private)[0]["flag"] == "purpose"
         return {"jumps": jumps, "topics": len(topics), "minutes": round((last[-1]["at"] - first["at"]) / 60) if first else 0,
                 "from": {"id": first["id"], "topic": first["topic"], "name": name(first)} if first else None,
-                "ask": jumps >= ask and last[-1]["mark"] != "pending" and not waiting and not calm,
+                "ask": jumps >= ask and last[-1]["mark"] != "pending" and not waiting and not calm
+                        and (private or self._may_ask(first, last[-1]["at"], self.now())),
                 "regretted": why["no"] if ask < JUMPS else 0}
 
     def state(self, private: bool = False) -> dict:

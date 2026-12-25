@@ -2,7 +2,9 @@
 
 Written 2026-12-25. ICE and Hari are the operator's own earlier projects. ICE investigates a software project over weeks: evidence, rival
 explanations, doubts, questions. Hari is the idea of a mind with drives, rest and lasting interests. Dhriti follows a person's day.
-**Nothing in this file is built in Dhriti yet, except where the column "In Dhriti now" says so.** Order of work: `PLAN.md`, stage 2b first.
+**Built in Dhriti since the evening of 2026-12-25: the rival readings (`dhriti/readings.py`), the exam of section 2 (`scripts/check_readings.py`), the outcome ledger
+(`dhriti/helped.py`), the rest after a question and the drop of a stale one (`trail.py`), and the never-again of a rejected pair (`trail.py`); the states are in the tables.**
+Order of work: `PLAN.md`, stage 2b first.
 
 Read in their code and plans for this file: `drives.py`, `consolidation_laws.py`, `hypothesis.py`, `falsification.py`, `predictions.py`, and the plans in the
 [ICE repository](https://github.com/3greenhornet/ICE-Investigation-Continuity-Engine/tree/main/docs/plan) (`ECOSYSTEM_VISION.md`, `COLLABORATIVE_INTELLIGENCE_PLAN.md`).
@@ -42,29 +44,31 @@ Today the sentence exists (`thought.py`) and nothing uses it.
 | Say beforehand, count afterwards | ICE, predictions with a Brier score | Kept inside, as an exam. Never shown as "you will" |
 | A machine's guess is no evidence for itself | ICE, contribution contract | A sentence from Groq is never counted as a step. Clicks and the person's corrections stand above every reading |
 
-**Where:** a new `dhriti/readings.py` between `links.py` and `thought.py`. The laptop compares steps with readings (local model, no request). Groq is asked only to
-*word* new readings, inside the 12 requests a day `thought.py` already has. Private windows: local comparison only, no sentence.
+**Where:** `dhriti/readings.py` between `links.py` and `thought.py` (2026-12-25). The laptop compares steps with readings (local model, no
+request). Groq is asked only to *word* new readings, inside the 12 requests a day `thought.py` already has. Private windows: local comparison only, no sentence.
 
-**Test:** `IDEAS.md` 7.2. Take the real next step and nine from other days. Is the real one picked more often with the readings than without? On invented people first, then on held-back days.
-**If it does not win, it is decoration: it stays out of the pill and this section is marked "tried, no use".**
+**Test:** `IDEAS.md` 7.2, run on invented people (`scripts/check_readings.py`): the real next step picked out of ten, 8 of 39 without the
+readings, 16 of 39 with them (the weight between 0.2 and 1.0 makes little difference; 6 of the 39 were turns where no reading pointed).
+**It won on invented people, so the strongest reading is shown on `/thoughts`, with "not sure" and the runner-up. It has to win on held-back
+real days too before the pill is allowed to read from it; if it does not, this section is marked "tried, no use" and the showing goes.**
 
 ## 3. The other ideas
 
 | Idea | What it does there | In Dhriti now | Version for Dhriti | Stage |
 |---|---|---|---|---|
-| Time of rest after speaking | ICE's background loop waits after acting | yes for notices (`nudge.py`: 90 minutes, 2 hours after "On purpose") | the same for questions about links: after one question, none about that line until something new happened | 2b |
+| Time of rest after speaking | ICE's background loop waits after acting | **built 2026-12-25** (`trail.py`, table `ask`): after one question about a stretch, none about it until something new happened | also for the readings' questions when they come | 2b |
 | Rest as a real state | Hari: when nothing presses, say so and invent no work | partly: silence is the rule | `/now` says "nothing to work out" instead of looking idle or broken | 3 |
 | Quiet round | Hari: consolidation while nothing else happens | no | once a day, idle and on mains power: waiting steps again, interests in two pieces, open readings | 4 |
 | Similar things become a pattern | Hari: three similar memories make a pattern | partly: `interests.py` | three *independent* evenings, not three searches of one evening | 4 |
 | Questions become an interest | Hari: five open curiosities over three sessions | partly: "followed", "deepening" | the number is a guess from another project; judged by whether the person recognises 8 of 10 interests | 4 |
 | Leads that stay open | ICE: investigation threads with an age | parked thoughts only | a line that ended without an answer may be offered once when the subject returns. It is never called unfinished: many things are simply over | 4 |
-| Questions that go stale are dropped | ICE: a question open for 14 days is closed | no | an unanswered question about a link disappears after two days; Dhriti then keeps "not sure" | 2b |
-| Never ask again what was answered | ICE: originality gate | partly: "Not it" is kept | also for pairs: once "these do not belong together", never proposed again in other words | 2b |
-| Curiosity where it is improving | Hari: gain times learning progress | no | which kind of unclear link is worth a Groq request: the kinds where earlier answers were confirmed. Not shown | 4 |
+| Questions that go stale are dropped | ICE: a question open for 14 days is closed | **built 2026-12-25**: a question never answered is read as passed over after two days; what it asked about keeps "not sure" | — | done |
+| Never ask again what was answered | ICE: originality gate | **built 2026-12-25**: "Not it" is kept, and a rejected pair is never proposed again, not even after a restart, not in other words (`trail.py`, table `no`) | — | done |
+| Curiosity where it's improving | Hari: gain times learning progress | no | which kind of unclear link is worth a Groq request: the kinds where earlier answers were confirmed. Not shown | 4 |
 | Care | Hari: weight from the person's own goals, less when they dismiss what is raised | partly: `lesson()` | a kind of notice that is sent away three times retires (`VOICE.md`, rule 8) | 5 |
 | Noticing what nobody asked | ICE: observer with changing viewpoints | no | one observation a day at most, only from numbers and links, for example "this came up on four evenings". No advice | 5 |
 | Found, unsure, needs you | ICE: the briefing | partly: `/now`, `/noticed` | the evening page in these three parts, short | 3 |
-| One ledger of what helped | ICE: outcome ledger | no: each part counts for itself | one table: what was said or guessed, and what the person did with it (right, wrong, ignored) | 2b |
+| One ledger of what helped | ICE: outcome ledger | **built 2026-12-25** (`dhriti/helped.py`): sentences kept, not it or in the person's own words; questions answered or passed over; marks right or wrong — one line on `/thoughts` | — | done |
 | One queue, one budget for models | ICE: ledger of model calls | proposed in `PLAN.md`, not yet agreed | as proposed there | before 2b |
 
 ## 4. What is not taken, and why
@@ -81,9 +85,9 @@ Today the sentence exists (`thought.py`) and nothing uses it.
 
 ## 5. Order, small steps
 
-1. One ledger of what helped, and the shared budget for models (once the operator agrees to the budget).
-2. The exam: next step out of ten, without readings. That is the number to beat.
-3. Readings on the laptop, compared only, shown nowhere.
-4. Exam again. Better: show the strongest one on `/thoughts`, with "not sure" and the runner-up. Not better: stop here and say so.
-5. After a week of real days: the pill (`WORK_LEFT.md`, section 2).
+1. ~~One ledger of what helped~~ (built, `dhriti/helped.py`; the shared budget for models waits for the operator's yes).
+2. ~~The exam: next step out of ten, without readings~~ (8 of 39 on invented people; `scripts/check_readings.py`).
+3. ~~Readings on the laptop, compared only~~ (`dhriti/readings.py`; each new step speaks for, against or for neither).
+4. ~~Exam again~~ (16 of 39 — better, so the strongest reading is shown on `/thoughts`, with "not sure" and the runner-up). On held-back real days it has to win again before the pill reads from it.
+5. After a week of real days: the pill (`WORK_LEFT.md`, section 2; points 1 and 2 done 2026-12-25).
 6. The quiet round, open leads and the rest with stages 4 and 5.

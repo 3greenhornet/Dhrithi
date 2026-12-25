@@ -222,6 +222,7 @@ class TestTree(TrailCase):
         self.assertEqual((self.get(b)["label"], self.get(b)["sure"], self.get(c)["sure"], self.get(c)["also"]), ("Aston-Martin DB5", "clear", "maybe", a))
         h = self.tr.here()
         self.assertEqual(([x["name"] for x in h["path"]], h["steps"], h["count"]), (["James Bond", "Aston-Martin DB5", "Actors' cars"], 2, 3))
+        self.assertEqual([x["sure"] for x in h["path"]], ["", "clear", "maybe"])    # the pill draws one kind of arrow per kind of evidence
         t = self.tr.day()["branches"]
         self.assertEqual((len(t), t[0]["name"], t[0]["guess"], t[0]["steps"]), (1, "James Bond", "Exploring the cars in Bond films", 2))
         self.assertEqual(self.tr.link_waiting(lambda p: self.fail("nothing waits")), {})
@@ -246,6 +247,18 @@ class TestTree(TrailCase):
         self.go("explain a left join in detail please", surface="chat", key="c")
         self.go("explain that again", surface="chat", key="c")
         self.assertEqual([x["name"] for x in self.tr.here()["path"]], ["SQL databases"])
+
+    def test_a_link_the_person_rejected_is_not_proposed_again(self):
+        (a, b, c), _ = self.bond()
+        self.tr.relink(b, "")                                     # the person: not from there
+        T._live.clear()                                           # what even a restart forgets
+        self.assertEqual([(r["entry"], r["parent"]) for r in self.tr._run("SELECT entry, parent FROM no")], [(b, a)])
+        self.tr._run("UPDATE trail SET sure='' WHERE id=?", (b,))  # read afresh, as a later round may
+        num, by = {a: 1, b: 2, c: 3}, {1: {"id": a}, 2: {"id": b}, 3: {"id": c}}
+        self.tr._take(b, {"n": 2, "parent": 1, "sure": "high", "move": "away", "link": "another wording"}, num, by, lambda t: True)
+        self.assertEqual(self.get(b)["parent"], "")               # in other words: still no
+        self.tr._take(c, {"n": 3, "parent": 1, "sure": "high", "move": "away"}, num, by, lambda t: True)
+        self.assertEqual(self.get(c)["parent"], a)                # another origin is not refused
 
     def test_bad_answers_cannot_break_the_tree(self):
         a, b = self.go("heat movie", online=True)["id"], self.go("biryani", online=True)["id"]
@@ -388,11 +401,53 @@ class TestOnline(unittest.TestCase):
         self.assertEqual(tried, [socket.AF_INET, socket.AF_INET6])
 
 
+class TestAskLedger(TrailCase):
+    """One question about a stretch of wandering, then none about it until something new happened
+    (docs/FROM_ICE_AND_HARI.md, 3: ICE's refractory time and its stale questions, changed for Dhriti)."""
+
+    def wander(self):
+        ids = [self.go(x, online=True)["id"] for x in ("heat movie", "qwerty car", "biryani of actors", "tail of craig")]
+        self.tr.link_waiting(lambda p: [{"n": 2, "parent": 1, "sure": "high", "move": "away", "label": "James Bond"},
+                                        {"n": 3, "parent": 2, "sure": "high", "move": "away"}, {"n": 4, "parent": 3, "sure": "high", "move": "away"}])
+        return ids[0]
+
+    def test_one_question_and_not_again_until_something_new_happened(self):
+        a = self.wander()
+        self.assertTrue(self.tr.run()["ask"])
+        self.assertTrue(self.tr.run()["ask"])                    # still standing, not a second question
+        self.assertEqual(self.tr._run("SELECT COUNT(*) AS n FROM ask")[0]["n"], 1)
+        self.tr.calm()
+        self.assertEqual(self.tr._run("SELECT answered IS NOT NULL AS got FROM ask WHERE root=?", (a,))[0]["got"], 1)
+        self.assertFalse(self.tr.run()["ask"])                   # answered: the stretch ends at the answer
+        T._calm.clear()                                           # what a restart forgets (the calm is memory only)
+        self.assertFalse(self.tr.run()["ask"])                    # answered, and nothing new happened: no question again
+        self.go("price of ipl", online=True)
+        self.tr.link_waiting(lambda p: [{"n": 5, "parent": 4, "sure": "high", "move": "away"}])
+        self.assertTrue(self.tr.run()["ask"])                    # something new happened: it may ask again
+        self.assertEqual(self.tr._run("SELECT COUNT(*) AS n FROM ask")[0]["n"], 2)
+
+    def test_after_a_break_a_new_stretch_is_a_new_question(self):
+        self.wander()
+        self.tr.calm()
+        self.t += T.GAP + 60
+        self.go("price of ipl", online=True)                      # a new stretch begins on its own
+        self.assertFalse(self.tr.run()["ask"])                    # one jump is not three
+
+
 class TestSurfaces(unittest.TestCase):
     def test_pill_has_no_see_through_text_and_page_keys_do_not_leak(self):
         js = (ROOT / "extension" / "focus_bar.js").read_text(encoding="utf-8")
         self.assertRegex(js, r"\.pill\{[^}]*background:#14151d")
         self.assertIn("stopPropagation", js)
+
+    def test_the_pill_claims_no_link_it_does_not_know(self):
+        """A jump is not a statement about connection, and a guess must not look like a click."""
+        js = (ROOT / "extension" / "focus_bar.js").read_text(encoding="utf-8")
+        self.assertNotIn("Not connected to", js)                     # a jump says only: not seen
+        self.assertIn("New, or I do not see the link.", js)
+        self.assertIn('.ln.guess .way{stroke-dasharray', js)         # a guess draws a dotted line
+        self.assertIn('.ln.none{', js)                               # unknown draws no arrow at all
+        self.assertIn('SAID = { fact: "opened from there"', js)      # each kind of arrow says what it is
 
     def test_page_files_exist_and_every_path_is_a_route(self):
         bridge = (ROOT / "dhriti" / "bridge.py").read_text(encoding="utf-8")
