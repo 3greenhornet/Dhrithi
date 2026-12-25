@@ -108,7 +108,7 @@ Built and tested on invented days, not yet judged on many real ones:
 
 ## 10. What "ideal" means, so that it can be reached
 
-Not "nothing left to add". These five, in ordinary use:
+Not "nothing left to add". These five, in ordinary use (this is the first goal, reliable; section 11 is the second, ambitious):
 
 1. A normal week without two parts saying different things.
 2. The person finds a branch from yesterday without help.
@@ -117,3 +117,49 @@ Not "nothing left to add". These five, in ordinary use:
 5. A normal day has no wrong block, and every block says why.
 
 Some of this cannot be hurried by building faster: one week side by side and two weeks of messages are days that have to be lived.
+
+## 11. The ambitious stage
+
+Sections 2 to 9 make what exists reliable. This is what turns it into the butler and guide. Added 2026-12-25 after reading the older designs and conversations again; most of these were in no list of open work. Nothing here overrules `IDEAS.md`, section 2: suggestions still come after the understanding.
+
+**It understands work, not only lines of thought**
+
+- [ ] A piece of work followed over days and weeks and across chats, searches, videos and files. Same chat, same subject and same work are three different things
+- [ ] Where that work stands: idea, reading, comparing, decided, being made, tried, done, left. With the step that shows it
+- [ ] How an idea became something: where it first appeared, what fed it, what came out
+- [ ] Going round in circles: the same question again, comparing after deciding, one more lesson without trying. Shown as counts, never with a motive
+
+**It compares**
+
+- [ ] What was decided before with what is being decided now
+- [ ] What is being started with what was already tried
+- [ ] An AI's answer with the question: was it answered, is it shown or only claimed, does it merely agree. Private ones on the laptop only
+- [~] What the person says matters with what the days contain. Exists for one day; over weeks not
+
+**It helps with starting and with getting able**
+
+- [~] Opening the project, the file and the first small step. Only a script from the first version (`launcher/`)
+- [ ] "If I get stuck on this, then I do that", written before starting and shown at that moment
+- [ ] A finite set of sources for one question, in place of an endless feed
+- [?] Steps of getting able: met, understood, recalled, tried, worked, did alone. Needs a look at the editor or at answers given
+- [?] Hours meant for building with AI beside hours for own learning, and one question about code an AI wrote: how does it work?
+
+**It protects, also without a goal**
+
+- [~] A quiet time the person asks for: "I have nothing planned, I just do not want to be pulled along." Today a promise only holds named sites
+- [ ] Putting a thought away in the same moment it is stopped, and one calm hour in which such thoughts come back together
+- [ ] Leaving free time empty: no suggestion only because nothing is happening
+
+**It serves**
+
+- [ ] A butler that knows the situation, in several wordings, with the form of address chosen by the person, or in the person's own words
+- [ ] A notebook for the week in plain words: what grew, what was put off, what came back, how sure it is
+- [ ] Bringing back what was explored weeks ago when a new thought touches it
+- [?] Doing permitted jobs: putting notes in order, preparing the material for tomorrow. Each kind allowed once by the person
+- [ ] Disagreeing with a reason, and asking whether an old conviction still holds
+
+**It proves that it helps, and becomes less needed**
+
+- [?] Weeks with and without a part, compared: begun sooner, come back sooner, more made. Only with the person's yes
+- [ ] Each part that does not help over weeks goes quiet by itself
+- [ ] Fewer blocks and messages after months than at the start, because they are no longer needed
