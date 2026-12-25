@@ -16,13 +16,14 @@ import time
 from typing import Callable, List
 
 from .readings import Readings
-from .trail_links import LEFT, MODEL, scrub, tidy
+from .trail_links import LEFT, MODEL, left_today, scrub, tidy      # LEFT: what Groq's headers said this run
 
 OWN = ("search", "ask")             # what the person typed; the rest is only "opened a page"
 FEW, MORE = 2, 2                    # typed steps before the first sentence, and new ones before it is thought over
 QUIET, APART = 180, 600             # not in the middle of it; at most one request in ten minutes
 A_DAY, SPARE = 12, 25               # requests a day; so many stay for the rest of Dhriti (a free key has 100)
 AT_ONCE, LONG = 5, 18               # lines in one request, and steps of a line (its beginning and its newest)
+RECHECK, RECHECK_STEPS = 6 * 3600, 3   # after so long, a sentence is weighed against the real steps again when that many newer ones stand on it
 
 
 def prompt(lines: List[dict]) -> str:
@@ -83,10 +84,12 @@ class Thoughts:
         return out
 
     def think(self, ask: Callable[[str], dict], hidden: Callable[[str], bool]) -> int:
-        """Ask about what is due, all in one request. Says how many sentences were taken."""
+        """Ask about what is due, all in one request. Says how many sentences were taken.
+        One line whose sentence grew old is sent again with its real steps and without its own
+        earlier sentence, so that a sentence cannot become a summary of summaries."""
         now = self.o.now()
         asked = [r["at"] for r in self.o.run("SELECT at FROM mark WHERE name LIKE 'asked %' AND at>?", (now - 86400,))]
-        left = LEFT.get(MODEL)
+        left = left_today(MODEL)            # Groq's own count, also when this run has not asked yet (kept over a restart)
         if len(asked) >= A_DAY or asked and now - max(asked) < APART or left and time.time() - left[2] < 3600 and left[0] < SPARE:
             return 0
         todo = []
@@ -97,13 +100,41 @@ class Thoughts:
             todo.append({**x, "steps": ss})
             if len(todo) == AT_ONCE:
                 break
+        if (again := self._again(todo, hidden)) is not None:
+            todo.append(again)
         if not todo:
             return 0
         self.o.run("INSERT OR REPLACE INTO mark VALUES (?,?)", (f"asked {now:.0f}", now))
         self.o.run("DELETE FROM mark WHERE name LIKE 'asked %' AND at<?", (now - 2 * 86400,))
+        for x in todo:
+            if x.get("again"):
+                self.o.run("INSERT OR REPLACE INTO mark VALUES (?,?)", (f"rechecked {x['id']}", now))
+        self.o.run("DELETE FROM mark WHERE name LIKE 'rechecked %' AND at<?", (now - 2 * 86400,))
         got = ask(prompt([{"steps": [scrub(s["text"]) if s["kind"] in OWN else "" for s in x["steps"]], "before": x["before"]} for x in todo])).get("items")
         said = {i.get("line"): i for i in got if isinstance(i, dict) and isinstance(i.get("line"), int)} if isinstance(got, list) else {}
         return sum(self._take(x, said.get(n), hidden) for n, x in enumerate(todo, 1))
+
+    def _again(self, todo: List[dict], hidden):
+        """A line whose sentence is hours old and has newer steps, sent without its own earlier
+        sentence: the steps alone must carry it. At most one a request, one a day a line."""
+        now = self.o.now()
+        if len(todo) >= AT_ONCE:
+            return None
+        taken = {x["id"] for x in todo}
+        done = {r["name"][10:] for r in self.o.run("SELECT name FROM mark WHERE name LIKE 'rechecked %' AND at>?", (now - 86400,))}
+        for x in self.o.lines():
+            if x["id"] in taken or x["id"] in done:
+                continue
+            had = self.of(x["id"])
+            if not had or had[0]["by"] != "groq" or now - had[0]["at"] < RECHECK:
+                continue
+            if sum(s["at"] > had[0]["at"] for s in x["steps"]) < RECHECK_STEPS:
+                continue
+            if any(hidden(s["text"]) for s in x["steps"]):
+                continue
+            ss = x["steps"] if len(x["steps"]) <= LONG else x["steps"][:4] + x["steps"][4 - LONG:]
+            return {**x, "steps": ss, "before": "", "typed": sum(s["kind"] in OWN for s in x["steps"]), "again": True}
+        return None
 
     def _take(self, x: dict, i, hidden) -> bool:
         if not isinstance(i, dict):

@@ -5,6 +5,46 @@ test suite, and each release line states the decision-register rows
 (`docs/DECISIONS_PROPOSED.md`) it implements. Formats follow the
 project's own rules — facts and dates, no spin.
 
+## Unreleased — 2026-12-25 — never paying twice, and one diary of what was asked
+
+> The caching block of `docs/WORK_LEFT.md`, section 3, built whole:
+> what was only listed as open on the morning of 2026-12-25 stands in
+> the code by the evening. 12 new tests (`tests/test_caching.py`), the
+> deletion test teaches the new doors; 903 pass in all.
+
+- **Answers on disk, by fingerprint** (`dhriti/caching.py`): the goal
+  check and the safety check no longer keep their answers only in
+  memory. Part, prompt version, model and what the answer depends on
+  (today's goals, the checked text) all make the fingerprint; change
+  one and the old answer never fits. Pruned after 30 days, never in
+  the daily copy, wiped by "Finish the teaching" — a reason the model
+  gave can quote the words it was asked about (`tests/test_deletion.py`).
+- **One diary of every request** (`dhriti/caching.py`, `Requests`): one
+  row per request that leaves the laptop — which part asked (trail
+  links, chat readings, sentences, grouping, goal checks, safety
+  checks, video sorting), which model, how large, how long, whether it
+  answered, whether it came from the cache and whether the answer
+  changed the verdict. Counts only, no words of the person; it survives
+  a restart, keeps 90 days, and outlives "Finish the teaching" for
+  that reason. Groq's own remaining-count from its response headers is
+  kept on disk too, so a restart does not forget the day's budget
+  (`trail_links.left_today`; before, the first request after a restart
+  had no idea what was left).
+- **The page `/thoughts` says what was asked**: one line — the day's
+  requests by part, how many were answered without asking again, and
+  what the large model's allowance still has (`helped.asking`).
+- **A longer chat sends only what is new** (`chats.py`): what arrived
+  since the last online reading, the last message of the three lines
+  it grew out of, and the earlier reading's lines as a short state.
+  The answer may re-judge the older messages the state named, so a
+  correction still holds (`tests/test_chats.py` keeps proving it). On
+  a 20-message chat with 6 new ones: 7 messages sent instead of 26.
+- **A sentence is weighed against the real steps now and then**
+  (`thought.py`): after six hours, a line with three newer steps is
+  sent again without its own earlier sentence — the steps alone must
+  carry it — at most one a request and once a day a line, so a
+  sentence cannot become a summary of summaries.
+
 ## Unreleased — 2026-12-25 — the living hypothesis, stage 2b
 
 > The operator's idea of 2026-12-23, built after the plan's own order:

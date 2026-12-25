@@ -319,7 +319,7 @@ def _think(home, lv: dict, db) -> None:
     hidden = lambda t: svc.listed(t)["verdict"] == "block" or reads_explicit(svc, normalize(client.embed([t[:1500]], kind="plain")[0]), True)
     o, why, sent, n = Observer(home), "", [], 0
     try:
-        n = Thoughts(o).think(lambda p: sent.append(1) or ask_whole(env, p, 25), hidden)
+        n = Thoughts(o).think(lambda p: sent.append(1) or ask_whole(env, p, 25, part="sentence"), hidden)
     except Busy as b:
         _wait["until"], why = time.time() + min(b.wait, 300), "Groq's limit is reached"
     except SidecarUnavailable:
@@ -357,7 +357,7 @@ def _sort(home, lv: dict, db) -> None:
         sent.append(1)
         for i, m in enumerate(MODELS):              # each has a free allowance of its own
             try:
-                return ask_whole(env, text, 40, m)
+                return ask_whole(env, text, 40, m, part="works")
             except Busy:
                 if i == len(MODELS) - 1:
                     raise

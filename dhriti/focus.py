@@ -38,6 +38,7 @@ from .semantic import SidecarClient, SidecarUnavailable, dot, normalize
 from .trail_topics import TOPICS
 
 ON, OFF = 0.58, 0.48          # bge-base, evaluated 2026-12-09 on on/off-plan prompts
+GOAL_V = "2026-12-25"         # version of the goal check's prompt; a new one invalidates the cached answers
 DEFAULT_LIMITS = {"chat_in_a_row": 3, "search_in_a_row": 2, "youtube_minutes": 3, "grant_minutes": 10, "grants_per_day": 2}
 DEFAULT_ENV_FILE = str(DEFAULT_HOME / ".env")      # keys of its own, outside the repo and never in the daily copy
 _lock = threading.Lock()
@@ -354,7 +355,17 @@ def llm_status(env_file: str) -> dict:
     return {"available": False, "provider": None, "model": None}
 
 
-def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: float = 4.0) -> Optional[dict]:
+def _llm_model(env_file: str) -> str:
+    """Which model the goal check would ask, for the answer's fingerprint."""
+    keys = _env_keys(env_file)
+    for k, _, model in PROVIDERS:
+        if keys.get(k):
+            return f"{k.split('_')[0].lower()}:{model}"
+    return "none"
+
+
+def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: float = 4.0) -> tuple:
+    """-> (answer | None, how large the ask was, how long it took). The diary row is written by the caller."""
     keys = _env_keys(env_file)
     prompt = (
         "You check whether someone's current activity serves their goals for today.\n"
@@ -377,6 +388,7 @@ def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: floa
         body = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(url, data=body, method="POST", headers={
             "Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"})
+        began = time.time()
         try:
             with open_online(req, timeout) as r:
                 out = json.loads(r.read())["choices"][0]["message"]["content"]
@@ -385,10 +397,10 @@ def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: floa
             return {"relevant": bool(d.get("relevant")), "why": str(d.get("why", ""))[:120],
                     "topic": d.get("topic") if d.get("topic") in TOPICS else "",
                     "points": [str(p)[:32] for p in d.get("points") or [] if isinstance(p, str)][:3],
-                    "provider": k.split("_")[0].lower()}
+                    "provider": k.split("_")[0].lower()}, len(prompt), int(1000 * (time.time() - began))
         except Exception:
             continue
-    return None
+    return None, 0, 0
 
 
 # ------------------------------------------------------------------ judge
@@ -446,16 +458,30 @@ class FocusJudge:
             res.update(verdict="off" if score <= OFF else "unsure", by="model", why="far from every goal")
         else:
             ck = hashlib.sha256((h + "|" + "|".join(goals)).encode()).hexdigest()
-            ans = _llm_cache.get(ck)
+            ans, cached, chars, ms = _llm_cache.get(ck), False, 0, 0
+            from .caching import AnswerCache, Requests
+            ac = AnswerCache(self.home)
+            ac.prune()
+            if ans is None:                      # in memory no more: the disk answer, by fingerprint with goals, prompt and model
+                env = self.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE)
+                ans = ac.get("goal", GOAL_V, _llm_model(env), ck)
+                cached = ans is not None
             if ans is None:
-                ans = ask_llm(self.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), goals, self._to_send(text, kind), kind)
+                ans, chars, ms = ask_llm(self.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), goals, self._to_send(text, kind), kind)
                 if ans is not None:
                     _llm_cache[ck] = ans
+                    ac.put("goal", GOAL_V, _llm_model(self.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE)), ck, ans)
             if ans is None:
                 res.update(verdict="off" if score <= OFF else "unsure", by="model", why="LLM unavailable")
             else:
-                res.update(verdict="on" if ans["relevant"] else "off", by="llm:" + ans["provider"], why=ans["why"],
+                without = "off" if score <= OFF else "unsure"           # what the verdict would have been without the model
+                res.update(verdict="on" if ans["relevant"] else "off", by=("cache:" if cached else "llm:") + ans["provider"], why=ans["why"],
                            topic=ans.get("topic", ""), points=ans.get("points") or [])
+                try:                              # one diary row per check, asked or answered from the cache (caching.py)
+                    Requests(self.home).sent("goal", "cache" if cached else _llm_model(self.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE)),
+                                            chars, ms, cached=cached, changed=res["verdict"] != without)
+                except Exception:
+                    pass
         return self._out(res, record, extra)
 
     def _to_send(self, text: str, kind: str) -> str:

@@ -535,7 +535,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .focus import DEFAULT_ENV_FILE
                 from .trail_links import ask_groq
                 env, svc = judge.store.day()["llm"].get("env_file", DEFAULT_ENV_FILE), IntentService(self._main_db(), client, home=home)
-                ask, clean = lambda p: ask_groq(env, p), lambda t: svc.listed(t)["verdict"] != "block"
+                ask, clean = lambda p: ask_groq(env, p, part="links"), lambda t: svc.listed(t)["verdict"] != "block"
                 rec = self._record(home, lv, False)
                 def note(e, said, after, shown):
                     if not rec or not after:
@@ -808,7 +808,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             from .helped import Helped
             lv = TesterStore(home).load()["features"]
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
-                                    "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "helped": {} if private else Helped(home).tally(),
+                                    "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "helped": {} if private else Helped(home).tally(), "asking": Helped(home).asking(),
                                     "lines": lines, "pieces": pieces, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
@@ -843,11 +843,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
         else:
             try:
                 try:
-                    ch.read(conv, lambda p: ask_whole(env, p, 12), clean)
+                    ch.read(conv, lambda p: ask_whole(env, p, 12, part="chats"), clean)
                 except Busy as b:
                     if b.wait < 60:
                         raise
-                    ch.read(conv, lambda p: ask_whole(env, p, 12, SECOND), clean, "groq2")     # the first model's day is used up
+                    ch.read(conv, lambda p: ask_whole(env, p, 12, SECOND, part="chats"), clean, "groq2")     # the first model's day is used up
             except Busy as b:
                 _wait["until"] = tr.now() + min(b.wait, 300)
                 out = {"wait": round(b.wait)}

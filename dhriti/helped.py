@@ -87,6 +87,18 @@ class Helped:
                 got["passed"] += 1                          # never answered: the question went after two days
         return got
 
+    def asking(self) -> dict:
+        """Today's requests: what left the laptop, by part, and what the day's allowance still has
+        (caching.py). Counts only, no words, so it is shown also in a private view."""
+        from .caching import Requests
+        out = Requests(self.home).tally()
+        try:
+            from .trail_links import MODEL
+            out["left"] = Requests(self.home).left_of(MODEL)
+        except Exception:
+            out["left"] = None
+        return out
+
     def _marks(self, since: float) -> dict:
         import sqlite3
         p = self.home / "record.sqlite3"

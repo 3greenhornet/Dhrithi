@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Optional
 
 KEEP = 7
-SKIP = {".env", "trail_topics.json", "bridge_token", "daemon.lock", "extension_last_seen", "record.sqlite3", "observer.sqlite3", "knowledge.sqlite3"}
+SKIP = {".env", "trail_topics.json", "bridge_token", "daemon.lock", "extension_last_seen", "record.sqlite3", "observer.sqlite3", "knowledge.sqlite3", "answers.sqlite3", "requests.sqlite3"}
 NAME = re.compile(r"^dhriti-\d{4}-\d\d-\d\d\.zip$")
 _lock = threading.Lock()
 

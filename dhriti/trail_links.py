@@ -7,14 +7,17 @@ go to Groq (own key) with the recent ones before them. So, here:
   (trail.py decides what is queued; a video is described by its topic);
 - addresses, long numbers and key-like strings are cut out first;
 - switch `trail_links` off = nothing is sent, the local model links what it can.
+- every request is written into the diary (caching.py), part "links"/"chats"/...
+  and Groq's own remaining-count is kept over a restart.
 """
 from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.request
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 MAX_TEXT = 240
 MODEL = "openai/gpt-oss-120b"
@@ -68,12 +71,33 @@ def ask_prompt(texts: List[str]) -> str:
               'empty if no one question covers them"}]}')
 
 
-def ask_groq(env_file: str, text: str, timeout: float = 9.0) -> List[dict]:
-    items = ask_whole(env_file, text, timeout).get("items")
+def ask_groq(env_file: str, text: str, timeout: float = 9.0, part: str = "links") -> List[dict]:
+    items = ask_whole(env_file, text, timeout, part=part).get("items")
     return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
 
 
-def ask_whole(env_file: str, text: str, timeout: float = 9.0, model: str = MODEL) -> dict:
+def _diary():
+    """The diary of what left the laptop, in Dhriti's home. Best effort: never in the way of asking."""
+    try:
+        from .caching import Requests
+        from .constants import DEFAULT_HOME
+        return Requests(DEFAULT_HOME)
+    except Exception:
+        return None
+
+
+def left_today(model: str) -> Optional[tuple]:
+    """(requests left, allowed a day, when seen) of the model, also when this run has not asked yet.
+    Groq's own numbers from its headers, kept over a restart; yesterday's are not today's."""
+    if model in LEFT and LEFT[model][2]:
+        return LEFT[model]
+    from datetime import date
+    d = _diary()
+    row = d.left_of(model) if d else None
+    return row if row and row[2] is not None and date.fromtimestamp(row[2]) >= date.today() else None
+
+
+def ask_whole(env_file: str, text: str, timeout: float = 9.0, model: str = MODEL, part: str = "links") -> dict:
     from .focus import PROVIDERS, _env_keys, open_online
     name, url, _ = PROVIDERS[0]
     key = _env_keys(env_file).get(name)
@@ -84,6 +108,7 @@ def ask_whole(env_file: str, text: str, timeout: float = 9.0, model: str = MODEL
             "messages": [{"role": "user", "content": text}]}
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={
         "Content-Type": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "dhriti/0.7"})
+    began, d = time.time(), _diary()
     try:
         with open_online(req, timeout) as r:
             _count(model, r.headers)
@@ -91,12 +116,16 @@ def ask_whole(env_file: str, text: str, timeout: float = 9.0, model: str = MODEL
     except urllib.error.HTTPError as e:
         if e.code == 429:
             _count(model, e.headers)
+            if d:
+                d.sent(part, model, len(text), int(1000 * (time.time() - began)), ok=False)      # the day's allowance is used up: the diary knows
             try:
                 wait = float(e.headers.get("retry-after") or 20)
             except ValueError:
                 wait = 20.0
             raise Busy(max(2.0, min(wait, 1800.0)))
         raise
+    if d:
+        d.sent(part, model, len(text), int(1000 * (time.time() - began)))
     got = json.loads(out[out.find("{"):out.rfind("}") + 1])
     return got if isinstance(got, dict) else {}
 
@@ -104,7 +133,10 @@ def ask_whole(env_file: str, text: str, timeout: float = 9.0, model: str = MODEL
 def _count(model: str, headers) -> None:
     import time
     try:
-        LEFT[model] = (int(headers.get("x-ratelimit-remaining-requests")), int(headers.get("x-ratelimit-limit-requests")), time.time())
+        left, limit = int(headers.get("x-ratelimit-remaining-requests")), int(headers.get("x-ratelimit-limit-requests"))
+        LEFT[model] = (left, limit, time.time())
+        if (d := _diary()) is not None:
+            d.seen_left(model, left, limit)
     except (TypeError, ValueError):
         pass
 

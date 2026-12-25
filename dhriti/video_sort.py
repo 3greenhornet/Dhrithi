@@ -308,8 +308,18 @@ class Sorter:
             got = self.asker(self.key, some, model, examples=self.lib.examples())
         except Full as e:
             self.full[model] = now + max(30.0, e.wait)
+            try:                                     # the diary (caching.py): also this part shares the one count
+                from .caching import Requests
+                Requests(self.home).sent("videos", model, len(prompt(some, self.lib.examples())), 0, ok=False)
+            except Exception:
+                pass
             return 0
         self.full[model] = now + 60                 # the allowance is also counted by the minute
+        try:
+            from .caching import Requests
+            Requests(self.home).sent("videos", model, len(prompt(some, self.lib.examples())), 0, changed=bool(got))
+        except Exception:
+            pass
         res = {some[i]["yt"]: r for i, r in got.items()}
         for v in some:                       # left out of the answer: asked once more in another company, then unsorted
             if v["yt"] not in res:

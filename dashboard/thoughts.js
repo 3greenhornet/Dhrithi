@@ -113,6 +113,15 @@
     const parts = [["sentences", bits(h.sentence)], ["questions", bits(h.ask)], ["marks", bits(h.mark)]].filter(([, t]) => t);
     return parts.length ? `Of Dhriti's guesses this week — ${parts.map(([name, t]) => `${name}: ${t}`).join("; ")}.` : "";
   }
+  // today's requests: what left the laptop, by part, and how many were answered without asking (dhriti/caching.py)
+  const PART = { links: "links", chats: "chat readings", sentence: "sentences", works: "grouping", goal: "goal checks", safety: "safety checks", videos: "video sorting" };
+  function asking(a) {
+    if (!a || !a.all) return "";
+    const bits = Object.entries(a.parts || {}).filter(([, v]) => v.n > 0).map(([k, v]) => `${PART[k] || k} ${v.n}`).join(", ");
+    const cached = Object.values(a.parts || {}).reduce((n, v) => n + (v.cached || 0), 0);
+    const left = a.left && a.left[0] != null ? ` ${a.left[0]} of ${a.left[1]} left on the large model for the rest of today.` : "";
+    return `Asked online today — ${many(a.all, "request")}${bits ? `: ${bits}` : ""}${cached ? `, ${cached} answered without asking again` : ""}.${left}`;
+  }
   function draw(fresh) {
     const k = d.days.indexOf(d.day), go = (x) => { day = x; at = ""; clearInterval(growing); growing = 0; $("tree").classList.remove("grow"); history.replaceState(null, "", "#" + x); load(); };
     $("day").textContent = new Date(d.day + "T12:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long" }); $("prev").disabled = k <= 0; $("next").disabled = k < 0 || k >= d.days.length - 1; $("prev").onclick = () => go(d.days[k - 1]); $("next").onclick = () => go(d.days[k + 1]);
@@ -120,6 +129,7 @@
     const some = all.length > 0, off = all.filter((s) => s.move === "jump").length, typed = all.filter(own).length;
     $("sum").textContent = !d.on ? "The observer is switched off, so no tree grows." : !some ? "Nothing was noticed on this day." : `${many(all.length, "step")}, ${typed} of them typed by you.` + (off ? ` ${off === 1 ? "Once" : off === 2 ? "Twice" : off + " times"} you went off to something else.` : "") ;
     $("helped").hidden = !(d.day === d.days[d.days.length - 1] || k < 0); $("helped").textContent = $("helped").hidden ? "" : helped(d.helped);
+    $("asking").hidden = $("helped").hidden; $("asking").textContent = $("asking").hidden ? "" : asking(d.asking);
     $("chips").replaceChildren(some ? el("button", { type: "button", className: "chip", id: "grow", textContent: "Watch the day grow", onclick: grow }) : "", chip(priv ? "Show ordinary windows" : "Show private windows", () => { priv = !priv; at = ""; load(); }, "link"));
     $("stage").hidden = $("legend").hidden = $("treeh").hidden = !some; pieces(); if (!some) return; const sl = $("tree").scrollLeft, st = $("tree").scrollTop; tree(); if (!by.has(at)) at = all[all.length - 1].id; pick(at); if (fresh) $("tree").scrollLeft = 1e6; else { $("tree").scrollLeft = sl; $("tree").scrollTop = st; }
   }

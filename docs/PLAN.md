@@ -76,9 +76,13 @@ You are the designer, builder and tester here, not somebody who waits for orders
 
 **Still open, the operator decides:** the look of messages, the parts under "Without a page" in `SWITCHES.md`, when testing mode ends.
 
-**Next, proposed on 2026-12-25 and not yet agreed:** one small switchboard for all online requests, with one shared daily budget and no question asked twice
-(four pieces of code call the models today, one of them counts), several Groq models since each has its own daily limit, Groq only for the person's texts
-(the goal check and the check for disguised words can still fall back to OpenRouter or OpenAI when Groq fails), and unclear links settled in the same request as the sentence. After that stage 3.
+**Next, proposed on 2026-12-25 and not yet agreed:** one small switchboard for all online requests, with one shared daily budget and no question asked twice.
+Built on 2026-12-25, without waiting for the switchboard: the one count and the diary of every request that leaves the laptop
+(`dhriti/caching.py`; one row per request — part, model, size, time, answer, cache hit, whether the verdict changed — and Groq's own
+remaining-count kept over a restart), the goal and safety checks' answers on disk by fingerprint, the chat readings sending only what
+is new with a short state of the earlier reading, and a sentence weighed again against its real steps now and then. Still open, the
+operator decides: the switchboard itself (which part may ask at all), several Groq models as one budget, and unclear links settled in
+the same request as the sentence. After that stage 3.
 
 ## Stages
 

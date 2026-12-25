@@ -38,12 +38,12 @@ Points 1 and 2 are small and need no new understanding. Points 3 and 4 belong to
 ## 3. Understanding (stages 2, 2b, 3, 4)
 
 - [?] One switchboard and one daily budget for all model requests; Groq only for the person's texts
-- [~] Never pay twice for the same thing (caching). Kept on disk: meanings of steps and saved videos, sorted videos, pieces, sentences. Still missing:
-  - [ ] answers of the goal check and the safety check are only in memory, so every restart and every update asks again. Kept by fingerprint, with model, prompt version and goals; thrown away when one of them changes; deleted with "Finish the teaching"
-  - [ ] a longer chat or line is sent again with its old messages. Send a short state, what is new, and the few old steps that matter
-  - [ ] now and then a sentence is checked against the real steps, so that it does not become a summary of summaries
-  - [ ] the count of requests used survives a restart and is one count for all parts
-  - [ ] a diary of requests: why, how large, and whether the answer changed anything
+- [x] Never pay twice for the same thing (caching). Kept on disk: meanings of steps and saved videos, sorted videos, pieces, sentences, and since 2026-12-25 also:
+  - [x] answers of the goal check and the safety check are kept on disk by fingerprint — part, prompt version, model and goals all in the key, so a change of any of them asks again (`dhriti/caching.py`, `AnswerCache`); wiped by "Finish the teaching", never in a daily copy (2026-12-25)
+  - [x] a longer chat is not sent again with its old messages: the new ones, the last message of the three lines it grew out of, and the earlier reading's lines as a short state that the answer may re-judge (`chats.py`, `window`/`ask_prompt`; on a 20-message chat with 6 new: 7 messages sent instead of 26) (2026-12-25)
+  - [x] now and then a sentence is checked against the real steps: after six hours, a line with three newer steps is sent again without its own earlier sentence, at most one a request and once a day a line (`thought.py`, `_again`) (2026-12-25)
+  - [x] the count of requests used survives a restart and is one count for all parts: one diary row per request — trail links, chat readings, sentences, grouping, goal checks, safety checks, video sorting — and Groq's own remaining-count from its headers kept on disk (`dhriti/caching.py`, `Requests`; `trail_links.left_today`) (2026-12-25)
+  - [x] a diary of requests: which part, which model, how large, how long, whether it answered, whether it came from the cache and whether the answer changed the verdict (`dhriti/caching.py`); one line on `/thoughts` says the day's requests, how many were answered without asking, and what the allowance still has (`helped.asking`) (2026-12-25)
 - [x] One ledger of what helped, was wrong or was ignored (`dhriti/helped.py`, one line on `/thoughts`; 2026-12-25)
 - [x] Rival readings of a line, compared with each new step (`dhriti/readings.py`; each step speaks for, against or for neither, one source one witness, thin evidence pulled towards "not sure", a fallen reading keeps its place; 2026-12-25)
 - [~] The exam "next step out of ten": first without readings, then with (`scripts/check_readings.py`; on invented people without 8 of 39, with 16 of 39. Still to be run on held-back real days before the pill reads from it)

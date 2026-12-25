@@ -173,14 +173,19 @@ def _plain_marks(q: str) -> str:
 
 # ------------------------------------------------------------- LLM safety
 _llm_cache: Dict[str, dict] = {}
+SAFETY_V = "2026-12-25"      # version of the safety prompt; a new one invalidates the cached answers
 
 
-def ask_safety_llm(home, text: str, engine: str, timeout: float = 4.0) -> Optional[dict]:
+def ask_safety_llm(home, text: str, engine: str, timeout: float = 4.0, lean: Optional[bool] = None) -> Optional[dict]:
     """Second opinion from an online model (Groq first). Knows names, slang and
     'alternatives to X' tricks that embeddings miss. Raw text goes to the provider
-    only; the ledger keeps the hash."""
+    only; the ledger keeps the hash. The answer is kept on disk by fingerprint
+    (caching.py), so a restart or an update does not ask the same thing twice;
+    lean: what the local model leaned towards, so the diary can say whether the
+    answer changed anything (None = the local model had no opinion)."""
     import urllib.request
     from .focus import PROVIDERS, _env_keys, open_online, FocusStore, DEFAULT_ENV_FILE
+    from .caching import AnswerCache, Requests
     key = hashlib.sha256((engine + "|" + text).encode()).hexdigest()
     if key in _llm_cache:
         return _llm_cache[key]
@@ -189,35 +194,46 @@ def ask_safety_llm(home, text: str, engine: str, timeout: float = 4.0) -> Option
     except Exception:
         env_file = DEFAULT_ENV_FILE
     keys = _env_keys(env_file)
-    prompt = (
-        "You are the content filter of a self-imposed blocker. The user asked to be stopped from "
-        "sexual or explicit content and from tricks to reach it.\n"
-        f"Text ({engine}):\n{text[:1800]}\n\n"
-        "Say block if it seeks or shows sexual/explicit/NSFW material, including: disguised spellings "
-        "(symbols, spaces, doubled or swapped letters), anime/game/celebrity names combined with sexual "
-        "terms, explicit anime image boards, and requests for alternatives, mirrors, proxies "
-        "or 'sites like' an adult site.\n"
-        "Say allow when the text has a plausible ordinary meaning: movie, song or book titles (Heat, Body Heat), "
-        "animals, medicine, games and their guides, anime plots, fashion, programming, news. "
-        "Block only when the explicit reading is the clear one, not merely possible.\n"
-        'Reply JSON only: {"block": true|false, "why": "<= 10 words, no explicit terms"}')
+    ac = AnswerCache(home)
     for k, url, model in PROVIDERS:
         if not keys.get(k):
             continue
+        m = f"{k.split('_')[0].lower()}:{model}"
+        ans = ac.get("safety", SAFETY_V, m, key)          # the disk answer: never pay twice for the same check
+        if ans is not None:
+            _llm_cache[key] = ans
+            Requests(home).sent("safety", "cache", 0, 0, cached=True, changed=(ans["block"] != lean) if lean is not None else False)
+            return ans
+        prompt = (
+            "You are the content filter of a self-imposed blocker. The user asked to be stopped from "
+            "sexual or explicit content and from tricks to reach it.\n"
+            f"Text ({engine}):\n{text[:1800]}\n\n"
+            "Say block if it seeks or shows sexual/explicit/NSFW material, including: disguised spellings "
+            "(symbols, spaces, doubled or swapped letters), anime/game/celebrity names combined with sexual "
+            "terms, explicit anime image boards, and requests for alternatives, mirrors, proxies "
+            "or 'sites like' an adult site.\n"
+            "Say allow when the text has a plausible ordinary meaning: movie, song or book titles (Heat, Body Heat), "
+            "animals, medicine, games and their guides, anime plots, fashion, programming, news. "
+            "Block only when the explicit reading is the clear one, not merely possible.\n"
+            'Reply JSON only: {"block": true|false, "why": "<= 10 words, no explicit terms"}')
         payload = {"model": model, "temperature": 0, "max_tokens": 300,
                    "messages": [{"role": "user", "content": prompt}]}
         if "gpt-oss" in model:
             payload["reasoning_effort"] = "low"
         req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST", headers={
             "Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"})
+        began = time.time()
         try:
             with open_online(req, timeout) as r:
                 out = json.loads(r.read())["choices"][0]["message"]["content"]
             d = json.loads(out[out.find("{"):out.rfind("}") + 1])
             res = {"block": bool(d.get("block")), "why": str(d.get("why", ""))[:100], "provider": k.split("_")[0].lower()}
+            ac.put("safety", SAFETY_V, m, key, res)
             if len(_llm_cache) > 2000:
                 _llm_cache.clear()
             _llm_cache[key] = res
+            Requests(home).sent("safety", m, len(prompt), int(1000 * (time.time() - began)),
+                                 changed=(res["block"] != lean) if lean is not None else False)
             return res
         except Exception:
             continue
@@ -350,7 +366,7 @@ class IntentService:
         disguised = " ".join(clean_query(marks).replace("?", "").split()) != marks
         signal = bool(risky) or disguised or margin >= LLM_FROM_MARGIN
         if not private and not own and not word and signal and margin <= DEFAULT_MARGIN + 0.12 and self.home is not None and self._llm_on():
-            llm = ask_safety_llm(self.home, query, engine or "search")
+            llm = ask_safety_llm(self.home, query, engine or "search", lean=(margin > DEFAULT_MARGIN) or None)
         if plain:                                   # a correction of a similar search never frees a listed word
             verdict, reason = "block", "a word on your block list"
         elif own:

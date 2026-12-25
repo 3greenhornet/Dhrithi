@@ -71,6 +71,10 @@ class TestDeletion(DhritiTestCase):
         g.put_text(f"a hidden answer about {w}", "hidden_response", meta={"why": w}); g.kv_set("state", {"last": w}); g.conn.close()
         TopicGate(self.db).check_query(f"{w} pictures", [])
         self.db.execute("INSERT INTO query_eval_log (query_text, allowed, score, reason, created_at) VALUES (?,0,0,'','')", (f"older {w}",))
+        from dhriti.caching import AnswerCache, Requests
+        AnswerCache(self.home).put("safety", "v", "groq:m", "k" + w, {"block": False, "why": f"asks about {w}"})      # a reason can quote the words
+        AnswerCache(self.home).put("goal", "v", "groq:m", "g" + w, {"relevant": False, "why": f"not about {w}"})
+        Requests(self.home).sent("links", "groq:m", 900, 8)          # the diary keeps counts only: it stays
         with (self.home / "tester_watch.jsonl").open("a", encoding="utf-8") as f:
             f.write(f'{{"feature": "x", "url": "https://{w}.example/"}}\n')
 
@@ -87,7 +91,7 @@ class TestDeletion(DhritiTestCase):
         daily_copy.ensure(self.home, dt.date(2026, 11, 1))
         self.through_every_door(NEXT)
         before = places(self.home)
-        self.assertLessEqual({"record.sqlite3", "observer.sqlite3", "chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3", "dhriti.sqlite3", "tester_watch.jsonl",
+        self.assertLessEqual({"record.sqlite3", "observer.sqlite3", "chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3", "dhriti.sqlite3", "tester_watch.jsonl", "answers.sqlite3",
                               "dhriti-2026-11-01.zip:chats.sqlite3", "dhriti-2026-11-01.zip:trail.sqlite3", "dhriti-2026-11-01.zip:dhriti.sqlite3"}, before)      # or the test proves nothing
         self.r.finish()
         self.assertEqual((places(self.home), places(self.home, NEXT)), (set(), set()))
