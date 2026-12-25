@@ -1049,7 +1049,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 d = st.day()
                 from .self_check import SelfCheck
                 sc = SelfCheck(home).state()
-                return {"ok": True, **d, "check": [{k: r[k] for k in ("id", "name", "say")} for r in sc["tell"]], "anchors": judge.anchors(), "llm_status": llm_status(d["llm"].get("env_file", "")),
+                matters = {"goals": [], "weeks": []}
+                try:
+                    from .matters import Matters
+                    from .semantic import SidecarClient
+                    matters = Matters(home, SidecarClient(home, timeout=20)).of()
+                except Exception:
+                    pass                    # the model on this laptop asleep: the goals stand without their weeks
+                return {"ok": True, **d, "matters": matters, "check": [{k: r[k] for k in ("id", "name", "say")} for r in sc["tell"]], "anchors": judge.anchors(), "llm_status": llm_status(d["llm"].get("env_file", "")),
                         "llm_enabled": judge.llm_enabled, "today": judge.summary()}
             def log(what, obs):
                 if self.ledger is not None:

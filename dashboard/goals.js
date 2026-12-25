@@ -48,6 +48,15 @@
     $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text })), chip("Done", turn(async () => { await again("done", { id: g.id }); note("Finished: " + g.text, () => again("undone", { id: g.id })); })), quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })))) : [el("p", { className: "hint" }, "No goal is open. ", quiet("Take yesterday's along", turn(() => again("carry"))))]));
     const s = await post("/api/screen/day", { day: "" }), f = s.finished || []; $("finsec").hidden = !f.length;
     $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
+    weeks(D.matters || { goals: [], weeks: [] });
+  }
+  function weeks(m) {                        // what the days held, week by week (dhriti/matters.py)
+    const ws = m.weeks || [], gs = m.goals || [], box = $("weeks");
+    $("wsec").hidden = !gs.length;
+    if (!gs.length) return;
+    box.replaceChildren(...gs.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }),
+      el("p", { className: "w", textContent: g.near.length ? `${g.hours} h over ${many(ws.length, "week")}, nearest to it: ${g.near.map((p) => p.name + " (" + p.said + ")").join(", ")}` : "Nothing near it in these weeks." })),
+      g.near.length ? el("table", {}, el("tr", {}, el("th", { textContent: "Piece" }), ...ws.map((w) => el("th", { textContent: w }))), ...g.near.map((p) => el("tr", {}, el("td", { textContent: `${p.name} (${p.hours} h)` }), ...ws.map((w) => el("td", { textContent: p.weeks[w] ? p.weeks[w] + " h" : "—" }))))) : "")));
   }
   $("add").onsubmit = turn(async (e) => { e.preventDefault(); const t = $("new").value.trim(); if (!t) return; await post("/api/focus/add", { text: t, source: "page" }); $("new").value = ""; await goals(); });
   window.addEventListener("dhriti-goals", turn(goals)); window.Dhriti.onChange(["goals"], turn(goals)); window.Dhriti.onChange(["plan"], turn(plan));
