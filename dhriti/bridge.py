@@ -826,9 +826,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     before[pid] = [{**e, "name": "" if bad(e["name"]) else e["name"], "decided": "" if bad(e["decided"]) else e["decided"]} for e in others]
             from .helped import Helped
             lv = TesterStore(home).load()["features"]
+            week = {}
+            if p.get("week") is True:                     # the map asks for the week; the thoughts page does not pay for it
+                from .week_note import WeekNote
+                week = WeekNote(o).of(private)
+                for kind in ("grew", "came_back", "put_off"):
+                    for e in week.get(kind, []):
+                        e["name"] = "" if bad(e["name"]) else e["name"]
+                week = week if any(week.get(k) for k in ("grew", "came_back", "put_off")) or week.get("sure") is not None else {}
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
                                     "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "helped": {} if private else Helped(home).tally(), "asking": Helped(home).asking(),
-                                    "lines": lines, "pieces": pieces, "stands": stands, "before": before, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
+                                    "lines": lines, "pieces": pieces, "stands": stands, "before": before, "week": week, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:

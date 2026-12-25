@@ -27,6 +27,16 @@
       layout: { name: "cose", animate: !still, animationDuration: 500, randomize: true, padding: 50, nodeOverlap: 30, idealEdgeLength: () => 130, nodeRepulsion: () => 160000, componentSpacing: 110, gravity: 0.5, numIter: 1400 } });
     cy.on("tap", (e) => pick(e.target === cy ? "" : e.target.isNode() ? e.target.id() : at)); if (!ids.has(at)) at = ""; side();
   }
-  async function load() { try { d = await post("/api/observer/view", { private: priv }); $("msg").textContent = ""; await document.fonts.load("15px Lora"); draw(); } catch (e) { $("msg").textContent = say(e); } }
+  async function load() { try { d = await post("/api/observer/view", { private: priv, week: true }); $("msg").textContent = ""; await document.fonts.load("15px Lora"); draw(); note(); } catch (e) { $("msg").textContent = say(e); } }
+  function note() {                              // the week in plain words (dhriti/week_note.py)
+    const w = d.week || {}, rows = [];
+    const line = (word, list, how) => list.length ? el("p", {}, el("b", { textContent: word + " " }), list.map((e, i) => [i ? ", " : "", e.name ? el("span", { textContent: `${e.name} (${how(e)})` }) : "one without a name"]).flat()) : "";
+    if (w.grew) rows.push(line("Grew:", w.grew, (e) => `${e.new} steps, ${e.hours} h, ${e.said}`));
+    if (w.came_back) rows.push(line("Came back:", w.came_back, (e) => `after ${e.gap} quiet days`));
+    if (w.put_off) rows.push(line("Quiet while half-done:", w.put_off, (e) => `no step for ${e.quiet} days, was ${e.said}`));
+    if (w.sure !== null && w.sure !== undefined) rows.push(el("p", {}, el("b", { textContent: "How sure: " }), `${Math.round(w.sure * 100)} of a hundred on ${w.sure_of} line${w.sure_of === 1 ? "" : "s"} that have a reading.`));
+    $("weeksec").hidden = !rows.length;
+    if (rows.length) $("weeknote").replaceChildren(...rows);
+  }
   load();
 })();
