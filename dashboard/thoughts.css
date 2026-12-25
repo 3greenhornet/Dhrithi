@@ -11,3 +11,9 @@ main.wide { max-width:1560px; } .canvas { display:grid; grid-template-columns:mi
 @media (max-width:980px) { .canvas { grid-template-columns:minmax(0,1fr); } #side { max-height:none; border-top:1px solid var(--line); } #tree { max-height:58vh; min-height:300px; } #cy { height:56vh; min-height:320px; } .int { grid-template-columns:minmax(0,1fr); } }
 body:has(main.wide) .top { max-width:1560px; }
 #tree text { paint-order:stroke; stroke:var(--deep); stroke-width:6px; stroke-linejoin:round; }
+/* what belongs together, above the tree */
+#pieces .grid { display:grid; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px; } #pieces .piece:last-child:nth-child(odd) { grid-column:1 / -1; } .piece { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:24px 28px 16px; min-width:0; } .piece h2 { font:400 25px/1.3 var(--serif); margin:0 0 6px; overflow-wrap:anywhere; } .piece h2.guess { font-style:italic; } .piece p { margin:0 0 12px; overflow-wrap:anywhere; } .piece .what { color:var(--soft); } .piece .acts { display:flex; flex-wrap:wrap; gap:4px 22px; }
+#pieces summary { cursor:pointer; color:var(--mut); font:400 14.5px/1.4 var(--sans); padding:8px 0; } #pieces .rest { margin:26px 0 0; } #pieces > .w { margin:18px 0 0; } #treeh { margin:52px 0 18px; }
+.steps { list-style:none; margin:6px 0 12px; padding:0; } .steps li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,190px); gap:2px 16px; align-items:center; padding:9px 0; border-top:1px solid var(--line); } .steps small { grid-column:1 / -1; color:var(--mut); } .steps .link { text-align:left; overflow-wrap:anywhere; } .steps select { width:100%; font-size:14px; }
+@media (max-width:860px) { #pieces .grid { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:520px) { .piece { padding:20px 18px 12px; } .steps li { grid-template-columns:minmax(0,1fr); } }

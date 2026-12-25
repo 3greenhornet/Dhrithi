@@ -110,7 +110,12 @@ class Observer:
             self.run("DELETE FROM step WHERE at<?", (old,))
             self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
+            self._pieces()
             _mind.pop(str(self.path), None)
+
+    def _pieces(self) -> None:
+        from .pieces import clean
+        clean(self)
 
     @staticmethod
     def _put(m: dict, r: dict) -> None:
@@ -225,6 +230,7 @@ class Observer:
                 self.run("DELETE FROM thought WHERE steps LIKE ?", (f'%"{sid}"%',))
             if all_:
                 self.run("DELETE FROM kept")
+            self._pieces()
             _mind.pop(str(self.path), None)
 
     # ------------------------------------------------------------ what it can say
@@ -325,6 +331,48 @@ def _think(home, lv: dict, db) -> None:
         o.run("INSERT OR REPLACE INTO mark VALUES (?,?)", (f"failed {why}", time.time()))
 
 
+def _sort(home, lv: dict, db) -> None:
+    """What belongs together (pieces.py). First what needs no asking, then Groq for what is new, then the pages that hang on it."""
+    from .pieces import MODELS, Pieces
+    from .works import did
+    p = Pieces(Observer(home))
+    p.follow(True, alone=True)                      # private windows: on this laptop only
+    if db is None or lv.get("trail_links", "off") != "on":
+        p.follow(alone=True)
+        return
+    p.follow()
+    from .focus import FocusStore
+    from .intent import IntentService, reads_explicit
+    from .trail_links import Busy, ask_whole
+    client = SidecarClient(home, timeout=20)
+    svc, env = IntentService(db, client, home=home), FocusStore(home).day()["llm"]["env_file"]
+    hidden = lambda t: svc.on_list(t) or reads_explicit(svc, normalize(client.embed([t[:1500]], kind="plain")[0]), True)
+    sent, why, n = [], "", 0
+
+    def model(text):
+        sent.append(1)
+        for i, m in enumerate(MODELS):              # each has a free allowance of its own
+            try:
+                return ask_whole(env, text, 40, m)
+            except Busy:
+                if i == len(MODELS) - 1:
+                    raise
+    try:
+        n = p.ask(model, hidden)
+    except Busy:
+        why = "Groq's limit is reached; it is tried again later"
+    except SidecarUnavailable:
+        why = "the local model did not answer"
+    except LookupError:
+        why = "there is no Groq key"
+    except (OSError, ValueError) as e:
+        why = f"Groq did not answer properly ({getattr(e, 'code', '') or type(e).__name__})"
+    if n:
+        p.follow()
+    if sent or why:
+        did(home, "pieces", f"{n} searches and questions sorted" if n else "", n, failed=why or ("" if n else "the answer could not be used"))
+
+
 def _chats(home, lv: dict, db) -> str:
     """The page Chats, kept in step with the raw log: whole chats with their answers (talks.py)."""
     if db is None or lv.get("chat_record", "off") != "on":
@@ -354,6 +402,7 @@ def start(home, db=None) -> None:
                         n = Observer(home).tick()
                         j.said, j.n = f"{n} step{'s' if n != 1 else ''} read and linked" if n else "", n
                     _think(home, lv, db)
+                    _sort(home, lv, db)
                 if wanted(lv, False) and lv.get("chat_record", "off") == "on":
                     with job(home, "chats") as j:
                         j.said = _chats(home, lv, db)

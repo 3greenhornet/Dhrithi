@@ -5,6 +5,7 @@ coder."""
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -278,26 +279,23 @@ class TestAftermathNewBlocks(DhritiTestCase):
 
 
 class TestSpecimenCoder(unittest.TestCase):
-    def test_coder_runs_on_specimen_001(self):
+    def test_coder_runs_on_an_invented_chat(self):
         root = Path(__file__).resolve().parents[1]
-        result = subprocess.run(
-            [sys.executable,
-             str(root / "analysis" / "specimens" / "code_specimen.py"),
-             str(root / "analysis" / "specimens"
-                 / "specimen_001_turns.json"),
-             "--out-dir", str(root / "analysis" / "specimens"
-                              / "SPECIMEN_001")],
-            capture_output=True, text=True, timeout=60)
+        turns = [{"i": i, "phase": "setup", "topic": "boats", "excerpt": f"invented line {i}", "ai_offers": 2,
+                  "ai_ends_with_affordance": True, "took_offer": i > 1, "self_diagnosis": False} for i in (1, 2, 3)]
+        sample = Path(self.tmp.name) / "turns.json"
+        sample.write_text(json.dumps({"specimen_id": "SPECIMEN-T", "source": "invented", "coding_method": "by hand", "limitations": [],
+                                      "turns": turns, "evidence_events": {}, "task_context": "invented"}), encoding="utf-8")
+        result = subprocess.run([sys.executable, str(root / "analysis" / "specimens" / "code_specimen.py"), str(sample), "--out-dir", self.tmp.name],
+                                capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
-        summary = json.loads(
-            (root / "analysis" / "specimens" / "SPECIMEN_001"
-             / "summary.json").read_text(encoding="utf-8"))
-        self.assertEqual(summary["user_turns"], 52)
-        self.assertEqual(summary["affordance_rate"], 1.0)
-        self.assertEqual(summary["evidence_events_total"], 0)
-        self.assertGreater(summary["ai_suggestion_offers_total"], 25)
+        summary = json.loads((Path(self.tmp.name) / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual((summary["user_turns"], summary["affordance_rate"], summary["evidence_events_total"]), (3, 1.0, 0))
+        self.assertEqual(summary["ai_suggestion_offers_total"], 6)
 
-
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
 if __name__ == "__main__":
     unittest.main()
 

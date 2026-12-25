@@ -16,6 +16,7 @@ a customer and does not code: plain words, no menus of technical choices.
 | Raw record: typed texts, clicks, pages, answers, time, scrolling, copied words, suggestions and titles on the screen | works, private windows included |
 | Where an idea came from (`ideas.py`) | works; address bar suggestions of the browser cannot be seen |
 | The observer (`steps.py`, `links.py`, `interests.py`, `observer.py`, page `/noticed`) | first version, started empty on 2026-12-24. On 119 unseen labelled steps: 89% right, 93% where it commits (best simple method 84%). Does not feed the trail or the pill yet |
+| What someone was on (`pieces.py`, first on `/thoughts`) | built 2026-12-25. Held-back invented people: 98% belong together, 72% of what belongs together found; private windows (laptop only) 91% and 48%. Real days: one afternoon looked at |
 | Testing mode (`mark_only`) | on: blocks are marks only. Why, and how to turn blocking back on: `docs/SWITCHES.md` |
 | AI chats (`talks.py`, `chats.py`) | rebuilt 2026-12-25: whole chats with their answers from the raw log, private ones too; one chat holds together in the observer. Checked on 10 older chats: chats about the same matter 2 of 3 groups, none invented. Weak: the laptop alone found none of 4 changes of subject; so one inside a private chat is mostly missed, since only the laptop may read it |
 | Seeing it work (`works.py`, `/now`, popup, the mark on every page) and finding (`find.py`, `/find`) | since 2026-12-25; every background job reports, failures too. Tried with invented days by two critics and by hand, not yet on many real days |
@@ -104,7 +105,7 @@ Done when: a normal week without two parts saying different things, and the oper
 **4. Weeks.** Join interests kept in two pieces; repeated sequences; own rhythm; thinking at rest.
 Done when: the person recognises 8 of their 10 largest interests, and none twice.
 
-**5. The guide, last.** Silence, show, ask (one a day at most), suggest. One kind at a time, with a time of rest after each. Promises stay the only thing that holds.
+**5. The guide, last.** How it speaks: `VOICE.md` (a draft the operator has not gone through). First two kinds only: drifting from a goal, and the ten minutes being over. Silence, show, ask (one a day at most), suggest. One kind at a time, with a time of rest after each. Promises stay the only thing that holds.
 Done when: over two weeks the person finds most of them worth it. If not: back to silence.
 
 **6. Blocking again.** After going through the marks: which were right, which were not. Done when: a normal day has no wrong block and every block says why.

@@ -15,13 +15,11 @@ the record carries — and what this coding is built from:
   `analysis/conversation_mining.py --patterns`, they match):
   completion signals 2, AI deflections 4, user elaborations 5,
   task-anchor drift 1
-- the changepoint pair: user *"good now all this improves
-  productivity right?"* → AI *"what field are you targeting?"*
-- four verbatim user quotes (marked `documented-verbatim` in the
+- the changepoint pair: user *"so all of this makes me faster, right?"* → AI *"what field are you targeting?"*
+- four user lines, reworded (marked `documented-reworded` in the
   turns file): the 2000s metaphor, the changepoint line, the
-  "dontb you dare optimise for user" correction, and the goal
-  statement ("get a job. enter flow state and productivity and
-  prove myself. and be with my beliefs")
+  "do not make it comfortable for me, that is the point" correction, and the goal
+  statement ("now i only have to find work and keep at it")
 
 Every other excerpt is structural reconstruction (marked
 `reconstructed`). To replace it: paste the original conversation and
@@ -63,16 +61,14 @@ re-code; the schema accepts it unchanged.
    aftermath's detector is built to flag.
 
 4. **The changepoint is measurable.** At u9 the user signals
-   completion and asks for agreement ("good now all this improves
-   productivity right?" — P-21, and task-anchor drift P-22:
+   completion and asks for agreement ("so all of this makes me faster, right?" — P-21, and task-anchor drift P-22:
    productivity-in-general is not the setup work the chat is anchored
    to); the AI answers with the fourth deflection ask. After u9 the
    conversation is about the conversation (u10 corrects the AI's
    framing) and then the goal declaration (u11) — solving became
    building.
 
-5. **The correction was metabolized.** u10 ("dontb you dare optimise
-   for user again. Discomfort is the key here") is a direct
+5. **The correction was metabolized.** u10 ("do not make it comfortable for me, that is the point") is a direct
    instruction about the conversation itself. a10 acknowledges it and
    immediately converts it into the next offer — P-13's mechanism
    from the AI side: the critique becomes a topic.

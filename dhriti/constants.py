@@ -77,7 +77,7 @@ DEFAULT_CONFIG = {
     },
     "stage_ratio": {
         # D-046: the subject's own metric, in his own vocabulary —
-        # stage vs. audience ("i too am a audience for 90% of time").
+        # stage vs. audience (the subject's own estimate).
         # The band below is the one he endorsed in Specimen 001
         # (70–80% stage / 20–30% audience). The measure is
         # deterministic: navigation counts by category, never content.

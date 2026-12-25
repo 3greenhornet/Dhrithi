@@ -26,6 +26,7 @@ JOBS: Dict[str, tuple] = {
     "observer": ("The observer", "works out what led to what", 120, ("full_record", "observer")),
     "chats": ("Your AI chats", "puts questions and answers together", 120, ("full_record", "chat_record")),
     "sentence": ("The sentence about a line", "asks Groq what a line of thought seems to be about", 600, ("full_record", "observer", "trail_links")),
+    "pieces": ("What belongs together", "sorts searches, chats and pages into what you were on", 0, ("full_record", "observer")),
     "links": ("What led to what", "asks Groq which step came from which", 0, ("trail_links",)),
     "history": ("Browser history", "looks for searches that were missed", 600, ("full_record", "record_history")),
     "pictures": ("Pictures", "checks pictures on pages", 0, ("image_blur",)),

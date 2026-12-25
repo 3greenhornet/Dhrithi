@@ -60,8 +60,7 @@ a behavioral reference. The honest answer was: structurally yes,
 behaviorally no — so the specimen's own vocabulary became the
 mechanisms (decisions D-046..D-052, all implemented, all tested):
 
-1. **The stage ratio (D-046)** — your own metric ("audience for 90%
-of time" vs. the 20–30% audience band you endorsed), computed daily
+1. **The stage ratio (D-046)** — your own metric (the subject's own estimate vs. the 20–30% audience band you endorsed), computed daily
    from observed navigation, in the aftermath and the digest. Counts,
    not minutes; the number sits next to your band — you read the
    distance, the software never scores it.

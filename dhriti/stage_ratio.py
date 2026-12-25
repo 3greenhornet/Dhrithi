@@ -1,8 +1,6 @@
-"""The stage ratio (D-046) — the subject's own metric, in his words.
+"""The stage ratio (D-046) — making against watching.
 
-Specimen 001, self-application phase: "i too am a audience for 90% of
-time not even 50." The band he endorsed is 70–80% stage / 20–30%
-audience. That is his metric and the project's natural primary
+The band is 70–80% stage / 20–30% audience. It is the project's natural primary
 measure; before v0.3 the aftermath counted categories but never formed
 the ratio.
 

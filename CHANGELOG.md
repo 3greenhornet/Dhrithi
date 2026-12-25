@@ -274,8 +274,7 @@ default-OFF (law L-6: cold-state consent).
 
 ### Added — mechanisms (Specimen 001, in the subject's words)
 
-- **D-046 — the stage ratio.** His own metric ("i too am a audience
-  for 90% of time"), computed deterministically: audience share of
+- **D-046 — the stage ratio.** His own metric (the subject's own estimate), computed deterministically: audience share of
   observed navigation, whole-day, printed in the aftermath next to his
   endorsed band (20–30% audience). Counts, not minutes; no verdict —
   the reader computes the distance (law L-2). New module

@@ -79,7 +79,7 @@ def ask_whole(env_file: str, text: str, timeout: float = 9.0, model: str = MODEL
     key = _env_keys(env_file).get(name)
     if not key:
         raise LookupError("no Groq key")
-    body = {"model": model, "temperature": 0, "max_tokens": 2400, "reasoning_effort": "low",
+    body = {"model": model, "temperature": 0, "max_tokens": 2400, "reasoning_effort": "none" if "qwen" in model else "low",
             "response_format": {"type": "json_object"},
             "messages": [{"role": "user", "content": text}]}
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={

@@ -761,6 +761,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .thought import Thoughts
                 Thoughts(o).say(str(p.get("line", ""))[:40], str(p.get("words") or "")[:300])
                 return self._send(200, {"ok": True})
+            if path == "/api/observer/piece":
+                from .pieces import Pieces
+                ps, pid, name = Pieces(o), str(p.get("piece") or "")[:80], str(p.get("name") or "")[:80]
+                if p.get("into"):
+                    return self._send(200, {"ok": True, "steps": ps.join(pid, str(p["into"])[:80])})
+                if isinstance(p.get("steps"), list):
+                    ps.back(pid, [str(x)[:40] for x in p["steps"][:500]])
+                    return self._send(200, {"ok": True})
+                was = ps.move(str(p["step"])[:40], pid, name) if p.get("step") else ps.call(pid, name)
+                return self._send(200, {"ok": True, "was": was})
             if path != "/api/observer/view":
                 return self._send(404, {"error": "unknown endpoint"})
             svc, known = IntentService(self._main_db(), None, home=home), {}
@@ -772,6 +782,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
             today = _dt.date.today().isoformat()
             day = str(p.get("day") or "") or today
             lines = o.lines(day, private)
+            from .pieces import Pieces
+            pieces = Pieces(o).day([s for x in lines for s in x["steps"]], private)
+            for q in pieces["pieces"]:
+                q.update(name="", what="", hidden=True) if bad(f"{q['name']}. {q['what']}") else None
+            pieces["others"] = [q for q in pieces["others"] if not bad(q["name"])]
+            pieces["label"] = {k: "" if bad(v) else v for k, v in pieces["label"].items()}
             for s in (s for x in lines for s in x["steps"]):
                 s["from"] = "" if bad(s["from"]) else s["from"]
                 s["other"] = [t for t in s["other"] if not bad(t)]
@@ -786,7 +802,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
             lv = TesterStore(home).load()["features"]
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
-                                    "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "lines": lines, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
+                                    "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "lines": lines, "pieces": pieces, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:

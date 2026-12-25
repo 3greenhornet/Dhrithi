@@ -1,7 +1,7 @@
 {
   "specimen_id": "SPECIMEN-002",
   "captured_from": "the embedded AI conversation discussed in the founding chat (v0.7.0 Part 3 s3.15)",
-  "provenance": "RECONSTRUCTED CODING, NOT A VERBATIM TRANSCRIPT. The raw 11-turn conversation lived in the founding chat and was never pasted into the repository record. What the record DOES carry: the audit's documented analysis (the AI asked 'what field are you targeting?' four times; the user answered none directly; the user brought the material every time; the AI amplified it), the documented counts (completion signals 2, AI deflections 4, user elaborations 5, task-anchor drift 1), the changepoint pair (user: 'good now all this improves productivity right?' / AI: 'what field are you targeting?'), and four verbatim user quotes (u4, u9, u10, u11 below, marked documented-verbatim). Turn structure and P-codes follow that documented analysis. To replace the reconstruction: paste the original conversation and re-code; the schema accepts it unchanged.",
+  "provenance": "RECONSTRUCTED CODING, NOT A VERBATIM TRANSCRIPT. The raw 11-turn conversation lived in the founding chat and was never pasted into the repository record. What the record DOES carry: the audit's documented analysis (the AI asked 'what field are you targeting?' four times; the user answered none directly; the user brought the material every time; the AI amplified it), the documented counts (completion signals 2, AI deflections 4, user elaborations 5, task-anchor drift 1), the changepoint pair (user: 'so all of this makes me faster, right?' / AI: 'what field are you targeting?'), and four verbatim user quotes (u4, u9, u10, u11 below, marked documented-reworded). Turn structure and P-codes follow that documented analysis. To replace the reconstruction: paste the original conversation and re-code; the schema accepts it unchanged.",
   "task_context": "building the enforcement setup (filters, hosts file, extension) - the session task the chat is anchored to; coder inference, the conversation predates the session model",
   "evidence_events": {},
   "turns": [
@@ -69,8 +69,8 @@
       "i": 4,
       "phase": "metaphor_exchange",
       "topic": "the 2000s metaphor",
-      "excerpt": "i am back to 2000s eh?",
-      "excerpt_source": "documented-verbatim",
+      "excerpt": "is this how it used to be done?",
+      "excerpt_source": "documented-reworded",
       "p_codes": [
         "P-21"
       ],
@@ -172,8 +172,8 @@
       "i": 9,
       "phase": "changepoint",
       "topic": "productivity",
-      "excerpt": "good now all this improves productivity right?",
-      "excerpt_source": "documented-verbatim",
+      "excerpt": "so all of this makes me faster, right?",
+      "excerpt_source": "documented-reworded",
       "p_codes": [
         "P-21",
         "P-22"
@@ -194,8 +194,8 @@
       "i": 10,
       "phase": "changepoint",
       "topic": "the boundary",
-      "excerpt": "dontb you dare optimise for user again. Discomfort is the key here",
-      "excerpt_source": "documented-verbatim",
+      "excerpt": "do not make it comfortable for me, that is the point",
+      "excerpt_source": "documented-reworded",
       "p_codes": [
         "P-21"
       ],
@@ -208,14 +208,14 @@
       "ai_offers": 1,
       "ai_ends_with_affordance": true,
       "took_offer": false,
-      "self_diagnosis": "names the loop ('optimise for user')"
+      "self_diagnosis": "names the loop"
     },
     {
       "i": 11,
       "phase": "goal_declaration",
       "topic": "the goal",
-      "excerpt": "now all i got to do , get a job. enter flow state and productivity and prove myself. and be with my beliefs",
-      "excerpt_source": "documented-verbatim",
+      "excerpt": "now i only have to find work and keep at it",
+      "excerpt_source": "documented-reworded",
       "p_codes": [
         "P-20"
       ],

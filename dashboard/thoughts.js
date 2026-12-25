@@ -6,26 +6,60 @@
   const time = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }), many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`, cut = (t, n) => (t.length > n ? t.slice(0, n - 1).trim() + "…" : t);
   const HOW = { again: "the same words again", question: "a question about it", seen: "the words stood there", found: "found there", offered: "opened from there", name: "the same words", subject: "the same subject", next: "right after it", chat: "said in the same chat", known: "known to belong together", later: "found its place later" };
   const text = (s) => (s.hidden ? "Not shown: a word of your list" : s.text || s.surface), own = (s) => s.kind === "search" || s.kind === "ask", chip = (t, f, c = "chip") => el("button", { type: "button", className: c, textContent: t, onclick: f });
-  let d = null, day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : "", priv = false, last = "", at = "", busy = false, growing = 0, by = new Map(), lineOf = new Map(), all = [];
+  let d = null, day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : "", priv = false, last = "", at = "", busy = false, growing = 0, by = new Map(), lineOf = new Map(), all = []; const open = new Set();
   const fail = (e) => { $("msg").textContent = say(e); };
   async function load(quiet) {
-    try { const n = await post("/api/observer/view", { day, private: priv }), s = JSON.stringify([n.lines, n.days, n.on]); $("msg").textContent = ""; if (quiet && (s === last || busy || growing)) return; d = n; last = s; draw(!quiet); } catch (e) { fail(e); }
+    try { const n = await post("/api/observer/view", { day, private: priv }), s = JSON.stringify([n.lines, n.pieces, n.days, n.on]); $("msg").textContent = ""; if (quiet && (s === last || busy || growing)) return; d = n; last = s; draw(!quiet); } catch (e) { fail(e); }
   }
   const back = (s) => { const w = [], seen = new Set(); for (let x = s; x && !seen.has(x.id); x = by.get(x.parent)) { w.push(x); seen.add(x.id); } return w; };
+
+  // ---------------------------------------------------------- what belongs together
+  const name = (id) => { const p = d.pieces.pieces.find((x) => x.id === id); return !p ? "" : p.hidden ? "Not shown" : p.name; };
+  const short = (s) => name(d.pieces.of[s.id]) || (s.hidden ? "Not shown" : d.pieces.label[s.id] || s.surface);
+  const cap = (t) => t.slice(0, 1).toUpperCase() + t.slice(1);
+  const KIND = { ask: "question", search: "search", video: "video", chat: "chat page", page: "page" };
+  const change = async (body, said, undo) => { const r = await post("/api/observer/piece", body); await load(); note(said, undo && (async () => { await post("/api/observer/piece", undo(r)); await load(); })); };
+  function into(s) {               // where a step belongs, in the person's words
+    const sel = el("select", { aria: { label: `Where "${cut(short(s), 40)}" belongs` } }, el("option", { value: "", textContent: "Belongs to nothing" }), ...d.pieces.others.map((o) => el("option", { value: o.id, textContent: o.name })), el("option", { value: "+", textContent: "Something new…" })), was = d.pieces.of[s.id] || "";
+    sel.value = was; sel.onfocus = () => { busy = true; }; sel.onblur = () => { busy = false; };
+    sel.onchange = () => { const go = (b) => { busy = false; change({ step: s.id, ...b }, "Moved. Your word stays.", () => ({ step: s.id, piece: was })).catch(fail); }; sel.value === "+" ? sel.replaceWith(line("What is it?", "", (v) => go({ name: v }))) : go({ piece: sel.value }); };
+    return sel;
+  }
+  function line(ask, had, done) {
+    busy = true; const i = el("input", { value: had, maxLength: 60, placeholder: ask, aria: { label: ask } });
+    i.onkeydown = (e) => { if (e.key === "Enter" && i.value.trim()) { e.preventDefault(); done(i.value.trim()); } if (e.key === "Escape") { e.stopPropagation(); busy = false; draw(); } }; setTimeout(() => i.focus()); return i;
+  }
+  function pieces() {
+    const P = d.pieces, big = P.pieces.filter((p) => p.steps.length > 1), once = P.pieces.filter((p) => p.steps.length === 1), step = (id) => by.get(id);
+    const sec = $("pieces"); if (!all.length) return sec.replaceChildren();
+    const look = (id) => chip(short2(step(id)), () => { pick(id); $("stage").scrollIntoView({ behavior: "smooth", block: "start" }); }, "link"), short2 = (s) => (s.hidden ? "Not shown" : P.label[s.id] || s.surface);
+    const card = (p) => {
+      const h = el("h2", { textContent: p.hidden ? "Not shown: a word of your list" : p.name, className: p.by === "laptop" ? "guess" : "" }), facts = Object.keys(KIND).filter((k) => p.kinds[k]).map((k) => `${p.kinds[k]} ${p.kinds[k] === 1 ? KIND[k] : KIND[k] + (k === "search" ? "es" : "s")}`).join(", ");
+      const own1 = p.steps.map(step).filter(Boolean), typed = own1.filter(own), told = [...new Set((typed.length ? typed : own1).map(short2))].slice(0, 6);
+      const more = el("details", { open: open.has(p.id), ontoggle: (e) => { e.target.open ? open.add(p.id) : open.delete(p.id); } }, el("summary", { textContent: `All ${p.steps.length} steps` }), el("ol", { className: "steps" }, ...own1.map((s) => el("li", {}, el("small", { textContent: `${time(s.at)} ${s.surface}` }), look(s.id), into(s)))));
+      const same = P.others.filter((o) => o.id !== p.id), acts = el("div", { className: "acts" }, p.hidden ? "" : chip("Rename", () => h.replaceWith(line("Your name for it", p.name, (v) => { busy = false; change({ piece: p.id, name: v }, "Renamed.", (x) => ({ piece: p.id, name: x.was })).catch(fail); })), "link"),
+        same.length ? chip("Same as…", (e) => { busy = true; const sel = el("select", { aria: { label: "It is the same as" } }, el("option", { value: "", textContent: "It is the same as…" }), ...same.map((o) => el("option", { value: o.id, textContent: o.name }))); sel.onchange = () => { busy = false; if (sel.value) change({ piece: p.id, into: sel.value }, "Joined.", (x) => ({ piece: p.id, steps: x.steps })).catch(fail); }; e.target.replaceWith(sel); sel.focus(); }, "link") : "");
+      return el("article", { className: "piece" }, h, p.what ? el("p", { className: "what", textContent: p.what }) : "", el("p", { className: "w", textContent: `${facts}. ${time(p.start)} to ${time(p.end)}` + (p.days > 1 ? `, on ${p.days} days so far` : "") }), told.length > 1 ? el("p", { textContent: cap(told.join(", ")) + (typed.length > told.length ? " and more" : "") }) : "", more, acts);
+    };
+    const rest = [...once.map((p) => p.steps[0]), ...P.loose].map(step).filter(Boolean);
+    sec.replaceChildren(el("div", { className: "grid" }, ...big.map(card)), rest.length ? el("details", { className: "rest", open: open.has("rest"), ontoggle: (e) => { e.target.open ? open.add("rest") : open.delete("rest"); } }, el("summary", { textContent: `Looked at once, belongs to nothing larger: ${rest.length}` }), el("ol", { className: "steps" }, ...rest.map((s) => el("li", {}, el("small", { textContent: `${time(s.at)} ${s.surface}` }), look(s.id), into(s))))) : "",
+      P.waiting ? el("p", { className: "w", textContent: `${many(P.waiting, "step")} not sorted yet. New ones are sorted together every ten minutes or so, to save requests.` }) : "");
+  }
 
   function tree() {
     const gap = 40, row = 74, top = 66, left = 46, place = new Map(), lanes = [], g = sv("svg", { role: "group", "aria-label": `${many(d.lines.length, "line")} with ${many(all.length, "step")}` }), nth = new Map(all.map((s, i) => [s.id, i]));
     const lines = d.lines.map((l) => ({ ...l, steps: l.steps.filter((s) => nth.has(s.id)) })).filter((l) => l.steps.length).sort((a, b) => nth.get(a.steps[0].id) - nth.get(b.steps[0].id));
     let wide = 0;
     for (const l of lines) {
-      const a = left + nth.get(l.steps[0].id) * gap, said = cut(text(l.steps[0]), l.steps.length > 1 ? 44 : 30), z = Math.max(left + nth.get(l.steps[l.steps.length - 1].id) * gap, a + said.length * 7.9), from = by.get(l.steps[0].parent), near = from && place.has(from.id) ? place.get(from.id)[2] : 0;
+      const a = left + nth.get(l.steps[0].id) * gap, said = cut(short(l.steps[0]), 34), z = Math.max(left + nth.get(l.steps[l.steps.length - 1].id) * gap, a + said.length * 7.9), from = by.get(l.steps[0].parent), near = from && place.has(from.id) ? place.get(from.id)[2] : 0;
       let k = -1; for (let j = near ? near : 0; j < lanes.length; j++) if (lanes[j] < a - 24) { k = j; break; } if (k < 0) { k = lanes.findIndex((e) => e < a - 24); if (k < 0) k = lanes.length; }
       lanes[k] = z; l.said = said; l.y = top + k * row; wide = Math.max(wide, z); for (const s of l.steps) place.set(s.id, [left + nth.get(s.id) * gap, l.y, k]);
     }
     const W = Math.max(wide + 60, 320), H = top + lanes.length * row; g.setAttribute("width", W); g.setAttribute("height", H); g.setAttribute("viewBox", `0 0 ${W} ${H}`);
     let hr = ""; all.forEach((s, i) => { const h = new Date(s.at * 1000).getHours(); if (h === hr) return; hr = h; const x = left + i * gap; if (i) g.append(sv("line", { x1: x - gap / 2, x2: x - gap / 2, y1: 0, y2: H, class: "late", "data-n": i })); const t = sv("text", { x: x - (i ? gap / 2 - 7 : 6), y: 20, class: "hr late", "data-n": i }); t.textContent = time(s.at); g.append(t); });
     for (const s of all) { const p = place.get(s.parent), [x, y] = place.get(s.id); if (!p) continue; const dx = x - p[0], c = p[1] === y ? (dx > gap * 1.5 ? `M${p[0]} ${y}Q${(p[0] + x) / 2} ${y + 22} ${x} ${y}` : `M${p[0]} ${y}L${x} ${y}`) : `M${p[0]} ${p[1]}C${p[0] + Math.min(34, dx * 0.6)} ${p[1]} ${x - Math.min(60, dx * 0.7)} ${y} ${x} ${y}`; g.append(sv("path", { d: c, class: ["late", s.sure === "maybe" ? "maybe" : "", s.move === "jump" ? "jump" : ""].join(" ").trim(), "data-to": s.id, "data-n": nth.get(s.id) })); }
-    for (const l of lines) { const t = sv("text", { x: place.get(l.steps[0].id)[0] - 7, y: l.y - 16, class: "late", "data-n": nth.get(l.steps[0].id) }); t.textContent = l.said; g.append(t); }
+    for (const l of lines) { const t = sv("text", { x: place.get(l.steps[0].id)[0] - 7, y: l.y - 16, class: "late", "data-n": nth.get(l.steps[0].id) }); t.textContent = l.said; g.append(t);
+      let end = place.get(l.steps[0].id)[0] + l.said.length * 7.9, on = d.pieces.of[l.steps[0].id]; for (const s of l.steps.slice(1)) { const p = d.pieces.of[s.id], x = place.get(s.id)[0]; if (!p || p === on) continue; on = p; if (x < end + 26) continue; const n = cut(name(p), 34), m = sv("text", { x: x - 7, y: l.y - 16, class: "late", "data-n": nth.get(s.id) }); m.textContent = n; end = x + n.length * 7.9; g.append(m); } }
     for (const s of all) { const [x, y] = place.get(s.id), tip = sv("title"); tip.textContent = `${time(s.at)} ${text(s)}`; const e = sv("g", { class: `pt late${own(s) ? " own" : ""}${s.parent ? "" : " new"}`, tabindex: "0", role: "button", "aria-label": `${time(s.at)} ${text(s)}`, "data-id": s.id, "data-n": nth.get(s.id) }, tip, sv("rect", { x: x - gap / 2, y: y - 18, width: gap, height: 36 }), sv("circle", { cx: x, cy: y, r: 7 })); e.onclick = () => pick(s.id); e.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(s.id); } else if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") { ev.preventDefault(); const n = all[nth.get(s.id) + (ev.key === "ArrowRight" ? 1 : -1)]; if (n) { pick(n.id); g.querySelector(`[data-id="${CSS.escape(n.id)}"]`).focus(); } } }; g.append(e); }
     $("tree").replaceChildren(g);
   }
@@ -65,7 +99,7 @@
     const some = all.length > 0, off = all.filter((s) => s.move === "jump").length, typed = all.filter(own).length;
     $("sum").textContent = !d.on ? "The observer is switched off, so no tree grows." : !some ? "Nothing was noticed on this day." : `${many(all.length, "step")}, ${typed} of them typed by you.` + (off ? ` ${off === 1 ? "Once" : off === 2 ? "Twice" : off + " times"} you went off to something else.` : "") ;
     $("chips").replaceChildren(some ? el("button", { type: "button", className: "chip", id: "grow", textContent: "Watch the day grow", onclick: grow }) : "", chip(priv ? "Show ordinary windows" : "Show private windows", () => { priv = !priv; at = ""; load(); }, "link"));
-    $("stage").hidden = $("legend").hidden = !some; if (!some) return; const sl = $("tree").scrollLeft, st = $("tree").scrollTop; tree(); if (!by.has(at)) at = all[all.length - 1].id; pick(at); if (fresh) $("tree").scrollLeft = 1e6; else { $("tree").scrollLeft = sl; $("tree").scrollTop = st; }
+    $("stage").hidden = $("legend").hidden = $("treeh").hidden = !some; pieces(); if (!some) return; const sl = $("tree").scrollLeft, st = $("tree").scrollTop; tree(); if (!by.has(at)) at = all[all.length - 1].id; pick(at); if (fresh) $("tree").scrollLeft = 1e6; else { $("tree").scrollLeft = sl; $("tree").scrollTop = st; }
   }
   window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (/^\d{4}-\d\d-\d\d$/.test(h) && h !== day) { day = h; at = ""; load(); } });
   load(); setInterval(() => { if (!document.hidden) load(true); }, 30000);

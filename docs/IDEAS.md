@@ -247,3 +247,38 @@ and this morning, which had not been listed. These were missing above. *(op)* = 
 | After a break the observer goes on without doubles and in order; failures are visible | order `have`; a test with a break: `do` 1 |
 | A stand-in model never counts as a result | `have` |
 | Looking at Dhriti must not become the next distraction | `do` 3: pages open short, details on demand |
+
+## 9. Third batch (2026-12-25): works, butler, structure
+
+The operator's message and the pasted reviews are kept word for word in their home folder. Verdicts here; *(op)* = their own.
+
+| Idea | Verdict |
+|---|---|
+| *(op)* What someone was on, named and grouped, instead of long lists of raw searches | `have` (`pieces.py`, "What you were on"). On four invented people, two of them held back: what it puts together belongs together in 96 to 98 of 100, and it finds 72 (held back) to 88 of 100 of what belongs together. The laptop alone finds 48 |
+| *(op)* Sorting in the background or on the page? | both: found in the background, corrected on the page. Nobody should have to sort by hand |
+| *(op)* The online model gets only what is new, not everything again | `have`: new searches and questions once, plus one line about each known piece |
+| *(op)* The model last, if there is a safer way | `have` in this order: what was clicked, the same text again, the same chat, near in meaning, and only then Groq |
+| *(op)* A butler for each situation, several versions so that it does not get boring | drafted: `docs/VOICE.md`. Not shown anywhere yet: `ask` |
+| *(op)* Their own lines in their own language | private, word for word, never imitated, never in this repository |
+| *(op)* Sir or madam | asked once, with "by name" and "no title"; never worked out |
+| *(op)* Morning: ask for the plan at the first use after waking | `do` 5, on the opening page instead of a popup |
+| *(op)* Quiet encouragement when on course | `do` 5 as a calm mark. A sentence there would interrupt what it praises |
+| *(op)* Ten minutes, then firmer, then keep the subject and bring it back | `do` 5, first of all: the parts exist (timed sites, parked thoughts coming back) |
+| *(op)* Cover one AI answer, video or page, never a whole chat or site | `later`, only under a promise the person tied (2.6), after testing mode |
+| *(op)* Free wandering: show the way from A to C and ask | `do` 5. The way is shown already (`/thoughts`) |
+| *(op)* Holding curiosity to two or three subjects is bad, endless is bad too | no limit on subjects. Shown: how many, for how long, what was come back to. The person's own ten minutes are the measure |
+| Domain events, modular monolith | the rule yes, the rebuilding no: each store has one owner and one way in. First cut: `bridge.py` and `cli.py` (2400 lines each) by subject, in small steps, when one of them is touched anyway. An event store would be a second truth beside the record |
+| *(op)* Boredom | lines in `VOICE.md`; noticing it is `later`: from outside it looks like looking for something |
+| *(op)* Life mirror, thought bubbles | still to be decided (`SWITCHES.md`, "Without a page") |
+
+**Where the outside review and the operator disagree.** Not built; the operator's word stands until they change it.
+
+| Proposal | Against |
+|---|---|
+| "Possible avoidance" in weekly notes | 2.4: no motives, not even as a guess |
+| Leaving out sensitive things by default now | 2.1: everything is recorded while testing. For other people, stage 8 |
+| Scolding lines | law L-2. In the person's own words they are theirs |
+| Popups for many moments | 2.5 and the limits in `nudge.py`. First two kinds, two weeks, then count |
+| "The importer has no caller", "chats are stored with the switch off" | checked in the code: both wrong |
+| Text typed on mail pages is recorded by mistake | on purpose (2.1) |
+| ChatGPT, Claude and others are read unevenly from the page | right; the raw log is the main source, so little is lost. Still open |

@@ -72,3 +72,7 @@ examples/demo/out/
 # Local User Uploaded Artwork
 dashboard/gallery/*
 !dashboard/gallery/.gitkeep
+
+# Real chats of a person, however short: never here (kept in <home>/notes)
+analysis/specimens/SPECIMEN_001/
+analysis/specimens/specimen_001*

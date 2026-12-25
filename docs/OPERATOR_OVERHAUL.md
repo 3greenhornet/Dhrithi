@@ -177,9 +177,9 @@ What the operator asked for: after typing a search, click a button in the popup 
 
 ### 5.3 YouTube springboarding: make the chain visible, then let it be limited
 
-The operator's own example of a chain from one evening:
+An example of a chain from one evening (names replaced):
 
-`Narasimha (saved list) → "rajinikanth scenes" → Robo → an interview → [search suggestion] Chiranjeevi → "gharana mogodu scenes" → [suggested] Mutta Mestri full movie`
+`film A (saved list) → "actor A scenes" → film B → an interview → [search suggestion] actor B → "film C scenes" → [suggested] film D, full movie`
 
 Every hop is a reasonable next step from the one before; the drift only shows up across the whole chain. The fix is to show the whole chain and measure it.
 
@@ -244,15 +244,15 @@ Every hold, nudge and limit in this document offers **"park to Vidura"** as a on
 
 The transcript has exits that weren't taken. Each AI answer **ended with a question or offer** (a next-interaction affordance), matching Specimen 001's finding that 100% of AI turns end with one. The operator kept picking it up.
 
-| # | Pattern | Example from the transcript | Topic distance | Detectable by |
+| # | Pattern | Example (reworded) | Topic distance | Detectable by |
 |---|---|---|---|---|
-| P-a | **Missed exit**: a natural conclusion, then continuing | after the 26-character AppLock password solved the problem, moved on to deviantart/pixiv, then Reddit | low (same theme) | the AI's closing affordance + a new sub-goal opened |
-| P-b | **Sibling hops inside one theme** | Cold Turkey → AppLock → Reddit feed → Old Reddit in Brave → thumbnails → phone filters → NextDNS/Foqos | **low throughout**: every hop is about distraction blocking | **function labels** and sub-goal count, *not* topic distance |
-| P-c | **Validation seeking** | "now all this improves productivity right?", "i am back to 2000s eh?" | low | function label `validation_seeking` (no information need) |
-| P-d | **Completeness policing / inventory recap** | "you forgot cold turkey and custom scripts…" (twice); pasting the full filter list for review | low | `recap_inventory` |
-| P-e | **Aspirational talk instead of the act** | "now all i got to do, get a job… prove myself" | medium | `aspirational`; ends with no artifact |
-| P-f | **Meta-escalation / tool shopping** | the AI-distraction problem → "are there extensions like these in nov 2026?" | medium | `tool_shopping`, `meta_planning` |
-| P-g | **Curiosity tangent** (named but not taken here) | nuclear missiles, cats meowing, Ex Machina | high | embedding drift; the existing topic lock handles it |
+| P-a | **Missed exit**: a natural conclusion, then continuing | the first problem was solved, then two more sites were taken up | low (same theme) | the AI's closing affordance + a new sub-goal opened |
+| P-b | **Sibling hops inside one theme** | one blocker → another blocker → a feed → filters → the phone | **low throughout**: every hop is about distraction blocking | **function labels** and sub-goal count, *not* topic distance |
+| P-c | **Validation seeking** | "so all of this makes me faster, right?" | low | function label `validation_seeking` (no information need) |
+| P-d | **Completeness policing / inventory recap** | "you forgot two of them" (twice); pasting the full list for review | low | `recap_inventory` |
+| P-e | **Aspirational talk instead of the act** | talk of what will be done one day | medium | `aspirational`; ends with no artifact |
+| P-f | **Meta-escalation / tool shopping** | the problem itself → "are there tools like these?" | medium | `tool_shopping`, `meta_planning` |
+| P-g | **Curiosity tangent** (named but not taken here) | three unrelated questions in a row | high | embedding drift; the existing topic lock handles it |
 
 **The central finding: the most expensive drift in this transcript scores as on-topic.** A topic-similarity guard (everything in the repo today) would have passed P-a through P-f, which make up nearly the whole conversation. That is why §5.4 adds the function axis, and why §5.5 measures artifacts and authorship rather than topics. This conversation (asking an agent for features) has the same shape. The document is honest about that, and the budget mechanism in §5.5 exists for it.
 
@@ -407,7 +407,7 @@ Next, from the operator's notes. Likely candidates:
 
 **Phase 3: search intent check** (§5.2). Accept when, on 20 operator-written test queries (character names, artists, misspellings), the reading identifies the intent in at least 18 cases, and labels persist and change later verdicts.
 
-**Phase 4: YouTube chains** (§5.3). Accept when replaying the Narasimha → Mutta Mestri evening produces a 6-hop chain with suggestion-sourced hops marked, and limits act at each level as specified.
+**Phase 4: YouTube chains** (§5.3). Accept when replaying the evening of film A to film D produces a 6-hop chain with suggestion-sourced hops marked, and limits act at each level as specified.
 
 **Phase 5: AI-chat guard v2** (§5.4, §6). Accept when, on the pasted transcript, at least 80% of P-a…P-f turns are flagged in watch mode with topic distance alone unable to flag them (proves the function axis works), no chat site is ever redirected, and the post-generation hide collapses from the first token.
 
