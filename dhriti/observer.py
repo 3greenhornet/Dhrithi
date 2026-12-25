@@ -117,7 +117,9 @@ class Observer:
 
     def _pieces(self) -> None:
         from .pieces import clean
+        from .stands import clean as stand_clean
         clean(self)
+        stand_clean(self)
 
     @staticmethod
     def _put(m: dict, r: dict) -> None:

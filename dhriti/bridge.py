@@ -771,6 +771,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True})
                 was = ps.move(str(p["step"])[:40], pid, name) if p.get("step") else ps.call(pid, name)
                 return self._send(200, {"ok": True, "was": was})
+            if path == "/api/observer/stand":
+                from .stands import Stands
+                return self._send(200, {"ok": True, "was": Stands(o).set(str(p.get("piece") or "")[:80], str(p.get("state") or "")[:20])})
             if path != "/api/observer/view":
                 return self._send(404, {"error": "unknown endpoint"})
             svc, known = IntentService(self._main_db(), None, home=home), {}
@@ -805,11 +808,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
                                   "lead": r["lead"], "runner": (rs[1]["text"] if n == 0 and len(rs) > 1 and not bad(rs[1]["text"]) else ""),
                                   "not_sure": bool(n == 0 and r["lead"] < CLOSE), "yours": r["by"] == "you"} for n, r in enumerate(rs)]
             ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
+            from .stands import Stands
+            keep = {q["id"] for q in pieces["pieces"]}
+            stands = {}
+            for pid, st in Stands(o).of(private).items():
+                if pid not in keep:
+                    continue
+                for e in [*st["story"], *st["fed"], *st["out"]]:
+                    e["text"] = "" if bad(e["text"]) else e["text"]
+                st["first"]["text"] = "" if bad(st["first"]["text"]) else st["first"]["text"]
+                stands[pid] = st
             from .helped import Helped
             lv = TesterStore(home).load()["features"]
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
                                     "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "helped": {} if private else Helped(home).tally(), "asking": Helped(home).asking(),
-                                    "lines": lines, "pieces": pieces, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
+                                    "lines": lines, "pieces": pieces, "stands": stands, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
