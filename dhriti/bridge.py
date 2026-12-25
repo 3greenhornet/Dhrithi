@@ -271,7 +271,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     {"id": "", "text": a} for a in dict.fromkeys(judge.anchors()) if a.lower() not in own]
                 everything = vh.catalogue(DB_VIDURA_PATH) if DB_VIDURA_PATH.exists() else []
                 videos = vh.drop_listed(everything, words)
-                return self._send(200, {"ok": True, "goals": goals, "videos": videos, "hidden": len(everything) - len(videos),
+                from .video_sort import NONE, SHELVES
+                return self._send(200, {"ok": True, "shelves": [*SHELVES, NONE], "goals": goals, "videos": videos, "hidden": len(everything) - len(videos),
                                         "last_saved": vh.last_saved(DB_VIDURA_PATH) if everything else ""})
             if path == "/api/vidura/home/may_play":
                 # playing here must not be a way around a plan that blocks YouTube
@@ -285,7 +286,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/api/vidura/home/goal":
                 from .focus import FocusStore
                 env = FocusStore(home).day()["llm"].get("env_file", DEFAULT_ENV_FILE)
-                ask = (lambda g, v: vh.ask_groups(env, g, v)) if level("llm_judge") == "on" else None
+                ask = (lambda g, v: vh.ask_groups(env, g, v)) if level("llm_judge") == "on" and tester["features"].get("library_sort", "off") == "on" else None
                 return self._send(200, vh.goal_groups(DB_VIDURA_PATH, SidecarClient(home, timeout=40), str(payload.get("goal", ""))[:200], ask, words))
             if path == "/api/vidura/home/progress":
                 vh.save_progress(DB_VIDURA_PATH, str(payload.get("item_id", "")), int(payload.get("seconds") or 0))

@@ -425,10 +425,20 @@ FEATURES = [
         "default": "on",
         "level_help": {"on": "Fetched once a day.", "off": "Nothing is fetched. The paintings and sentences that came with Dhriti take turns."},
     },
+    {
+        "id": "library_sort",
+        "name": "Sort the saved videos",
+        "surface": "Vidura and the library",
+        "what": "Dhriti opens the public page of each saved video once, slowly and without your account, and reads its channel, category, hidden tags and description. Groq then says which shelf it belongs on. "
+                "Sent are only these words of the maker, never who saved it or when. A video with a word of your block list anywhere in it is never sent. The rows for a goal use the same agreement.",
+        "levels": ["off", "on"],
+        "default": "off",
+        "level_help": {"on": "Read from YouTube, sorted by Groq.", "off": "Nothing is fetched or sent. This laptop guesses alone."},
+    },
 ]
 
 # Watching, not blocking: a pause leaves these running (same list in features.js and background.js).
-THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "observer", "screen_time", "pack_curious", "goal_return", "daily_new")
+THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "observer", "screen_time", "pack_curious", "goal_return", "daily_new", "library_sort")
 
 FEATURE_IDS = [f["id"] for f in FEATURES]
 NOTE_KINDS = ("bug", "annoying", "idea", "works", "question")

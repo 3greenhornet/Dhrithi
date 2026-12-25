@@ -86,6 +86,7 @@
     "What is recorded for the teaching": ["full_record", "record_private", "record_history", "chat_record"],
     "Dhriti checks itself": ["self_check"],
     "New every day": ["daily_new"],
+    "Your saved videos": ["library_sort"],
   };
   // each switch in plain words; the exact description of dhriti/tester.py stands folded under it
   const PLAIN = {
@@ -120,6 +121,7 @@
     record_private: ["Private windows too", "They are marked as private and never go online."],
     record_history: ["The browser's own history too", "Finds searches the record missed."],
     chat_record: ["AI chats with their answers", "So that you can check how Dhriti reads them."],
+    library_sort: ["Sort the saved videos", "Reads what YouTube says about each saved video and lets Groq find its shelf. Off: this laptop guesses alone."],
     daily_new: ["New every day", "A new painting, poem and sentence for the morning, the afternoon and the evening, fetched by itself."],
     self_check: ["The daily check", "Says something only when a part is broken twice in a row."],
   };

@@ -42,6 +42,10 @@ def _key(goal: str) -> str:
 
 def catalogue(db_path: Path) -> List[dict]:
     with _conn(db_path) as c:
+        facts = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        gone = {r[0] for r in c.execute("SELECT yt FROM video_fact WHERE gone=1")} if "video_fact" in facts else set()
+        more = {r["yt"]: r for r in c.execute("SELECT * FROM video_shelf")} if "video_shelf" in facts else {}
+        mine = {r[0] for r in c.execute("SELECT item_id FROM item_facet WHERE facet_type='domain' AND assigned_by='operator'")} if "item_facet" in facts else set()
         sorted_yet = "facet_domain" in {r[1] for r in c.execute("PRAGMA table_info(content_item)")}   # the column comes with the first sorting
         rows = c.execute(
             f"SELECT i.id, i.external_id AS yt, i.title, i.description, i.duration_s, {'i.facet_domain' if sorted_yet else 'NULL AS facet_domain'}, i.status, p.pos_s, p.updated_at "
@@ -50,11 +54,14 @@ def catalogue(db_path: Path) -> List[dict]:
             "ORDER BY (i.source = 'youtube_watch_later') DESC, i.rowid").fetchall()
     out, seen = [], set()
     for r in rows:
-        if r["yt"] in seen or r["title"] in ("[Private video]", "[Deleted video]", "Private video", "Deleted video"):
+        if r["yt"] in seen or r["yt"] in gone or r["title"] in ("[Private video]", "[Deleted video]", "Private video", "Deleted video"):
             continue
         seen.add(r["yt"])
         ch = re.match(r"channel: (.+?)\.?\s*$", (r["description"] or "").split("\n")[0])
-        out.append({"id": r["id"], "yt": r["yt"], "title": r["title"], "channel": ch.group(1) if ch else "",
+        s = more.get(r["yt"])
+        by = "you" if r["id"] in mine else s["by"] if s else ""
+        out.append({"by": by, "second": (s["second"] or "").lower() if s and by == "groq" else "", "subjects": json.loads(s["subjects"] or "[]") if s else [],
+                    "id": r["id"], "yt": r["yt"], "title": r["title"], "channel": ch.group(1) if ch else "",
                     "s": int(r["duration_s"] or 0), "topic": r["facet_domain"] or "", "status": r["status"] or "unopened",
                     "pos": int(r["pos_s"] or 0), "seen_at": r["updated_at"] or 0})
     return out
@@ -129,7 +136,7 @@ def _parse_groups(text: str, n: int) -> Optional[List[dict]]:
 def ask_groups(env_file: str, goal: str, videos: List[dict], timeout: float = 25.0) -> Optional[dict]:
     from .focus import PROVIDERS, _env_keys, open_online
     keys = _env_keys(env_file)
-    lines = "\n".join(f"{i}. {v['title'][:110]} | {v['channel'][:30]} | {max(1, round(v['s'] / 60))} min" for i, v in enumerate(videos, 1))
+    lines = "\n".join(f"{i}. {v['title'][:110]} | {v['channel'][:30]} | {max(1, round(v['s'] / 60))} min{' | ' + ', '.join(v['subjects']) if v.get('subjects') else ''}" for i, v in enumerate(videos, 1))
     prompt = (
         f"Someone's goal today: {goal}\n\nVideos they saved:\n{lines}\n\n"
         "Pick only the videos that genuinely help with this goal: they teach it, a part of it, or a direct prerequisite. "
@@ -138,7 +145,7 @@ def ask_groups(env_file: str, goal: str, videos: List[dict], timeout: float = 25
         "and within each the best starting point first. Each number at most once.\n"
         'Reply with JSON only: {"groups": [{"name": "...", "videos": [3, 1]}]}')
     for k, url, model in PROVIDERS:
-        if not keys.get(k):
+        if k != "GROQ_API_KEY" or not keys.get(k):          # titles go to Groq only
             continue
         payload = {"model": model, "temperature": 0, "max_tokens": 3000, "messages": [{"role": "user", "content": prompt}]}
         if "gpt-oss" in model:

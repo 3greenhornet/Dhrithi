@@ -449,6 +449,8 @@ class Daemon:
             observer.start(self.home, self.db)
             from . import fresh
             fresh.start(self.home, self.db)
+            from . import video_sort
+            video_sort.start(self.home, self.db, Path(self.home) / "vidura.sqlite3")
             works.did(self.home, "daemon", "started")
         ticks = 0
         try:

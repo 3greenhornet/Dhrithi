@@ -1,6 +1,6 @@
 # What is switched off, why, and how to turn it back on
 
-State: 2026-12-25, on the operator's laptop. Nothing was removed: every part below is still in the code and tested.
+State: 2026-12-25, on the operator's laptop. Every part in the first tables is still in the code and tested. What the redesign of 2026-12-25 took off the screen stands under "Without a page".
 See the real state with `python -m dhriti.cli tester status`; this file may be older than it.
 
 ## Blocking (the big one)
@@ -32,6 +32,7 @@ The Pause button lifts Dhriti's guesses for a while, never the operator's own li
 | Switch | What | Why off at first |
 |---|---|---|
 | `full_record`, `record_private`, `record_history`, `chat_record` | keep the exact words typed, read and asked | Very private. For the teaching only; "Finish the teaching" on `/record` deletes it all and switches all four off |
+| `library_sort` | opens the public YouTube page of each saved video and lets Groq sort it | The same. Before 2026-12-25 the rows for a goal sent titles without this being agreed: a mistake |
 | `trail_links` | sends ordinary searches and AI questions to Groq | Nothing goes online before somebody agrees |
 
 ## Never built, or taken out on purpose
@@ -44,6 +45,19 @@ The Pause button lifts Dhriti's guesses for a while, never the operator's own li
 | Notifications with praise or shame | Design laws L-2 and L-7 |
 | LiteLLM | Its published package carried key-stealing code twice in 2026 (March, October), and only a small part of it is needed. A small switchboard of our own is planned |
 | A language model on this laptop | Measured: 15 to 29 s for a question. Numbers in `PLAN.md`, stage 2 |
+
+## Without a page
+
+Working code that nobody can reach. Found on 2026-12-25; the operator has not decided yet which come back.
+
+| What | Where | On a page before? |
+|---|---|---|
+| Thought bubbles | `life_bubbles.py` | yes, off by default; dropped in the redesign without telling the operator: a mistake |
+| Pick your poison (a hard task for equal small ones) | `task_balancer.py` | yes, dropped |
+| Winding down after the goals | `decompression.py` | yes, dropped |
+| Practice drills without AI | `capability.py`, `/api/oa/` | never |
+| Interview questions from one's own project | `project_defense.py` | never |
+| A button that stops Dhriti | `/api/system/shutdown` | not now |
 
 ## Adding to this file
 

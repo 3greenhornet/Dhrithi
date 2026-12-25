@@ -30,6 +30,7 @@ JOBS: Dict[str, tuple] = {
     "history": ("Browser history", "looks for searches that were missed", 600, ("full_record", "record_history")),
     "pictures": ("Pictures", "checks pictures on pages", 0, ("image_blur",)),
     "library": ("Your saved videos", "brings in what you saved on YouTube, when you press the button", 0, ()),
+    "sorting": ("Sorting your videos", "reads what YouTube says about each saved video and finds its shelf", 600, ("library_sort",)),
     "fresh": ("New every day", "fetches a painting, a poem and a sentence", 86400, ("daily_new",)),
     "check": ("Self-check", "tests Dhriti's own parts once a day", 86400, ("self_check",)),
     "copy": ("Daily copy", "copies your data to a second file, seven days kept", 86400, ()),

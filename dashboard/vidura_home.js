@@ -23,7 +23,9 @@
 
   // [label, from minutes, to minutes]; to = 0 means no limit
   const LENGTHS = [["Any length", 0, 0], ["Up to 10 min", 0, 10], ["Up to 20", 0, 20], ["Up to 45", 0, 45], ["Up to 1 hour", 0, 60], ["1 to 3 hours", 60, 180], ["Over 3 hours", 180, 0]];
-  const WORK = ["dsa", "web-dev", "programming", "system-design", "aptitude", "ai-ml", "career", "math-science"];
+  const WORK = ["coding", "ai", "study", "languages", "career", "science"];
+  let shelves = [];
+  const NONE = "unsorted", topicOf = (v) => v.topic || NONE, shelfName = (t) => shelves.find((s) => s.toLowerCase() === t) || t.replace(/^\w/, (c) => c.toUpperCase());
   const PAGE = 8;
   let info = "", videos = [], byId = new Map(), goals = [], len = store.get("len", [0, 60]), shorts = store.get("shorts", false), turn = 0;
   const groupsOf = new Map();   // goal -> promise of groups
@@ -65,8 +67,24 @@
       mk("div", { className: "acts" },
         mk("button", { type: "button", className: "link", textContent: "Watched", onclick: () => setStatus(v, "completed", "Marked as watched.") }),
         goal ? mk("button", { type: "button", className: "link", textContent: "Not for this goal", onclick: () => reject(v, goal) })
-          : mk("button", { type: "button", className: "link", textContent: "Hide", onclick: () => setStatus(v, "archived", "Hidden from the feed.") })));
+          : mk("button", { type: "button", className: "link", textContent: "Hide", onclick: () => setStatus(v, "archived", "Hidden from the feed.") }), shelfOf(v)));
     return box;
+  }
+  // The shelf of a video: slanted while it is a guess, and changed on the spot. What you choose stays, and others of its kind follow.
+  const guessed = (v) => v.by !== "groq" && v.by !== "you" && topicOf(v) !== NONE;
+  function shelfOf(v) {
+    const b = mk("button", { type: "button", className: "link shelf" + (guessed(v) ? " guess" : ""), textContent: shelfName(topicOf(v)) + (guessed(v) ? "?" : ""), title: v.by === "you" ? "You put it here. Press to move it." : guessed(v) ? "A guess from the title. Press to move it." : "Press to move it." });
+    b.onclick = () => {
+      const s = mk("select", { "aria-label": "Shelf for " + v.title }, ...[...new Set([...shelves, shelfName(topicOf(v))])].map((x) => mk("option", { value: x.toLowerCase(), textContent: x, selected: x.toLowerCase() === topicOf(v) })));
+      s.onchange = async () => {
+        const was = topicOf(v);
+        const put = async (to) => { try { await api("/api/vidura/item", { item_id: v.id, domain: to }); } catch (e) { failed(e); return false; } v.topic = to; v.by = "you"; v.second = ""; return true; };
+        if (await put(s.value)) { s.replaceWith(shelfOf(v)); toast("Moved to " + shelfName(v.topic) + ".", async () => { if (await put(was)) render(); }); }
+      };
+      s.onblur = () => { if (s.isConnected && topicOf(v) === s.value) s.replaceWith(shelfOf(v)); };
+      b.replaceWith(s); s.focus();
+    };
+    return b;
   }
   async function reject(v, goal, undo) {
     try { await api("/api/vidura/home/reject", { goal, item_id: v.id, undo: !!undo }); } catch (e) { return failed(e); }
@@ -130,13 +148,27 @@
     for (const g of goals) out.push(goalSection(g.text));
     const other = videos.filter((v) => live(v) && !started(v) && WORK.includes(v.topic) && v.s >= 180 && fits(v)).sort((a, b) => daily(a) - daily(b)).slice(0, 4);
     if (other.length) out.push(mk("section", { className: "sec" }, head("From your other learning topics", "Four a day"), grid(other)));
-    const n = new Map(); for (const v of videos) if (live(v) && fits(v)) n.set(v.topic || "no topic", (n.get(v.topic || "no topic") || 0) + 1);
-    const chip = (t) => mk("button", { type: "button", className: "chip", onclick: () => goHash("topic", t) }, t.replace(/-/g, " ") + " ", mk("small", { textContent: n.get(t) }));
+    const n = new Map(); for (const v of videos) if (live(v) && fits(v)) n.set(topicOf(v), (n.get(topicOf(v)) || 0) + 1);
+    const chip = (t) => mk("button", { type: "button", className: "chip", onclick: () => goHash("topic", t) }, shelfName(t) + " ", mk("small", { textContent: n.get(t) }));
     const names = [...n.keys()].sort((a, b) => n.get(b) - n.get(a));
     if (!videos.length) { out.push(mk("section", { className: "sec" }, head("No videos saved yet"), mk("div", { className: "empty" }, mk("p", { textContent: "What you put in Watch Later or like on YouTube comes here: open Dashboard, Saved videos, and press Sync YouTube." }), mk("a", { href: "/dashboard#vidura", textContent: "Go there" })))); return out; }
     out.push(mk("section", { className: "sec" }, head("Browse everything you saved", info),
-      mk("div", { className: "chips subs" }, ...names.filter((t) => WORK.includes(t)).map(chip)), mk("div", { className: "chips" }, ...names.filter((t) => !WORK.includes(t)).map(chip))));
+      mk("div", { className: "chips subs" }, ...names.filter((t) => WORK.includes(t)).map(chip)), mk("div", { className: "chips" }, ...names.filter((t) => !WORK.includes(t) && t !== NONE).map(chip), ...names.filter((t) => t === NONE).map(chip))));
     return out;
+  }
+  // One shelf: the groups in it are the subjects its own videos share, so they grow and go with what is saved.
+  function shelfView(t, sub) {
+    const all = videos.filter((x) => live(x) && (topicOf(x) === t || x.second === t)).sort((a, b) => (topicOf(b) === t) - (topicOf(a) === t)), n = new Map();
+    for (const v of all.filter(fits)) for (const s of new Set(v.subjects.map((x) => x.toLowerCase()))) if (s !== t) n.set(s, (n.get(s) || 0) + 1);
+    const names = [...n].filter(([, k]) => k >= 3 && k < all.length * 0.9).sort((a, b) => b[1] - a[1]).slice(0, 24), said = new Map(all.flatMap((v) => v.subjects.map((s) => [s.toLowerCase(), s])));
+    const sure = all.filter((v) => !guessed(v)), maybe = all.filter(guessed);
+    const view = listView(shelfName(t) + (sub ? ": " + (said.get(sub) || sub) : ""), sub ? all.filter((v) => v.subjects.some((s) => s.toLowerCase() === sub)) : t === NONE ? all : sure);
+    // a guess from the title alone never stands between the sorted ones
+    if (!sub && t !== NONE && maybe.some(fits)) view[0].append(mk("div", { className: "sec" }, head("Perhaps here too", "Not read yet: guessed from the title"), grid(maybe.filter(fits), "", PAGE)));
+    if (names.length) view[0].querySelector(".sec-head").after(mk("div", { className: "chips subs", role: "group", "aria-label": "Groups in " + shelfName(t) },
+      mk("button", { type: "button", className: "chip", "aria-pressed": String(!sub), textContent: "All", onclick: () => goHash("topic", t) }),
+      ...names.map(([s, k]) => mk("button", { type: "button", className: "chip", "aria-pressed": String(s === sub), onclick: () => goHash("topic", t + "|" + s) }, said.get(s) + " ", mk("small", { textContent: k })))));
+    return view;
   }
   function listView(title, all) {
     const shown = all.filter(fits);
@@ -144,7 +176,7 @@
       shown.length ? grid(shown, "", 24) : mk("div", { className: "empty" }, mk("p", { textContent: "Nothing of this length." })), mk("div", { className: "acts more" }, lengthNote(all, shown)))];
   }
   async function searchView(q) {
-    const low = q.toLowerCase(), words = videos.filter((v) => live(v) && (v.title + " " + v.channel).toLowerCase().includes(low));
+    const low = q.toLowerCase(), words = videos.filter((v) => live(v) && (v.title + " " + v.channel + " " + v.subjects.join(" ")).toLowerCase().includes(low));
     let near = [], note = "";
     try { near = (await api("/api/vidura/semantic/search?k=60&q=" + encodeURIComponent(q))).items.filter((i) => i.score >= 0.55).map((i) => byId.get(i.id)).filter(live); }
     catch (_) { note = " (exact words only: the local model is not running)"; }
@@ -159,7 +191,7 @@
       g.id ? mk("button", { type: "button", textContent: "✕", "aria-label": "Remove goal " + g.text, onclick: async () => { try { await api("/api/focus/remove", { id: g.id, source: "vidura" }); await loadGoals(); } catch (e) { failed(e); } } }) : null)));
     const [k, raw] = location.hash.slice(1).split(/=(.*)/s); let v = ""; try { v = decodeURIComponent(raw || ""); } catch (_) {}
     if (k !== "q") $("q").value = "";
-    const view = k === "topic" ? listView(v.replace(/-/g, " "), videos.filter((x) => live(x) && (x.topic || "no topic") === v))
+    const view = k === "topic" ? shelfView(...v.split("|"))
       : k === "channel" ? listView(v, videos.filter((x) => live(x) && x.channel === v))
       : k === "q" && v ? ($("q").value = v, await searchView(v)) : home();
     if (mine !== turn) return;
@@ -246,8 +278,12 @@
     try { const g = (await api("/api/vidura/home")).goals; if (JSON.stringify(g) !== JSON.stringify(goals)) { goals = g; render(); } } catch (_) {}
   };
   document.addEventListener("visibilitychange", () => { if (!document.hidden) again(); }); window.Dhriti.onChange(["goals", "plan"], again);
+  function sorting(all) {      // how far it is, and what is only a guess: said where the shelves stand
+    const done = all.filter((v) => v.by === "groq" || v.by === "you").length;
+    return !all.length ? "" : done >= all.length * 0.98 ? "sorted by what the makers say about them" : `${done} of ${all.length} sorted so far; the others are read one after the other`;
+  }
   api("/api/vidura/home").then((d) => {
-    info = [d.last_saved ? "Last synced " + new Date(d.last_saved).toLocaleDateString([], { day: "numeric", month: "long" }) : "", d.hidden ? d.hidden + " hidden by your block list" : "", "topics are a model's guess"].filter(Boolean).join(" · ");
-    videos = d.videos; byId = new Map(videos.map((v) => [v.id, v])); goals = d.goals; return render(); })
+    info = [d.last_saved ? "Last synced " + new Date(d.last_saved).toLocaleDateString([], { day: "numeric", month: "long" }) : "", d.hidden ? d.hidden + " hidden by your block list" : "", sorting(d.videos)].filter(Boolean).join(" · ");
+    shelves = d.shelves; videos = d.videos; byId = new Map(videos.map((v) => [v.id, v])); goals = d.goals; return render(); })
     .catch((e) => $("feed").replaceChildren(mk("div", { className: "empty" }, mk("p", { textContent: "Your library could not be loaded: " + e.message }), mk("button", { type: "button", className: "btn", textContent: "Try again", onclick: () => location.reload() }))));
 })();
