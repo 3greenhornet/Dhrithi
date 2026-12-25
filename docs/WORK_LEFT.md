@@ -1,6 +1,6 @@
 # Everything that is left
 
-State: 2026-12-25, after the evening of the living hypothesis. One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
+State: 2026-12-26, after the evening of the kept promises (held thoughts, the carried-goal ask, the drift note; `CHANGELOG.md` of that date). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
 `[ ]` open · `[~]` partly there · `[?]` the operator decides first.
 
 ## 1. Which file to read (also for an AI that only sees GitHub)
@@ -28,7 +28,7 @@ Looked at on 2026-12-25: its code read, and five states drawn with invented data
 2. [x] **A guess and a click look the same.** Both got the same solid arrow; only one word below differed ("Maybe came from", "Opened from"). Now: solid for a click or a correction, dotted for a guess, no arrow when unknown (`focus_bar.js`, `line()`; `trail.py` carries the `sure` of every step in the path). (2026-12-25)
 3. [ ] **It uses the older of two minds.** The pill reads the trail: 90 fixed subjects and one closeness number. Two searches can be joined only because they fall under the same subject. The observer (90% on its exam) is not connected to the pill.
 4. [ ] **It gives no reason.** "Maybe came from X" without why. The observer knows why (a click, a shared name, near in meaning, the encyclopedia) and can say it in a few words.
-5. [ ] **Correcting is hidden.** "... did not come from there" stands only in the opened pill, and one cannot choose the right origin there.
+5. [x] **Correcting is hidden.** "... did not come from there" stood only in the opened pill, and one could not choose the right origin there. Now: "It came from ..." offers the last few steps as the origin, and the correction is saved the same way (2026-12-26)
 6. [ ] **Subject names are often too general** ("Other topic"), which makes a right link look wrong.
 7. [ ] **The opened pill is a pile**: a switch, a branch, four buttons, goals, parking, two links, all of the same weight. The switch is the loudest thing and the least needed.
 8. [?] **Its look**: only the colours were carried over from the redesign. Rounder detail, a small drawing of the branch, one card in Lora for messages. After 1 to 4: a prettier pill with wrong links would only be more convincingly wrong.
@@ -68,8 +68,8 @@ Points 1 and 2 are small and need no new understanding. Points 3 and 4 belong to
 - [ ] First two kinds only: drifting from a goal, and the ten minutes being over. Two weeks, then count
 - [ ] Morning plan on the opening page
 - [ ] The middle length between conviction and goal: a direction for weeks
-- [ ] A goal put off several times: asked about once
-- [ ] A parked thought comes back when the goal it interrupted is done
+- [x] A goal put off several times: asked about once. Day 4 on the list and later: "Keep it" ends the asking, "Take it off" also removes it, "Not now" keeps it quiet for a week (`dhriti/focus.py` `put_off`, the pill asks; 2026-12-26)
+- [x] A parked thought comes back when the goal it interrupted is done. Parked while a goal stands open = held for it (`held_for`), returned once, together, on the goal's finish; the evening return stands as before — whichever comes first (`dhriti/review.py` `held_back`, `my_day.py` `finish`; 2026-12-26). Written down in the same moment it is stopped: the cover on a stopped search or video has "Write it down for later" (`extension/focus_bar.js`; 2026-12-26)
 - [ ] Covering one answer, video or page under a promise the person tied
 
 ## 5. Blocking again (stage 6)
@@ -153,13 +153,14 @@ Sections 2 to 9 make what exists reliable. This is what turns it into the butler
 **It protects, also without a goal**
 
 - [~] A quiet time the person asks for: "I have nothing planned, I just do not want to be pulled along." Today a promise only holds named sites
-- [ ] Putting a thought away in the same moment it is stopped, and one calm hour in which such thoughts come back together
+- [x] Putting a thought away in the same moment it is stopped, and one calm hour in which such thoughts come back together. The stop at the cover writes it down with one key; the return is grouped — all held thoughts at once, on the finished goal or in the evening (`dhriti/review.py`, `extension/focus_bar.js`; 2026-12-26)
 - [ ] Leaving free time empty: no suggestion only because nothing is happening
 
 **It serves**
 
 - [x] A butler that knows the situation, in several wordings, with the form of address chosen by the person, or in the person's own words (`dhriti/butler.py`: three wordings, each to keep or strike, a struck one never said again; the form is never guessed. On /now, said nowhere else until a wording is kept — this is where `VOICE.md` gets gone through)
 - [x] A notebook for the week in plain words: what grew, what was put off, what came back, how sure it is (`dhriti/week_note.py`, on the weeks page)
+- [x] Notes in plain words on where the thread was lost: on days that had a goal, the lines that led away — where they went, how often, around which hour, whether the goal's work came back — each with its day for provenance (`dhriti/drift_note.py`, on `/map` under the week note; recorded data only, no request; 2026-12-26)
 - [~] Bringing back what was explored weeks ago when a new thought touches it (`dhriti/compares.py` `Before` says what came of the one like it; "explored" without a decision is still weakly covered: only pieces with a stand speak)
 - [?] Doing permitted jobs: putting notes in order, preparing the material for tomorrow. Each kind allowed once by the person
 - [ ] Disagreeing with a reason, and asking whether an old conviction still holds

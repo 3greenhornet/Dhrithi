@@ -157,9 +157,20 @@ class MyDay:
         if last != today or not f.exists():
             f.write_text(json.dumps({"day": today}), encoding="utf-8")
 
-    def finish(self, goal_id: str, pack: bool = True) -> dict:
+    def finish(self, goal_id: str, pack: bool = True, lot=None) -> dict:
+        """The goal's facts, the branches packed for later, and the written-down
+        thoughts that were stopped while this goal stood open: they come back now,
+        once, together (dhriti/review.py held_back)."""
         g = self.focus.goal(goal_id)
-        return {"goal": self.focus.finish_goal(goal_id, self.goal(g)), "waiting": self.pack() if pack else []}
+        held = []
+        if lot is not None:
+            try:
+                held = lot.held_back(g["text"])
+            except Exception:
+                held = []       # a return must never cost the goal its finish
+        return {"goal": self.focus.finish_goal(goal_id, self.goal(g)),
+                "waiting": self.pack() if pack else [],
+                "held_back": [{"id": r["id"], "text": r["question"], "at": r["created_at"]} for r in held]}
 
     # --------------------------------------------------------------- page
     def view(self, day: str = "") -> dict:

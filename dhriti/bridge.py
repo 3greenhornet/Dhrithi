@@ -578,8 +578,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/api/focus/trail_calm":
             tr.calm(private)
         elif path == "/api/focus/park":
-            row = ParkingLotService(self._main_db()).park(str(payload.get("text", "")), source=str(payload.get("source") or "popup")[:20])
-            return {"id": row["id"], "open": len(ParkingLotService(self._main_db()).pending())}
+            # a thought stopped while a goal stands open is held for that goal:
+            # it comes back once, when the goal is finished (review.py held_back)
+            held = str(payload.get("held_for") or "")[:200]
+            if not held:
+                goals = judge.store.day()["goals"]
+                held = goals[0]["text"][:200] if goals else ""
+            row = ParkingLotService(self._main_db()).park(str(payload.get("text", "")),
+                                                           source=str(payload.get("source") or "popup")[:20],
+                                                           held_for=held or None)
+            return {"id": row["id"], "open": len(ParkingLotService(self._main_db()).pending()),
+                    "held": row.get("held_for") or ""}
         else:
             return None
         return tr.state(private)
@@ -705,7 +714,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 db.execute("DELETE FROM parking_lot WHERE id=?", (pid,))
             elif path != "/api/parked":
                 return self._send(404, {"error": "unknown endpoint"})
-            rows = [{"id": r["id"], "kind": "thought", "text": r["question"] or "", "at": str(r["created_at"] or ""), "done": bool(r["disposition"]), "url": r["sparked_by_url"] or ""} for r in lot.list()]
+            rows = [{"id": r["id"], "kind": "thought", "text": r["question"] or "", "at": str(r["created_at"] or ""), "done": bool(r["disposition"]), "url": r["sparked_by_url"] or "",
+                     "held": r["held_for"] or "", "back": r["returned_at"] or ""} for r in lot.list()]
             for b in tr.parked():
                 at = _dt_utc(b["at"])
                 rows.append({"id": b["id"], "kind": "branch", "text": b["title"] or b["ask"] or b["label"] or b["topic"], "at": at, "done": False, "url": "", "said": b["said"] or ""})
@@ -847,9 +857,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     for e in week.get(kind, []):
                         e["name"] = "" if bad(e["name"]) else e["name"]
                 week = week if any(week.get(k) for k in ("grew", "came_back", "put_off")) or week.get("sure") is not None else {}
+                from .drift_note import DriftNote
+                drift = [e for e in DriftNote(home).of() if not bad(e["name"])]
+            else:
+                drift = []
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
                                     "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "helped": {} if private else Helped(home).tally(), "asking": Helped(home).asking(),
-                                    "lines": lines, "pieces": pieces, "stands": stands, "before": before, "week": week, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
+                                    "lines": lines, "pieces": pieces, "stands": stands, "before": before, "week": week, "drift": drift,
+                                    "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
@@ -1078,7 +1093,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 except Exception:
                     pass                    # the model on this laptop asleep: the goals stand without their weeks
                 return {"ok": True, **d, "matters": matters, "check": [{k: r[k] for k in ("id", "name", "say")} for r in sc["tell"]], "anchors": judge.anchors(), "llm_status": llm_status(d["llm"].get("env_file", "")),
-                        "llm_enabled": judge.llm_enabled, "today": judge.summary()}
+                        "llm_enabled": judge.llm_enabled, "today": judge.summary(),
+                        "put_off": (st.put_off() if lv.get("goal_return", "on") == "on" else None)}
             def log(what, obs):
                 if self.ledger is not None:
                     try: self.ledger.record("focus_" + what, source_adapter=src, observed=obs, action_taken=what)
@@ -1094,15 +1110,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/api/focus/remove":
                 st.remove_goal(str(payload.get("id", ""))); log("goal_removed", {"id": str(payload.get("id", ""))})
                 return self._send(200, day())
-            if path in ("/api/focus/done", "/api/focus/undone", "/api/focus/note", "/api/focus/recalled", "/api/focus/due"):
+            if path in ("/api/focus/done", "/api/focus/undone", "/api/focus/note", "/api/focus/recalled", "/api/focus/put_off", "/api/focus/due"):
                 from .my_day import MyDay
                 gid, md, pack = str(payload.get("id", ""))[:40], MyDay(home), lv.get("pack_curious", "on") == "on"
                 if path.endswith("/due"):               # once a day: a finished goal to ask about, and yesterday's loose threads packed
                     if pack:
                         md.pack_yesterday()
                     return self._send(200, {"ok": True, "due": st.due() if lv.get("goal_return", "on") == "on" else None})
+                if path.endswith("/put_off"):          # the answer to the carried-goal ask (dhriti/focus.py)
+                    st.put_off_answer(str(payload.get("text", ""))[:200], str(payload.get("got", "")))
+                    return self._send(200, day())
                 if path.endswith("/done"):
-                    out = md.finish(gid, pack); log("goal_done", {"id": gid, "days": out["goal"]["days"], "doing_s": out["goal"]["try"] + out["goal"]["read"]})
+                    from .review import ParkingLotService
+                    out = md.finish(gid, pack, lot=ParkingLotService(self._main_db()))
+                    log("goal_done", {"id": gid, "days": out["goal"]["days"], "doing_s": out["goal"]["try"] + out["goal"]["read"],
+                                      "held_back": len(out.get("held_back") or [])})
                 elif path.endswith("/undone"):
                     out = {"goal": st.reopen(gid)}; log("goal_reopened", {"id": gid})
                 elif path.endswith("/note"):

@@ -5,6 +5,46 @@ test suite, and each release line states the decision-register rows
 (`docs/DECISIONS_PROPOSED.md`) it implements. Formats follow the
 project's own rules — facts and dates, no spin.
 
+## Unreleased — 2026-12-26 — the butler keeps what it stopped, and brings it back
+
+> The parking promises of `docs/WORK_LEFT.md` §4 and §11: a thought stopped
+> while a goal stands open is written down in the same moment, held for that
+> goal, and comes back once, together, when the goal is finished — or in the
+> evening, whichever comes first. A goal carried on the list for days is
+> asked about once. The pill can say where a step came from, not only deny
+> where it did not come from. And the map carries a note in plain words on
+> where the thread was lost. 17 new tests; everything local, no request.
+
+- **Held for the goal** (`dhriti/review.py`, `dhriti/my_day.py`): parking
+  gains `held_for` and `returned_at`. A thought parked from the pill, the
+  cover prompt or the popup while a goal is open is held for that goal
+  (the first on today's list); when the goal is finished, the pill shows
+  the branches packed meanwhile *and* the written-down thoughts that
+  waited, each returned exactly once. They stay on the Parked page until
+  the person disposes of them — returning is not deciding. The Parked
+  page says what each thought waits for.
+- **Written down in the same moment it is stopped**
+  (`extension/focus_bar.js`): the cover on a stopped search or video gains
+  "Write it down for later" next to Go back / more minutes / Make it a
+  goal — the stopped thing is captured with one key, and the card says
+  when it comes back.
+- **A goal put off, asked about once** (`dhriti/focus.py`): a goal carried
+  on the list for four days or more is offered back once — "Keep it" ends
+  the asking for that goal, "Take it off" also removes it, "Not now"
+  keeps it quiet for a week. The pill asks in plain words, once per page,
+  never in a private window.
+- **Where the thread was lost** (`dhriti/drift_note.py`, on `/map`): for
+  each day of the week that had a goal, the lines that led away from it —
+  where they went, how often, around which hour, and whether goal work
+  came back after them. Recorded data only, every entry names its day,
+  exploring on purpose is not counted, and a day without goals says
+  nothing. Under "The week in plain words".
+- **Choosing the right origin** (`extension/focus_bar.js`): next to "…
+  did not come from there", the opened pill now offers "It came from …"
+  with the last few steps as choices — the correction is no longer only a
+  denial. The ask after several jumps adds the honest constancy: "None of
+  it goes away tonight." (a line for the `VOICE.md` pass).
+
 ## Unreleased — 2026-12-25 — the ambitious stage, built ahead of its gates
 
 > Section 11 of `docs/WORK_LEFT.md` — what turns Dhriti from a

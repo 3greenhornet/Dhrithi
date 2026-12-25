@@ -222,6 +222,40 @@ class FocusStore:
             self.add_goal(g["text"], source="carried")
         return self.day()
 
+    # ---------------------------------------------------- a goal put off
+    def put_off(self) -> Optional[dict]:
+        """A goal carried on the list for days without being asked about:
+        offered back once. "Keep" and "off" end it for that goal; a closed
+        question without an answer may come back after a week, no sooner."""
+        d = self._load()
+        asked = {a["text"].lower(): a for a in d.get("asked_off", [])}
+        for g in self.day()["goals"]:
+            if g["days"] < 4:
+                continue
+            a = asked.get(g["text"].lower())
+            if a and (a.get("got") in ("keep", "off")
+                      or (a.get("at") and time.time() - a["at"] < 7 * 86400)):
+                continue
+            return {"id": g["id"], "text": g["text"], "since": g["since"], "days": g["days"]}
+        return None
+
+    def put_off_answer(self, text: str, got: str) -> dict:
+        """got: keep | off | close. "off" also takes the goal off today's list."""
+        if got not in ("keep", "off", "close"):
+            raise ValueError("unknown answer")
+
+        def fn(d):
+            entries = [a for a in d.get("asked_off", [])
+                       if a["text"].lower() != str(text or "").strip().lower()]
+            entries.append({"text": str(text or "").strip()[:200], "got": got, "at": time.time()})
+            d["asked_off"] = entries[-200:]
+            if got == "off":
+                day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+                day["goals"] = [g for g in day["goals"] if g["text"].lower() != str(text or "").strip().lower()]
+                d.setdefault("dropped", []).append({"text": str(text or "").strip()[:200], "at": time.time()})
+                d["dropped"] = d.get("dropped", [])[-200:]
+        return self._mutate(fn)
+
     def add_playlist(self, list_id: str, title: str = "") -> dict:
         list_id = str(list_id or "").strip()[:64]
         if not list_id:

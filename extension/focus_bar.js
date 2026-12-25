@@ -13,7 +13,11 @@
  *   short in the evening, and what the daily self-check found broken.
  * - A goal can be finished here: what it took, one line of what stuck, and the
  *   curiosities that waited meanwhile. Days later it asks once what is left of it.
- * - Open: this branch, goals, park a thought, correct the last mark, the trail.
+ * - A thought stopped at a cover is written down in the same moment, held for the
+ *   open goal, and comes back when that goal is finished. A goal carried on the
+ *   list for days is asked about once: keep it, or take it off.
+ * - Open: this branch, goals, park a thought, correct the last mark, where this
+ *   came from, the trail.
  * - Reports to the worker: clicks on links to searches and videos (what led to
  *   what) and the seconds this page was really in front.
  *
@@ -273,6 +277,18 @@
       if (!r.ok) { b.textContent = "Not saved: " + r.error; return false; }
       trail = { ...trail, ...r }; return true;
     }), "b"));
+    if (h.path.length > 1) {                        // choosing the right origin, not only denying the wrong one
+      const others = ((trail && trail.recent) || []).filter((e) => e.id !== last.id && !h.path.some((p) => p.id === e.id)).slice(-4).reverse();
+      if (others.length) acts.append(btn("It came from ...", (e) => {
+        const pick = el("span", "acts");
+        pick.replaceChildren(...others.map((c) => btn(c.name || c.topic, async (x) => {
+          const b = x.target, r = await call("/api/focus/trail_relink", { id: last.id, parent: c.id });
+          if (!r.ok) { b.textContent = "Not saved: " + r.error; return; }
+          trail = { ...trail, ...r }; render();
+        }, "b")));
+        e.target.replaceWith(pick);
+      }, "b"));
+    }
     const facts = [h.count > 1 ? h.count + " entries" : "", took(h.secs)].filter(Boolean).join(", ");
     box.append(el("h4", "", "This branch"), el("div", "", h.path.map((x) => x.name).join(" → ") + (facts ? ` (${facts})` : "")));
     if (h.title) box.append(el("div", "msg", `Underneath, maybe: ${h.title}`));
@@ -299,7 +315,7 @@
     const r = await call("/api/focus/done", { id: g.id, source: "pill" });
     if (!r.ok) return say("Not saved: " + r.error);
     day = r; toggle(false);
-    const d = r.goal, w = r.waiting || [], line = document.createElement("input");
+    const d = r.goal, w = r.waiting || [], held = r.held_back || [], line = document.createElement("input");
     line.placeholder = "What stuck? One line if you like, then Enter"; line.maxLength = 300; line.setAttribute("aria-label", "What stuck from " + d.text);
     line.onkeydown = async (e) => {
       if (e.key !== "Enter" || !line.value.trim()) return;
@@ -307,8 +323,11 @@
       if (s.ok) line.replaceWith(el("span", "", "Written down.")); else { line.value = ""; line.placeholder = "Not saved: " + s.error; }
     };
     const facts = [studied(d) || "no time was recorded for it", d.days > 1 ? `over ${d.days} days` : "", d.covered.length ? "covered " + d.covered.slice(0, 5).join(", ") : ""].filter(Boolean).join(", ");
-    notice("Goal finished", d.text, facts[0].toUpperCase() + facts.slice(1) + "." + (w.length ? ` Parked meanwhile: ${w.slice(0, 3).map((t) => t.title || t.name).join("; ")}${w.length > 3 ? ` and ${w.length - 3} more.` : ""}` : ""),
-      [line, ...(w.length ? [btn("Open what was parked", (e) => goTo(w[w.length - 1].open, e.target), "b")] : []), toDay(), shut("Close")]);
+    const names = [...w.slice(0, 3).map((t) => t.title || t.name), ...held.slice(0, 2).map((h) => `"${h.text}"`)];
+    notice("Goal finished", d.text, facts[0].toUpperCase() + facts.slice(1) + "." + (names.length
+      ? ` Parked meanwhile: ${names.join("; ")}${w.length + held.length > 5 ? ` and ${w.length + held.length - 5} more.` : ""} The written-down ones waited for this goal; they are on the Parked page.` : ""),
+      [line, ...(w.length ? [btn("Open what was parked", (e) => goTo(w[w.length - 1].open, e.target), "b")] : []),
+        ...(held.length ? [btn("The Parked page", () => { send({ type: "TRAIL_GO", page: "parked" }); sticky = false; lower(0); }, "b")] : []), toDay(), shut("Close")]);
   }
   /** A goal finished some days ago. Closing it is an answer too: it asks again tomorrow. */
   function askBack(g) {
@@ -322,6 +341,19 @@
     };
     notice(`Finished ${ago === 1 ? "yesterday" : ago + " days ago"}`, `${g.text}: what do you still remember?`, "Say it to yourself first, then choose.",
       [btn("Most of it", answer("yes"), "b"), btn("Some", answer("partly"), "b"), btn("Nothing", answer("no"), "b"), btn("Tomorrow", answer("later"), "b"), btn("Do not ask again", answer("stop"), "b")]);
+  }
+  /** A goal carried on the list for days (dhriti/focus.py): asked about once, never twice for the same goal. */
+  let putOffTold = "";
+  function askPutOff(g) {
+    putOffTold = g.text;
+    const since = new Date(g.since + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "long" });
+    const answer = (got) => async (e) => {
+      const b = e.target, r = await call("/api/focus/put_off", { text: g.text, got });
+      if (!r.ok) { b.textContent = "Not saved: " + r.error; return; }
+      day = r; sticky = false; lower(0); if (open) render();
+    };
+    notice(`Day ${g.days} on your list`, g.text, `It has been carried on your list since ${since}. Keep it for today, or take it off?`,
+      [btn("Keep it", answer("keep"), "b"), btn("Take it off", answer("off"), "b"), btn("Not now", answer("close"), "b")]);
   }
   /** A long stretch as audience (dhriti/nudge.py): the numbers, the operator's own words, one small thing to make. */
   function nudge(n) {
@@ -355,6 +387,7 @@
       const r = await call("/api/focus/due", {});
       if (r.ok && r.due && free()) return askBack(r.due);
     }
+    if (free() && day && day.put_off && day.put_off.text !== putOffTold && !(chrome.extension && chrome.extension.inIncognitoContext)) return askPutOff(day.put_off);
     if (trail && trail.evening && free() && !(location.hostname === "127.0.0.1" && location.pathname === "/trail")) {     // that page shows it already
       const r = await call("/api/focus/trail_evening", {}), s = r.ok && r.short;
       trail.evening = false;
@@ -437,7 +470,8 @@
     const run = (trail && trail.run) || {}, ask = st.phase === "done" && !st.quiet && !st.error && run.ask;
     $(".say").textContent = st.error ? "Not checked: " + st.error + "." : st.hidden ? "Not kept in the trail." : fresh || !t ? ""
       : ask ? `${run.topics} topics in ${run.minutes < 1 ? "under a minute" : run.minutes + " min"}, the subject changed ${run.jumps} times${goalList().length ? ", none on a goal" : ""}.`
-        + (run.regretted ? ` You marked ${run.regretted} earlier branches like this as not worth it.` : "") : sentence(t);
+        + (run.regretted ? ` You marked ${run.regretted} earlier branches like this as not worth it.` : "")
+        + (goalList().length ? " None of it goes away tonight." : "") : sentence(t);
     const acts = $(".live .acts"); acts.replaceChildren();
     if (ask) {
       const calm = () => call("/api/focus/trail_calm", {});
@@ -510,6 +544,18 @@
       if (r && r.ok) return done("granted");
       ev.target.disabled = true; ev.target.textContent = (r && r.error) || "No more minutes today";
     };
+    if (o.mode !== "banner") {          // the stopped thing is written down in the same moment, instead of followed
+      const park = el("button", "", "Write it down for later");
+      park.onclick = async () => {
+        park.disabled = true;
+        const t = (suggest || String(o.title || "")).trim();
+        const r = t && await call("/api/focus/park", { text: t, source: "prompt:" + (o.surface || "") });
+        if (!t || !r.ok) { park.textContent = (r && r.error) || "Nothing to write down"; park.disabled = false; return; }
+        park.textContent = r.held ? `Written down, until "${r.held}" is done` : "Written down, for the evening";
+        setTimeout(() => done("back"), 1500);
+      };
+      box.querySelector(".row").append(park);
+    }
     const isf = box.querySelector(".isfocus");
     if (isf) isf.onclick = async () => { await call("/api/focus/correct", { text_sha256: o.onFocusHash, on_focus: true, source: "prompt" }); done("corrected"); };
     box.querySelector(".back").onclick = () => done("back");

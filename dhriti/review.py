@@ -41,16 +41,28 @@ class ParkingLotService:
         self.db = db
         self.clock = clock or RealClock()
         self.ledger = ledger
+        # held_for / returned_at (2026-12-26): a thought parked while a goal
+        # stands open is held for that goal and comes back once when it is
+        # finished. Guarded ALTER: an old database gets the columns lazily.
+        with self.db._lock:
+            have = {r[1] for r in self.db.conn.execute("PRAGMA table_info(parking_lot)")}
+            for col in ("held_for", "returned_at"):
+                if col not in have:
+                    self.db.conn.execute(f"ALTER TABLE parking_lot ADD COLUMN {col} TEXT")
+            self.db.conn.commit()
 
     def park(self, question: str, source: str = "cli",
              kind: str = "question",
              sparked_by_url: Optional[str] = None,
              sparked_by_event_id: Optional[str] = None,
              session_id: Optional[str] = None,
-             day_id: Optional[str] = None) -> dict:
+             day_id: Optional[str] = None,
+             held_for: Optional[str] = None) -> dict:
         """One line, one glance, back to work. The wall takes mail; it
         does not discuss it. Kinds: question | resource | desire |
-        association (the four shapes curiosity takes)."""
+        association (the four shapes curiosity takes). held_for: the goal
+        that stood open when the thought was stopped; the thought comes
+        back once, on the day that goal is finished."""
         question = (question or "").strip()
         if not question:
             raise ValueError("park a question, not an empty line")
@@ -77,6 +89,8 @@ class ParkingLotService:
             "evening_surfaced_at": None,
             "review_surfaced_at": None,
             "approved_to_contract_day": None,
+            "held_for": (held_for or "")[:200] or None,
+            "returned_at": None,
         })
         if self.ledger is not None:
             self.ledger.record(
@@ -85,7 +99,8 @@ class ParkingLotService:
                 observed={"question": question, "kind": kind,
                           "source": (source or "cli")[:100],
                           "sparked_by_url": sparked_by_url,
-                          "sparked_by_event_id": sparked_by_event_id},
+                          "sparked_by_event_id": sparked_by_event_id,
+                          "held_for": (held_for or "")[:100]},
                 action_taken="curiosity captured; not followed "
                              "in-session")
         return self.get(row_id)
@@ -206,6 +221,33 @@ class ParkingLotService:
                           "ids": [i["id"] for i in items]},
                 action_taken=f"{len(items)} parked item(s) surfaced "
                              "for the evening")
+        return items
+
+    def held_back(self, goal_text: str) -> list:
+        """The thoughts that were stopped while this goal stood open: they
+        come back now, once, all together — the goal is finished. Staying
+        on the list is the person's own cold-state decision, so they are
+        returned, not disposed."""
+        goal = (goal_text or "").strip().lower()
+        if not goal:
+            return []
+        items = [r for r in self.pending()
+                 if (r["held_for"] or "").strip().lower() == goal
+                 and not r["returned_at"]]
+        if not items:
+            return []
+        now = self.clock.now_utc().strftime("%Y-%m-%dT%H:%M:%SZ")
+        for item in items:
+            self.db.execute(
+                "UPDATE parking_lot SET returned_at=? WHERE id=?",
+                (now, item["id"]))
+        if self.ledger is not None:
+            self.ledger.record(
+                "parking_returned_on_finish",
+                observed={"goal": goal_text[:100], "count": len(items),
+                          "ids": [i["id"] for i in items]},
+                action_taken="held thoughts returned with the "
+                             "finished goal")
         return items
 
     def older_than(self, days: int, limit: int = 20) -> list:

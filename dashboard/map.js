@@ -37,6 +37,15 @@
     if (w.sure !== null && w.sure !== undefined) rows.push(el("p", {}, el("b", { textContent: "How sure: " }), `${Math.round(w.sure * 100)} of a hundred on ${w.sure_of} line${w.sure_of === 1 ? "" : "s"} that have a reading.`));
     $("weeksec").hidden = !rows.length;
     if (rows.length) $("weeknote").replaceChildren(...rows);
+    drift();
+  }
+  function drift() {                              // where the thread was lost (dhriti/drift_note.py)
+    const list = d.drift || [];
+    $("driftsec").hidden = !list.length;
+    if (!list.length) return;
+    $("driftnote").replaceChildren(...list.map((e) => el("p", {}, el("b", { textContent: e.name + ": " }),
+      `${e.count === 1 ? "once" : `${e.count} times`}, ${e.mins < 60 ? e.mins + " min" : `${Math.floor(e.mins / 60)} h${e.mins % 60 ? " " + e.mins % 60 + " min" : ""}`} in all, around ${e.hours.map((h) => String(h).padStart(2, "0") + ":00").join(", ")}. ` +
+      `Goal work came back after ${e.back} of ${e.count}. `, el("a", { className: "link", href: "/day#" + e.day, textContent: "The day" }))));
   }
   load();
 })();

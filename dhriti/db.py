@@ -202,7 +202,9 @@ CREATE TABLE IF NOT EXISTS parking_lot(
   note TEXT,
   evening_surfaced_at TEXT,
   review_surfaced_at TEXT,
-  approved_to_contract_day TEXT);
+  approved_to_contract_day TEXT,
+  held_for TEXT,
+  returned_at TEXT);
 
 -- Cold-state review answers (D-031 competence source, graduation
 -- meta-metric, evidence quality, surveillance comfort, out-of-scope
