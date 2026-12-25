@@ -169,7 +169,5 @@ def start(home) -> None:
         while True:
             with job(home, "ideas"):
                 keep(Record(home))
-                from . import paths
-                paths.keep(Record(home))
             time.sleep(120)
     threading.Thread(target=go, daemon=True, name="dhriti-ideas").start()

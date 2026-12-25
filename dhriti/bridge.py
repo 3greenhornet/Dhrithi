@@ -642,20 +642,6 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 for f in RECORDING:
                     TesterStore(home).set_level(f, "off", "record page")
                 return self._send(200, {"ok": True, **r.finish()})
-            elif path in ("/api/record/paths", "/api/record/path"):
-                from . import paths
-                from .intent import IntentService
-                day = str(p.get("day") or "")
-                if path == "/api/record/path":
-                    paths.answer(r, str(p.get("id", ""))[:40], day, p.get("reason"), p.get("test"))
-                svc = IntentService(self._main_db(), None, home=home)
-                bad = lambda t: svc.listed(t)["verdict"] == "block"
-                out = []
-                for x in paths.paths_on(r, day):
-                    st = [{**s, "label": "" if bad(s["label"]) else s["label"]} for s in x["steps"]]
-                    dark = any(not s["label"] for s in st)
-                    out.append({**x, "steps": st, "shared": [] if dark else [w for w in x["shared"] if not bad(w)], "hidden": dark})
-                return self._send(200, {"ok": True, "paths": out, "returning": paths.returning(r)})
             elif path != "/api/record/day":
                 return self._send(404, {"error": "unknown endpoint"})
             days, today = r.days(), _dt.date.today().isoformat()

@@ -11,9 +11,9 @@ Given the steps a person takes (searches, videos, questions to an AI, pages), sa
 |---|---|---|
 | **Move** | is it a jump at all? | `start`, `on` (same line), `jump` (new line that came out of an old one), `return` (back to an open tab or line), `beside` (a second line running along, such as music), `new` (nothing seen led here: a line starts) |
 | **Parent** | which earlier step did it come from? | a step, or none |
-| **Bridge** | what carried the person across? | `question`, `name`, `quality`, `half-memory`, `see-it-done`, `offered`, `keep-near`, `next-in-line` (just the next thing) |
+| **Bridge** | what carried the person across? | `question`, `name`, `half-memory`, `see-it-done`, `offered`, `keep-near`, `next-in-line` (just the next thing) |
 | **Stage** | where is this interest in its life? | `touched`, `followed`, `deepening`, `shelf`, `asleep`, `awake again`, `making` |
-| **Purpose** | what is it for? | never worked out by Dhriti; only asked, or left empty |
+| **Purpose** | what is it for? | never worked out and never offered by Dhriti; the person may write it |
 
 Every label can be "not sure". Subject stays as an ordinary field and is no longer what holds a line together.
 
@@ -84,11 +84,10 @@ person stands above everything.
 Otherwise every earlier step *i* that could be the parent of step *j* gets a score from hints that can each be shown:
 
 ```
-s(i,j) = b0 + w1*seen + w2*names + w3*quality + w4*subject + w5*asks + w6*same_tab + w7*recent + w8*model
+s(i,j) = b0 + w1*seen + w2*names + w4*subject + w5*asks + w6*same_tab + w7*recent + w8*model
 
 seen     1 if the words of j stood on the page or in the answer of i (ideas.py)
 names    shared names, each weighted by rarity: sum of log(N / n_name)
-quality  overlap of qualities, weighted the same way
 subject  cosine of the local embeddings
 asks     j is a question and i has the thing asked about
 recent   exp(-(t_j - t_i) / tau), so it fades and never cuts off
@@ -98,7 +97,7 @@ model    the online model's proposal, 0 or 1; absent for private steps and video
 `P(parent = i) = exp(s_i) / (exp(s_none) + sum over k of exp(s_k))`
 
 "None" is always a candidate, so a step may start fresh. Candidates: the last 40 steps of the same privacy, plus
-the best 5 older ones by rare name or quality, so that something from weeks ago can be found again. Only what Dhriti saw itself counts as earlier.
+the best 5 older ones by rare name, so that something from weeks ago can be found again. Only what Dhriti saw itself counts as earlier.
 
 A link is stated only if the best is well ahead of the second. If nothing earlier fits, the step is `new`; if two fit equally, "maybe".
 Starting weights are set by hand and shipped, so it works on the first day. The designers may fit them by logistic regression over the candidates (which one was the parent), with a pull towards the
@@ -112,7 +111,7 @@ languages. Together, each hint covers what the others miss.
 
 Keep all open lines, not only the last. Each step joins the line of its parent. A pause ends nothing; it only
 lowers `recent`. Music that plays while other steps go on is `beside`. A run of short looks without a shared
-name, quality or question is `next-in-line`: passing time, and not a path.
+name or question is `next-in-line`: passing time, and not a path.
 
 ### 4.4 What carried it across
 
@@ -124,10 +123,9 @@ Decided in this order; the first with enough evidence wins, and the runner-up is
 4. `see-it-done`: same thing, from text to video, or "how to"
 5. `keep-near`: wallpaper, case, ringtone, print, download of something already liked
 6. `name`: a rare shared name, or two names joined by a third (maker, actor, composer)
-7. `quality`: a shared quality without a shared name
-8. otherwise "not sure"
+7. otherwise "not sure"
 
-An offer can also hold a name or a quality, so `offered` is stored as how it was opened and a second label may stand beside it.
+An offer can also hold a name, so `offered` is stored as how it was opened and a second label may stand beside it.
 
 ### 4.5 Qualities without a fixed list
 
@@ -174,7 +172,7 @@ private steps, anything on the shelf, anything already answered. No answer is a 
 |---|---|---|
 | General | weights, thresholds, how bridges are recognised | yes, may go into the repository once it holds no text |
 | Personal habit | how often each bridge occurs, usual pause length | yes, on the laptop only |
-| Personal content | names of interests, words of qualities | no. Decided 2026-12-24: interests stay past the 90 days as recurring words, days and counts, never from private windows or touched by a listed word; finishing or deleting the record deletes them |
+| Personal content | names of interests | no. Decided 2026-12-24: interests stay past the 90 days as recurring words, days and counts, never from private windows or touched by a listed word; finishing or deleting the record deletes them |
 | Raw | steps, pages, answers | no |
 
 ### 4.9 Growing, from the first day on
@@ -278,7 +276,7 @@ Each step is used for real before the next begins. A to C change nothing the ope
 
 | Tool | Use | Decision |
 |---|---|---|
-| local embeddings (already there) | subject, grouping of quality words | yes |
+| local embeddings (already there) | subject | yes |
 | Groq, free, about 100 requests a day | unsure links of ordinary searches, many in one request | yes, as today; never private steps, video titles or AI answers |
 | SQLite, plain Python | everything in 4 | yes, the core stays without packages |
 | Wikidata | joining names through a maker or actor | later and only if the person agrees: a lookup tells Wikidata the name. First use what the page itself says |

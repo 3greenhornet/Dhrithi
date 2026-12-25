@@ -14,8 +14,8 @@
   const time = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const OWN = (s) => s.kind === "search" || s.kind === "ask";
-  const HOW = { again: "the same words again", question: "a question about it", seen: "the words stood there", found: "found there", offered: "opened from there", name: "the same words", quality: "the same quality", subject: "the same subject", next: "right after it", chat: "said in the same chat", known: "known to belong together", later: "found its place later" };
-  const WAY = { name: "A name or a word", question: "A question about it", seen: "Words that stood on a page", found: "A search result", offered: "Something a page showed", quality: "The same quality", subject: "The same subject", next: "Simply the next thing", chat: "The same AI chat", known: "Known to belong together", later: "Explained by a later step", again: "The same words elsewhere" };
+  const HOW = { again: "the same words again", question: "a question about it", seen: "the words stood there", found: "found there", offered: "opened from there", name: "the same words", subject: "the same subject", next: "right after it", chat: "said in the same chat", known: "known to belong together", later: "found its place later" };
+  const WAY = { name: "A name or a word", question: "A question about it", seen: "Words that stood on a page", found: "A search result", offered: "Something a page showed", subject: "The same subject", next: "Simply the next thing", chat: "The same AI chat", known: "Known to belong together", later: "Explained by a later step", again: "The same words elsewhere" };
   const STAGE = { deepening: "you go further in", shelf: "you go back to it", followed: "followed", asleep: "quiet for longer than usual", "awake again": "back after a long pause", everyday: "a tool of every day" };
   const quote = (t, n = 60) => `"${t.length > n ? t.slice(0, n - 1).trim() + "…" : t}"`;
   const label = (s) => (s.hidden ? "(not shown: a word of your list)" : s.text);
@@ -28,7 +28,7 @@
       d = n; last = s; draw();
     } catch (e) { fail(e); }
   }
-  const via = (s) => (!s.parent ? "" : s.bridge === "known" && s.words.length > 1 ? `known: "${s.words[0]}" stands in the article ${s.words[1]}` : `${HOW[s.bridge] || "came"}${s.words.length && /name|quality|question/.test(s.bridge) && !s.hidden ? ": " + s.words.join(", ") : ""}`);
+  const via = (s) => (!s.parent ? "" : s.bridge === "known" && s.words.length > 1 ? `known: "${s.words[0]}" stands in the article ${s.words[1]}` : `${HOW[s.bridge] || "came"}${s.words.length && /name|question/.test(s.bridge) && !s.hidden ? ": " + s.words.join(", ") : ""}`);
   function goTo(id) { const e = document.getElementById("s-" + id); if (!e) return; document.querySelectorAll(".hit").forEach((x) => x.classList.remove("hit")); e.classList.add("hit"); e.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
   function map(all) {
     const gap = 26, row = 30, top = 20, left = 24, place = new Map(), ends = [], lane = new Map();

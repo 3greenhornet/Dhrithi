@@ -28,7 +28,7 @@ and "later" says what has to be true first. The outside review is advice, not a 
 1. **Recording everything typed, private windows included, is on purpose** in the testing stage. The storage does not skip mail and message boxes; it does skip passwords, cards, codes, sign-in, bank and payment pages.
 2. **Nothing is deleted early.** 90 days, and all of it at once when the operator says the teaching is over. So no "history that can never be changed": keeping what happened apart from what is thought about it is right, but both must be deletable.
 3. **It starts empty.** No old history is moved into a new design. Replaying history is for tests.
-4. **New is new.** No guess at a memory or a motive. A connection may be shown ("this car is in that film"); a reason may not.
+4. **New is new.** No guess at a memory or a motive. A connection may be shown ("this car is in that film"); a reason may not. *2026-12-25: nor may it be offered as a button or used as a category. Their private explanations are for understanding, never app content.*
 5. **Suggestions come last.** Until then no remarks such as "you watch lessons but do not practise".
 6. **No invented waits, locks, forms or required answers.** A promise holds only what the person tied.
 7. **Private windows, video titles, AI answers and blocked text never go online**, and no new online service without being asked. *Since 2026-12-25 one exception, theirs: title, tags and description of a video they **saved** may be read by Groq to sort the library.*
@@ -114,7 +114,7 @@ wins the exam on this kind of laptop. That keeps the idea alive when the tool ch
 
 | Proposal | Verdict |
 |---|---|
-| One list of steps for all parts | `have` (`steps.py`); trail, paths and chats still have their own: `do` 3 |
+| One list of steps for all parts | `have` (`steps.py`); trail and chats still have their own: `do` 3 |
 | Links with a kind: opened from, brought up by, same question, compared with, returns to | `part` (bridges). `do` 2: a click and a guess are never the same kind |
 | Several origins for one step | `do` 2 inside; shown as a tree with "also from" |
 | Separate things (people, films, places) and subjects as nodes | `later`: when the same names are looked up again and again |
@@ -215,7 +215,7 @@ and this morning, which had not been listed. These were missing above. *(op)* = 
 | A parked thought knows its line and comes back when the goal it interrupted is gone | `part`: `do` 3 |
 | Goals without a "done" ceremony: closing one keeps what happened and does not claim it was finished | `have` |
 | Doing permitted jobs: putting notes in order, preparing material | `ask`, after 5 |
-| A page of one's own landscape: interests, paths, time, by day, week, month | `do` 4 |
+| A page of one's own landscape: interests, time, by day, week, month | `do` 4 |
 | A wrong block costs more than a missed one | `do` 6: count both, weigh them so |
 | Someone who knows is not yet someone who should speak: two separate decisions | `do` 5 |
 

@@ -34,7 +34,7 @@ STATE, LEAD = 0.6, 0.25     # stated from this share on, and this far ahead of t
 TYPED = ("search", "ask", "chat")
 ASKS = re.compile(r"^\W*(who|what|whats|when|where|why|how|which|is|are|was|were|does|do|did|can|could|will|would|should|has|have|tell me|explain)\b|\?", re.I)
 # Set once on 112 steps whose origin a reader had named (scripts/replay_observer.py), the same for everybody; judged on 119 others.
-WEIGHTS: Dict[str, float] = {"none": 2.4, "seen": 3.0, "same": 4.0, "name": 3.0, "near": 6.0, "stands_out": 1.0, "quality": 0.3, "asks": 0.3, "before": 2.0, "minutes": -0.7, "surface": 0.2, "music": -2.0, "apart": -0.3, "chat": 3.5}
+WEIGHTS: Dict[str, float] = {"none": 2.4, "seen": 3.0, "same": 4.0, "name": 3.0, "near": 6.0, "stands_out": 1.0, "asks": 0.3, "before": 2.0, "minutes": -0.7, "surface": 0.2, "music": -2.0, "apart": -0.3, "chat": 3.5}
 
 
 def words(text: str) -> List[str]:
@@ -91,7 +91,7 @@ class Links:
         mins = 0.0 if chat else max(0.0, (new["at"] - old["last"]) / 60)
         f = {"seen": float(old["id"] in new.get("saw", ())), "same": float(old["text"].lower() == new["text"].lower()), "name": share,
              "near": max(0.0, near - 0.5) * 2 if near is not None else 0.0, "stands_out": max(0.0, near - mean) * 4 if near is not None else 0.0,
-             "quality": min(2, len(set(old["q"]) & set(new["q"]))) / 2, "asks": float(bool(ASKS.search(new["text"])) and share > 0), "before": float(place == 0), "minutes": math.log1p(mins) * (1 - HOLDS * share),
+             "asks": float(bool(ASKS.search(new["text"])) and share > 0), "before": float(place == 0), "minutes": math.log1p(mins) * (1 - HOLDS * share),
              "surface": float(old["surface"] == new["surface"]), "music": float((old["kind"] == "music") != (new["kind"] == "music")), "apart": float(mins > 30), "chat": float(chat)}
         return {"f": f, "words": both, "near": near}
 
@@ -142,11 +142,10 @@ class Links:
 
     # -------------------------------------------------------- reading a step
     def prepare(self, s: dict) -> dict:
-        from .paths import qualities_of
         ws, sign = words(s["text"]), self.site.get(s.get("surface", ""), {})
         if s["kind"] in ("page", "video", "music") and sign.get("", 0) >= 5:
             ws = [w for w in ws if sign.get(w, 0) < 0.4 * sign[""]]         # its name and its menu say nothing about the page
-        return {"private": False, "surface": "", "saw": (), "vec": None, **s, "last": s.get("last") or s["at"], "words": ws, "q": qualities_of(" ".join((s["text"], s.get("says", "")))[:1500])}
+        return {"private": False, "surface": "", "saw": (), "vec": None, **s, "last": s.get("last") or s["at"], "words": ws}
 
     def read(self, step: dict) -> dict:
         """One new step: where it came from. Takes it in for the ones that follow."""
@@ -237,9 +236,6 @@ class Links:
             return "name", both
         if f.get("chat"):
             return "chat", both
-        shared = [q for q in old["q"] if q in new["q"]]
-        if shared and (m["near"] or 0) < 0.68:
-            return "quality", shared[:2]
         return ("subject", both) if (m["near"] or 0) >= 0.6 else ("next", both)
 
     @staticmethod

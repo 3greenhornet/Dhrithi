@@ -441,8 +441,6 @@ class Record:
             self.run("DELETE FROM history")
             self.run("CREATE TABLE IF NOT EXISTS mark (name TEXT PRIMARY KEY, at REAL)")
             self.run("INSERT OR REPLACE INTO mark VALUES ('wiped', ?)", (self.now(),))       # or the browsers' own history would be copied in again
-        if self.run("SELECT name FROM sqlite_master WHERE name='path'"):
-            self.run("DELETE FROM path" if all_ else "DELETE FROM path WHERE private=1" if private else "DELETE FROM path WHERE id=?", () if all_ or private else (iid,))
         return n
 
     def wiped(self) -> float:
@@ -451,8 +449,7 @@ class Record:
         return (self.run("SELECT at FROM mark WHERE name='wiped'") or [{"at": 0.0}])[0]["at"]
 
     def finish(self) -> dict:
-        """The teaching is over: everything raw goes, here and in the copies. What stays is lessons.json (paths.py):
-        qualities and the operator's reasons, without a search, a page or a name from the record."""
+        """The teaching is over: everything raw goes, here and in the copies. Settings, goals and the word stay."""
         import os
         import tempfile
         import zipfile

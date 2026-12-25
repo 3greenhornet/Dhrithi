@@ -9,7 +9,7 @@ import zipfile
 from test_observer import Model, vec
 from test_plumbing import DhritiTestCase
 
-from dhriti import daily_copy, ideas, paths
+from dhriti import daily_copy, ideas
 from dhriti.chats import Chats
 from dhriti.content_store import ContentStore
 from dhriti.observer import Observer
@@ -52,7 +52,7 @@ class TestDeletion(DhritiTestCase):
             r.typed({"id": "t" + n, "text": f"more about {w}", "how": "enter", "url": "https://b.example/", "title": w, "after": w}, p)
             r.move({"id": "m" + n, "how": "click", "label": w, "url": f"https://a.example/{w}", "came": "https://b.example/", "title": w, "detail": {"description": f"{w} honey", "shown": [w]}}, p)
         r.run("INSERT INTO history VALUES (?,?,?,?,?,?,?,?)", ("h" + w, self.t - 60, "Brave", w, w, f"https://c.example/{w}", "typed", ""))
-        ideas.keep(r); paths.keep(r)
+        ideas.keep(r)
         o = Observer(self.home, lambda: self.t, Model())
         o.born()
         o.run("INSERT INTO kept (id, first, last, n, words) VALUES (?,?,?,?,?)", ("k" + w, self.t, self.t, 3, f'{{"{w}": 3}}')) if "words" in {c["name"] for c in o.run("PRAGMA table_info(kept)")} else None

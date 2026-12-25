@@ -15,8 +15,6 @@ a customer and does not code: plain words, no menus of technical choices.
 |---|---|
 | Raw record: typed texts, clicks, pages, answers, time, scrolling, copied words, suggestions and titles on the screen | works, private windows included |
 | Where an idea came from (`ideas.py`) | works; address bar suggestions of the browser cannot be seen |
-| Paths by what is carried along (`paths.py`) | works; tried on one tested day and four ordinary days of history |
-| Reasons | asked on `/record`, learned in `lessons.json`, one lesson so far |
 | The observer (`steps.py`, `links.py`, `interests.py`, `observer.py`, page `/noticed`) | first version, started empty on 2026-12-24. On 119 unseen labelled steps: 89% right, 93% where it commits (best simple method 84%). Does not feed the trail or the pill yet |
 | Testing mode (`mark_only`) | on: blocks are marks only. Why, and how to turn blocking back on: `docs/SWITCHES.md` |
 | AI chats (`talks.py`, `chats.py`) | rebuilt 2026-12-25: whole chats with their answers from the raw log, private ones too; one chat holds together in the observer. Checked on 10 older chats: chats about the same matter 2 of 3 groups, none invented. Weak: the laptop alone found none of 4 changes of subject; so one inside a private chat is mostly missed, since only the laptop may read it |
@@ -30,8 +28,8 @@ a customer and does not code: plain words, no menus of technical choices.
 
 1. Read the real record first, without Dhriti's readings, and write an own reading. Ask where it is unclear. Then compare, name the kind of mistake, plan, fix.
 2. Fix kinds of mistakes, not the example that showed one. Judge on varied samples and on days it has not seen.
-3. A link between two steps needs evidence: a click, a word that stood on the screen, a shared name, a shared quality. Two things that merely fit a theory are not linked. A shared actor or composer is an ordinary bridge.
-4. A reason is asked, never claimed.
+3. A link between two steps needs evidence: a click, a word that stood on the screen, a shared name. Two things that merely fit a theory are not linked. A shared actor or composer is an ordinary bridge.
+4. A motive is neither claimed nor offered: no buttons with reasons, no categories of feelings. What the operator explains in confidence is for understanding only.
 5. Being bored, scrolling and clicking the next thing is normal. Not every step means something.
 6. No locks, waits or required steps that were not asked for.
 7. The record is temporary. No copies left behind, nothing of it in the repository, tests or commit messages, nothing private online.

@@ -43,6 +43,7 @@ The Pause button lifts Dhriti's guesses for a while, never the operator's own li
 | Waits, required reasons, typing locks that nobody asked for | The operator objected to them. Do not add any |
 | Suggestions from what was noticed | Last stage. First the understanding has to be right on real days |
 | Notifications with praise or shame | Design laws L-2 and L-7 |
+| "Paths" on `/record`: qualities carried along, and buttons with motives | Taken out 2026-12-25. Things explained in confidence had been turned into buttons and categories. It also had no use: 0 of 236 real links came from it, and 97 of 112 test links were right with and without it |
 | LiteLLM | Its published package carried key-stealing code twice in 2026 (March, October), and only a small part of it is needed. A small switchboard of our own is planned |
 | A language model on this laptop | Measured: 15 to 29 s for a question. Numbers in `PLAN.md`, stage 2 |
 
