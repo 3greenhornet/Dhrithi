@@ -447,6 +447,8 @@ class Daemon:
             browser_history.start(self.home)
             ideas.start(self.home)
             observer.start(self.home, self.db)
+            from . import fresh
+            fresh.start(self.home, self.db)
             works.did(self.home, "daemon", "started")
         ticks = 0
         try:

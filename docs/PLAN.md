@@ -22,6 +22,7 @@ a customer and does not code: plain words, no menus of technical choices.
 | AI chats (`talks.py`, `chats.py`) | rebuilt 2026-12-25: whole chats with their answers from the raw log, private ones too; one chat holds together in the observer. Checked on 10 older chats: chats about the same matter 2 of 3 groups, none invented. Weak: the laptop alone found none of 4 changes of subject; so one inside a private chat is mostly missed, since only the laptop may read it |
 | Seeing it work (`works.py`, `/now`, popup, the mark on every page) and finding (`find.py`, `/find`) | since 2026-12-25; every background job reports, failures too. Tried with invented days by two critics and by hand, not yet on many real days |
 | The pages: opening painting, five places, a tree of the day, a map of weeks, settings in six parts | redesigned 2026-12-25; every page opened and clicked through on invented days, night and paper, wide and narrow. Not yet used on real days; the pill and marks on web pages only got the new colours |
+| New every day (`fresh.py`): painting, poem, sentence; one change on every open page (`onChange`) | built 2026-12-25; fetched for real, read and looked at once, tested with made-up answers. How good the picks are over weeks is not known |
 | Trail, goals, screen time | work; the trail still uses fixed subjects and its own links. Next: it reads from the observer (stage 3) |
 
 ## Rules that were learned the hard way

@@ -19,7 +19,7 @@
   <p class="none" id="feature-none" hidden>No switch with that word.</p>
   <div class="hub">
   <nav class="toc" id="toc" aria-label="Parts of the settings">
-    <a href="#looks"><b>How it looks</b><span>Night or paper, the painting, the sentence under it</span></a>
+    <a href="#looks"><b>How it looks</b><span>Behind the page, the painting, the sentence</span></a>
     <a href="#records"><b>What it sees and keeps</b><span>Your line of thought, screen time, the record</span></a>
     <a href="#stops"><b>What it stops</b><span>Sites, words, pictures, videos</span></a>
     <a href="#speaks"><b>When it speaks up</b><span>Reminders, goals, limits</span></a>
@@ -29,12 +29,13 @@
   <div class="parts">
 
   <section class="part" id="looks"><h2>How it looks</h2>
-    <h3>Light</h3><div class="chips" id="look"></div>
-    <h3>The painting on the opening page</h3><p class="hint">One a day, or always the one you press.</p><div class="chips" id="from"></div><div class="arts" id="arts"></div>
+    <h3>Behind every page</h3><div class="chips" id="look"></div>
+    <h3>The painting on the opening page</h3><p class="hint">A new one in the morning, the afternoon and the evening. Press one to keep it; press it again to let it change.</p><div class="chips" id="from"></div><div class="arts" id="arts"></div>
     <p class="acts"><label class="chip up">Add a picture of your own<input type="file" id="up" accept="image/*" hidden></label></p>
     <h3>The sentence under it</h3><p class="hint" id="quotehint"></p><div id="quotes"></div>
     <form id="qadd" class="row"><input id="qtext" maxlength="300" placeholder="A sentence you want to see" aria-label="Sentence"><input id="qby" maxlength="80" placeholder="Who said it" aria-label="Who said it"><button class="chip">Add</button></form>
     <p><button type="button" class="link" id="qoff"></button></p>
+    <div data-groups="New every day"></div>
   </section>
 
   <section class="part" id="records"><h2>What it sees and keeps</h2><p class="hint">All of it stays on this laptop, except where a switch says otherwise.</p>

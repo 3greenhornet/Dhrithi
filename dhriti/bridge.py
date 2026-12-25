@@ -675,6 +675,29 @@ class BridgeHandler(BaseHTTPRequestHandler):
         from .works import did
         did(self.home or Path.home() / ".dhriti", "browser", quiet=True)
 
+    def _marks(self, home) -> dict:
+        """A short sign for each thing several pages show. When one changes, every open page renews that part (dashboard/nav.js)."""
+        import datetime as _dt
+        import hashlib
+        import json as _j
+        from .focus import FocusStore
+        from .trail import Trail
+        out, today = {}, _dt.date.today().isoformat()
+
+        def sign(name, get):
+            try:
+                out[name] = hashlib.sha1(_j.dumps(get(), default=str).encode()).hexdigest()[:10]
+            except Exception:
+                pass                            # not there yet: this part is not renewed by itself
+        db, f = self._main_db(), FocusStore(home)
+        rows = lambda q, a=(): [tuple(dict(r).values()) for r in db.query(q, a)]
+        sign("goals", lambda: [[(g["id"], g["text"]) for g in f.day()["goals"]], [(g["id"], g.get("note")) for g in f.finished()]])
+        sign("plan", lambda: rows("SELECT id, state FROM contract WHERE kind='daily' AND scope_date=?", (today,)) + rows("SELECT COUNT(*) AS n, MAX(created_at) AS m FROM day_plan_change WHERE scope_date=?", (today,)))
+        sign("parked", lambda: [rows("SELECT COUNT(*) AS n, COUNT(disposition) AS d, MAX(created_at) AS m FROM parking_lot"), [b["id"] for b in Trail(home).parked()]])
+        sign("settings", lambda: (home / "tester.json").stat().st_mtime_ns)
+        sign("fresh", lambda: (home / "fresh" / "fresh.json").stat().st_mtime_ns)
+        return out
+
     def _parked_route(self, path, p):
         """The page Parked: single thoughts and whole branches that were put aside, in one list. Words of the block list are only counted."""
         from .intent import IntentService
@@ -728,7 +751,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         home = self.home or Path.home() / ".dhriti"
         try:
             if path == "/api/now/pulse":
-                return self._send(200, {"ok": True, **works.pulse(home)})
+                return self._send(200, {"ok": True, **works.pulse(home), "marks": self._marks(home)})
             svc = IntentService(self._main_db(), None, home=home)
             self._send(200, works.now(home, svc.on_list))
         except Exception as e:
@@ -1313,6 +1336,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/healthz":
             self._send(200, {"ok": True})
             return
+        if path == "/api/fresh" or path.startswith("/fresh/"):      # the painting, poem and sentence of the day
+            from .fresh import Fresh
+            f = Fresh(self.home or Path.home() / ".dhriti")
+            if path == "/api/fresh":
+                return self._send(200, {"ok": True, **f.view()})
+            pic = f.picture(path[len("/fresh/"):])
+            return self._send_bytes(200, pic.read_bytes(), "image/jpeg") if pic else self._send(404, {"error": "that painting is gone"})
 
         dashboard_dir = Path(__file__).parent.parent / "dashboard"
         extension_dir = Path(__file__).parent.parent / "extension"

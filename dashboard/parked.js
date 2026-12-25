@@ -11,6 +11,7 @@
     $("old").hidden = !d.done.length; $("old").firstElementChild.textContent = `${d.done.length} you are done with`;
     $("done").replaceChildren(...d.done.map((r) => el("div", { className: "p" }, el("div", {}, el("h4", { textContent: r.text }), el("p", { className: "w", textContent: since(r.at) })), chip("Bring it back", safe(async () => load(await post("/api/parked/undo", r)))), chip("Delete for good", safe(async (e) => { if (e.target.dataset.sure) await load(await post("/api/parked/delete", { id: r.id })); else { e.target.dataset.sure = 1; e.target.textContent = "Really delete it?"; } })))));
   }
+  window.Dhriti.onChange(["parked"], safe(() => load()));
   $("add").onsubmit = safe(async (e) => { e.preventDefault(); const text = $("new").value.trim(); if (!text) return; await post("/api/focus/park", { text, source: "page" }); $("new").value = ""; await load(); });
   // "for another day" of the old dashboard lived only in this browser: taken over once, each removed there when it arrived
   safe(async () => { let old = store("dhriti_backlog"); while (Array.isArray(old) && old.length) { const x = old[0], text = typeof x === "string" ? x : x && (x.label || x.text || x.title); if (text) await post("/api/focus/park", { text: String(text), source: "old list" }); old = old.slice(1); store("dhriti_backlog", old.length ? old : null); } await load(); })();

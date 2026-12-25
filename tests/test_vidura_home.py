@@ -152,7 +152,7 @@ class TestPopup(unittest.TestCase):
     def test_popup_stays_small(self):
         html = (ROOT / "extension" / "popup.html").read_text(encoding="utf-8")
         self.assertEqual(html.count("<section>"), 5)   # where you are, the two watchers, park, goals, timed sites
-        self.assertEqual(html.count("<details"), 1)
+        self.assertEqual(html.count("<details"), 2)      # all pages, more for this page
         self.assertEqual(html.count("<script"), 1)
 
 

@@ -85,6 +85,7 @@
     "When it speaks up": ["evening_summary", "parked_return", "goal_return", "pack_curious", "guidance"],
     "What is recorded for the teaching": ["full_record", "record_private", "record_history", "chat_record"],
     "Dhriti checks itself": ["self_check"],
+    "New every day": ["daily_new"],
   };
   // each switch in plain words; the exact description of dhriti/tester.py stands folded under it
   const PLAIN = {
@@ -119,6 +120,7 @@
     record_private: ["Private windows too", "They are marked as private and never go online."],
     record_history: ["The browser's own history too", "Finds searches the record missed."],
     chat_record: ["AI chats with their answers", "So that you can check how Dhriti reads them."],
+    daily_new: ["New every day", "A new painting, poem and sentence for the morning, the afternoon and the evening, fetched by itself."],
     self_check: ["The daily check", "Says something only when a part is broken twice in a row."],
   };
   let onlyOn = false;
@@ -526,7 +528,7 @@
     $("notes-copy").addEventListener("click", copyForAI);
     $("note-save").addEventListener("click", saveNote);
     $("note-text").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.ctrlKey) saveNote(); });
-    setInterval(refresh, 10000);
+    setInterval(refresh, 10000); window.Dhriti.onChange(["settings"], refresh);
   }
 
   // ------------------------------------------------- model checks panel

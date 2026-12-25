@@ -415,10 +415,20 @@ FEATURES = [
         "default": "on",
         "level_help": {"on": "One question a day at most."},
     },
+    {
+        "id": "daily_new",
+        "name": "New every day",
+        "surface": "the opening page, the page A poem, and behind every page",
+        "what": "Once a day Dhriti fetches three paintings (The Metropolitan Museum of Art), three poems (PoetryDB) and three sentences (Wikiquote), for the morning, the afternoon and the evening. "
+                "It asks only for general words such as Landscapes or Patience; nothing about you is sent. Only calm subjects, looked at by the picture model of this laptop too. Without a network the last ones stay.",
+        "levels": ["off", "on"],
+        "default": "on",
+        "level_help": {"on": "Fetched once a day.", "off": "Nothing is fetched. The paintings and sentences that came with Dhriti take turns."},
+    },
 ]
 
 # Watching, not blocking: a pause leaves these running (same list in features.js and background.js).
-THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "observer", "screen_time", "pack_curious", "goal_return")
+THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "observer", "screen_time", "pack_curious", "goal_return", "daily_new")
 
 FEATURE_IDS = [f["id"] for f in FEATURES]
 NOTE_KINDS = ("bug", "annoying", "idea", "works", "question")

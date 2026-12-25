@@ -186,6 +186,7 @@
   if (!TODAY) $("all").onclick = () => { all = !all; details(); };
   if (TODAY) $("add").onsubmit = (e) => { e.preventDefault(); const text = $("new").value.trim(); if (text) { $("new").value = ""; act("/api/focus/add", { text }); } };
   window.addEventListener("dhriti-goals", () => load());
+  window.Dhriti.onChange(["goals", "plan", "parked"], () => load(true).then(() => { if (TODAY) { plan(); waiting(); } }));
   load();
   setInterval(() => { if (!document.hidden) load(true); }, 20000);
 })();

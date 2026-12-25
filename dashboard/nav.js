@@ -25,8 +25,46 @@
     if (!r.ok || d.ok === false) throw Object.assign(new Error(d.error || `Dhriti did not answer (${r.status})`), { status: r.status });
     return d;
   }
-  const get = (p) => ask(p), post = (p, b) => ask(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) });
-  window.Dhriti = { note, say, get, post, el, store };
+  const line = window.BroadcastChannel ? new BroadcastChannel("dhriti") : null, reads = /\/(view|day|days|browse|search|suggest|find|get|pulse|fresh|trail)$/;
+  const get = (p) => ask(p), post = async (p, b) => { const d = await ask(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b || {}) }); if (!reads.test(p)) { line?.postMessage("changed"); setTimeout(look, 60); } return d; };
+
+  // what several pages show renews itself wherever it is open: a page names the parts it shows and how to draw them again
+  const parts = [], late = new Set(), typing = () => { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "checkbox" && (a.tagName === "SELECT" || a.value) || document.querySelector("dialog[open]:not(.go)"); };
+  const renew = (f) => { if (typing()) late.add(f); else Promise.resolve().then(f).catch(() => {}); };       // never under somebody's typing: afterwards
+  document.addEventListener("focusout", () => setTimeout(() => { if (typing()) return; for (const f of late) { late.delete(f); renew(f); } }, 200));
+  let marks = null;
+  function compare(m) { const was = marks; marks = m || {}; if (was) for (const [names, f] of parts) if (names.some((n) => was[n] !== marks[n])) renew(f); }
+  const onChange = (names, f) => { parts.push([names, f]); };
+  if (line) line.onmessage = () => look();
+
+  // ------------------- the painting and the sentence of the hour: one choice, the same on every page
+  let fresh = null, pool = [];
+  const now = new Date(), nth = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5), stamp = () => `${fresh ? fresh.day + fresh.part : nth}`;
+  // a dark painting is lifted, a light one is not: its brightest patch never gets lighter than white does at .6 (tests/test_fresh.py)
+  async function behind(url) {
+    if (store("dhriti_behind") === url && store("dhriti_lift")) return;
+    let lift = .6;
+    try { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement("canvas"); c.width = c.height = 12; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, 12, 12); const top = Math.max(1, ...g.getImageData(0, 0, 12, 12).data.filter((_, i) => i % 4 !== 3)); lift = Math.round(Math.min(2.4, Math.max(.6, 153 / top)) * 100) / 100; } catch (_) { /* as a light one */ }
+    store("dhriti_behind", url); store("dhriti_lift", lift); window.DhritiLook();
+  }
+  async function art() {          // { now, pool, keep }
+    const [f, ours, mine] = await Promise.all([get("/api/fresh").catch(() => null), fetch("/art/paintings.json").then((r) => r.json()).catch(() => []), get("/api/gallery/images").then((d) => d.images || []).catch(() => [])]);
+    fresh = f; const pick = store("dhriti_art") || {}, skip = store("dhriti_skip") || {};
+    const own = mine.map((x) => ({ id: "mine:" + x.filename, url: x.url, file: x.filename, title: (x.title || x.filename || "").replace(/\.\w+$/, "").replace(/_?\s*\d{9,}\s*$/, "").replace(/_+/g, " ").trim(), by: "" })), kept = ours.map((x) => ({ ...x, url: `/art/${x.id}.jpg`, small: `/art/${x.id}-s.jpg` })), daily = (f && f.all.painting) || [];
+    const every = [...daily, ...kept, ...own], turn = pick.from === "mine" && own.length ? own : pick.from === "ours" ? kept : daily.length ? daily : kept; pool = pick.from === "mine" ? turn : pick.from === "ours" ? kept : [...daily, ...kept];
+    const at = turn === daily && f.now.painting ? f.now.painting : turn[(nth * 3 + (f ? f.part : 0)) % turn.length];
+    const x = every.find((e) => e.id === pick.keep) || (skip.at === stamp() && every.find((e) => e.id === skip.art)) || at;
+    if (x) await behind(x.small || x.url);
+    return { now: x, pool, daily, kept, own, keep: pick.keep || "" };
+  }
+  const SAID = [["Our life is frittered away by detail.", "Henry David Thoreau, Walden"], ["My experience is what I agree to attend to.", "William James, The Principles of Psychology"], ["It is not that we have a short time to live, but that we waste a lot of it.", "Seneca, On the Shortness of Life"]].map(([text, by]) => ({ text, by }));
+  function sentences() {          // the person's own take turns with the new ones
+    const own = (store("dhriti_quotes_own") || []).map((q) => ({ text: q.text, by: q.author || "" })), daily = (fresh && fresh.all.saying) || [], news = daily.length ? daily : SAID, turn = nth * 3 + (fresh ? fresh.part : 0), skip = store("dhriti_skip") || {}, all = [...news, ...own];
+    return { all, now: (skip.at === stamp() && all.find((q) => q.text === skip.said)) || (own.length && turn % 2 ? own[(turn >> 1) % own.length] : (fresh && fresh.now.saying) || news[turn % news.length]) };
+  }
+  const other = (what) => { const s = store("dhriti_skip") || {}; store("dhriti_skip", { ...(s.at === stamp() ? s : {}), at: stamp(), ...what }); window.dispatchEvent(new Event("dhriti-look")); };       // until the next part of the day
+  window.addEventListener("storage", (e) => { if (/^dhriti_(look|art|skip|behind|lift|quote)/.test(e.key || "")) { window.DhritiLook(); if (!/behind|lift/.test(e.key)) window.dispatchEvent(new Event("dhriti-look")); } });
+  window.Dhriti = { note, say, get, post, el, store, onChange, art, sentences, other };
   const was = store("dhriti_quotes");              // own sentences typed on the old dashboard are taken over once; its six ready-made ones are not
   if (Array.isArray(was) && !store("dhriti_quotes_own")) { const mine = was.filter((q) => q && q.text && !/^(You have power over|Simplicity is prereq|It is not that we|Deep work is|To work alone|One who has conq)/.test(q.text)); if (mine.length) store("dhriti_quotes_own", mine); store("dhriti_quotes", null); }
 
@@ -46,6 +84,7 @@
     try {
       const r = await fetch("/api/now/pulse", { cache: "no-store" }), d = await r.json();
       if (!r.ok) throw new Error();
+      compare(d.marks);
       if (d.trouble.length) mark("bad", d.trouble.length === 1 ? `${d.trouble[0].name}: not working` : `${d.trouble.length} parts are not working`, d.trouble.map((t) => `${t.name}: ${t.why}`).join("\n"));
       else if (d.paused) mark("", "Paused", "Dhriti is paused. Watching goes on.");
       else mark(d.busy.length ? "on busy" : "on", "Working", d.busy.length ? "This moment: " + d.busy.join(", ") : "Everything is working. Open to see what it does.");
@@ -70,7 +109,7 @@
 
   // -------------------------------------------------------------- Ctrl K
   const ACTS = [["Start the timer", () => { location.href = "/timer#go"; }], ["Read a poem", () => { location.href = "/poem"; }], ["Back to the painting", () => { location.href = "/dashboard"; }],
-    ["Change between night and paper", () => { const p = document.documentElement.dataset.look === "paper"; if (p) delete document.documentElement.dataset.look; else document.documentElement.dataset.look = "paper"; try { localStorage.setItem("dhriti_look", p ? "night" : "paper"); } catch (_) { /* no storage */ } }]];
+    ["Change the look: painting, night, paper", () => { const all = ["painting", "night", "paper"]; try { localStorage.setItem("dhriti_look", all[(all.indexOf(document.documentElement.dataset.look) + 1) % 3]); } catch (_) { /* no storage */ } window.DhritiLook(); }]];
   let box = null, inp, list, items = [], at = 0, turn = 0;
   function paint() { list.replaceChildren(...items.map((x, i) => el("li", { role: "option", id: "go" + i, aria: { selected: String(i === at) }, onclick: () => run(i) }, x.text, el("span", { className: "w", textContent: x.kind })))); inp.setAttribute("aria-activedescendant", items.length ? "go" + at : ""); list.children[at]?.scrollIntoView({ block: "nearest" }); }
   async function run(i) { const x = items[i]; if (!x) return; box.close(); try { await x.fn(); } catch (e) { note(say(e)); } }
@@ -100,4 +139,7 @@
   const foot = document.querySelector("main > footer");
   if (foot && !foot.dataset.open) { const ps = [...foot.children].filter((x) => !x.querySelector("button") && x.tagName !== "BUTTON"); if (ps.length) { const d = el("details", { className: "about" }, el("summary", { textContent: "About this page" })); foot.prepend(d); d.append(...ps); } }
   nav.querySelector(".places [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" }); nav.querySelector(".row2 [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
+
+  // ------------------------------------------- what lies behind the page follows the hour
+  if (here !== "/dashboard") { art(); window.addEventListener("dhriti-look", art); onChange(["fresh"], art); } setInterval(() => { if (!document.hidden) window.dispatchEvent(new Event("dhriti-look")); }, 600000);
 })();

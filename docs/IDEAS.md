@@ -34,7 +34,7 @@ and "later" says what has to be true first. The outside review is advice, not a 
 7. **Private windows, video titles, AI answers and blocked text never go online**, and no new online service without being asked.
 8. **How people think, not a profile of one person.**
 
-**The look (operator, 2026-12-25).** Poiret One stays, Lora for reading, Montserrat beside it; Work Sans is out (boring). Not bold without need, italic where it means something. No transparent tiles, nothing that turns over: one click, one thing. Not crammed into small sections. It should look like one finished product.
+**The look (operator, 2026-12-25).** Poiret One stays, Lora for reading, Montserrat beside it; Work Sans is out (boring). Not bold without need, italic where it means something. No transparent tiles, nothing that turns over: one click, one thing. Not crammed into small sections. It should look like one finished product. Later the same day: paintings, poems and sentences change by themselves, like a desktop that brings a new picture (built: `fresh.py`); behind the pages the painting, blurred and dimmed, instead of plain dark, which stays a choice; a change on one page shows on the others. Another AI's design advice for a different project was read as advice: taken over were measured contrast and naming the weakest points from pictures; its one colour, plain surfaces and no gradients were already so.
 
 ## 3. What was checked in the review
 

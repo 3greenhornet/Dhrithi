@@ -8,6 +8,11 @@
 :root { color-scheme:dark; --bg:#14151d; --panel:#1e202c; --deep:#0f1017; --line:rgba(190,184,214,.17); --rail:#666480; --ink:#f3efe7; --soft:#d3cedb; --mut:#a8a5b8; --acc:#c5b8f8; --on:#8fd8b6; --off:#f3a79d; --amb:#ecbd80; --wash:rgba(197,184,248,.12); --bar:rgba(190,184,214,.13);
   --serif:"Lora",Georgia,serif; --sans:"Montserrat","Segoe UI",sans-serif; --title:"Poiret One","Montserrat",sans-serif; }
 :root[data-look=paper] { color-scheme:light; --bg:#f6f2e9; --panel:#fffdf7; --deep:#ece6d9; --line:rgba(60,50,80,.17); --rail:#8d879a; --ink:#25222b; --soft:#45414d; --mut:#676271; --acc:#5b49ad; --on:#1c7450; --off:#ad382c; --amb:#8c540c; --wash:rgba(91,73,173,.1); --bar:rgba(60,50,80,.1); }
+/* the painting behind the page: so blurred and dark that every text on it keeps its contrast (measured in tests/test_pages.py) */
+:root[data-look=painting] { --panel:rgba(20,21,30,.62); --deep:rgba(10,11,17,.5); --line:rgba(225,220,240,.2); --mut:#bcb9ca; --rail:#8a87a3; }
+:root[data-look=painting] body { background:none; } :root[data-look=painting] { background:#14151d; }
+:root[data-look=painting] body::before { content:""; position:fixed; inset:-90px; z-index:-2; background:var(--art, none) center/cover; filter:blur(44px) brightness(var(--lift, .6)) saturate(1.25); } :root[data-look=painting] body::after { content:""; position:fixed; inset:0; z-index:-1; background:rgba(14,15,22,.62); pointer-events:none; }
+:root[data-look=painting] :is(select, option, dialog, .toast) { --panel:#20222e; } :root[data-look=painting] select { background-color:#20222e; }
 * { box-sizing:border-box; scrollbar-color:var(--rail) transparent; scrollbar-width:thin; } [hidden] { display:none !important; } html { font-synthesis:none; }
 body { margin:0; background:var(--bg); color:var(--ink); font:400 17px/1.6 var(--serif); }
 button, input, select, textarea { font:inherit; color:inherit; } button { cursor:pointer; } a { color:inherit; text-underline-offset:3px; text-decoration-color:var(--rail); }

@@ -50,7 +50,7 @@
     $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
   }
   $("add").onsubmit = turn(async (e) => { e.preventDefault(); const t = $("new").value.trim(); if (!t) return; await post("/api/focus/add", { text: t, source: "page" }); $("new").value = ""; await goals(); });
-  window.addEventListener("dhriti-goals", turn(goals));
+  window.addEventListener("dhriti-goals", turn(goals)); window.Dhriti.onChange(["goals"], turn(goals)); window.Dhriti.onChange(["plan"], turn(plan));
 
   // --------------------------------------------- away from the screen
   async function life() {

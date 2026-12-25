@@ -241,10 +241,11 @@
   });
   addEventListener("hashchange", () => { render(false); scrollTo(0, 0); });
   // goals changed in the popup or on the tester page show up when you come back
-  document.addEventListener("visibilitychange", async () => {
-    if (document.hidden || now) return;
+  const again = async () => {
+    if (now) return;
     try { const g = (await api("/api/vidura/home")).goals; if (JSON.stringify(g) !== JSON.stringify(goals)) { goals = g; render(); } } catch (_) {}
-  });
+  };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) again(); }); window.Dhriti.onChange(["goals", "plan"], again);
   api("/api/vidura/home").then((d) => {
     info = [d.last_saved ? "Last synced " + new Date(d.last_saved).toLocaleDateString([], { day: "numeric", month: "long" }) : "", d.hidden ? d.hidden + " hidden by your block list" : "", "topics are a model's guess"].filter(Boolean).join(" · ");
     videos = d.videos; byId = new Map(videos.map((v) => [v.id, v])); goals = d.goals; return render(); })

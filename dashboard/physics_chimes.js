@@ -386,8 +386,8 @@
       let maxLineWidth = 0;
       lines.forEach(line => {
         const measured = measureCtx.measureText(line).width;
-        // Conservative character fallback (average 9.8px per character for Lora italic)
-        const charFallback = line.length * 9.8;
+        // Conservative character fallback (average 7.6px per character for Lora italic)
+        const charFallback = line.length * 7.6;
         const textWidth = Math.max(measured, charFallback);
         if (textWidth > maxLineWidth) maxLineWidth = textWidth;
       });

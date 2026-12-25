@@ -391,7 +391,7 @@ class TestOnline(unittest.TestCase):
 class TestSurfaces(unittest.TestCase):
     def test_pill_has_no_see_through_text_and_page_keys_do_not_leak(self):
         js = (ROOT / "extension" / "focus_bar.js").read_text(encoding="utf-8")
-        self.assertRegex(js, r"\.pill\{[^}]*background:#141726")
+        self.assertRegex(js, r"\.pill\{[^}]*background:#14151d")
         self.assertIn("stopPropagation", js)
 
     def test_page_files_exist_and_every_path_is_a_route(self):
