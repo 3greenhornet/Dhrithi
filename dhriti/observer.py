@@ -273,6 +273,15 @@ class Observer:
             today, m = _day(self.now()), self.mind()["interests"]
             return [{**i, "on": [today - d for d in m.all[i["id"]]["days"] if today - d < 28]} for i in m.seen(today, private)]
 
+    def web(self, shown: set, private: bool = False) -> List[dict]:
+        """How interests hang together: how often a step in one led to a step in the other. Guesses are counted apart."""
+        got: dict = {}
+        for r in self.run("SELECT s.interest AS a, p.interest AS b, s.sure FROM step s JOIN step p ON p.id=s.parent WHERE s.private=? AND p.private=? AND s.interest<>p.interest", (int(private), int(private))):
+            if r["a"] in shown and r["b"] in shown:
+                e = got.setdefault(tuple(sorted((r["a"], r["b"]))), {"n": 0, "maybe": 0})
+                e["maybe" if r["sure"] == "maybe" else "n"] += 1
+        return [{"a": a, "b": b, **e} for (a, b), e in got.items()]
+
     def days(self, private: bool = False) -> List[str]:
         return sorted({_dt.date.fromtimestamp(r["at"]).isoformat() for r in self.run("SELECT at FROM step WHERE private=?", (int(private),))})
 

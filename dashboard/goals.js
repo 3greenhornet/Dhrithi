@@ -1,0 +1,66 @@
+/* The plan of today, goals, what was finished, life away from the screen. */
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id), { el, get, post, note, say, store } = window.Dhriti;
+  const chip = (t, f, c = "chip") => el("button", { type: "button", className: c, textContent: t, onclick: f }), quiet = (t, f) => chip(t, f, "link");
+  const mins = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }, many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const tell = (e) => { $("msg").textContent = say(e); $("msg").scrollIntoView({ block: "center" }); };
+  let R = {}, D = {};
+  const turn = (f) => async (...a) => { try { $("msg").textContent = ""; await f(...a); } catch (e) { tell(e); } };
+
+  // ------------------------------------------------------------- the plan
+  function row(t = {}) {
+    const r = el("div", { className: "r" }, el("input", { value: t.label || "", maxLength: 300, placeholder: "What will be done", aria: { label: "What will be done" } }), el("input", { type: "number", min: 1, max: 1440, value: t.minutes || "", placeholder: "min", aria: { label: "Minutes" } }), quiet("Remove", () => r.remove()));
+    r.t = t; r.firstChild.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); row().firstChild.focus(); } };
+    const empty = [...$("rows").children].find((x) => t.label && !x.firstChild.value.trim()); if (empty) empty.replaceWith(r); else $("rows").append(r); return r;
+  }
+  function target(t) {
+    const done = t.status === "done" || t.claimed, out = t.status === "dropped", tick = el("input", { type: "checkbox", checked: done, disabled: out || !!t.claimed, aria: { label: "Done: " + t.label }, onchange: turn(async () => { try { await post("/ritual/target/done", { target_id: t.id, done: tick.checked }); } catch (e) { tick.checked = !tick.checked; throw e; } await plan(); }) });
+    const box = el("div", { className: "g" + (done || out ? " did" : "") }, tick, el("div", {}, el("h4", { textContent: t.label }), el("p", { className: "w", textContent: [t.minutes ? t.minutes + " min" : "", t.added_after_seal ? "added later" : "", out ? "dropped: " + (t.drop_reason || "") : ""].filter(Boolean).join(", ") })), t.url ? el("a", { className: "link", href: t.url, target: "_blank", rel: "noopener", textContent: "Open" }) : null);
+    if (!done && !out) box.append(quiet("Drop", (e) => { e.target.hidden = true; const why = el("input", { placeholder: "Why? The review shows it.", maxLength: 200 }); box.append(el("form", { onsubmit: turn(async (ev) => { ev.preventDefault(); await post("/ritual/target/drop", { target_id: t.id, reason: why.value }); await plan(); }) }, why, el("button", { className: "chip", textContent: "Drop it" }), quiet("Keep it", plan))); why.focus(); }));
+    return box;
+  }
+  async function plan() {
+    R = await get("/ritual/state"); $("live").hidden = !R.sealed; $("write").hidden = R.sealed;
+    if (R.sealed) {
+      const on = R.targets.filter((t) => t.status !== "dropped"), n = on.filter((t) => t.status === "done" || t.claimed).length, w = R.if_then || {};
+      $("sum").textContent = R.contract_line; $("livehint").textContent = `${n} of ${on.length} done.` + (w.expected_obstacle ? ` If ${w.expected_obstacle}, then ${w.if_then_response}. Back to work when ${w.return_condition}.` : "");
+      $("targets").replaceChildren(...R.targets.map(target)); return;
+    }
+    $("sum").textContent = "No plan is written for today."; if (!$("rows").children.length) row();
+    const open = ((R.yesterday || {}).targets || []).filter((t) => t.status !== "done" && t.status !== "dropped" && !t.claimed);
+    $("carry").replaceChildren(...(open.length ? [el("p", { className: "hint", textContent: "Left from yesterday:" }), ...open.map((t) => el("div", { className: "g" }, el("div", { textContent: t.label }), chip("Take it along", (e) => { row({ ...t, source: "yesterday" }); e.target.disabled = true; })))] : []));
+  }
+  $("addrow").onclick = () => row().firstChild.focus(); $("line").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("rows").querySelector("input")?.focus(); } };
+  $("fromlib").onclick = () => { $("lib").hidden = !$("lib").hidden; $("libq").focus(); };
+  let wait = 0; $("libq").oninput = () => { clearTimeout(wait); wait = setTimeout(turn(async () => { const q = $("libq").value.trim(); if (q.length < 2) return $("libhits").replaceChildren(); const d = await get(`/api/vidura/browse?q=${encodeURIComponent(q)}&limit=6&sort=relevance`); $("libhits").replaceChildren(...(d.items.length ? d.items.map((x) => el("div", { className: "g" }, el("div", { textContent: x.title }), chip("Take it", (e) => { row({ label: x.title, url: x.url, source: "vidura", minutes: x.duration_s ? Math.max(1, Math.round(x.duration_s / 60)) : "" }); e.target.disabled = true; }))) : [el("p", { className: "hint", textContent: "Nothing saved has these words." })])); }), 220); };
+  $("plan").onsubmit = turn(async (e) => {
+    e.preventDefault(); const line = $("line").value.trim(); if (!line) { $("line").focus(); $("msg").textContent = "Write the sentence first."; return; }
+    const targets = [...$("rows").children].map((r) => { const [l, m] = r.querySelectorAll("input"), n = parseInt(m.value, 10), t = { label: l.value.trim(), kind: r.t.kind || "" }; if (n > 0) t.minutes = n; if (r.t.url) t.url = r.t.url; if (r.t.source) t.source = r.t.source; return t; }).filter((t) => t.label), body = { contract_line: line, targets };
+    for (const k of ["expected_obstacle", "if_then_response", "return_condition"]) if ($("p-" + k).value.trim()) body[k] = $("p-" + k).value.trim();
+    $("seal").disabled = true; try { await post("/ritual/seal", body); note("The plan is sealed."); await plan(); scrollTo(0, 0); } finally { $("seal").disabled = false; }
+  });
+  $("more").onsubmit = turn(async (e) => { e.preventDefault(); const t = $("moretext").value.trim(); if (!t) return; await post("/ritual/target/add", { label: t }); $("moretext").value = ""; await plan(); });
+
+  // ------------------------------------------------------------ the goals
+  async function goals() {
+    D = await get("/api/focus"); const again = async (p, b) => { await post("/api/focus/" + p, b); await goals(); };
+    $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text })), chip("Done", turn(async () => { await again("done", { id: g.id }); note("Finished: " + g.text, () => again("undone", { id: g.id })); })), quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })))) : [el("p", { className: "hint" }, "No goal is open. ", quiet("Take yesterday's along", turn(() => again("carry"))))]));
+    const s = await post("/api/screen/day", { day: "" }), f = s.finished || []; $("finsec").hidden = !f.length;
+    $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
+  }
+  $("add").onsubmit = turn(async (e) => { e.preventDefault(); const t = $("new").value.trim(); if (!t) return; await post("/api/focus/add", { text: t, source: "page" }); $("new").value = ""; await goals(); });
+  window.addEventListener("dhriti-goals", turn(goals));
+
+  // --------------------------------------------- away from the screen
+  async function life() {
+    const d = await get("/life/list"), on = (d.items || []).filter((x) => !x.retired_at);
+    $("life").replaceChildren(...on.map((x) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: x.label })), chip("Done today", turn(async (e) => { await post("/life/log", { id: x.id }); e.target.textContent = "Written down"; e.target.disabled = true; })))));
+  }
+  $("lifeadd").onsubmit = turn(async (e) => { e.preventDefault(); const t = $("lifenew").value.trim(); if (!t) return; await post("/life/declare", { label: t, kind: $("lifekind").value }); $("lifenew").value = ""; await life(); });
+  // things the old dashboard kept only inside the browser are taken over once, and only removed there when they arrived
+  async function takeOver() {
+    for (const x of store("dhriti_life_alts") || []) if (x && (x.label || x.text)) await post("/life/declare", { label: x.label || x.text, kind: x.kind || x.category || "other" }).catch((e) => { if (e.status !== 400) throw e; /* it is there already */ }); if (store("dhriti_life_alts")) store("dhriti_life_alts", null);
+  }
+  turn(plan)(); turn(goals)(); takeOver().catch(() => {}).then(turn(life));
+})();

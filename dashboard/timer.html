@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · timer</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/timer.css">
+</head>
+<body>
+<header class="top">
+  <h1>Timer</h1>
+</header>
+<main class="timer">
+  <div class="dial"><svg viewBox="0 0 300 300" aria-hidden="true"><circle cx="150" cy="150" r="142"/><circle id="arc" cx="150" cy="150" r="142" pathLength="1000"/></svg><p id="phase"></p><p id="clock" role="timer"></p><button type="button" class="chip main" id="go">Start</button></div>
+  <div class="set">
+    <section><h2>How long</h2><div class="chips" id="lens"></div><form id="own" class="own"><label>Work <input id="f" type="number" min="1" max="240"></label><label>Break <input id="b" type="number" min="1" max="120"></label><button type="submit" class="link">Use these</button></form><button type="button" class="link" id="reset">Start over</button></section>
+    <section><h2>When it is over</h2><div class="chips" id="bells"></div></section>
+    <section><h2>A sound meanwhile</h2><div class="chips" id="noise"></div><label class="vol w" id="volbox" hidden>Volume <input type="range" id="vol" min="0" max="100"></label></section>
+    <p class="hint">The timer runs on while you go to other pages of Dhriti; the menu shows it. The sound stops when you leave this page.</p>
+  </div>
+</main>
+<script src="/nav.js"></script>
+<script src="/audio_synth.js"></script>
+<script src="/timer.js"></script>
+</body>
+</html>

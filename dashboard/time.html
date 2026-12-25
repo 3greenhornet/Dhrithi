@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · where the time went</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/day.css">
+</head>
+<body>
+<header class="top">
+  <h1>Where the time went</h1>
+  <nav class="days" aria-label="Day">
+    <button type="button" id="prev" aria-label="Earlier day">‹</button>
+    <span id="day"></span>
+    <button type="button" id="next" aria-label="Later day">›</button>
+  </nav>
+</header>
+<main>
+  <p id="sum"></p>
+  <p class="msg" id="msg" role="status"></p>
+  <section id="ribbon" aria-label="The day by the clock" hidden></section>
+  <section id="wk"><h2>The week</h2><p class="hint">Press a day to open it.</p><div id="week"></div><p class="fin" id="fin"></p></section>
+  <section id="pat"><h2>Patterns</h2><div id="patterns"></div></section>
+  <div id="more" hidden>
+    <section><h2>Programs and sites</h2><p class="hint">Something counted wrongly? Change what it counts as; it stays that way.</p><div id="places"></div></section>
+    <section><h2>Subjects</h2><div id="topics"></div></section>
+    <section><h2>One after another</h2><div id="blocks"></div><button type="button" class="chip" id="all" hidden></button></section>
+  </div>
+  <section id="ctl"><h2>Screen time</h2><p class="hint" id="skipped"></p><p class="acts2"><button type="button" class="chip" id="power"></button> <button type="button" class="link" id="clear" hidden>Delete this day's screen time</button></p></section>
+  <footer>
+    <p>Kept here: program, site, subject, time and the search or chat it was opened from. Window titles and addresses are not kept, of a video only a few words. Private windows are not recorded.</p>
+    <p>Trying, reading or knowing is decided on this laptop and can be wrong.</p>
+  </footer>
+</main>
+<script src="/nav.js"></script>
+<script src="/day.js"></script>
+</body>
+</html>

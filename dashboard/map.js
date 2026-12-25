@@ -1,0 +1,32 @@
+/* What you come back to, as a map over the weeks (dhriti/interests.py, observer.web). Drawn with Cytoscape.js. */
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id), { el, post, say } = window.Dhriti, many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const STAGE = { deepening: "You go further in", shelf: "You go back to it", followed: "Followed", asleep: "Quiet for longer than usual", "awake again": "Back after a long pause" };
+  let d = null, priv = false, cy = null, ints = [], at = "";
+  const name = (i) => (i.hidden ? "Not shown" : i.name.slice(0, 3).join(", ").replace(/^\p{L}/u, (c) => c.toUpperCase())), css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const facts = (i) => `${STAGE[i.stage] || "Followed"}. ${many(i.steps, "step")} on ${many(i.days, "day")}` + (i.quiet > 1 ? `, last ${i.quiet} days ago.` : i.quiet === 1 ? ", last yesterday." : ", also today."), dots = (i) => el("div", { className: "dots", role: "img", aria: { label: `Seen on ${many(i.on.length, "day")} of the last 28` } }, ...Array.from({ length: 28 }, (_, n) => el("i", { className: i.on.includes(27 - n) ? "on" : "" })));
+  function side() {
+    const i = ints.find((x) => x.id === at), box = $("side"); if (!i) { box.replaceChildren(el("p", { className: "hint", textContent: "Press a circle to see when you were there and what it hangs together with." })); return; }
+    const near = d.web.filter((e) => e.a === at || e.b === at).map((e) => ({ ...e, o: ints.find((x) => x.id === (e.a === at ? e.b : e.a)) })).filter((e) => e.o).sort((a, b) => b.n + b.maybe - a.n - a.maybe);
+    box.replaceChildren(el("h2", { textContent: name(i) }), el("p", { textContent: facts(i) }), dots(i), el("p", { className: "w", textContent: "The last four weeks, day by day." }), near.length ? el("h3", { textContent: "Hangs together with" }) : "", ...near.slice(0, 8).map((e) => el("p", {}, el("button", { type: "button", className: "link", textContent: name(e.o), onclick: () => pick(e.o.id) }), el("span", { className: "w", textContent: "  " + (e.n ? `one led to the other ${e.n === 1 ? "once" : e.n + " times"}` : "perhaps") }))), !i.hidden ? el("div", { className: "acts" }, el("a", { className: "chip", href: "/find", textContent: "Everything about it", onclick: () => { try { sessionStorage.setItem("dhriti_find", i.name[0] || ""); } catch (_) { /* no storage */ } } })) : "");
+  }
+  function pick(id) { at = id; side(); if (!cy) return; cy.elements().removeClass("at near far"); const n = cy.getElementById(id); if (n.length) { cy.elements().addClass("far"); n.closedNeighborhood().removeClass("far").addClass("near"); n.addClass("at"); } }
+  function draw() {
+    ints = d.interests.filter((i) => i.stage !== "everyday"); const some = ints.length > 0;
+    $("chips").replaceChildren(some ? el("button", { type: "button", className: "chip", textContent: "Show all of it", onclick: () => { pick(""); cy && cy.animate({ fit: { padding: 50 } }, { duration: 300 }); } }) : "", el("button", { type: "button", className: "link", textContent: priv ? "Show ordinary windows" : "Show private windows", onclick: () => { priv = !priv; at = ""; load(); } }));
+    const again = ints.filter((i) => i.days >= 3).length, since = new Date(d.born * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+    $("sum").textContent = !d.on ? "The observer is switched off." : some ? `${many(ints.length, "thing")} you came to more than once since ${since}.` + (again ? ` ${again} of them on three days or more.` : " Nothing yet on three different days.") : `Nothing has come back yet. Dhriti has been watching since ${since}; this map needs a few days.`;
+    $("stage").hidden = $("listsec").hidden = !some; if (cy) { cy.destroy(); cy = null; } if (!some) return;
+    $("list").replaceChildren(...ints.slice(0, 60).map((i) => el("div", { className: "int" }, el("div", {}, el("h4", { textContent: name(i) }), el("p", { className: "w", textContent: facts(i) })), dots(i))));
+    const ids = new Set(ints.map((i) => i.id)), still = matchMedia("(prefers-reduced-motion: reduce)").matches, big = Math.max(...ints.map((i) => i.steps));
+    cy = window.cytoscape({ container: $("cy"), minZoom: 0.25, maxZoom: 2.5, wheelSensitivity: 0.25,
+      elements: [...ints.map((i) => ({ data: { id: i.id, label: name(i), size: 16 + 46 * Math.sqrt(i.steps / big), tone: i.quiet <= 2 ? css("--acc") : i.quiet <= 10 ? css("--rail") : css("--deep"), dim: i.quiet > 10 ? 0.65 : 1 } })), ...d.web.filter((e) => ids.has(e.a) && ids.has(e.b)).map((e, n) => ({ data: { id: "e" + n, source: e.a, target: e.b, w: 1 + Math.min(5, Math.log2(1 + e.n + e.maybe)), kind: e.n ? "solid" : "dashed" } }))],
+      style: [{ selector: "node", style: { width: "data(size)", height: "data(size)", "background-color": "data(tone)", "border-width": 1.5, "border-color": css("--acc"), opacity: "data(dim)", label: "data(label)", color: css("--ink"), "font-family": "Lora", "font-size": 16, "line-height": 1.25, "text-valign": "bottom", "text-margin-y": 7, "text-wrap": "wrap", "text-max-width": 130, "text-outline-width": 3, "text-outline-color": css("--deep"), "min-zoomed-font-size": 8 } }, { selector: "edge", style: { width: "data(w)", "line-color": css("--rail"), "line-style": "data(kind)", "curve-style": "bezier", opacity: 0.75 } },
+        { selector: ".far", style: { opacity: 0.18 } }, { selector: ".near", style: { opacity: 1 } }, { selector: "edge.near", style: { "line-color": css("--acc") } }, { selector: ".at", style: { "border-width": 4, "border-color": css("--ink") } }],
+      layout: { name: "cose", animate: !still, animationDuration: 500, randomize: true, padding: 50, nodeOverlap: 30, idealEdgeLength: () => 130, nodeRepulsion: () => 160000, componentSpacing: 110, gravity: 0.5, numIter: 1400 } });
+    cy.on("tap", (e) => pick(e.target === cy ? "" : e.target.isNode() ? e.target.id() : at)); if (!ids.has(at)) at = ""; side();
+  }
+  async function load() { try { d = await post("/api/observer/view", { private: priv }); $("msg").textContent = ""; await document.fonts.load("15px Lora"); draw(); } catch (e) { $("msg").textContent = say(e); } }
+  load();
+})();

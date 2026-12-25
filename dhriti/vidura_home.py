@@ -42,8 +42,9 @@ def _key(goal: str) -> str:
 
 def catalogue(db_path: Path) -> List[dict]:
     with _conn(db_path) as c:
+        sorted_yet = "facet_domain" in {r[1] for r in c.execute("PRAGMA table_info(content_item)")}   # the column comes with the first sorting
         rows = c.execute(
-            "SELECT i.id, i.external_id AS yt, i.title, i.description, i.duration_s, i.facet_domain, i.status, p.pos_s, p.updated_at "
+            f"SELECT i.id, i.external_id AS yt, i.title, i.description, i.duration_s, {'i.facet_domain' if sorted_yet else 'NULL AS facet_domain'}, i.status, p.pos_s, p.updated_at "
             "FROM content_item i LEFT JOIN item_progress p ON p.item_id = i.id "
             "WHERE i.source LIKE 'youtube%' AND length(i.external_id) = 11 "
             "ORDER BY (i.source = 'youtube_watch_later') DESC, i.rowid").fetchall()

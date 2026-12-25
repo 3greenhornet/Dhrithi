@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const nm = (x) => (x === "Other topic" ? "Subject not recognised" : x);
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById(id), TODAY = location.pathname.startsWith("/day"), at0 = TODAY ? "/day" : "/time";       // two pages, one day: Today, and Where the time went
   const mk = (tag, props, ...kids) => { const { aria = {}, data = {}, ...p } = props || {}, e = Object.assign(document.createElement(tag), p); for (const k in aria) e.setAttribute("aria-" + k, aria[k]); Object.assign(e.dataset, data); e.append(...kids.filter(Boolean)); return e; };
   const api = async (path, body) => {
     const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source: "day_page", ...body }) });
@@ -58,21 +58,36 @@
   // --------------------------------------------------------------- doing
   function goalCard(g) {
     const facts = [g.days > 1 ? `Day ${g.days}, since ${date(g.since, { weekday: "short", day: "numeric", month: "short" })}` : "Since today", split(g) || "nothing recorded for it yet"].join(" · ");
-    return mk("div", { className: "card" }, mk("h4", { textContent: g.text }), mk("p", { className: "w", textContent: facts }), mini(g),
-      g.covered.length ? mk("p", { textContent: "So far: " + g.covered.join(", ") }) : null,
-      mk("div", { className: "acts2" }, chip("Done", async () => { await finish(g); const i = $("goals").querySelector(".done input"); if (i) i.focus(); }, true), quiet("Not doing this", () => act("/api/focus/remove", { id: g.id }))));
+    return mk("div", { className: "goal" }, mk("div", { className: "acts2" }, chip("Done", () => finish(g)), quiet("Not doing this", () => leave(g))), mk("h4", { textContent: g.text }), mk("p", { className: "w", textContent: facts }), mini(g),
+      g.covered.length ? mk("p", { textContent: "So far: " + g.covered.join(", ") }) : null);
+  }
+  async function leave(g) { if (await act("/api/focus/remove", { id: g.id })) window.Dhriti.note(`"${g.text}" is off today's list.`, async () => { await api("/api/focus/add", { text: g.text }); await load(); }); }
+  // a sealed plan stands on the same list: one list of what today is for
+  async function plan() {
+    const r = day === today ? await fetch("/ritual/state", { cache: "no-store" }).then((x) => x.json()).catch(() => ({})) : {};
+    $("goalhint").textContent = r.sealed ? "What you set out to do, first the plan you sealed for today." : "What you set out to do. Searches, chats and videos are measured against these.";
+    $("plan").replaceChildren(...(r.sealed ? [mk("p", { className: "planline" }, r.contract_line + " ", mk("a", { href: "/goals", className: "link", textContent: "Open the plan" })), ...r.targets.filter((t) => t.status !== "dropped").map((t) => {
+      const done = t.status === "done" || t.claimed, tick = mk("input", { type: "checkbox", checked: done, disabled: !!t.claimed, onchange: async () => { try { await api("/ritual/target/done", { target_id: t.id, done: tick.checked }); await plan(); } catch (e) { tick.checked = !tick.checked; fail(e); } } });
+      return mk("label", { className: "tgt" + (done ? " did" : "") }, tick, mk("span", { textContent: t.label }), t.minutes ? mk("span", { className: "w", textContent: `${t.minutes} min` }) : null);
+    })] : []));
+  }
+  async function waiting() {
+    const r = await fetch("/api/parked", { cache: "no-store" }).then((x) => x.json()).catch(() => ({ items: [] })), open = r.items || [];
+    $("waiting").hidden = !open.length || day !== today;
+    $("waits").replaceChildren(...open.slice(0, 3).map((x) => mk("div", { className: "goal" }, mk("div", { className: "acts2" }, chip("Make it a goal", async () => { if (await act("/api/focus/add", { text: x.text }) && await act("/api/parked/done", { id: x.id })) { window.Dhriti.note("Now one of today's goals."); waiting(); } })), mk("h4", { textContent: x.text }), mk("p", { className: "w", textContent: "Since " + date(x.at.slice(0, 10), { weekday: "short", day: "numeric", month: "short" }) }))));
   }
   async function finish(g) {
     let r; try { r = await api("/api/focus/done", { id: g.id }); } catch (e) { return fail(e); }
     await load();
     const w = r.waiting || [], undo = quiet("Undo", async () => { try { await api("/api/focus/undone", { id: g.id }); for (const x of w) await api("/api/focus/trail_branch", { id: x.id, flag: "" }); await load(); $("msg").textContent = "Undone: the goal is open again" + (w.length ? " and nothing is parked." : "."); } catch (e) { fail(e); } });
-    $("msg").replaceChildren(`Finished: ${g.text}. ` + (w.length ? `Parked for later, because they belonged to no goal: ${w.map((x) => x.title || nm(x.name)).join(", ")}. They wait on the page Trail. ` : ""), undo);
+    $("msg").replaceChildren(`Finished: ${g.text}. ` + (w.length ? `Parked for later, because they belonged to no goal: ${w.map((x) => x.title || nm(x.name)).join(", ")}. They wait in Library, Parked. ` : ""), undo);
+    const i = $("goals").querySelector(".done input"); if (i) i.focus();
   }
   function doneCard(r) {
     const took = r.days > 1 ? `Finished at ${clock(r.at)} after ${r.days} days` : `Finished at ${clock(r.at)}`;
     const save = (v) => act("/api/focus/note", { id: r.id, note: v });
     const note = r.note ? mk("p", {}, `“${r.note}” `, quiet("change", (e) => e.target.parentNode.replaceWith(edit(r.note, "What stuck?", save)))) : edit("", "What stuck? One line if you like, then Enter", save);
-    return mk("div", { className: "card done" }, mk("p", { className: "state", textContent: took }), mk("h4", { textContent: r.text }), mk("p", { className: "w", textContent: split(r) || "No time was recorded for it." }), mini(r),
+    return mk("div", { className: "goal done" }, mk("p", { className: "state", textContent: took }), mk("h4", { textContent: r.text }), mk("p", { className: "w", textContent: split(r) || "No time was recorded for it." }), mini(r),
       r.covered.length ? mk("p", { textContent: "Covered: " + r.covered.join(", ") }) : null, note,
       mk("div", { className: "acts2" }, r.next ? mk("span", { className: "w", textContent: `Asked again on ${date(r.next, { day: "numeric", month: "long" })}` }) : null, day === today ? quiet("Not done after all", () => act("/api/focus/undone", { id: r.id })) : null));
   }
@@ -83,26 +98,26 @@
   function thread(t) {
     const know = t.kind === "know" || !t.kind, set = (b) => () => act("/api/focus/trail_branch", { id: t.id, ...b });
     const title = t.title || (t.path.length > 1 ? `${nm(t.path[0])} to ${nm(t.path[t.path.length - 1])}` : nm(t.name));
-    const h = mk("h4", {}, title + " ");
+    const h = mk("h4", { className: t.guessed ? "guess" : "", title: t.guessed ? "A guess of Dhriti's: the question underneath" : "" }, title + " ");
     const facts = [tally(t.tally), t.secs >= 60 ? long(t.secs) : "", `${clock(t.start)}${clock(t.end) !== clock(t.start) ? " to " + clock(t.end) : ""}`].filter(Boolean).join(" · ");
-    const box = mk("div", { className: "card" }, mk("p", { className: "state", textContent: [FLAG[t.flag], !t.kind ? "Not clear if this was doing or knowing" : "", t.guessed ? "Underneath, maybe" : ""].filter(Boolean).join(" · ") }), h, mk("p", { className: "w", textContent: facts }),
+    const box = mk("div", { className: "goal" }, mk("p", { className: "state", textContent: [FLAG[t.flag], !t.kind ? "Not clear if this was doing or knowing" : "", ].filter(Boolean).join(" · ") }), h, mk("p", { className: "w", textContent: facts }),
       t.path.length > 1 ? mk("ol", { className: "way" }, ...(t.path.length > 9 ? [...t.path.slice(0, 4), `${t.path.length - 8} more`, ...t.path.slice(-4)] : t.path).map((x) => mk("li", { textContent: x }))) : null);
     const acts = mk("div", { className: "acts2" });
-    if (day === today) acts.append(mk("button", { type: "button", className: "chip", textContent: "Open the last page", data: { dhritiGo: t.open } }));
-    if (know) acts.append(t.flag === "parked" ? chip("Unpark", set({ flag: "" })) : chip("Park it", set({ flag: "parked" })), t.flag === "gone" ? null : chip("Let it go", set({ flag: "gone" })));
+    if (day === today) acts.append(mk("button", { type: "button", className: "chip", textContent: "Go back there", data: { dhritiGo: t.open } }));
+    if (know) acts.append(t.flag === "parked" ? chip("Unpark", set({ flag: "" })) : chip("Keep for later", set({ flag: "parked" })), t.flag === "gone" ? null : chip("Let it go", set({ flag: "gone" })));
     acts.append(quiet(know ? "This was learning" : "This was not learning", set({ kind: know ? "read" : "know" })), quiet("rename", () => { const i = edit(t.title, "What was it about?", (v) => set({ title: v })()); h.replaceWith(i); i.focus(); }));
-    box.append(...[acts]); return box;
+    box.prepend(acts); return box;
   }
   function columns() {
     const now = day === today;
     $("goals").replaceChildren(...d.goals.map(goalCard), ...[...d.finished].reverse().map(doneCard));
-    if (!d.goals.length && !d.finished.length) $("goals").append(mk("p", { className: "none", textContent: now ? "No goal today." : "No goal was finished on this day." }));
+    if (!d.goals.length && !d.finished.length) $("goals").append(mk("p", { className: "none", textContent: now ? "No goal yet. Without one, nothing is measured." : "No goal was finished on this day." }));
     $("add").hidden = !now;
     const big = (t) => t.count >= 2 || t.secs >= 120, small = d.threads.filter((t) => !big(t)), T = d.threads.filter(big);
     const own = d.goals.concat(d.finished).map((g) => g.text), study = T.filter((t) => t.kind === "try" || t.kind === "read"), doing = study.filter((t) => !t.goals.some((g) => own.includes(g))), know = T.filter((t) => !study.includes(t));
     know.sort((a, b) => (a.flag === "gone") - (b.flag === "gone") || b.end - a.end);
-    $("learned").replaceChildren(...(doing.length ? [mk("h3", { textContent: "Other study" }), ...doing.map(thread)] : []));
-    const shown = wide ? know : know.slice(0, 5);
+    $("learned").replaceChildren(...(doing.length ? [mk("h3", { textContent: "Learning" }), ...doing.map(thread), know.length ? mk("h3", { textContent: "Curiosity" }) : ""] : []));
+    const shown = wide ? know : know.slice(0, 4);
     $("curious").replaceChildren(...(know.length ? shown.map(thread) : [mk("p", { className: "none", textContent: "No line of two or more searches, chats or videos." })]),
       ...(know.length > shown.length ? [quiet(`Show ${know.length - shown.length} more`, () => { wide = true; columns(); })] : []),
       ...(small.length ? [mk("p", { className: "none", textContent: `Looked up once: ${small.slice(0, 12).map((t) => t.name).join(", ")}${small.length > 12 ? ` and ${small.length - 12} more` : ""}.` })] : []));
@@ -141,7 +156,7 @@
   }
   function details() {
     const B = [...d.blocks].reverse(), show = all ? B : B.slice(0, 12), rest = d.secs - d.named;
-    $("more").hidden = d.secs < 60;
+    $("more").hidden = d.secs < 60; $("skipped").hidden = !d.skip.length;
     list("places", d.places, "place", "None for a minute or more.");
     list("topics", d.topics, "topic", "No subject recognised yet.");
     if (rest >= 60 && d.topics.length) $("topics").append(mk("p", { className: "w", textContent: `${long(rest)} without a clear subject.` }));
@@ -153,21 +168,24 @@
 
   function draw() {
     const past = d.days.filter((x) => x < day), later = d.days.filter((x) => x > day).concat(day < today ? [today] : []), k = d.parts;
-    $("day").textContent = day === today ? "Today" : date(day);
+    $("day").textContent = day === today && !TODAY ? "Today" : date(day);
     $("prev").disabled = !past.length; $("next").disabled = !later.length;
     $("prev").onclick = () => go(past[0]); $("next").onclick = () => go(later.sort()[0]);
     const some = d.secs >= 60, long1 = d.longest && `The longest time on one subject was ${long(d.longest.secs)}: ${d.longest.name}, from ${clock(d.longest.at)}.`;
     $("sum").replaceChildren(!some ? (d.on ? (day === today ? "Nothing recorded yet today. It starts by itself while you use the laptop." : "Nothing recorded on this day.") : "Screen time is switched off, so there are no times here. Searches and chats are still listed. ")
       : `${k.make >= 60 ? long(k.make) : "No time"} in an editor, exercise or document, ${k.hand >= 60 ? long(k.hand) + " handing work to an AI, " : ""}${k.join >= 60 ? long(k.join) : "no time"} asking and talking, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(!some && !d.on ? [quiet("Switch it on", () => act("/api/tester/feature", { id: "screen_time", level: "on" }))] : []), ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
-    ribbon(); columns(); week(); patterns(); details();
+    ribbon();
+    if (TODAY) { $("title").textContent = day === today ? "Today" : date(day, { weekday: "long" }); $("totree").href = "/thoughts" + (day === today ? "" : "#" + day); columns(); plan(); waiting(); return; }
+    week(); patterns(); details();
     $("skipped").replaceChildren(...(d.skip.length ? ["Not recorded at your wish: ", ...d.skip.flatMap((x, n) => [n ? ", " : "", x + " ", quiet("record again", () => act("/api/screen/skip", { what: x, on: false }))])] : []));
     $("power").textContent = d.on ? "Switch screen time off" : "Switch screen time on";
     $("power").onclick = () => act("/api/tester/feature", { id: "screen_time", level: d.on ? "off" : "on" });
     $("clear").hidden = !d.days.includes(day); $("clear").onclick = () => act("/api/screen/clear", {}, "Delete the screen time of this day? The daily copy of your data keeps it for up to 7 days.");
   }
-  function go(x) { day = x; lit = ""; all = wide = false; history.replaceState(null, "", x === today ? "/day" : "#" + x); load(); }
-  $("all").onclick = () => { all = !all; details(); };
-  $("add").onsubmit = (e) => { e.preventDefault(); const text = $("new").value.trim(); if (text) { $("new").value = ""; act("/api/focus/add", { text }); } };
+  function go(x) { day = x; lit = ""; all = wide = false; history.replaceState(null, "", x === today ? at0 : "#" + x); load(); }
+  if (!TODAY) $("all").onclick = () => { all = !all; details(); };
+  if (TODAY) $("add").onsubmit = (e) => { e.preventDefault(); const text = $("new").value.trim(); if (text) { $("new").value = ""; act("/api/focus/add", { text }); } };
+  window.addEventListener("dhriti-goals", () => load());
   load();
   setInterval(() => { if (!document.hidden) load(true); }, 20000);
 })();

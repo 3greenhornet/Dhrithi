@@ -13,9 +13,9 @@
     block_list: "Your block list (sites)", word: "Your block list (words)", sink: "Your block list (sites)", image_search_block: "Image search: hard block", site_blocking: "Site blocking (today's plan)" };
   // How each block is lifted: a fact about the switch, not a suggestion.
   const CHANGE = {
-    image_search_block: "Locked. Switched off only on the tester page, by typing the random text. Pause does not lift it.",
-    block_list: "Locked. Switched off only on the tester page, by typing the random text. Pause does not lift it.",
-    word: "Locked. The words are in blocklist.txt; the switch is on the tester page, by typing the random text. Pause does not lift it.",
+    image_search_block: "Locked. Switched off only on the Settings page, by typing the random text. Pause does not lift it.",
+    block_list: "Locked. Switched off only on the Settings page, by typing the random text. Pause does not lift it.",
+    word: "Locked. The words are in blocklist.txt; the switch is on the Settings page, by typing the random text. Pause does not lift it.",
     sink: "Locked site. Typing its name under the Dhriti icon, in 'Sites that ask for time', makes it ask for minutes instead.",
     site_blocking: "Lifts when today's plan window ends, when the plan changes, or while Dhriti is paused.",
   };
@@ -42,7 +42,7 @@
     const src = q.get("src") || "";
     document.getElementById("ex-change").textContent = CHANGE[f] || (src === "model"
       ? "This was a guess and can be wrong. The box below opens it."
-      : "Comes from a word on your own list. The list is in blocklist.txt; the switch is on the tester page.");
+      : "Comes from a word on your own list. The list is in blocklist.txt; the switch is on the Settings page.");
     const openable = src === "model" ? (q.get("o") || (/^https?:/.test(q.get("u") || "") ? q.get("u") : "")) : "";
     const text = document.getElementById("ex-text"), send = document.getElementById("ex-send"), out = document.getElementById("ex-result");
     send.textContent = openable ? "Wrong block: open it" : "Report wrong block";
@@ -54,7 +54,7 @@
         if (!res || !res.ok) { out.textContent = "Not saved: Dhriti's background program did not answer. Use Connect / repair in the popup."; send.disabled = false; return; }
         out.textContent = src === "list" || f === "block_list" || f === "sink" || f === "word"
           ? "Saved as a note. Your locked list is changed only in blocklist.txt, not from here."
-          : "Saved as a note for review on the tester page.";
+          : "Saved as a note for review on the Settings page.";
         text.disabled = true;
       });
     });
@@ -122,7 +122,7 @@
     }
 
     // Beta tester kit (OD-4): name the rule and the host. A fact, not a
-    // link: the switch lives in the extension popup and on the tester page.
+    // link: the switch lives in the extension popup and on the Settings page.
     try {
       // Network rules put the page address last and unencoded: its own ?at= or &q= are not ours.
       const raw = location.search.startsWith("?u=") ? -1 : location.search.indexOf("&u=");

@@ -50,55 +50,55 @@
       :host{all:initial}
       *{box-sizing:border-box}
       button{font:inherit;color:inherit;cursor:pointer}
-      :focus-visible{outline:2px solid #b4a8fb;outline-offset:2px}.head:focus-visible{outline-offset:-3px;border-radius:18px}
+      :focus-visible{outline:2px solid #c5b8f8;outline-offset:2px}.head:focus-visible{outline-offset:-3px;border-radius:18px}
       .pill{position:fixed;z-index:2147483000;display:flex;flex-direction:column;max-width:min(430px,calc(100vw - 16px));font:13px/1.45 system-ui,sans-serif;color:#fff;
-        background:#141726;border:1px solid #4a4478;border-radius:18px;box-shadow:0 8px 26px rgba(0,0,0,.38);overflow:hidden}
+        background:#14151d;border:1px solid #56526f;border-radius:18px;box-shadow:0 8px 26px rgba(0,0,0,.38);overflow:hidden}
       .pill.down{flex-direction:column-reverse}
       .pill.up,.pill.open{width:430px}
       .head{display:flex;align-items:center;gap:9px;min-height:36px;padding:0 6px 0 13px;cursor:pointer;touch-action:none;user-select:none}
-      .lead{width:15px;height:15px;flex:none;display:grid;place-items:center;color:#b4a8fb}
-      .dot{width:8px;height:8px;border-radius:50%;background:#ffcf8a}.ok .dot{background:#7fe0b3}
+      .lead{width:15px;height:15px;flex:none;display:grid;place-items:center;color:#c5b8f8}
+      .dot{width:8px;height:8px;border-radius:50%;background:#ecbd80}.ok .dot{background:#8fd8b6}
       .gear{display:none;animation:turn 1.6s linear infinite}.busy .gear{display:block}.busy .dot{display:none}
       @keyframes turn{to{transform:rotate(360deg)}}
       .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-      .cur{display:flex;gap:6px;align-items:center;white-space:nowrap;color:#c9cee3;padding-left:9px;border-left:1px solid #3b4060}.cur:empty{display:none}
+      .cur{display:flex;gap:6px;align-items:center;white-space:nowrap;color:#d3cedb;padding-left:9px;border-left:1px solid #45445a}.cur:empty{display:none}
       .up .cur{display:none}
       .grip{margin-left:auto;color:#7e86a8;cursor:grab;padding:6px 6px}
-      .m{flex:none;font-weight:700;font-size:12px}.m-on{color:#7fe0b3}.m-off{color:#ff9d9d}.m-unsure{color:#ffcf8a}
-      .m-pending{width:9px;height:9px;border-radius:50%;border:2px solid #4a4f73;border-top-color:#b4a8fb;animation:turn .8s linear infinite}
+      .m{flex:none;font-weight:700;font-size:12px}.m-on{color:#8fd8b6}.m-off{color:#f3a79d}.m-unsure{color:#ecbd80}
+      .m-pending{width:9px;height:9px;border-radius:50%;border:2px solid #4a4f73;border-top-color:#c5b8f8;animation:turn .8s linear infinite}
       .fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .26s cubic-bezier(.2,.8,.3,1)}
       .fold>div{overflow:hidden;min-height:0;visibility:hidden}.up .live,.open .more{grid-template-rows:1fr}.up .live>div,.open .more>div{visibility:visible}
       .pad{padding:12px 14px 11px;border-bottom:1px solid #2b3050}.down .pad{border-bottom:0;border-top:1px solid #2b3050}
-      .place{color:#a0a7c4;font-size:12px;margin-bottom:9px}
+      .place{color:#a8a5b8;font-size:12px;margin-bottom:9px}
       .track{display:flex;align-items:center;min-height:30px}.track:empty{display:none}.track.slide{animation:slide .38s cubic-bezier(.2,.8,.3,1)}
       @keyframes slide{from{transform:translateX(56px)}}
-      .tp{display:flex;align-items:center;gap:6px;white-space:nowrap;color:#a0a7c4;font-size:12.5px;min-width:0}.tp span:first-child{overflow:hidden;text-overflow:ellipsis}
-      .tp.now{color:#fff;font-size:13.5px;font-weight:600;background:#262c47;border-radius:999px;padding:4px 12px;flex:none}
+      .tp{display:flex;align-items:center;gap:6px;white-space:nowrap;color:#a8a5b8;font-size:12.5px;min-width:0}.tp span:first-child{overflow:hidden;text-overflow:ellipsis}
+      .tp.now{color:#fff;font-size:13.5px;font-weight:600;background:#2a2c3b;border-radius:999px;padding:4px 12px;flex:none}
       .tp.wait{width:104px;height:28px;padding:0;background:linear-gradient(100deg,#20253d 30%,#3a4166 50%,#20253d 70%) 0 0/220% 100%;animation:load 1.1s linear infinite}
       @keyframes load{from{background-position:120% 0}to{background-position:-100% 0}}
       .ln{flex:none;width:30px;height:12px;margin:0 6px;color:#8d95b8}.ln.jump{color:#ffb27a}
-      .guess{color:#fff;margin-top:9px;font-size:13.5px}.guess:empty{display:none}.guess.maybe::before{content:"Maybe: ";color:#a0a7c4}
-      .say{color:#c9cee3;margin-top:9px}.guess:not(:empty)+.say{margin-top:3px}.say:empty{display:none}
+      .guess{color:#fff;margin-top:9px;font-size:13.5px}.guess:empty{display:none}.guess.maybe::before{content:"Maybe: ";color:#a8a5b8}
+      .say{color:#d3cedb;margin-top:9px}.guess:not(:empty)+.say{margin-top:3px}.say:empty{display:none}
       .acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}.acts:empty{display:none}
-      .b{background:#262c47;border:1px solid #3b4060;border-radius:999px;padding:4px 13px;font-size:12.5px}.b:hover{border-color:#b4a8fb}.b:disabled{opacity:.55;cursor:default}
-      h4{font-size:12px;font-weight:400;color:#a0a7c4;margin:0 0 3px}h4:not(:first-child){margin-top:13px}
+      .b{background:#2a2c3b;border:1px solid #45445a;border-radius:7px;padding:4px 13px;font-size:12.5px}.b:hover{border-color:#c5b8f8}.b:disabled{opacity:.55;cursor:default}
+      h4{font-size:12px;font-weight:400;color:#a8a5b8;margin:0 0 3px}h4:not(:first-child){margin-top:13px}
       ul{list-style:none;margin:0 0 6px;padding:0}li{display:flex;justify-content:space-between;align-items:center;gap:8px;overflow-wrap:anywhere}
-      li button{background:none;border:0;color:#a0a7c4;padding:5px 7px}li span{flex:1}li small{color:#a0a7c4;font-size:12px}li button.done{background:#262c47;border:1px solid #3b4060;border-radius:999px;color:#fff;padding:2px 11px;font-size:12.5px}li button.done:hover{border-color:#b4a8fb}li button:hover{color:#fff}
-      .pill input{width:100%;font:inherit;color:#fff;background:#1d2236;border:1px solid #3b4060;border-radius:9px;padding:6px 10px}.pill input::placeholder{color:#a0a7c4}
-      .msg{font-size:12px;color:#c9cee3;margin-top:4px}.msg:empty{display:none}
-      .foot{display:flex;justify-content:space-between;gap:10px;margin-top:13px;color:#a0a7c4;font-size:12px}
-      .link{background:none;border:0;padding:0;color:#b4a8fb;white-space:nowrap}.link:hover{text-decoration:underline}
+      li button{background:none;border:0;color:#a8a5b8;padding:5px 7px}li span{flex:1}li small{color:#a8a5b8;font-size:12px}li button.done{background:#2a2c3b;border:1px solid #45445a;border-radius:7px;color:#fff;padding:2px 11px;font-size:12.5px}li button.done:hover{border-color:#c5b8f8}li button:hover{color:#fff}
+      .pill input{width:100%;font:inherit;color:#fff;background:#1e202c;border:1px solid #45445a;border-radius:9px;padding:6px 10px}.pill input::placeholder{color:#a8a5b8}
+      .msg{font-size:12px;color:#d3cedb;margin-top:4px}.msg:empty{display:none}
+      .foot{display:flex;justify-content:space-between;gap:10px;margin-top:13px;color:#a8a5b8;font-size:12px}
+      .link{background:none;border:0;padding:0;color:#c5b8f8;white-space:nowrap}.link:hover{text-decoration:underline}
       @media (prefers-reduced-motion:reduce){.fold{transition:none}.track.slide,.tp.wait{animation:none}.gear,.m-pending{animation-duration:4s}}
       .cover{position:fixed;inset:0;z-index:2147483001;background:rgba(12,14,25,.96);display:flex;align-items:center;justify-content:center;padding:20px;font:15px/1.5 system-ui,sans-serif;color:#fff}
       .banner{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2147483001;max-width:640px;width:calc(100% - 40px);
-        background:#141726;border:1px solid #4a4478;border-radius:14px;padding:14px 18px;font:14px/1.45 system-ui,sans-serif;color:#fff;box-shadow:0 8px 26px rgba(0,0,0,.38)}
-      .card{max-width:560px;width:100%}.pt{font-size:23px;line-height:1.3;margin-bottom:8px}.banner .pt{font-size:16px;margin-bottom:3px}.why{color:#c9cee3}
+        background:#14151d;border:1px solid #56526f;border-radius:14px;padding:14px 18px;font:14px/1.45 system-ui,sans-serif;color:#fff;box-shadow:0 8px 26px rgba(0,0,0,.38)}
+      .card{max-width:560px;width:100%}.pt{font-size:23px;line-height:1.3;margin-bottom:8px}.banner .pt{font-size:16px;margin-bottom:3px}.why{color:#d3cedb}
       .way{display:flex;flex-wrap:wrap;align-items:center;margin:16px 0 4px}.banner .way{display:none}
-      .sw{display:flex;gap:10px;align-items:center;margin-bottom:13px;color:#c9cee3}.sw .b{flex:none}.sw .b[aria-checked=true]{background:#b4a8fb;border-color:#b4a8fb;color:#141726}
+      .sw{display:flex;gap:10px;align-items:center;margin-bottom:13px;color:#d3cedb}.sw .b{flex:none}.sw .b[aria-checked=true]{background:#c5b8f8;border-color:#c5b8f8;color:#14151d}
       .row{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}.banner .row{margin-top:10px}.row+.row{border-top:1px solid #2b3050;padding-top:16px}.banner .row+.row{border:0;padding:0}
-      .row button{background:#262c47;border:1px solid #3b4060;border-radius:999px;padding:7px 17px;font-size:14px}.row button:hover{border-color:#b4a8fb}.row button:disabled{opacity:.55}
-      .row button.main{background:#fff;border-color:#fff;color:#141726}
-      .row input{flex:1;min-width:180px;font:inherit;font-size:14px;color:#fff;background:#1d2236;border:1px solid #3b4060;border-radius:999px;padding:7px 16px}
+      .row button{background:#2a2c3b;border:1px solid #45445a;border-radius:7px;padding:7px 17px;font-size:14px}.row button:hover{border-color:#c5b8f8}.row button:disabled{opacity:.55}
+      .row button.main{background:#fff;border-color:#fff;color:#14151d}
+      .row input{flex:1;min-width:180px;font:inherit;font-size:14px;color:#fff;background:#1e202c;border:1px solid #45445a;border-radius:7px;padding:7px 16px}
     </style><div class="pill">
       <div class="fold more"><div><div class="pad">
         <div class="check"></div>
@@ -108,7 +108,7 @@
         <h4>Park a thought</h4><input class="park" placeholder="Write it down for later, then Enter" aria-label="Park a thought for later" maxlength="200">
         <div class="msg" role="status"></div>
         <div class="fix"></div>
-        <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Your day</button></span></div>
+        <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Today</button></span></div>
       </div></div></div>
       <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="guess"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
       <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
@@ -282,7 +282,7 @@
   const shut = (t) => btn(t, () => { sticky = false; lower(0); }, "b");
   const long = (s) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
   const studied = (g) => [g.try >= 60 ? long(g.try) + " trying" : "", g.read >= 60 ? long(g.read) + " reading" : ""].filter(Boolean).join(", ");
-  const toDay = (d) => btn("Your day", () => { send({ type: "TRAIL_GO", page: "day", day: d }); sticky = false; lower(0); }, "b");
+  const toDay = (d) => btn("Open Today", () => { send({ type: "TRAIL_GO", page: "day", day: d }); sticky = false; lower(0); }, "b");
   async function finish(g) {
     const r = await call("/api/focus/done", { id: g.id, source: "pill" });
     if (!r.ok) return say("Not saved: " + r.error);
@@ -336,7 +336,7 @@
       if (b && free()) {
         await call("/api/screen/resumed", { id: b.id });
         return notice("Before the break", b.name, `${long(b.secs)}${b.where !== b.name ? " in " + b.where : ""}. The break was ${long(b.gap)}.`,
-          [...(b.entry ? [btn("Open it", (e) => goTo(b.entry, e.target), "b")] : []), btn("Your day", () => { send({ type: "TRAIL_GO", page: "day" }); sticky = false; lower(0); }, "b"), shut("Close")], 30000);
+          [...(b.entry ? [btn("Open it", (e) => goTo(b.entry, e.target), "b")] : []), btn("Open Today", () => { send({ type: "TRAIL_GO", page: "day" }); sticky = false; lower(0); }, "b"), shut("Close")], 30000);
       }
     }
     if (free() && !(chrome.extension && chrome.extension.inIncognitoContext)) {

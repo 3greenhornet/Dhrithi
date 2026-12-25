@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · plan and goals</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/goals.css">
+</head>
+<body>
+<header class="top">
+  <h1>Plan and goals</h1>
+</header>
+<main>
+  <p id="sum"></p>
+  <p class="msg" id="msg" role="status"></p>
+  <section id="live" hidden><h2>Today's plan</h2><p class="hint" id="livehint"></p><div id="targets"></div><form id="more" class="row"><input id="moretext" maxlength="300" placeholder="Something else for today" aria-label="Add to today's plan" autocomplete="off"><button class="chip">Add</button></form></section>
+  <section id="write" hidden><h2>Write today's plan</h2><p class="hint">Optional. One sentence and the things to do. Once sealed, the sentence stays as it is; things can still be added, or dropped with a reason.</p>
+    <form id="plan"><input id="line" maxlength="300" placeholder="Today is for…" aria-label="Today in one sentence" autocomplete="off"><div id="rows"></div><p class="acts"><button type="button" class="link" id="addrow">Another thing</button> <button type="button" class="link" id="fromlib">Something from your library</button></p>
+      <div id="lib" hidden><input id="libq" type="search" placeholder="Words in a saved title" aria-label="Search your library" autocomplete="off"><div id="libhits"></div></div><div id="carry"></div>
+      <details id="deep"><summary>If something gets in the way</summary><p class="hint">All three or none.</p><label>What could stop you<input id="p-expected_obstacle" maxlength="300"></label><label>Then you will<input id="p-if_then_response" maxlength="300"></label><label>And you go back to work when<input id="p-return_condition" maxlength="300"></label></details>
+      <p><button class="chip main" id="seal">Seal the plan</button></p></form></section>
+  <section><h2>Goals</h2><p class="hint">Searches, chats and videos are measured against these. They need no plan.</p><div id="goals"></div><form id="add" class="row"><input id="new" maxlength="200" placeholder="Add a goal" aria-label="Add a goal" autocomplete="off"><button class="chip">Add</button></form></section>
+  <section id="finsec" hidden><h2>Finished</h2><p class="hint">What each one took, and what it covered.</p><div id="fin"></div></section>
+  <section><h2>Away from the screen</h2><p class="hint">Things that do you good without a screen. Press one when you have done it.</p><div id="life"></div><form id="lifeadd" class="row"><input id="lifenew" maxlength="120" placeholder="A walk, an instrument, a friend" aria-label="Something away from the screen" autocomplete="off"><select id="lifekind" aria-label="Kind"><option value="movement">Movement</option><option value="hobby">Making</option><option value="social">People</option><option value="reading">Reading</option><option value="contemplation">Rest</option><option value="other">Other</option></select><button class="chip">Add</button></form></section>
+</main>
+<script src="/nav.js"></script>
+<script src="/goals.js"></script>
+</body>
+</html>

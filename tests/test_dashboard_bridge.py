@@ -27,22 +27,14 @@ def test_dashboard_static_routes():
             assert "text/html" in resp.headers.get("Content-Type")
             html = resp.read().decode("utf-8")
             assert "Dhriti" in html
-            assert "grid-board" in html
-            assert "chimes-canvas" in html
+            assert 'src="/wall.js"' in html      # the opening painting
 
-        # 2. Test /style.css
-        with urllib.request.urlopen(f"{base_url}/style.css") as resp:
-            assert resp.status == 200
-            assert "text/css" in resp.headers.get("Content-Type")
-            css = resp.read().decode("utf-8")
-            assert "tactile-tile" in css
-
-        # 3. Test /app.js
-        with urllib.request.urlopen(f"{base_url}/app.js") as resp:
-            assert resp.status == 200
-            assert "javascript" in resp.headers.get("Content-Type")
-            js = resp.read().decode("utf-8")
-            assert "Solitaire" in js or "flipToDashboard" in js
+        # 2. The shared look and the menu of every page
+        for path, kind, holds in (("/base.css", "text/css", "Lora"), ("/nav.js", "javascript", "PLACES"), ("/wall.js", "javascript", "paintings.json")):
+            with urllib.request.urlopen(f"{base_url}{path}") as resp:
+                assert resp.status == 200
+                assert kind in resp.headers.get("Content-Type")
+                assert holds in resp.read().decode("utf-8")
 
         # 4. Test /physics_chimes.js
         with urllib.request.urlopen(f"{base_url}/physics_chimes.js") as resp:
@@ -57,11 +49,6 @@ def test_dashboard_static_routes():
             assert "javascript" in resp.headers.get("Content-Type")
             js = resp.read().decode("utf-8")
             assert "DhritiAudio" in js
-
-        # 6. Test /thought_bubbles.js
-        with urllib.request.urlopen(f"{base_url}/thought_bubbles.js") as resp:
-            assert resp.status == 200
-            assert "javascript" in resp.headers.get("Content-Type")
 
         # 7. Test POST /api/vidura/sync
         req = urllib.request.Request(f"{base_url}/api/vidura/sync", data=b"{}", headers={"Content-Type": "application/json"})

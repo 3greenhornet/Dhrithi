@@ -53,6 +53,16 @@ def ensure_token(home: Path) -> str:
 BridgeHandlerStaticTypes = {'.js','.css','.woff2','.woff','.ttf','.otf','.png','.jpg','.jpeg','.webp','.gif','.svg','.ico','.json'}
 
 
+# dashboard/<name>.html, each at /<name>; the menu is dashboard/nav.js
+PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find"}
+
+
+def _dt_utc(at: float) -> str:
+    import datetime as _dt
+    return _dt.datetime.fromtimestamp(float(at or 0), _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+
 class BridgeState:
     """Shared, lock-guarded state the daemon publishes."""
 
@@ -665,6 +675,38 @@ class BridgeHandler(BaseHTTPRequestHandler):
         from .works import did
         did(self.home or Path.home() / ".dhriti", "browser", quiet=True)
 
+    def _parked_route(self, path, p):
+        """The page Parked: single thoughts and whole branches that were put aside, in one list. Words of the block list are only counted."""
+        from .intent import IntentService
+        from .review import ParkingLotService
+        from .trail import Trail
+        from .works import plain
+        home, p = self.home or Path.home() / ".dhriti", p or {}
+        try:
+            db, tr = self._main_db(), Trail(home)
+            lot, svc, pid = ParkingLotService(db), IntentService(db, None, home=home), str(p.get("id", ""))[:40]
+            if path in ("/api/parked/done", "/api/parked/undo") and p.get("kind") == "branch":
+                tr.set_branch(pid, flag="" if path.endswith("done") else "parked")
+            elif path == "/api/parked/done":
+                lot.dispose(pid, "explored")
+            elif path == "/api/parked/undo":
+                db.update("parking_lot", pid, {"disposition": None, "disposed_at": None})
+            elif path == "/api/parked/delete":
+                db.execute("DELETE FROM parking_lot WHERE id=?", (pid,))
+            elif path != "/api/parked":
+                return self._send(404, {"error": "unknown endpoint"})
+            rows = [{"id": r["id"], "kind": "thought", "text": r["question"] or "", "at": str(r["created_at"] or ""), "done": bool(r["disposition"]), "url": r["sparked_by_url"] or ""} for r in lot.list()]
+            for b in tr.parked():
+                at = _dt_utc(b["at"])
+                rows.append({"id": b["id"], "kind": "branch", "text": b["title"] or b["ask"] or b["label"] or b["topic"], "at": at, "done": False, "url": "", "said": b["said"] or ""})
+            show = [r for r in rows if not svc.on_list(r["text"])]
+            show.sort(key=lambda r: r["at"], reverse=True)
+            return self._send(200, {"ok": True, "items": [r for r in show if not r["done"]], "done": [r for r in show if r["done"]][:60], "hidden": len(rows) - len(show)})
+        except ValueError as e:
+            return self._send(400, {"error": str(e)})
+        except Exception as e:
+            return self._send(500, {"error": plain(e)})
+
     def _find_route(self, payload):
         """One search over what was kept (dhriti/find.py). The words asked for are written nowhere."""
         from .find import find
@@ -733,7 +775,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             ints = [{**i, "name": [] if bad(" ".join(i["name"])) else i["name"], "hidden": bad(" ".join(i["name"]))} for i in o.interests(private)]
             lv = TesterStore(home).load()["features"]
             return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
-                                    "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "lines": lines, "interests": ints, "ways": o.ways(private)})
+                                    "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "lines": lines, "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
         except ValueError as e:
             return self._send(400, {"error": str(e)})
         except Exception as e:
@@ -1090,21 +1132,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
-        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
+        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
             return False
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = (self.headers.get("X-Dhriti-Token") == self.token) or (token_param == self.token)
         dashboard_paths = (
             "/", "/dashboard", "/dashboard/",
-            "/style.css", "/dashboard/style.css",
-            "/app.js", "/dashboard/app.js",
-            "/physics_chimes.js", "/dashboard/physics_chimes.js",
-            "/audio_synth.js", "/dashboard/audio_synth.js",
             "/popup.css", "/popup.js", "/popup.html", "/extension",
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/noticed", "/noticed/", "/word", "/word/", "/now", "/now/", "/find", "/find/") or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find")):
+        if path.strip("/") in PAGES or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked")):
             return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
@@ -1235,7 +1273,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .version import state
                 run = self._main_db().query_one("SELECT 1 FROM session WHERE state IN ('ARMING','ACTIVE')")
                 v = state(busy=bool(run))
-                go = path.endswith("restart") and v["stale"] and not v["busy"]
+                go = path.endswith("restart") and (v["stale"] or payload.get("force") is True) and not v["busy"]      # force: the button in Settings, Help
                 self._send(200, {"ok": True, **v, "restarting": go})
                 if go:
                     self._restart()
@@ -1292,31 +1330,6 @@ class BridgeHandler(BaseHTTPRequestHandler):
             popup_file = extension_dir / "popup.html"
             if popup_file.exists():
                 self._send_bytes(200, popup_file.read_bytes(), "text/html; charset=utf-8")
-                return
-        elif path in ("/style.css", "/dashboard/style.css"):
-            css_file = dashboard_dir / "style.css"
-            if css_file.exists():
-                self._send_bytes(200, css_file.read_bytes(), "text/css; charset=utf-8")
-                return
-        elif path in ("/app.js", "/dashboard/app.js"):
-            js_file = dashboard_dir / "app.js"
-            if js_file.exists():
-                self._send_bytes(200, js_file.read_bytes(), "application/javascript; charset=utf-8")
-                return
-        elif path in ("/physics_chimes.js", "/dashboard/physics_chimes.js"):
-            js_file = dashboard_dir / "physics_chimes.js"
-            if js_file.exists():
-                self._send_bytes(200, js_file.read_bytes(), "application/javascript; charset=utf-8")
-                return
-        elif path in ("/audio_synth.js", "/dashboard/audio_synth.js"):
-            js_file = dashboard_dir / "audio_synth.js"
-            if js_file.exists():
-                self._send_bytes(200, js_file.read_bytes(), "application/javascript; charset=utf-8")
-                return
-        elif path in ("/thought_bubbles.js", "/dashboard/thought_bubbles.js"):
-            js_file = dashboard_dir / "thought_bubbles.js"
-            if js_file.exists():
-                self._send_bytes(200, js_file.read_bytes(), "application/javascript; charset=utf-8")
                 return
         elif path.endswith((".ttf", ".woff2", ".woff", ".otf")):
             clean_font = Path(path).name
@@ -1406,9 +1419,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
             self._send(200, snap["policy"] or {
                 "enforce": False, "reason": "no active policy (dormant)"})
-        elif path in ("/vidura", "/vidura/", "/trail", "/trail/", "/day", "/day/", "/chats", "/chats/", "/record", "/record/", "/noticed", "/noticed/", "/word", "/word/", "/now", "/now/", "/find", "/find/"):
+        elif path.strip("/") in PAGES:
             self._send_bytes(200, (dashboard_dir / (path.strip("/") + ".html")).read_bytes(), "text/html; charset=utf-8")
             return
+        elif path == "/api/parked":
+            return self._parked_route(path, {})
         elif path == "/api/vidura/home":
             self._vidura_home(path, {})
             return
@@ -1865,6 +1880,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         elif path == "/api/find":
             return self._find_route(payload)
+        elif path.startswith("/api/parked/"):
+            return self._parked_route(path, payload)
         elif path.startswith("/api/intent/") or path.startswith("/api/youtube/") or path == "/api/vidura/semantic/classify":
             self._intent_route("POST", path, payload)
             return

@@ -1,22 +1,23 @@
 /* The time question for timed sites. Same calm look as the wall. */
-@font-face { font-family:"Arvo"; src:url("fonts/arvo-400.woff2") format("woff2"); font-weight:400; font-display:swap; }
-@font-face { font-family:"Arvo"; src:url("fonts/arvo-700.woff2") format("woff2"); font-weight:700; font-display:swap; }
+@font-face { font-family:"Lora"; src:url("fonts/lora.woff2") format("woff2"); font-weight:400 700; font-display:swap; }
+@font-face { font-family:"Lora"; src:url("fonts/lora-italic.woff2") format("woff2"); font-weight:400 700; font-style:italic; font-display:swap; }
+@font-face { font-family:"Montserrat"; src:url("fonts/montserrat.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
 @font-face { font-family:"Poiret One"; src:url("fonts/poiret-one-400.woff2") format("woff2"); font-display:swap; }
-:root { color-scheme:dark; --bg:#141726; --fg:#fff; --mut:#a0a7c4; --line:rgba(160,167,196,.28); --card:#1d2236; --go:#fff; --gofg:#141726; }
-html, body { margin:0; min-height:100%; background:var(--bg); color:var(--fg); font-family:"Arvo",Georgia,serif; }
+:root { color-scheme:dark; --bg:#14151d; --fg:#f3efe7; --mut:#a8a5b8; --line:rgba(190,184,214,.28); --card:#1e202c; --go:#f3efe7; --gofg:#14151d; }
+html, body { margin:0; min-height:100%; background:var(--bg); color:var(--fg); font:400 17px/1.6 "Lora",Georgia,serif; }
 main { max-width:26rem; margin:0 auto; padding:16vh 1.25rem 2rem; }
-.mark { font:400 1.9rem/1 "Poiret One","Arvo",serif; letter-spacing:.06em; margin:0 0 2.5rem; }
-h1 { font-size:1.6rem; margin:0 0 .3rem; overflow-wrap:anywhere; }
+.mark { font:400 1.9rem/1 "Poiret One","Montserrat",sans-serif; letter-spacing:.06em; margin:0 0 2.5rem; }
+h1 { font-size:1.8rem; font-weight:400; margin:0 0 .3rem; overflow-wrap:anywhere; }
 #fact { color:var(--mut); margin:0 0 1.6rem; min-height:1.3em; }
 label { display:block; margin-bottom:.5rem; }
 .row { display:flex; gap:.5rem; }
 input { flex:1; min-width:0; font:inherit; font-size:1.3rem; padding:.55rem .7rem; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); }
-button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); padding:.45rem .9rem; }
+button { font:400 .95rem/1.4 "Montserrat","Segoe UI",sans-serif; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); padding:.45rem .9rem; }
 #go { background:var(--go); color:var(--gofg); border-color:var(--go); padding:.55rem 1.4rem; }
 .chips { margin-top:.6rem; } .chips button { flex:1; }
 [hidden] { display:none !important; }
-:focus-visible { outline:3px solid #8b78f6; outline-offset:2px; }
-#msg { min-height:1.4em; color:#ff9d9d; }
+:focus-visible { outline:3px solid #c5b8f8; outline-offset:2px; }
+#msg { min-height:1.4em; color:#f3a79d; }
 #msg.plain { color:var(--mut); }
-.foot { border-top:1px solid var(--line); margin-top:1rem; padding-top:1rem; color:var(--mut); font-size:.85rem; }
+.foot { border-top:1px solid var(--line); margin-top:1rem; padding-top:1rem; color:var(--mut); font-size:.95rem; }
 .foot p { margin:.5rem 0 0; }

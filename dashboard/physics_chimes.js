@@ -377,16 +377,16 @@
       charCanvases[ch] = off;
     });
 
-    // 2. Pre-render poem stanza cards with dynamic width sized to text, Arvo bold-italic, and corner numeral
+    // 2. Pre-render poem stanza cards with dynamic width sized to text, Lora italic, and corner numeral
     const measureCanvas = document.createElement("canvas");
     const measureCtx = measureCanvas.getContext("2d");
-    measureCtx.font = '700 italic 15px "Arvo", Georgia, serif';
+    measureCtx.font = 'italic 17px "Lora", Georgia, serif';
 
     stanzaCanvases = currentPoem.stanzas.map((lines, sIdx) => {
       let maxLineWidth = 0;
       lines.forEach(line => {
         const measured = measureCtx.measureText(line).width;
-        // Conservative character fallback (average 9.8px per character for Arvo bold-italic)
+        // Conservative character fallback (average 9.8px per character for Lora italic)
         const charFallback = line.length * 9.8;
         const textWidth = Math.max(measured, charFallback);
         if (textWidth > maxLineWidth) maxLineWidth = textWidth;
@@ -418,14 +418,14 @@
       octx.quadraticCurveTo(0, 0, r, 0);
       octx.closePath();
 
-      octx.fillStyle = "rgba(16, 20, 34, 0.94)";
+      octx.fillStyle = "rgba(30, 32, 44, 0.96)";
       octx.fill();
       octx.lineWidth = 1.5;
       octx.strokeStyle = "rgba(216, 180, 106, 0.50)";
       octx.stroke();
 
-      // Stanza Lines in Arvo bold-italic (User's preferred combination!)
-      octx.font = '700 italic 14px "Arvo", Georgia, serif';
+      // Stanza Lines in Lora italic 
+      octx.font = 'italic 16px "Lora", Georgia, serif';
       octx.fillStyle = '#fdfcf8';
       octx.textAlign = 'left';
       lines.forEach((line, lIdx) => {
@@ -797,7 +797,7 @@
     resizeCanvas();
     window.addEventListener("resize", resizeCanvas);
 
-    // Re-render stanza text cards once web fonts (Arvo / Poiret One) finish loading
+    // Re-render stanza text cards once web fonts (Lora / Poiret One) finish loading
     if (typeof document !== "undefined" && document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
         preRenderAssets();

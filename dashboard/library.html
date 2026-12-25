@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · everything saved</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/library.css">
+</head>
+<body>
+<header class="top">
+  <h1>Everything saved</h1>
+</header>
+<main>
+  <p id="sum"></p>
+  <p class="msg" id="msg" role="status"></p>
+  <form id="ask" role="search"><input id="q" type="search" aria-label="Search what you saved" autocomplete="off"></form>
+  <div class="chips"><button type="button" class="chip" data-m="meaning">By meaning</button><button type="button" class="chip" data-m="words">Exact words</button><select id="sort" aria-label="Order"><option value="recent">Newest first</option><option value="oldest">Oldest first</option><option value="short">Shortest first</option><option value="long">Longest first</option><option value="relevance">Best match</option></select></div>
+  <div class="two"><aside id="facets" aria-label="Narrow it down"></aside><div><p class="w" id="n" role="status"></p><div id="list"></div><button type="button" class="chip" id="more" hidden>Show more</button></div></div>
+  <footer><p>YouTube Watch Later, liked videos and bookmarks. A category in italics is a guess; press it to correct it, and yours stays.</p><p id="index"></p><p><button type="button" class="link" id="build" hidden>Learn the new ones by meaning</button> <button type="button" class="link" id="sync">Look for newly saved videos</button></p></footer>
+</main>
+<script src="/nav.js"></script>
+<script src="/library.js"></script>
+</body>
+</html>

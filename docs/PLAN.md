@@ -21,6 +21,7 @@ a customer and does not code: plain words, no menus of technical choices.
 | Testing mode (`mark_only`) | on: blocks are marks only. Why, and how to turn blocking back on: `docs/SWITCHES.md` |
 | AI chats (`talks.py`, `chats.py`) | rebuilt 2026-12-25: whole chats with their answers from the raw log, private ones too; one chat holds together in the observer. Checked on 10 older chats: chats about the same matter 2 of 3 groups, none invented. Weak: the laptop alone found none of 4 changes of subject; so one inside a private chat is mostly missed, since only the laptop may read it |
 | Seeing it work (`works.py`, `/now`, popup, the mark on every page) and finding (`find.py`, `/find`) | since 2026-12-25; every background job reports, failures too. Tried with invented days by two critics and by hand, not yet on many real days |
+| The pages: opening painting, five places, a tree of the day, a map of weeks, settings in six parts | redesigned 2026-12-25; every page opened and clicked through on invented days, night and paper, wide and narrow. Not yet used on real days; the pill and marks on web pages only got the new colours |
 | Trail, goals, screen time | work; the trail still uses fixed subjects and its own links. Next: it reads from the observer (stage 3) |
 
 ## Rules that were learned the hard way
@@ -116,8 +117,8 @@ Meanwhile the operator uses it normally. Blind reading stays the rule for every 
 
 ## Known gaps
 
-- The dashboard is still the oldest part: its contract, session and decompression parts were relabelled and no longer invent numbers, but were not redesigned. Tasks "for another day" live in the browser only.
-- `/find` finds words, not meanings. Thoughts and lines are parked in two places (Dashboard and Trail).
+- Two pages tell the same day in two ways: `/trail` (old fixed subjects) and `/thoughts` (the observer). They become one with stage 3.
+- `/find` finds words, not meanings. Since 2026-12-25 both kinds of parked things stand on `/parked`.
 
 - Links that only knowledge of the world gives: 11 of 30 unseen pairs (`scripts/check_knowledge.py`), stage 2. On the operator's real days they were rare; whether they help there is not shown yet.
 - An open editor counts as being in an editor, not as making; whether something came out of it is not seen.

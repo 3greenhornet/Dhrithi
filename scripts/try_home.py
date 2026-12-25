@@ -67,6 +67,20 @@ def main(home: Path) -> None:
             n += 1
             scr.run("INSERT INTO span (id, start, end, app, site, topic, entry, kind) VALUES (?,?,?,?,?,?,?,?)", (f"s{n}", t, t + mins * 60, app, site, topic, "", ""))
             t += mins * 60 + 300
+    from dhriti.db import Database
+    from dhriti.focus import FocusStore
+    from dhriti.observer import Observer
+    from dhriti.review import ParkingLotService
+    from dhriti.vidura_corpus import ViduraCorpus
+    Observer(home).run("INSERT OR REPLACE INTO mark VALUES ('born', ?)", (end - 8 * 86400,))      # as if it had been watching since then
+    fs = FocusStore(home)
+    for g in ("Bake a loaf that rises", "Read about the tiles of Lisbon"):
+        fs.add_goal(g, "try")
+    for q in ("why is rye bread so dense", "is there a night train to Lisbon"):
+        ParkingLotService(Database(home / "dhriti.sqlite3")).park(q, source="try")
+    lib = ViduraCorpus(home / "vidura.sqlite3")
+    for i, (title, mins) in enumerate([("Sourdough from flour and water", 24), ("How a stone oven works", 11), ("Lisbon, the hills on foot", 38), ("The chemistry of glaze", 52), ("Knots every sailor uses", 9), ("Bach on a small organ", 71)]):
+        lib.add_item(f"https://example.org/try/{i}", title, kind="video" if i % 2 else "article", source="chrome_bookmarks", duration_s=mins * 60)
     (home / "try.json").write_text(json.dumps({"invented": True}), encoding="utf-8")
     print("ready:", home)
 

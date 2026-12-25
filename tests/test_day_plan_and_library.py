@@ -190,21 +190,19 @@ class TestBridgeRoutes(unittest.TestCase):
         self.assertEqual(counts["labelled_by_you"]["domain"], 1)
 
     def test_dashboard_fonts_are_served_and_escapes_refused(self):
-        code, body, ctype = self._req("/fonts/aqua.ttf")
+        code, body, ctype = self._req("/fonts/lora.woff2")
         self.assertEqual(code, 200)
-        self.assertEqual(ctype, "font/ttf")
-        code, _, _ = self._req("/fonts/arvo-400.woff2")
+        self.assertEqual(ctype, "font/woff2")
+        code, _, _ = self._req("/fonts/montserrat.woff2")
         self.assertEqual(code, 200)
         code, _, _ = self._req("/..%2f..%2fdhriti%2fbridge.py")
         self.assertNotEqual(code, 200)
 
     def test_dashboard_has_no_invented_numbers(self):
-        html = (ROOT / "dashboard/index.html").read_text(encoding="utf-8")
+        html = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "dashboard").glob("*.*") if p.suffix in (".html", ".js"))
         for fake in ("88% (3h 40m)", "Session Active: 42m", "2.3h", "15m / 15m",
                      "LeetCode Binary Tree Traversals", "Kunal Kushwaha"):
             self.assertNotIn(fake, html)
-        app = (ROOT / "dashboard/app.js").read_text(encoding="utf-8")
-        self.assertNotIn("Kunal Kushwaha", app)
         self.assertNotIn("I am a sovereign engineer", (ROOT / "dhriti/bridge.py").read_text(encoding="utf-8"))
 
 

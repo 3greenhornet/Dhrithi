@@ -59,36 +59,20 @@
 
   function featureName(id) {
     const f = (STATE?.registry || []).find((x) => x.id === id);
-    return f ? f.name : id;
+    return f ? (PLAIN[id] || [f.name])[0] : id;
   }
 
   // ------------------------------------------------------------ status
   function renderStatus() {
     const s = STATE.settings;
     const ext = STATE.extension;
-    const line = $("status-line");
-    line.replaceChildren();
-    line.appendChild(el("span", { class: "good", text: "daemon connected" }));
-    if (ext && ext.reported_at) {
-      const age = (Date.now() - new Date(ext.reported_at).getTime()) / 1000;
-      line.appendChild(document.createTextNode(" · "));
-      line.appendChild(el("span", {
-        class: age < 120 ? "good" : "bad",
-        text: age < 120 ? `extension synced ${Math.round(age)}s ago` : "extension not seen for " + Math.round(age / 60) + " min (reload it?)",
-      }));
-      line.appendChild(document.createTextNode(" · "));
-      line.appendChild(el("span", {
-        class: ext.incognito_allowed ? "good" : "bad",
-        text: ext.incognito_allowed ? "allowed in private windows" : "NOT allowed in private windows (extension details → Allow in Private)",
-      }));
-    } else {
-      line.appendChild(document.createTextNode(" · "));
-      line.appendChild(el("span", { class: "bad", text: "extension has never reported (load/reload it)" }));
-    }
+    const age = ext && ext.reported_at ? (Date.now() - new Date(ext.reported_at).getTime()) / 1000 : -1;
+    $("status-line").replaceChildren(el("span", { class: age >= 0 && age < 120 ? "" : "warn", text: age < 0 ? "The extension has never answered. Load it in the browser." : age < 120 ? "The extension answers." : `The extension has not answered for ${Math.round(age / 60)} minutes. Is the browser open?` }),
+      ...(age >= 0 && !ext.incognito_allowed ? [" ", el("span", { class: "warn", text: "It is not allowed in private windows." })] : []));
     const paused = s.master === "paused";
     const btn = $("master-btn");
     btn.setAttribute("aria-pressed", paused ? "true" : "false");
-    btn.textContent = paused ? "Paused · click to resume" : "Running · pause everything";
+    btn.textContent = paused ? "Paused. Go on" : "Pause everything";
   }
 
   // ------------------------------------------------------------ features
@@ -102,20 +86,56 @@
     "What is recorded for the teaching": ["full_record", "record_private", "record_history", "chat_record"],
     "Dhriti checks itself": ["self_check"],
   };
+  // each switch in plain words; the exact description of dhriti/tester.py stands folded under it
+  const PLAIN = {
+    mark_only: ["Mark, do not block", "Nothing is stopped. Where Dhriti would have stopped something, it draws a frame and says why."],
+    site_blocking: ["Sites that pull you away", "Stops the sites listed below, on this page."],
+    block_list: ["Your private list", "Stops the sites and words of your own list. The list is never shown."],
+    image_search_block: ["Image search", "Stops the picture search of Google, Bing and others."],
+    images_exile: ["Pictures in search results", "Takes the picture strips out of ordinary Google results."],
+    image_blur: ["Explicit pictures", "Blurs them where they stand. Judged on this laptop."],
+    page_check: ["Explicit pages", "Looks at a page as it opens and stops it when it is explicit."],
+    adult_intent: ["Explicit searches", "Judges a search by its meaning, not by a list of words."],
+    adult_query_filter: ["Explicit searches, the old way", "An older check with a list of words. The one above is better."],
+    surface_suppression: ["Feeds and recommendations", "Hides home feeds, Shorts, side columns and the questions an AI chat proposes."],
+    search_escape: ["Your own copy first", "On a search, shows what you already saved about it."],
+    close_blocked_tabs: ["Close open tabs of stopped sites", "When a sealed day begins."],
+    incognito_close: ["Close private windows", "As soon as they open."],
+    checklist_overlay: ["The small bar on every page", "Goals, a place to park a thought, and your trail, at the lower right."],
+    chat_guard: ["AI chats that drift", "Notices when several answers in a row have nothing to do with your goals. Never stops the chat."],
+    focus_search: ["Searches that drift", "Notices several searches in a row away from your goals."],
+    youtube_rabbit_hole: ["Videos that drift", "Counts the minutes of video that are not about your goals."],
+    llm_judge: ["A second opinion from outside", "Where this laptop is unsure whether something fits a goal, Groq is asked."],
+    springboard: ["Follow my line of thought", "Notes where searches, questions and videos lead, with or without a goal."],
+    trail_links: ["Find what led to what", "Sends your searches and AI questions to Groq to join them. Never private windows, video titles or AI answers."],
+    observer: ["Notice what comes back", "Builds the tree of a day and the map of weeks."],
+    screen_time: ["Screen time", "Which program or site was in front, for how long and about what."],
+    evening_summary: ["The day in the evening", "Shows once where today's time went."],
+    parked_return: ["Parked thoughts come back", "When you reach the same subject again."],
+    goal_return: ["What do you still remember?", "Asks about a finished goal after 3, 10 and 30 days."],
+    pack_curious: ["Park what was only curiosity", "In the evening, or when a goal is finished, lines that wandered are parked together."],
+    guidance: ["A word after a long time as audience", "The numbers, one of your own sentences and one small thing to make."],
+    full_record: ["The full record", "Every text you send, every link and page, as it was. For the teaching only, then deleted."],
+    record_private: ["Private windows too", "They are marked as private and never go online."],
+    record_history: ["The browser's own history too", "Finds searches the record missed."],
+    chat_record: ["AI chats with their answers", "So that you can check how Dhriti reads them."],
+    self_check: ["The daily check", "Says something only when a part is broken twice in a row."],
+  };
   let onlyOn = false;
   function siftFeatures() {
     const words = $("feature-find").value.trim().toLowerCase().split(/\s+/).filter(Boolean); let n = 0;
-    for (const box of $("feature-list").children) {
+    for (const box of document.querySelectorAll(".group")) {
       let some = 0;
       for (const f of box.querySelectorAll(".feature")) { const hit = words.every((w) => f.textContent.toLowerCase().includes(w)) && (!onlyOn || f.dataset.level !== "off"); f.hidden = !hit; some += hit; }
       box.hidden = !some; n += some;
     }
-    $("feature-none").hidden = n > 0;
+    document.body.classList.toggle("sifting", !!words.length || onlyOn); $("feature-none").hidden = n > 0;
   }
   $("feature-find").addEventListener("input", siftFeatures);
   $("feature-on").addEventListener("click", (e) => { onlyOn = !onlyOn; e.target.setAttribute("aria-pressed", String(onlyOn)); siftFeatures(); });
   function goToSwitch() {                    // other pages link to one switch: /tester#feat-<id>
     const f = /^#feat-\w+$/.test(location.hash) && document.querySelector(location.hash);
+    if (f) window.dispatchEvent(new CustomEvent("dhriti-part", { detail: f.closest(".part").id }));
     if (f) { f.scrollIntoView({ block: "center" }); f.classList.add("here"); setTimeout(() => f.classList.remove("here"), 4000); }
   }
   addEventListener("hashchange", goToSwitch);
@@ -126,22 +146,21 @@
     for (const r of watchRows || []) {
       if (new Date(r.ts).toDateString() === today) counts[r.feature] = (counts[r.feature] || 0) + 1;
     }
-    const list = $("feature-list");
     const boxes = {}, named = Object.values(GROUPS).flat();
     for (const g of [...Object.keys(GROUPS), "Others"]) boxes[g] = el("section", { class: "group", "aria-label": g }, el("h3", { text: g }));
-    list.replaceChildren(...Object.values(boxes));
+    for (const slot of document.querySelectorAll("[data-groups]")) slot.replaceChildren(...slot.dataset.groups.split("|").map((g) => boxes[g]));
     for (const f of [...STATE.registry].sort((a, b) => named.indexOf(a.id) - named.indexOf(b.id))) {
       const level = STATE.settings.features[f.id];
       const unavailable = f.available === false;
       const seg = el("div", { class: "seg", role: "radiogroup", "aria-label": f.name + " level" });
       for (const lv of STATE.levels) {
         const supported = f.levels.includes(lv);
-        if (!supported && lv === "always") continue;
+        if (!supported) continue;
         seg.appendChild(el("button", {
           type: "button", role: "radio", "data-level": lv,
           "aria-checked": String(lv === level), disabled: !supported || unavailable,
           title: supported ? (f.level_help[lv] || (lv === "off" ? OFF_TEXT : "")) : "not supported by this feature",
-          text: lv,
+          text: { off: "Off", watch: "Only watch", on: "On", always: "Always" }[lv] || lv,
           onclick: () => changeLevel(f.id, lv),
         }));
       }
@@ -149,15 +168,15 @@
         (level === "off" ? OFF_TEXT : (f.level_help[level] || "Active.")) });
       const meta = el("div", { class: "meta" },
         counts[f.id] ? el("span", { text: level === "watch" ? `would have acted ${counts[f.id]} times today` : `${counts[f.id]} in the watch log today` }) : null,
-        el("button", { type: "button", text: "Note about this", onclick: () => focusNote(f.id) }),
+        el("button", { type: "button", text: "Write a note", onclick: () => focusNote(f.id) }),
         f.id === "image_blur" && STATE.pictures ? el("span", { text: `today: ${STATE.pictures.checked} checked, ${STATE.pictures.blurred} blurred, ${STATE.pictures.skipped} icons skipped, ${STATE.pictures.failed} could not be checked${STATE.pictures.why.length ? " (" + STATE.pictures.why.join(", ") + ")" : ""}${STATE.pictures.wrong_blur + STATE.pictures.missed ? `, ${STATE.pictures.wrong_blur + STATE.pictures.missed} corrected by you` : ""}` }) : null,
-        level !== f.default ? el("button", { type: "button", text: `↺ default (${f.default})`, onclick: () => changeLevel(f.id, f.default) }) : null,
+        level !== f.default ? el("button", { type: "button", text: "Back to how it came", onclick: () => changeLevel(f.id, f.default) }) : null,
       );
       boxes[Object.keys(GROUPS).find((g) => GROUPS[g].includes(f.id)) || "Others"].appendChild(el("div", { class: "feature" + (unavailable ? " unavailable" : ""), id: "feat-" + f.id, "data-level": level },
-        el("div", {}, el("span", { class: "name", text: f.name }), el("span", { class: "surface", text: f.surface })),
+        el("div", {}, el("span", { class: "name", text: featureName(f.id) })),
         el("div", { class: "controls" }, seg, meta),
-        el("div", { class: "what", text: f.what }),
-        effect,
+        el("div", { class: "what", text: (PLAIN[f.id] || ["", f.what])[1] }),
+        el("details", { class: "exact" }, el("summary", { text: level === "off" ? "Off. More about it" : "More about it" }), effect, el("p", { text: f.what })),
       ));
     }
     siftFeatures();
@@ -361,7 +380,7 @@
     const t = $("watch-table");
     t.replaceChildren(el("tr", {}, ...["When", "Feature", "Would have", "Where"].map((h) => el("th", { text: h }))));
     const shown = rows.filter((r) => !filter || r.feature === filter).slice(0, 150);
-    if (!shown.length) { t.appendChild(el("tr", {}, el("td", { colspan: "4", class: "empty", text: "Nothing yet. Features in watch will log here as you browse." }))); return; }
+    if (!shown.length) { t.appendChild(el("tr", {}, el("td", { colspan: "4", class: "empty", text: "Nothing yet. Switches that only watch write here." }))); return; }
     for (const r of shown) {
       t.appendChild(el("tr", {},
         el("td", { text: fmtTime(r.ts) }), el("td", { text: featureName(r.feature) }),
@@ -381,17 +400,18 @@
     sel.replaceChildren(el("option", { value: "general", text: "About: general" }),
       el("option", { value: "dashboard", text: "About: dashboard" }),
       el("option", { value: "popup", text: "About: extension popup" }),
-      ...STATE.registry.map((f) => el("option", { value: f.id, text: "About: " + f.name })));
+      ...STATE.registry.map((f) => el("option", { value: f.id, text: "About: " + featureName(f.id) })));
     if (keep) sel.value = keep;
     for (const id of ["watch-filter", "notes-feature-filter"]) {
       const s = $(id); const k = s.value;
       s.replaceChildren(el("option", { value: "", text: "all features" }),
-        ...STATE.registry.map((f) => el("option", { value: f.id, text: f.name })));
+        ...STATE.registry.map((f) => el("option", { value: f.id, text: featureName(f.id) })));
       s.value = k;
     }
   }
 
   function focusNote(featureId) {
+    window.dispatchEvent(new CustomEvent("dhriti-part", { detail: "testing" }));
     $("note-feature").value = featureId;
     $("note-text").focus();
   }
@@ -402,7 +422,7 @@
     try {
       await api("/api/tester/notes", { text, kind: selectedKind, feature: $("note-feature").value, url: "" });
       $("note-text").value = "";
-      $("note-flash").textContent = "Saved. It is in the notes list below.";
+      $("note-flash").textContent = "Saved. It stands under Your notes.";
       setTimeout(() => { $("note-flash").textContent = ""; }, 4000);
       loadNotes();
     } catch (e) { $("note-flash").textContent = "Not saved: " + e.message; }
@@ -433,20 +453,6 @@
     const md = await res.text();
     try { await navigator.clipboard.writeText(md); toast("Copied. Paste it into your AI session."); }
     catch (_) { toast("Clipboard blocked. Use Export .md instead."); }
-  }
-
-  // ------------------------------------------------------------ layout
-  function wireCollapsibles() {
-    const saved = JSON.parse(localStorage.getItem("dhriti_tester_collapsed") || "{}");
-    document.querySelectorAll("[data-collapsible]").forEach((panel) => {
-      if (saved[panel.id]) panel.classList.add("collapsed");
-      panel.querySelector(".panel-head").addEventListener("click", (e) => {
-        if (e.target.closest("button, select, a, input")) return;
-        panel.classList.toggle("collapsed");
-        saved[panel.id] = panel.classList.contains("collapsed");
-        localStorage.setItem("dhriti_tester_collapsed", JSON.stringify(saved));
-      });
-    });
   }
 
   // ------------------------------------------------------------ main
@@ -480,12 +486,11 @@
       renderWatch(lastWatch);
     } catch (e) {
       $("status-line").replaceChildren(el("span", { class: "bad",
-        text: "Daemon not reachable. Start it (Launch-Dhriti-App.bat or python -m dhriti.cli daemon). The extension keeps its last settings meanwhile." }));
+        text: "Dhriti does not answer. The extension keeps its last settings meanwhile." }));
     }
   }
 
   async function init() {
-    wireCollapsibles();
     await refresh();
     if (!STATE) { setTimeout(init, 3000); return; }
     renderNoteControls();
@@ -537,55 +542,28 @@
         $("extra-flash").textContent = "Saved.";
       } catch (e) { $("extra-flash").textContent = "Failed: " + e.message; }
     });
-    $("classify-lib").addEventListener("click", async () => {
-      $("classify-flash").textContent = "Working…";
-      try {
-        const d = await api("/api/vidura/semantic/classify", {});
-        $("classify-flash").textContent = `${d.classified} items sorted, ${d.kept_yours} of yours kept: ` +
-          Object.entries(d.counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ");
-      } catch (e) { $("classify-flash").textContent = "Failed: " + e.message; }
-    });
   }
 
   // ------------------------------------------------------ today's focus
   function renderFocus(d) {
     if (!d || !d.ok) return;
-    const ul = $("focus-goals");
-    ul.replaceChildren(...(d.goals.length ? d.goals.map((g) => {
-      const li = document.createElement("li");
-      const sp = document.createElement("span"); sp.textContent = g.text + "  ";
-      const sm = document.createElement("small"); sm.textContent = `${g.source}, ${g.added_at}`; sp.append(sm);
-      const b = document.createElement("button"); b.className = "ghost"; b.textContent = "Remove";
-      b.onclick = async () => renderFocus(await api("/api/focus/remove", { id: g.id }));
-      li.append(sp, b); return li;
-    }) : [Object.assign(document.createElement("li"), { textContent: "No goals today: chat, search and YouTube checks are idle." })]));
     $("lim-chat").value = d.limits.chat_in_a_row; $("lim-search").value = d.limits.search_in_a_row;
     $("lim-yt").value = d.limits.youtube_minutes; $("lim-grant").value = d.limits.grant_minutes;
     if (document.activeElement !== $("llm-env")) $("llm-env").value = d.llm.env_file || "";
     const ls = d.llm_status;
-    $("llm-out").textContent = !d.llm_enabled ? "LLM second opinion is switched off (switch 'LLM second opinion')."
-      : ls.available ? `Using ${ls.provider} (${ls.model}) for borderline cases only.` : "No usable key found in that file: local model only.";
+    $("llm-out").textContent = !d.llm_enabled ? 'Switched off (the switch "LLM second opinion").' : ls.available ? `${ls.provider}, only where this laptop is not sure.` : "No key was found, so only this laptop decides.";
     const y = (d.today && d.today.youtube) || {};
-    $("focus-today").textContent = `Today so far: YouTube on-focus ${y.on_min || 0} min, off-focus ${y.off_min || 0} min, unsure ${y.unsure_min || 0} min · ` +
-      `AI-chat threads ${d.today ? d.today.chat_threads : 0}, off-focus replies ${d.today ? d.today.chat_off_replies : 0}. (Counts reset when the daemon restarts; the ledger keeps every judgement.)`;
+    $("focus-today").textContent = `Videos today: ${y.on_min || 0} minutes on your goals, ${y.off_min || 0} off them, ${y.unsure_min || 0} not clear.`;
   }
   async function wireFocus() {
     renderFocus(await api("/api/focus").catch(() => null));
-    const add = async () => {
-      const v = $("focus-new").value.trim(); if (!v) return;
-      renderFocus(await api("/api/focus/add", { text: v })); $("focus-new").value = "";
-    };
-    $("focus-add-btn").onclick = add;
-    $("focus-new").addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
-    $("focus-carry").onclick = async () => renderFocus(await api("/api/focus/carry", {}));
     const test = async () => {
       const v = $("focus-test").value.trim(); if (!v) return;
       $("focus-test-out").textContent = "Checking…";
       try {
         const r = await api("/api/focus/test", { text: v, kind: "preview" });
-        $("focus-test-out").className = "sub focus-verdict-" + r.verdict;
-        $("focus-test-out").textContent = r.verdict === "no_focus" ? "No goals set, so nothing is judged."
-          : `${r.verdict.toUpperCase()} · similarity ${r.score} · decided by ${r.by} · ${r.why}`;
+                $("focus-test-out").textContent = r.verdict === "no_focus" ? "No goals set, so nothing is judged."
+          : `${{ on: "Yes, it counts", off: "No", unsure: "Not clear" }[r.verdict] || r.verdict}. ${r.why}`;
       } catch (e) { $("focus-test-out").textContent = "Failed: " + e.message; }
     };
     $("focus-test-btn").onclick = test;

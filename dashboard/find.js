@@ -24,6 +24,7 @@
         mk("ul", { className: "found" }, ...g.hits.map((h) => mk("li", {}, mk("a", { href: h.href }, ...marked(h.text, words)), mk("span", { className: "w", textContent: [h.sub, when(h.at)].filter(Boolean).join(" · ") })))))));
     } catch (e) { if (mine === turn) { $("msg").textContent = e.name === "TypeError" ? "Dhriti does not answer." : `${e.message[0].toUpperCase()}${e.message.slice(1)}.`; $("out").replaceChildren(); } }
   }
+  try { const h = sessionStorage.getItem("dhriti_find"); sessionStorage.removeItem("dhriti_find"); if (h) { $("q").value = h; look(); } } catch (_) { /* no storage */ }       // from the map; never through the address
   let t = 0;
   $("q").addEventListener("input", () => { clearTimeout(t); t = setTimeout(look, 250); });
   $("ask").addEventListener("submit", (e) => { e.preventDefault(); clearTimeout(t); look(); });

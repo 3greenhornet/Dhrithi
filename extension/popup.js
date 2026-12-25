@@ -1,6 +1,6 @@
 /* popup.js: on or paused, what it is doing right now, doors to every page, where you are (the trail),
  * park a thought, today's goals, the sites that ask for time, and one line that
- * says whether everything works. Switches live on the tester page. Absence is shown, never made up (L-12). */
+ * says whether everything works. Switches live in Settings. Absence is shown, never made up (L-12). */
 (() => {
   "use strict";
   const BASE = "http://127.0.0.1:7311";
@@ -48,7 +48,7 @@
       mk("button", { type: "button", className: "small", textContent: "Done", "aria-label": "Done: " + g.text, onclick: async () => {
         try {
           const r = await api("/api/focus/done", { id: g.id, source: "popup" }), x = r.goal, t = x.try + x.read; await goals(r);
-          say("goal-msg", `Finished: ${x.text}. ${t >= 60 ? long(t) : "No time was recorded for it"}${x.days > 1 ? `, over ${x.days} days` : ""}. Your day keeps it.` + (r.waiting.length ? ` Parked meanwhile: ${r.waiting.map((w) => w.title || w.name).join("; ")}` : ""), true);
+          say("goal-msg", `Finished: ${x.text}. ${t >= 60 ? long(t) : "No time was recorded for it"}${x.days > 1 ? `, over ${x.days} days` : ""}. The page Plan and goals keeps it.` + (r.waiting.length ? ` Parked meanwhile: ${r.waiting.map((w) => w.title || w.name).join("; ")}` : ""), true);
         } catch (e) { say("goal-msg", why(e)); } } }),
       mk("button", { type: "button", className: "x", textContent: "✕", title: "Not doing this", "aria-label": "Not doing this: " + g.text,
         onclick: async () => { try { goals(await api("/api/focus/remove", { id: g.id, source: "popup" })); } catch (e) { say("goal-msg", why(e)); } } })))
@@ -59,7 +59,18 @@
     const text = $("goal").value.trim(); if (!text) return;
     try { await goals(await api("/api/focus/add", { text, source: "popup" })); $("goal").value = ""; } catch (err) { say("goal-msg", "Not added. " + why(err)); }
   });
-  for (const [id, path] of [["go-now", "/now"], ["go-find", "/find"], ["go-noticed", "/noticed"], ["go-chats", "/chats"], ["go-word", "/word"], ["go-record", "/record"], ["go-dash", "/dashboard"], ["go-day", "/day"], ["go-trail", "/trail"], ["go-videos", "/vidura"], ["go-settings", "/tester"]]) $(id).addEventListener("click", () => show(BASE + path));
+  // the same places and pages as the menu of dashboard/nav.js
+  const PLACES = [
+    ["Today", [["/day", "Today"], ["/time", "Where the time went"], ["/timer", "Timer"]]],
+    ["Thoughts", [["/thoughts", "The day's tree"], ["/map", "Map of weeks"], ["/noticed", "Step by step"], ["/chats", "AI chats"], ["/trail", "Trail"]]],
+    ["Library", [["/vidura", "Videos"], ["/library", "Everything saved"], ["/parked", "Parked"]]],
+    ["Goals", [["/goals", "Plan and goals"], ["/word", "Your word"]]],
+    ["Settings", [["/tester", "Settings"], ["/now", "At work now"], ["/record", "Record"]]],
+  ];
+  const door = (path, name, cls) => mk("button", { type: "button", className: cls || "", textContent: name, onclick: () => show(BASE + path) });
+  $("places").replaceChildren(...PLACES.map(([name, pages]) => door(pages[0][0], name)));
+  $("all-pages").replaceChildren(...PLACES.map(([name, pages]) => mk("p", {}, mk("span", { className: "sub", textContent: name }), ...pages.map(([to, n]) => door(to, n, "link")))), mk("p", {}, mk("span", { className: "sub", textContent: "Quiet" }), door("/dashboard", "The painting", "link"), door("/poem", "A poem", "link")));
+  for (const [id, path] of [["go-now", "/now"], ["go-find", "/find"], ["go-tree", "/thoughts"]]) $(id).addEventListener("click", () => show(BASE + path));
 
   // ------------------------------------------------------------- what it is doing (dhriti/works.py), as long as the popup is open
   async function doing() {
@@ -127,7 +138,7 @@
     const open = items.filter((x) => !x.disposition);
     $("parked").replaceChildren(...open.slice(0, 3).map((x) => mk("li", {}, mk("span", { textContent: x.text }),
       mk("button", { type: "button", className: "x", textContent: "✕", title: "Remove", "aria-label": "Remove " + x.text, onclick: async () => { try { await api("/parking/delete", { id: x.id }); await parked(); } catch (e) { say("park-msg", why(e)); } } }))),
-      ...(open.length > 3 ? [mk("li", { className: "sub" }, mk("span", { textContent: `and ${open.length - 3} more on the dashboard` }))] : []));
+      ...(open.length > 3 ? [mk("li", { className: "sub" }, mk("span", { textContent: `and ${open.length - 3} more on the page Parked` }))] : []));
   }
   $("park-form").addEventListener("submit", async (e) => {
     e.preventDefault();

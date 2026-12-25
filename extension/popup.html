@@ -25,26 +25,18 @@
     <button type="button" class="link" id="go-now">Watch it work</button> <button type="button" class="link" id="go-find">Find something</button>
   </section>
 
-  <nav aria-label="Open">
-    <button type="button" id="go-day">Your day</button>
-    <button type="button" id="go-trail">Trail</button>
-    <button type="button" id="go-noticed">Noticed</button>
-    <button type="button" id="go-chats">Chats</button>
-    <button type="button" id="go-word">Your word</button>
-    <button type="button" id="go-videos">Videos</button>
-    <button type="button" id="go-record">Record</button>
-    <button type="button" id="go-dash">Dashboard</button>
-    <button type="button" id="go-settings">Settings</button>
-  </nav>
+  <nav id="places" aria-label="Open"></nav>
+  <details id="pages"><summary>All pages</summary><div id="all-pages"></div></details>
 
   <section>
-    <h2>Where you are</h2>
+    <h2>How you got here</h2>
     <p id="trail"></p>
+    <button type="button" class="link" id="go-tree">See it as a tree</button>
   </section>
 
   <section>
     <h2>Watching, never blocking</h2>
-    <label class="sw"><input type="checkbox" id="sw-springboard"><span><b>Springboard watch</b><span class="sub">where searches, AI chats and videos lead</span></span></label>
+    <label class="sw"><input type="checkbox" id="sw-springboard"><span><b>Follow my line of thought</b><span class="sub">where searches, AI chats and videos lead</span></span></label>
     <label class="sw"><input type="checkbox" id="sw-screen_time"><span><b>Screen time</b><span class="sub" id="screen-now">what you made, what you watched</span></span></label>
     <p class="msg" id="sw-msg" role="status"></p>
   </section>

@@ -244,7 +244,7 @@ FEATURES = [
         "name": "Search drift (today's focus)",
         "surface": "extension · Google, Bing, DuckDuckGo, Brave, YouTube search",
         "what": "Every search is judged against today's focus goals. Several off-focus searches in a row "
-                "(limit on the tester page) trigger a prompt: add it as a goal, take a few minutes, or go back.",
+                "(limit in Settings) trigger a prompt: add it as a goal, take a few minutes, or go back.",
         "levels": ["off", "watch", "on"],
         "default": "watch",
         "level_help": {"watch": "Counts and logs; the readouts show how many in a row.",
@@ -255,8 +255,8 @@ FEATURES = [
         "name": "LLM second opinion",
         "surface": "daemon · borderline judgements only",
         "what": "When the local model is unsure whether something serves today's focus, the search, title or question and your goals "
-                "go to an LLM with your own key (Groq, then OpenRouter, then OpenAI, from the env file named on the "
-                "tester page). Not sent: AI answers (only the names of their topics), private windows, listed words. The reply also picks the two-word topic for the trail. Answers are cached. Off = local model only.",
+                "go to an LLM with your own key (Groq, then OpenRouter, then OpenAI, from the env file named in "
+                "Settings). Not sent: AI answers (only the names of their topics), private windows, listed words. The reply also picks the two-word topic for the trail. Answers are cached. Off = local model only.",
         "levels": ["off", "on"],
         "default": "on",
         "level_help": {"on": "Borderline cases are sent to your LLM provider."},
@@ -389,7 +389,7 @@ FEATURES = [
         "id": "screen_time",
         "name": "Screen time by subject",
         "surface": "daemon · the window in front (Windows)",
-        "what": "Which program or site was in front, for how long, on what subject and what led there, on the page Your day. "
+        "what": "Which program or site was in front, for how long, on what subject and what led there, on the page Today. "
                 "Window titles and addresses are never kept, private windows are not recorded, nothing leaves this laptop. A pause of the blocking does not stop it.",
         "levels": ["off", "on"],
         "default": "on",
@@ -398,7 +398,7 @@ FEATURES = [
     {
         "id": "pack_curious",
         "name": "Curiosities are packed",
-        "surface": "the pill and Your day",
+        "surface": "the pill and Today",
         "what": "When a goal is finished, and in the evening, a line of searches, chats and videos that was not for a goal (three or more, or five minutes) is parked as one piece. "
                 "It is shown then and when its subject comes up again. Off = nothing is parked by itself.",
         "levels": ["off", "on"],

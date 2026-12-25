@@ -1,0 +1,8 @@
+[
+ {"id": "heem", "title": "Vase of Flowers", "by": "Jan Davidsz. de Heem", "year": "17th century"},
+ {"id": "hokusai", "title": "The Great Wave off Kanagawa", "by": "Katsushika Hokusai", "year": "about 1831"},
+ {"id": "friedrich", "title": "Two Men Contemplating the Moon", "by": "Caspar David Friedrich", "year": "about 1825 to 1830"},
+ {"id": "vangogh", "title": "Wheat Field with Cypresses", "by": "Vincent van Gogh", "year": "1889"},
+ {"id": "bierstadt", "title": "The Rocky Mountains, Lander's Peak", "by": "Albert Bierstadt", "year": "1863"},
+ {"id": "vermeer", "title": "Young Woman with a Water Pitcher", "by": "Johannes Vermeer", "year": "about 1662"}
+]

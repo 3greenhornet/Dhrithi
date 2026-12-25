@@ -901,8 +901,18 @@ if (chrome.omnibox) {
   chrome.omnibox.onInputEntered.addListener((text, disposition) => {
     let targetUrl = (text || "").trim();
     if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
-      const cfg = self.DHRITI_CONFIG || {};
-      targetUrl = `${cfg.bridgeUrl || 'http://127.0.0.1:7311'}/dashboard/?q=${encodeURIComponent(targetUrl)}`;
+      // the words are handed to the page itself: what is searched for never stands in an address
+      const cfg = self.DHRITI_CONFIG || {}, words = targetUrl, url = `${cfg.bridgeUrl || "http://127.0.0.1:7311"}/find`;
+      const hand = (tab) => {
+        const seen = (id, info) => {
+          if (id !== tab.id || info.status !== "complete") return;
+          chrome.tabs.onUpdated.removeListener(seen);
+          chrome.scripting.executeScript({ target: { tabId: id }, args: [words], func: (w) => { sessionStorage.setItem("dhriti_find", w); location.reload(); } }).catch(() => {});
+        };
+        chrome.tabs.onUpdated.addListener(seen);
+      };
+      if (disposition === "currentTab") chrome.tabs.update({ url }, hand); else chrome.tabs.create({ url }, hand);
+      return;
     }
     if (disposition === "currentTab") {
       chrome.tabs.update({ url: targetUrl });

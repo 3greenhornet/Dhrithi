@@ -46,7 +46,7 @@
     $("wrong").replaceChildren(...(lost ? [] : bad.map((j) => mk("li", {}, `${j.name}: ${j.failed || "not heard of for a while"}. ${FIX[j.id] || "It tries again by itself."}`))));
     $("jobs").replaceChildren(...[...d.jobs].sort((a, b) => (a.state === "off") - (b.state === "off")).map((j) => tile(j, now)));
     const s = d.today, some = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-    $("day").textContent = s.kept || s.linked || s.chats ? `Today so far: ${some(s.kept, "thing", "things")} kept, ${s.linked} of them found their place in ${some(s.lines, "line of thought", "lines of thought")}, ${s.changed ? `it changed its mind ${some(s.changed, "time", "times")}, ` : ""}${some(s.chats, "AI chat", "AI chats")}.` : "";
+    $("day").textContent = s.kept || s.linked || s.chats ? `Today so far: ${some(s.kept, "thing", "things")} kept, ${some(s.linked, "step", "steps")} placed in ${some(s.lines, "line of thought", "lines of thought")}, ${s.changed ? `it changed its mind ${some(s.changed, "time", "times")}, ` : ""}${some(s.chats, "AI chat", "AI chats")}.` : "";
     const g = d.groq.filter((x) => now - x.at < 86400);
     $("groq").textContent = g.length ? `Online questions left today: ${g.map((x) => `${x.left} of ${x.of}`).join(", and with the second model ")}.` : "Nothing was asked online since Dhriti started.";
     if (hold) return;

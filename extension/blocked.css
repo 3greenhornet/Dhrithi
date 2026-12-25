@@ -1,33 +1,34 @@
 /* The wall page: deliberately calm. Dhriti's night colours and lettering
-   (same as the Vidura page), no pictures, no alarm red, nothing moving. */
-@font-face { font-family: "Arvo"; src: url("fonts/arvo-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Arvo"; src: url("fonts/arvo-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Poiret One"; src: url("fonts/poiret-one-400.woff2") format("woff2"); font-display: swap; }
-:root { color-scheme: dark; --bg: #141726; --panel: #1d2236; --line: rgba(160, 167, 196, .22); --ink: #fff; --soft: #c9cee3; --mut: #a0a7c4; }
+   (same as dashboard/base.css), no pictures, no alarm red, nothing moving. */
+@font-face { font-family:"Lora"; src:url("fonts/lora.woff2") format("woff2"); font-weight:400 700; font-display:swap; }
+@font-face { font-family:"Lora"; src:url("fonts/lora-italic.woff2") format("woff2"); font-weight:400 700; font-style:italic; font-display:swap; }
+@font-face { font-family:"Montserrat"; src:url("fonts/montserrat.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+@font-face { font-family:"Poiret One"; src:url("fonts/poiret-one-400.woff2") format("woff2"); font-display:swap; }
+:root { color-scheme: dark; --bg:#14151d; --panel:#1e202c; --line:rgba(190,184,214,.17); --ink:#f3efe7; --soft:#d3cedb; --mut:#a8a5b8; --sans:"Montserrat","Segoe UI",sans-serif; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 16px/1.55 "Arvo", Georgia, serif; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink); font: 400 17px/1.6 "Lora", Georgia, serif; }
 main { max-width: 46rem; margin: 0 auto; padding: clamp(2rem, 11vh, 7rem) 1.5rem 3rem; }
-.mark { font: 400 1.9rem/1 "Poiret One", "Arvo", serif; letter-spacing: .06em; margin: 0 0 clamp(1.8rem, 6vh, 3.5rem); }
+.mark { font: 400 1.9rem/1 "Poiret One", "Montserrat", sans-serif; letter-spacing: .06em; margin: 0 0 clamp(1.8rem, 6vh, 3.5rem); }
 #line { font-size: 1.15rem; margin: 0 0 1.5rem; }
-#count, #contacts, .small { font-size: .86rem; color: var(--mut); margin: 0 0 1rem; }
+#count, #contacts, .small { font-size: .92rem; color: var(--mut); margin: 0 0 1rem; }
 
 /* Wall Silence Protocol (§4.12): a small quiet corner control that reveals the user's own line. */
 #reveal-dot { position: fixed; right: 14px; bottom: 14px; width: 10px; height: 10px; padding: 0; border: 0; border-radius: 50%; background: #3a4060; cursor: default; }
 #reveal-dot:hover { background: #59608a; }
 
 /* Beta explain panel (L-1 beta amendment): the reason first, then the facts. */
-#explain h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); line-height: 1.2; font-weight: 700; margin: 0 0 1.6rem; overflow-wrap: anywhere; }
+#explain h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.25; font-weight: 400; margin: 0 0 1.6rem; overflow-wrap: anywhere; }
 #explain dl { display: grid; grid-template-columns: 7.5rem 1fr; margin: 0 0 2.2rem; border-bottom: 1px solid var(--line); }
 #explain dt, #explain dd { margin: 0; padding: .7rem 0; border-top: 1px solid var(--line); }
-#explain dt { color: var(--mut); }
+#explain dt { color: var(--mut); font: 400 .88rem/1.9 var(--sans); }
 #explain dd { color: var(--soft); overflow-wrap: anywhere; }
-#ex-why { color: var(--ink) !important; font-weight: 700; }
+#ex-why { color: var(--ink) !important; font-weight: 500; }
 #explain .secret { cursor: pointer; border-bottom: 1px dotted var(--mut); margin-left: .3rem; }
 #ex-report { display: grid; gap: .7rem; color: var(--soft); }
 #ex-report textarea { font: inherit; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; resize: vertical; color: var(--ink); background: var(--panel); }
-#ex-report button { justify-self: start; font: inherit; padding: .55rem 1.3rem; border: 1px solid var(--ink); border-radius: 999px; background: var(--ink); color: #141726; cursor: pointer; }
+#ex-report button { justify-self: start; font: 400 .92rem/1.4 var(--sans); padding: .7rem 1.3rem; border: 1px solid var(--ink); border-radius: 7px; background: var(--ink); color: var(--bg); cursor: pointer; }
 #ex-report button:disabled { background: transparent; color: var(--mut); border-color: var(--line); cursor: default; }
-:focus-visible { outline: 2px solid #b4a8fb; outline-offset: 2px; }
+:focus-visible { outline: 2px solid #c5b8f8; outline-offset: 2px; }
 #explain > .small { margin: 1.4rem 0 0; }
 @media (max-width: 480px) { #explain dl { grid-template-columns: 1fr; } #explain dd { border-top: 0; padding-top: 0; } #explain dt { padding-bottom: .1rem; } }

@@ -78,9 +78,9 @@ def find(home: Path, q: str, listed: Callable[[str], bool] = lambda t: False, db
             parked = [dict(r) for r in db.query("SELECT question AS text, created_at, disposition FROM parking_lot ORDER BY created_at DESC")]
         except Exception:
             parked = []
-        take("Parked thoughts", "Dashboard", parked, lambda r: [r["text"]], lambda r: (r["text"], "done" if r["disposition"] else "waiting"), lambda r: "/dashboard#parking")
+        take("Parked thoughts", "Parked", parked, lambda r: [r["text"]], lambda r: (r["text"], "done" if r["disposition"] else "waiting"), lambda r: "/parked")
     from .focus import FocusStore
     f = FocusStore(home)
-    take("Goals", "Your day", f.day()["goals"] + f.finished(), lambda r: [r["text"], r.get("note")], lambda r: (r["text"], "finished" if r.get("at") and "covered" in r else "goal"), lambda r: "/day")
+    take("Goals", "Plan and goals", f.day()["goals"] + f.finished(), lambda r: [r["text"], r.get("note")], lambda r: (r["text"], "finished" if r.get("at") and "covered" in r else "goal"), lambda r: "/goals")
     take("Saved videos", "Videos", rows(home / "vidura.sqlite3", "SELECT title, url, source FROM content_item"), lambda r: [r["title"]], lambda r: (r["title"], (r["source"] or "").replace("_", " ")), lambda r: "/vidura")
     return {"q": " ".join(words), "groups": out, "kept_back": kept_back}

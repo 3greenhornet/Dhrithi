@@ -3,17 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vidura · your videos</title>
+<title>Dhriti · videos</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
 <link rel="stylesheet" href="/vidura_home.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="#">Vidura</a>
+  <h1><a class="brand" href="#">Videos</a></h1>
   <form class="search" id="search" role="search">
     <input id="q" type="search" placeholder="Search your saved videos by meaning" aria-label="Search your saved videos" autocomplete="off">
   </form>
 </header>
-<div class="bar">
+<div class="filters">
   <div class="chips" id="lengths" role="group" aria-label="Video length"></div>
   <form class="have" id="have"><label>I have <input id="mins" type="number" min="1" max="999" inputmode="numeric" aria-label="Minutes you have"> min</label></form>
   <label class="tick"><input type="checkbox" id="shorts"> Shorts</label>

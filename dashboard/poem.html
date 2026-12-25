@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · a poem</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/poem.css">
+</head>
+<body data-bare>
+<main class="poem"><canvas id="chimes-canvas" aria-label="A poem, printed on a cloth of small chimes. Drag it to move it and hear it."></canvas></main>
+<div class="under"><p id="who"></p><button type="button" class="link" id="another">Another poem</button><label class="w">Chimes of <select id="land"></select></label><button type="button" class="link" id="plain" aria-pressed="false">Read it as text</button><a class="link" href="/dashboard">Back</a></div>
+<article id="text" hidden></article>
+<script src="/nav.js"></script>
+<script src="/audio_synth.js"></script>
+<script src="/physics_chimes.js"></script>
+<script src="/poem.js"></script>
+</body>
+</html>

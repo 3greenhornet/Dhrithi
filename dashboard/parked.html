@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · parked</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/library.css">
+</head>
+<body>
+<header class="top">
+  <h1>Parked</h1>
+</header>
+<main>
+  <p id="sum"></p>
+  <p class="msg" id="msg" role="status"></p>
+  <form id="add" class="row"><input id="new" maxlength="200" placeholder="A thought for later" aria-label="Park a thought" autocomplete="off"><button class="chip">Park it</button></form>
+  <section><div id="list"></div></section>
+  <details id="old" hidden><summary></summary><div id="done"></div></details>
+</main>
+<script src="/nav.js"></script>
+<script src="/parked.js"></script>
+</body>
+</html>
