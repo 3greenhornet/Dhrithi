@@ -5,6 +5,51 @@ test suite, and each release line states the decision-register rows
 (`docs/DECISIONS_PROPOSED.md`) it implements. Formats follow the
 project's own rules — facts and dates, no spin.
 
+## Unreleased — 2026-12-25 — the ambitious stage, built ahead of its gates
+
+> Section 11 of `docs/WORK_LEFT.md` — what turns Dhriti from a
+> recorder into a butler and guide — built whole in code, every part
+> gated so that nothing changes what the operator sees until it earns
+> its place or they choose. 35 new tests across five files; 938 pass
+> in all. All of it works on this laptop alone: no request, no word of
+> the record leaves the machine for any of it.
+
+- **It understands work, not only lines of thought**
+  (`dhriti/stands.py`): every piece of work knows where it stands —
+  idea, reading, comparing, decided, being made, tried — each state
+  with the step that shows it, never a bare claim. How the idea became
+  something: first seen, what fed it (the steps outside the piece it
+  grew from), what came out. Going round in circles as counts only,
+  never a motive: the same question again (the same words), comparing
+  after deciding, one more lesson without trying. A piece with no
+  step for three weeks is said to be quiet; done and left are the
+  person's words — the stand can be set by hand on the card, and
+  their word is never overwritten. On `/thoughts`, under each piece.
+- **It compares** (`dhriti/compares.py`): a piece that starts again
+  is told what came of the one like it before — its stand, the step
+  that decided it, whether anything came out — matched by meaning on
+  this laptop or by name, never across the private wall. And every
+  AI answer is held against its question, private chats included:
+  whether it merely agrees (its opening words), is shown or only
+  claimed (code, steps, numbers), seems to have answered (content
+  words shared with the question — a weak sign, said only as
+  "seems"). On `/thoughts` ("Started before") and under each answer
+  on `/chats`.
+- **What the person says matters, against what the days contain, week
+  by week** (`dhriti/matters.py`): each goal with the pieces near it
+  in meaning, the hours each took over four weeks, and the stand the
+  work reached; a goal with nothing near it is said as that. On the
+  goals page, under the goals themselves.
+- **A notebook for the week in plain words** (`dhriti/week_note.py`):
+  what grew (steps, hours, where it stands), what came back after
+  quiet days, what waits half-done, and how sure the readings are.
+  On the weeks page, no judgement in it.
+- **The butler, drafted** (`dhriti/butler.py`): it knows the week and
+  says it in three wordings — each to keep or strike, a struck one
+  never said again — and the form of address is the person's own
+  choice, never guessed. Said nowhere else until a wording is kept:
+  this is where `VOICE.md` gets gone through, one click each, on
+  `/now`.
 ## Unreleased — 2026-12-25 — never paying twice, and one diary of what was asked
 
 > The caching block of `docs/WORK_LEFT.md`, section 3, built whole:

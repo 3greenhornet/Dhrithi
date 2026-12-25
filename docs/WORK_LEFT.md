@@ -130,17 +130,17 @@ Sections 2 to 9 make what exists reliable. This is what turns it into the butler
 
 **It understands work, not only lines of thought**
 
-- [ ] A piece of work followed over days and weeks and across chats, searches, videos and files. Same chat, same subject and same work are three different things
-- [ ] Where that work stands: idea, reading, comparing, decided, being made, tried, done, left. With the step that shows it
-- [ ] How an idea became something: where it first appeared, what fed it, what came out
-- [ ] Going round in circles: the same question again, comparing after deciding, one more lesson without trying. Shown as counts, never with a motive
+- [x] A piece of work followed over days and weeks and across chats, searches, videos and files. Same chat, same subject and same work are three different things (`dhriti/stands.py`, built 2026-12-25; files are only what the record already sees)
+- [x] Where that work stands: idea, reading, comparing, decided, being made, tried, done, left. With the step that shows it (`dhriti/stands.py`; quiet after three weeks is said as quiet, done and left are the person's words, set on the card and never overwritten)
+- [x] How an idea became something: where it first appeared, what fed it, what came out (`dhriti/stands.py`: first, fed by the steps outside it, out; all shown in the piece's details)
+- [x] Going round in circles: the same question again, comparing after deciding, one more lesson without trying. Shown as counts, never with a motive (`dhriti/stands.py` circles)
 
 **It compares**
 
-- [ ] What was decided before with what is being decided now
-- [ ] What is being started with what was already tried
-- [ ] An AI's answer with the question: was it answered, is it shown or only claimed, does it merely agree. Private ones on the laptop only
-- [~] What the person says matters with what the days contain. Exists for one day; over weeks not
+- [x] What was decided before with what is being decided now (`dhriti/compares.py` `Before`: the older piece near it in meaning or by name, with its stand and the step that decided it; on the card "Started before")
+- [x] What is being started with what was already tried (the same entry says whether anything came out of the older one)
+- [x] An AI's answer with the question: was it answered, is it shown or only claimed, does it merely agree. Private ones on the laptop only (`dhriti/compares.py` `against`: opening words, code steps numbers, content words shared with the question — the last a weak sign, said only as "seems"; under every answer on /chats)
+- [x] What the person says matters with what the days contain, over weeks (`dhriti/matters.py`: each goal with the pieces near it in meaning, hours per week, the stand reached; on the goals page)
 
 **It helps with starting and with getting able**
 
@@ -158,9 +158,9 @@ Sections 2 to 9 make what exists reliable. This is what turns it into the butler
 
 **It serves**
 
-- [ ] A butler that knows the situation, in several wordings, with the form of address chosen by the person, or in the person's own words
-- [ ] A notebook for the week in plain words: what grew, what was put off, what came back, how sure it is
-- [ ] Bringing back what was explored weeks ago when a new thought touches it
+- [x] A butler that knows the situation, in several wordings, with the form of address chosen by the person, or in the person's own words (`dhriti/butler.py`: three wordings, each to keep or strike, a struck one never said again; the form is never guessed. On /now, said nowhere else until a wording is kept — this is where `VOICE.md` gets gone through)
+- [x] A notebook for the week in plain words: what grew, what was put off, what came back, how sure it is (`dhriti/week_note.py`, on the weeks page)
+- [~] Bringing back what was explored weeks ago when a new thought touches it (`dhriti/compares.py` `Before` says what came of the one like it; "explored" without a decision is still weakly covered: only pieces with a stand speak)
 - [?] Doing permitted jobs: putting notes in order, preparing the material for tomorrow. Each kind allowed once by the person
 - [ ] Disagreeing with a reason, and asking whether an old conviction still holds
 
