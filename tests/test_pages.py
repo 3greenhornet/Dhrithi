@@ -127,8 +127,8 @@ class TestWeb(unittest.TestCase):
 
 
 class TestPoemCards(unittest.TestCase):
-    """The operator, 2026-12-25: two or three stanzas side by side, four in the middle as two and two, a last row of two in the middle."""
-    def test_cards_hang_around_the_middle(self):
+    """The operator, 2026-12-25: a poem is read downwards. Three that fit stay in one column; four are 1, 2 and beside them 3, 4; always in the middle."""
+    def test_stanzas_hang_in_columns_around_the_middle(self):
         import json
         import shutil
         import subprocess
@@ -137,25 +137,29 @@ class TestPoemCards(unittest.TestCase):
         run = """
 global.window = global; global.document = { readyState: "loading", addEventListener() {} };
 require(process.argv[1]);
-const out = {}; for (const room of [340, 900, 1160, 1900]) for (let n = 1; n <= 6; n++) for (const w of [300, 360, 466]) { const l = DhritiChimes.place(Array.from({ length: n }, () => ({ _cardW: w, _cardH: 158 })), room); out[[room, n, w]] = l; }
+const out = {}; for (const room of [340, 900, 1160, 1900]) for (let n = 1; n <= 6; n++) for (const w of [300, 360, 466]) for (const h of [130, 158, 186]) out[[room, n, w, h]] = DhritiChimes.place(Array.from({ length: n }, () => ({ _cardW: w, _cardH: h })), room, 730);
 console.log(JSON.stringify(out));"""
         got = json.loads(subprocess.run(["node", "-e", run, str(ROOT / "dashboard/physics_chimes.js")], capture_output=True, text=True, timeout=60, check=True).stdout)
         for key, lay in got.items():
-            room, n, w = map(int, key.split(","))
-            rows = {}
+            room, n, w, h = map(int, key.split(","))
+            cols = {}
             for p in lay["places"]:
-                rows.setdefault(p["startRow"], []).append(p["col"])
-            self.assertEqual([p["stanzaIdx"] for p in lay["places"]], list(range(n)), key)
-            for cols in rows.values():
-                self.assertEqual(sum(cols) / len(cols), (lay["gridW"] - 1) / 2, key)         # around the middle string
-                self.assertTrue(all((b - a) * lay["cellWidth"] >= w + 20 for a, b in zip(cols, cols[1:])), key)       # never on top of each other
-                if room >= w:
-                    self.assertLessEqual((cols[-1] - cols[0]) * lay["cellWidth"] + w, room + 1, key)
-            ys = sorted(rows)
-            self.assertTrue(all((b - a) * lay["cellHeight"] >= 158 + 15 for a, b in zip(ys, ys[1:])), key)
-            self.assertLess(ys[-1] * lay["cellHeight"] + 158, lay["height"], key)
-            if room == 1900:
-                self.assertEqual([len(rows[y]) for y in ys], {1: [1], 2: [2], 3: [3], 4: [2, 2], 5: [3, 2], 6: [3, 3]}[n], key)
+                cols.setdefault(p["col"], []).append(p)
+            xs = sorted(cols)
+            self.assertEqual(sum(xs) / len(xs), (lay["gridW"] - 1) / 2, key)                                      # around the middle string
+            self.assertTrue(all((b - a) * lay["cellWidth"] >= w + 20 for a, b in zip(xs, xs[1:])), key)           # never on top of each other
+            if room >= w:
+                self.assertLessEqual((xs[-1] - xs[0]) * lay["cellWidth"] + w, room + 1, key)
+            self.assertEqual([p["stanzaIdx"] for x in xs for p in sorted(cols[x], key=lambda p: p["startRow"])], list(range(n)), key)       # down, then the next column
+            for x in xs:
+                ys = [p["startRow"] * lay["cellHeight"] for p in cols[x]]
+                self.assertTrue(all(b - a >= h + 5 for a, b in zip(ys, ys[1:])), key)
+                self.assertLess(ys[-1] + h, lay["height"], key)
+            sizes = [len(cols[x]) for x in xs]
+            if room == 340:
+                self.assertEqual(sizes, [n], key)
+            if room == 1900 and h < 186:
+                self.assertEqual(sizes, {1: [1], 2: [2], 3: [3], 4: [2, 2], 5: [3, 2], 6: [3, 3]}[n], key)
 
 
 class TestOldPages(unittest.TestCase):

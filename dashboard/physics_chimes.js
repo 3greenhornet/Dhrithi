@@ -443,24 +443,23 @@
   }
 
   // --- Where the cards hang ---
-  // One to three side by side, four as two and two, five as three and two, six as three and three; always around the
-  // middle, a shorter last row too. A narrow window takes fewer in a row. The cloth has an odd number of strings, so there is a middle one.
-  function place(cards, room) {
-    const gridW = Math.max(9, Math.min(CONFIG.gridW, Math.floor(room / 26))) | 1, gap = 46, n = cards.length, widest = Math.max(300, ...cards.map((c) => c._cardW));
-    let width = Math.min(room, CONFIG.width), cell = width / (gridW - 1);
-    const step = (k, c) => { let s = Math.ceil((widest + gap) / c); if (k % 2 === 0 && s % 2) s++; return s; };      // even, so that two cards stand evenly beside the middle string
-    let row = n <= 3 ? n : n === 4 ? 2 : 3;
-    while (row > 1 && (row - 1) * step(row, room / (gridW - 1)) * (room / (gridW - 1)) + widest > room) row--;
-    const need = Math.min(room, Math.max(width, row * (widest + gap)));
-    width = need; cell = width / (gridW - 1);
-    const rows = []; for (let i = 0; i < n; i += row) rows.push(cards.slice(i, i + row).map((c, k) => [c, i + k]));
-    const tall = rows.map((r) => Math.max(...r.map(([c]) => c._cardH))), all = tall.reduce((x, y) => x + y, 0) + gap * (rows.length - 1);
-    const line = CONFIG.height / (CONFIG.gridH - 1), height = Math.max(CONFIG.height, all + 150), gridH = Math.round(height / line) + 1;
-    const places = []; let y = Math.max(line * 2, (height - all) / 2 - 24);
-    rows.forEach((r, i) => {
-      const s = step(r.length, cell);
-      r.forEach(([, idx], k) => places.push({ col: Math.max(0, Math.min(gridW - 1, Math.round((gridW - 1) / 2 + (k - (r.length - 1) / 2) * s))), startRow: Math.round(y / line), stanzaIdx: idx }));
-      y += tall[i] + gap;
+  // A poem is read downwards (operator, 2026-12-25): up to three stanzas that fit hang under each other in one column in the
+  // middle; four as 1, 2 and beside them 3, 4; five and six as three and the rest. The columns together stand around the middle
+  // string. Where two columns do not fit beside each other there is one long column. `tall`: the height that can be seen at once.
+  function place(cards, room, tall = 760) {
+    const gridW = Math.max(9, Math.min(CONFIG.gridW, Math.floor(room / 26))) | 1, gap = 30, side = 56, n = cards.length, widest = Math.max(300, ...cards.map((c) => c._cardW));
+    const sum = (l) => l.reduce((x, c) => x + c._cardH, 0) + gap * Math.max(0, l.length - 1), line = CONFIG.height / (CONFIG.gridH - 1), space = Math.max(CONFIG.height, tall) - 90;
+    const cut = (per) => { const cols = Math.ceil(n / per), out = []; let i = 0; for (let k = 0; k < cols; k++) { const m = Math.ceil((n - i) / (cols - k)); out.push(cards.slice(i, i + m).map((c, j) => [c, i + j])); i += m; } return out; };       // evenly, the first ones longer
+    const high = (l) => Math.max(...l.map((c) => sum(c.map(([x]) => x))));
+    let columns = [3, 2, 1].map(cut).find((l) => high(l) <= space) || cut(1);
+    const step = (k, cell) => { let s = Math.ceil((widest + side) / cell); if (k % 2 === 0 && s % 2) s++; return s; };       // even, so that two columns stand evenly beside the middle string
+    const wide = (k, cell) => (k - 1) * step(k, cell) * cell + widest;
+    while (columns.length > 1 && wide(columns.length, room / (gridW - 1)) > room) columns = cut(Math.ceil(n / (columns.length - 1)));
+    const k = columns.length, width = Math.min(room, Math.max(CONFIG.width, k * (widest + side))), cell = width / (gridW - 1), all = high(columns);
+    const height = Math.max(CONFIG.height, all + 90), gridH = Math.round(height / line) + 1, places = [];
+    columns.forEach((c, i) => {
+      let y = Math.max(line * 1.5, (height - sum(c.map(([x]) => x))) / 2 - 12);
+      for (const [card, idx] of c) { places.push({ col: Math.round((gridW - 1) / 2 + (i - (k - 1) / 2) * step(k, cell)), startRow: Math.round(y / line), stanzaIdx: idx }); y += card._cardH + gap; }
     });
     return { gridW, gridH, cellWidth: cell, cellHeight: line, width, height, places };
   }
@@ -784,7 +783,7 @@
     canvasW = container.clientWidth || window.innerWidth || 1200;
     dpr = window.devicePixelRatio || 1;
     preRenderAssets();
-    layout = place(stanzaCanvases, Math.max(280, canvasW - 40));
+    layout = place(stanzaCanvases, Math.max(280, canvasW - 40), window.innerHeight - 170);
 
     // Exactly sized to the length of the chains plus breathing room below
     canvasH = Math.ceil(layout.height + 80);
