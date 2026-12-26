@@ -1,10 +1,9 @@
-"""Classify an AI-chat prompt's stance: participant vs. builder vs. meta-avoidance.
+"""Classify an AI-chat prompt's stance WITH stateful thread inheritance.
 
 Grounded directly in real Gemini + Google AI Mode prompt history (3,425 prompts):
   - `meta_validation`: seeking praise/acknowledgement, project-level philosophizing,
     repeatedly asking to "audit / evaluate my GitHub / find gaps / check if lazy
-    or taking shortcuts" instead of learning or building. Uses PHRASE cues (not
-    bare words like "special"!) to avoid false positives on posters/essays.
+    or taking shortcuts" instead of learning or building.
   - `participant_study`: genuinely learning/practicing — asking "explain / teach
     me / I don't understand", interview prep, Core Java / SQL / DSA / MCQ
     practice, or "write a Java/C/Python/SQL program" (even with NO IDE open!).
@@ -12,8 +11,14 @@ Grounded directly in real Gemini + Google AI Mode prompt history (3,425 prompts)
     failures, exact command/schema/line fixes.
   - `neutral_lookup`: ordinary factual or everyday lookups.
 
-Includes `MetaStreakTracker` to notice >= 3 consecutive `meta_validation` turns
-inside 30 minutes and emit one calm, non-shaming mirror (never blocks on its own).
+Key insight from real conversations:
+  Users do NOT repeat "let's study SQL" in every prompt. After Turn 1 starts a
+  SQL study session, Turns 2..15 are often just "next?", "ok", "why?", or a short
+  quiz answer ("1. allow both  2. c  3. CHAR(2), DECIMAL").
+  `ThreadStanceTracker` keeps an `active_stance` per conversation/lane (with a
+  30-min idle decay) so continuations and short replies INHERIT the live stance
+  (both for `participant_study` AND for `meta_validation`), while explicit new
+  stance cues switch immediately.
 
 Pure stdlib, zero LLM calls, deterministic.
 """
@@ -21,9 +26,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Dict, List, Optional
 
-# Phrase-first meta/validation cues (avoids false positives like "special guests"!)
+# Phrase-first meta/validation cues (avoids false positives like "special guests" or "iPhone shortcut")
 _META_RX = re.compile(
     r"("
     r"\b(is (my|this) (project|idea|repo|work|app) (unique|good|special|rare|worth|impressive))\b"
@@ -45,11 +50,12 @@ _STUDY_RX = re.compile(
     r"("
     r"\b(explain( me| this| it)?|teach me|i (don'?t|do not) understand|walk me through|help me understand)\b"
     r"|\b(how does .{1,50} work|why does .{1,50} (work|happen|matter)|difference between)\b"
-    r"|\b(interview questions?|cheat ?sheet|make notes|study|exam prep|practice|dry run|trace)\b"
+    r"|\b(interview questions?|cheat ?sheet|make notes|study|studying|learning|exam prep|practice|dry run|trace|roadmap)\b"
     r"|\b(time complexity|space complexity|quicksort|mergesort|hashmap|linked list|binary tree|leetcode)\b"
     r"|\b(core java|inheritance|polymorphism|encapsulation|abstraction|jvm|jre|jdk|acid properties|normalization)\b"
     r"|\b(write a (c|c\+\+|java|python|sql|js|javascript) (program|query|function|code))\b"
     r"|\b(given an? (integer )?(array|string|matrix|list)|find the output|what is the output)\b"
+    r"|\b(select|group by|having|inner join|left join|foreign key|primary key|varchar|decimal)\b"
     r"|\ba\.\s+.{1,60}\bb\.\s+"
     r")",
     re.I,
@@ -63,15 +69,33 @@ _BUILD_RX = re.compile(
     re.I,
 )
 
+# Short conversational continuations / quiz replies that should INHERIT the live thread stance
+_CONT_RX = re.compile(
+    r"^\s*("
+    r"(next|continue|go on|keep going|proceed|more|again|done|ready|ok|okay|yes|yep|yeah|no|nope|got it|understood|clear|same|why|how)\b"
+    r"|(\(?[1-5a-d][\)\.\:]\s*\S+)"   # numbered / lettered quiz answers like "1. allow both 2. c"
+    r"|step\s*\d+|part\s*\d+|phase\s*\d+|question\s*\d+"
+    r")",
+    re.I,
+)
+
+# Assistant-side tutoring cues (when safeHtmlItem / live reply is available)
+_TUTOR_ASST_RX = re.compile(
+    r"\b(phase \d+|step \d+|practice questions?|quick (pattern )?check|say ['\"]?next['\"]?|shall we continue|expected (learning )?outcome)\b",
+    re.I,
+)
+
 META_STREAK_MIN = 3
 META_WINDOW_S = 30 * 60.0
+THREAD_IDLE_S = 30 * 60.0
 
 
 @dataclass(frozen=True)
 class StanceResult:
     stance: str            # "participant_study" | "building_concrete" | "meta_validation" | "neutral_lookup"
     confidence: float      # 0.0..1.0
-    matched: str           # short phrase that matched (for transparency/UI)
+    matched: str           # short phrase or "inherited"
+    inherited: bool = False
 
 
 @dataclass(frozen=True)
@@ -81,8 +105,23 @@ class MetaMirror:
     message: str
 
 
+def _is_continuation(clean: str) -> bool:
+    """True for short follow-ups ("next?", "ok", "why?", "1. allow both 2. c 3. CHAR(2)")."""
+    words = clean.split()
+    if not words:
+        return False
+    if _CONT_RX.match(clean) and len(words) <= 20:
+        return True
+    if len(words) <= 4 and clean.endswith("?"):
+        return True
+    # Bare numbered/lettered answer list (e.g., "1. both  2. c  3. decimal")
+    if len(re.findall(r"(?:^|\s)[1-5][\.\)]\s*", clean)) >= 2 and len(words) <= 30:
+        return True
+    return False
+
+
 def classify_stance(text: str) -> StanceResult:
-    """Classify one AI-chat prompt honestly using phrase-first rules."""
+    """Classify one AI-chat prompt in isolation using phrase-first rules."""
     clean = " ".join((text or "").split())
     if not clean:
         return StanceResult("neutral_lookup", 0.0, "")
@@ -92,7 +131,7 @@ def classify_stance(text: str) -> StanceResult:
     m_meta = _META_RX.search(clean)
 
     # Studying explicitly overrides vague meta words ("explain how to audit...")
-    if m_study and not (m_meta and "lazy" in m_meta.group(0).lower() or m_meta and "shortcut" in m_meta.group(0).lower()):
+    if m_study and not (m_meta and ("lazy" in m_meta.group(0).lower() or "shortcut" in m_meta.group(0).lower())):
         return StanceResult("participant_study", 0.85, m_study.group(0)[:48])
     if m_meta:
         return StanceResult("meta_validation", 0.80, m_meta.group(0)[:48])
@@ -102,14 +141,84 @@ def classify_stance(text: str) -> StanceResult:
 
 
 @dataclass
+class _ThreadState:
+    active_stance: str = "neutral_lookup"
+    last_at: float = 0.0
+    tutor_mode: bool = False
+    turns_in_stance: int = 0
+
+
+class ThreadStanceTracker:
+    """Per-conversation/lane stance tracker that preserves study/meta mode across short replies."""
+
+    def __init__(self, idle_s: float = THREAD_IDLE_S):
+        self.idle_s = idle_s
+        self.threads: Dict[str, _ThreadState] = {}
+
+    def observe(
+        self,
+        thread_id: str,
+        text: str,
+        at_s: float,
+        *,
+        assistant_text: str = "",
+    ) -> StanceResult:
+        clean = " ".join((text or "").split())
+        st = self.threads.get(thread_id)
+        if st is None or (at_s - st.last_at) > self.idle_s:
+            st = _ThreadState()
+            self.threads[thread_id] = st
+
+        direct = classify_stance(clean)
+        asst_tutoring = bool(assistant_text and _TUTOR_ASST_RX.search(assistant_text))
+
+        if direct.stance != "neutral_lookup":
+            # Explicit new stance cue takes over immediately
+            if direct.stance == st.active_stance:
+                st.turns_in_stance += 1
+            else:
+                st.active_stance = direct.stance
+                st.turns_in_stance = 1
+            st.tutor_mode = asst_tutoring or (direct.stance == "participant_study")
+            st.last_at = at_s
+            return direct
+
+        # Neutral-looking turn: check if it's a continuation / quiz reply inside a live thread
+        if st.active_stance != "neutral_lookup" and (_is_continuation(clean) or (st.tutor_mode and len(clean.split()) <= 18)):
+            st.turns_in_stance += 1
+            st.last_at = at_s
+            if asst_tutoring:
+                st.tutor_mode = True
+            return StanceResult(
+                st.active_stance,
+                0.72,
+                f"inherited ({st.turns_in_stance} turns)",
+                inherited=True,
+            )
+
+        # Assistant itself clearly resumed a structured lesson (e.g. "Phase 1, Step 2 ... say next")
+        if asst_tutoring:
+            st.active_stance = "participant_study"
+            st.tutor_mode = True
+            st.turns_in_stance = max(1, st.turns_in_stance + 1)
+            st.last_at = at_s
+            return StanceResult("participant_study", 0.70, "assistant lesson cues", inherited=True)
+
+        # Genuinely unrelated neutral turn
+        st.last_at = at_s
+        return direct
+
+
+@dataclass
 class MetaStreakTracker:
     """Track consecutive meta/validation prompts inside a 30-min rolling window."""
     timestamps: List[float] = field(default_factory=list)
     min_streak: int = META_STREAK_MIN
     window_s: float = META_WINDOW_S
+    threads: ThreadStanceTracker = field(default_factory=ThreadStanceTracker)
 
-    def observe(self, text: str, at_s: float) -> MetaMirror:
-        res = classify_stance(text)
+    def observe(self, text: str, at_s: float, *, thread_id: str = "default", assistant_text: str = "") -> MetaMirror:
+        res = self.threads.observe(thread_id, text, at_s, assistant_text=assistant_text)
         # Drop expired events outside window
         self.timestamps = [t for t in self.timestamps if (at_s - t) <= self.window_s]
         if res.stance == "meta_validation":

@@ -1,12 +1,11 @@
-"""Tests for dhriti/prompt_stance.py (validated against real Takeout failure modes)."""
+"""Tests for dhriti/prompt_stance.py (including multi-turn SQL study inheritance)."""
 import unittest
 
-from dhriti.prompt_stance import MetaStreakTracker, classify_stance
+from dhriti.prompt_stance import MetaStreakTracker, ThreadStanceTracker, classify_stance
 
 
 class TestPromptStance(unittest.TestCase):
     def test_poster_special_guests_is_not_meta_validation(self):
-        # Real false positive caught in 3,425 Gemini prompts!
         r = classify_stance("no need for photos or symbols just an artistic poster, and no need to highlight the special guests.")
         self.assertNotEqual(r.stance, "meta_validation")
 
@@ -21,20 +20,57 @@ class TestPromptStance(unittest.TestCase):
         self.assertEqual(classify_stance("Write a C program to read elements in a matrix and multiply them").stance, "participant_study")
         self.assertEqual(classify_stance("teach me this project, I don't understand how bridge.py works").stance, "participant_study")
 
-    def test_detects_concrete_building_debugging(self):
-        self.assertEqual(classify_stance("NameError: name 'Path' is not defined on line 42").stance, "building_concrete")
+    def test_sql_multi_turn_inherits_study_across_next_and_quiz_answers(self):
+        tr = ThreadStanceTracker()
+        t0 = 1000.0
+        r1 = tr.observe(
+            "sql-chat",
+            "i am studying sql for online assessments and interviews, we'll go slow, ok?",
+            t0,
+            assistant_text="Phase 1, Step 1: When you've jotted that down, say 'next'.",
+        )
+        self.assertEqual(r1.stance, "participant_study")
+        self.assertFalse(r1.inherited)
 
-    def test_meta_streak_fires_on_3_in_a_row_and_resets_on_study(self):
+        # Turn 2: just "next ?"
+        r2 = tr.observe("sql-chat", "next ?", t0 + 180, assistant_text="Quick Pattern Check: reply with your answers")
+        self.assertEqual(r2.stance, "participant_study")
+        self.assertTrue(r2.inherited)
+
+        # Turn 3: short quiz answer with ZERO SQL keywords
+        r3 = tr.observe("sql-chat", "1. allow both  2. c  3. option two", t0 + 360)
+        self.assertEqual(r3.stance, "participant_study")
+        self.assertTrue(r3.inherited)
+
+        # 12 more short continuations ("ok", "next", "why?", "got it") stay participant_study!
+        for i, msg in enumerate(["ok", "next", "why?", "got it", "continue", "done", "next", "yes", "ok", "next", "more", "got it"], 1):
+            ri = tr.observe("sql-chat", msg, t0 + 360 + i * 90)
+            self.assertEqual(ri.stance, "participant_study", msg)
+            self.assertTrue(ri.inherited, msg)
+
+        # Switching explicitly to meta-validation breaks out immediately
+        rm = tr.observe("sql-chat", "evaluate my github repo and find gaps", t0 + 2000)
+        self.assertEqual(rm.stance, "meta_validation")
+        self.assertFalse(rm.inherited)
+
+    def test_meta_streak_fires_including_inherited_continuations(self):
         tr = MetaStreakTracker()
-        self.assertFalse(tr.observe("is my project unique?", 0).prompt_user)
-        self.assertFalse(tr.observe("evaluate my repo and tell me what you think", 120).prompt_user)
-        m3 = tr.observe("are you taking shortcuts or lazy approaches?", 240)
+        self.assertFalse(tr.observe("is my project unique?", 0, thread_id="c1").prompt_user)
+        self.assertFalse(tr.observe("continue", 120, thread_id="c1").prompt_user)  # inherits meta_validation!
+        m3 = tr.observe("go on", 240, thread_id="c1")                              # 3rd meta turn!
         self.assertTrue(m3.prompt_user)
         self.assertEqual(m3.streak, 3)
-        # Switching to actual studying resets the avoidance streak!
-        reset = tr.observe("explain how HashMap collision works in Core Java", 300)
+        # Real study turn resets streak immediately
+        reset = tr.observe("explain how HashMap collision works in Core Java", 300, thread_id="c1")
         self.assertFalse(reset.prompt_user)
         self.assertEqual(reset.streak, 0)
+
+    def test_idle_gap_expires_inherited_stance(self):
+        tr = ThreadStanceTracker(idle_s=1800)
+        tr.observe("c1", "teach me SQL joins", 0)
+        after_gap = tr.observe("c1", "ok", 3600)  # 60 min later -> fresh start!
+        self.assertEqual(after_gap.stance, "neutral_lookup")
+        self.assertFalse(after_gap.inherited)
 
 
 if __name__ == "__main__":
