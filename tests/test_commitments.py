@@ -174,6 +174,10 @@ class CommitmentCase(DhritiTestCase):
         ], TODAY)
         self.assertEqual([(g["what"], g["day"]) for g in got], [("interview", "2026-12-29"), ("viva", "2026-12-24")])
 
+    def test_dateparser_handles_natural_phrases(self):
+        got = self.c.found([("my interview is in two weeks", "2026-12-21", "a chat")], TODAY)
+        self.assertEqual([(g["what"], g["day"]) for g in got], [("interview", "2027-01-04")])
+
 
 if __name__ == "__main__":
     unittest.main()

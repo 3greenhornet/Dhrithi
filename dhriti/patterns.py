@@ -42,7 +42,19 @@ _lock = threading.RLock()
 def _is_leaving(site: str, extra: tuple = ()) -> bool:
     s = site.strip().lower()
     pool = (*LEAVING, *(x.strip().lower() for x in extra if x))
-    return any(s == x or s.endswith("." + x) or s.startswith(x + ".") or ("." + x + ".") in s for x in pool)
+    try:
+        import tldextract
+        ext = tldextract.TLDExtract(suffix_list_urls=())(s)
+        reg = f"{ext.domain}.{ext.suffix}" if ext.domain and ext.suffix else (ext.domain or s)
+        dom = ext.domain or s
+        for x in pool:
+            if s == x or reg == x or dom == x:
+                return True
+            if x.endswith((".com", ".in", ".org", ".net", ".io", ".example")) and reg == x:
+                return True
+        return False
+    except Exception:
+        return any(s == x or s.endswith("." + x) or s.startswith(x + ".") or ("." + x + ".") in s for x in pool)
 
 
 def _promise_sites(home: Path) -> tuple:
@@ -209,6 +221,40 @@ class Patterns:
             self.read(out["id"], f"begun, then left for {', '.join(places)} — {len(lefts)} times, said as counting, not as why")
             out = self.plain(next(x for x in self.load()["patterns"] if x["id"] == out["id"]))
         return out
+
+    # ------------------------------------------------------------ general sequence mining (PrefixSpan)
+    @staticmethod
+    def mine_sequences(sequences: List[List[str]], min_support: int = 2, min_len: int = 2, limit: int = 10) -> List[dict]:
+        """Discover any recurring multi-step order across days/sessions via PrefixSpan (MIT).
+        Returns [{"steps": [...], "times": n, "may_be_chance": n < 3}], longest/most frequent first."""
+        clean = [[str(x).strip().lower() for x in seq if x] for seq in (sequences or []) if len(seq) >= min_len]
+        if len(clean) < min_support:
+            return []
+        try:
+            from prefixspan import PrefixSpan
+            ps = PrefixSpan(clean)
+            ps.minlen = min_len
+            rows = ps.frequent(min_support)
+        except Exception:
+            return []
+        rows.sort(key=lambda r: (-r[0], -len(r[1]), r[1]))
+        return [{"steps": list(seq), "times": int(n), "may_be_chance": int(n) < 3} for n, seq in rows[:limit]]
+
+    # ------------------------------------------------------------ local topic shifts (ruptures)
+    @staticmethod
+    def topic_shifts(vectors: List[List[float]], pen: float = 1.0) -> List[int]:
+        """Offline change-point detection (ruptures, BSD-2) over consecutive normalized embeddings.
+        Returns 0-based indices where the topic likely shifted — 100% local, zero LLM call."""
+        if not vectors or len(vectors) < 4:
+            return []
+        try:
+            import numpy as np
+            import ruptures as rpt
+            arr = np.asarray(vectors, dtype=float)
+            pts = rpt.Pelt(model="rbf", min_size=2, jump=1).fit(arr).predict(pen=pen)
+            return [int(i) for i in pts if 0 < i < len(vectors)]
+        except Exception:
+            return []
 
     # ------------------------------------------------------------ the page
     def page(self, kinds: Optional[List[str]] = None) -> List[dict]:

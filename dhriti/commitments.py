@@ -101,6 +101,22 @@ def _day_from(text: str, today: str) -> Optional[str]:
     for w, n in DAY_WORDS.items():
         if re.search(rf"\b{w}\b", s):
             return _iso(t + _dt.timedelta(days=(n - t.weekday()) % 7 or 7))
+    # Fallback to dateparser (BSD-3) for natural phrases regexes miss ("in two weeks", "29th of december", ...)
+    try:
+        from dateparser.search import search_dates
+        hits = search_dates(
+            s,
+            settings={
+                "RELATIVE_BASE": _dt.datetime(t.year, t.month, t.day),
+                "PREFER_DATES_FROM": "future",
+                "DATE_ORDER": "DMY",
+                "STRICT_PARSING": False,
+            },
+        )
+        if hits:
+            return _iso(hits[0][1].date())
+    except Exception:
+        pass
     return None
 
 

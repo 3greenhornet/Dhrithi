@@ -135,6 +135,20 @@ class LeavingSoonCase(PatternCase):
         self.assertIsNotNone(out)
         self.assertEqual(out["kind"], "sequence")
 
+    def test_prefixspan_mines_general_sequences(self):
+        seqs = [
+            ["sql", "docs", "youtube", "reddit"],
+            ["java", "sql", "docs", "youtube"],
+            ["sql", "docs", "youtube"],
+        ]
+        found = self.p.mine_sequences(seqs, min_support=2, min_len=2)
+        self.assertTrue(any(f["steps"] == ["sql", "docs", "youtube"] and f["times"] == 3 and not f["may_be_chance"] for f in found))
+
+    def test_ruptures_detects_local_topic_shift(self):
+        vecs = [[1.0, 0.0], [0.99, 0.05], [0.98, 0.02], [0.0, 1.0], [0.02, 0.99], [0.04, 0.98]]
+        shifts = self.p.topic_shifts(vecs, pen=0.5)
+        self.assertEqual(shifts, [3])
+
 
 if __name__ == "__main__":
     unittest.main()
