@@ -158,7 +158,23 @@ class ViduraSurfaceService:
             days_ago = 1
 
         source = item.get("source") or "bookmarks"
-        source_label = "Browser Bookmark" if source == "chrome_bookmarks" else "Watch Later Queue"
+        # The truth about where the item lives, not a guess from the import
+        # origin: one video can be in Liked, Watch Later and a named
+        # playlist at once, and the card says so.
+        labels = item.get("collections") or []
+        if not labels:
+            try:
+                labels = self.corpus.labels_for([item["id"]]).get(item["id"], [])
+            except Exception:
+                labels = []
+        if labels:
+            source_label = " · ".join(labels)
+        elif source == "chrome_bookmarks":
+            source_label = "Browser Bookmark"
+        elif source == "youtube_liked":
+            source_label = "Liked videos"
+        else:
+            source_label = "Watch Later"
 
         return {
             "item_id": item["id"],
@@ -166,6 +182,7 @@ class ViduraSurfaceService:
             "url": item.get("url") or "",
             "source": source,
             "source_label": source_label,
+            "collections": labels,
             "domain": item.get("facet_domain") or "general",
             "effort": item.get("facet_effort") or "30min",
             "form": item.get("facet_form") or "bookmark",

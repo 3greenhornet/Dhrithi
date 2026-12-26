@@ -226,6 +226,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "q required"})
                 items = vs.search(DB_VIDURA_PATH, client, q, k=int(qs.get("k", ["30"])[0]),
                                   include_done=qs.get("all", ["1"])[0] == "1")
+                # where each item lives (Liked videos, Watch Later, named
+                # playlists) — the collection filter on the Library page
+                # needs it
+                try:
+                    from .vidura_corpus import ViduraCorpus
+                    labels = ViduraCorpus(DB_VIDURA_PATH).labels_for([i["id"] for i in items])
+                    for i in items:
+                        i["collections"] = labels.get(i["id"], [])
+                except Exception:
+                    pass
                 return self._send(200, {"ok": True, "items": items, "total": len(items)})
             if path == "/api/vidura/for_plan":
                 import datetime as _dt
@@ -271,8 +281,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     {"id": "", "text": a} for a in dict.fromkeys(judge.anchors()) if a.lower() not in own]
                 everything = vh.catalogue(DB_VIDURA_PATH) if DB_VIDURA_PATH.exists() else []
                 videos = vh.drop_listed(everything, words)
+                # Picked from your interests (every shelf, not only the study
+                # ones) and Worth returning to (the oldest unstarted item of
+                # each collection) — the break-time feed, from saved things only.
+                sections = vh.interest_sections(DB_VIDURA_PATH, videos)
+                rotation = vh.collection_rotation(videos)
                 from .video_sort import NONE, SHELVES
                 return self._send(200, {"ok": True, "shelves": [*SHELVES, NONE], "goals": goals, "videos": videos, "hidden": len(everything) - len(videos),
+                                        "sections": sections, "rotation": rotation,
                                         "last_saved": vh.last_saved(DB_VIDURA_PATH) if everything else ""})
             if path == "/api/vidura/home/may_play":
                 # playing here must not be a way around a plan that blocks YouTube
@@ -1255,7 +1271,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -1541,12 +1557,32 @@ class BridgeHandler(BaseHTTPRequestHandler):
             qs = parse_qs(urlparse(self.path).query)
             q = qs.get("q", [""])[0]
             limit = int(qs.get("limit", [20])[0])
+            # strong=1: the automatic banner's claim must rest on a title,
+            # channel or subject word — a description-body hit is not a
+            # "you already saved this". A person typing a search keeps all
+            # matches, strong or weak.
+            strong = qs.get("strong", [""])[0] in ("1", "true", "yes")
+            mode = qs.get("mode", ["lex"])[0]
             try:
                 from .constants import DB_VIDURA_PATH
-                from .vidura_corpus import ViduraCorpus
-                corpus = ViduraCorpus(DB_VIDURA_PATH)
-                results = corpus.search(q, limit=limit)
-                self._send(200, {"ok": True, "query": q, "items": results, "count": len(results)})
+                if mode == "hybrid":
+                    from . import vidura_semantic as vs
+                    from .semantic import SidecarClient
+                    from .vidura_corpus import ViduraCorpus
+                    corpus = ViduraCorpus(DB_VIDURA_PATH)
+                    items = vs.hybrid_search(DB_VIDURA_PATH, SidecarClient(self.home or Path.home() / ".dhriti"), q, k=limit)
+                    labels = corpus.labels_for([i["id"] for i in items])
+                    for i in items:
+                        i["collections"] = labels.get(i["id"], [])
+                else:
+                    from .vidura_corpus import ViduraCorpus
+                    corpus = ViduraCorpus(DB_VIDURA_PATH)
+                    results = corpus.search(q, limit=limit, strong=strong)
+                    labels = corpus.labels_for([r["id"] for r in results])
+                    for r in results:
+                        r["collections"] = labels.get(r["id"], [])
+                    items = results
+                self._send(200, {"ok": True, "query": q, "items": items, "count": len(items)})
             except Exception as e:
                 self._send(500, {"error": str(e)})
             return
@@ -1561,6 +1597,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         elif path == "/api/focus":
             self._focus_route("GET", path, {})
+            return
+        elif path == "/api/hypotheses":
+            # The rival-story pages: what MIGHT be happening when activity
+            # moves away from a goal, with every live explanation, its
+            # confidence and its counts. Read-only, deterministic, local.
+            qs = parse_qs(urlparse(self.path).query)
+            try:
+                from .hypotheses import Hypotheses
+                home = self.home or Path.home() / ".dhriti"
+                self._send(200, {"ok": True, **Hypotheses(home).page(qs.get("goal", [None])[0])})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
             return
         elif path in ("/api/vidura/browse", "/api/vidura/counts"):
             qs = parse_qs(urlparse(self.path).query)
@@ -1972,6 +2020,23 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         elif path.startswith("/api/focus/"):
             self._focus_route("POST", path, payload)
+            return
+        elif path == "/api/hypotheses":
+            # Add one observation to a goal's rival-story page (the focus
+            # judge writes here automatically; this is the manual door).
+            try:
+                from .hypotheses import Hypotheses
+                home = self.home or Path.home() / ".dhriti"
+                sit = Hypotheses(home).observe(
+                    str(payload.get("goal", ""))[:200], str(payload.get("text", ""))[:300],
+                    str(payload.get("witness", ""))[:60] or "operator")
+                self._send(200, {"ok": True, "situation": {
+                    "goal": sit.get("goal"), "observations": len(sit.get("observations", [])),
+                    "candidates": [{"key": c["key"], "statement": c["statement"],
+                                     "confidence": c["confidence"], "falsified": c["falsified"]}
+                                    for c in sit.get("candidates", [])]}})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
             return
         if path.startswith("/api/chats/"):
             self._chats_route(path, payload)

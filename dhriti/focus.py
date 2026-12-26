@@ -516,6 +516,19 @@ class FocusJudge:
                                             chars, ms, cached=cached, changed=res["verdict"] != without)
                 except Exception:
                     pass
+        if record and res.get("verdict") == "off":
+            # A rival-story page is kept for this goal (hypotheses.py): one
+            # story is never enough, because "off-focus" has several live
+            # explanations — work under another name, a chosen side-line, a
+            # deliberate break, a recommendation chain, an interruption, or
+            # Dhriti misreading it. Nothing is acted on here; it only reasons.
+            try:
+                from .hypotheses import Hypotheses
+                Hypotheses(self.home).observe(
+                    res.get("closest_goal") or "(no goal)",
+                    f"off-focus: {text[:200]} ({kind})", witness="focus judge")
+            except Exception:
+                pass
         return self._out(res, record, extra)
 
     def _to_send(self, text: str, kind: str) -> str:

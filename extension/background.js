@@ -715,7 +715,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const token = await getEffectiveToken();
       const q = encodeURIComponent(msg.query || "");
       try {
-        const resp = await fetch(`${cfg.bridgeUrl || 'http://127.0.0.1:7311'}/api/vidura/search?q=${q}&limit=5`, {
+        const resp = await fetch(`${cfg.bridgeUrl || 'http://127.0.0.1:7311'}/api/vidura/search?q=${q}&limit=5&strong=1`, {
           headers: { "X-Dhriti-Token": token }
         });
         if (resp.ok) {

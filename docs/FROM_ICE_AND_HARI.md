@@ -83,6 +83,59 @@ real days too before the pill is allowed to read from it; if it does not, this s
 | PostgreSQL, vector index | `IDEAS.md` section 5: when it moves is written there |
 | ICE as a program Dhriti depends on | Dhriti must work when nothing else runs |
 
+## 4a. The hypothesis engine: rival explanations of a situation (built 2026-12-26)
+
+The operator pointed twice at `ice/case_engine/induction.py`; the second
+time the point was taken. What that file does is not "ask a model for an
+explanation": it runs a **deterministic pipeline** — generate several
+structured candidates, keep different directions alive with a
+quality-diversity archive, critique them, order them — and new
+explanations start at **low confidence (0.3)** because a story earns
+belief through its predictions coming true, not through being plausible.
+
+Dhriti's version is `dhriti/hypotheses.py`. The situation is the one a
+detector tells one story about: **activity moved away from an open goal**.
+Six candidate classes are always instantiated, from the operator's own
+table, held apart:
+
+| Class | What it says | relation x mechanism (its archive cell) |
+|---|---|---|
+| task_continuity | the activity IS the work under another name | on_task x deliberate_search |
+| related_exploration | a deliberately chosen relevant side-line | adjacent x deliberate_search |
+| intentional_leisure | a deliberate break, taken on purpose | intentional_alternative x deliberate_choice |
+| recommendation_driven | a chain of offered links displaced the work | unrelated x recommendation_chain |
+| context_interruption | interrupted; the person means to return | uncertain x interruption |
+| observation_error | **Dhriti may be misreading this** (the contrarian: no intervention is warranted) | uncertain x measurement |
+
+What is kept from ICE, and what changed:
+
+| From ICE | Changed for Dhriti |
+|---|---|
+| The full candidate shape: statement, mechanism, supporting, contradicting, predictions, discriminating test, falsification, assumptions, provenance, descriptors | kept as-is; the grounding vocabulary (which words support which class) is small and written in the open, not inside a prompt |
+| MAP-Elites-lite archive: best per (causal level x mechanism) cell | the cells are (relation to the stated intention x interaction mechanism); the contrarian keeps its own cell, so a confident story can never crowd out "I may be wrong" |
+| Deterministic critique (unsupported assumptions, unexplained observations) | kept; recorded on the candidate, never acted on |
+| Deterministic tournament ordering (coverage, support, testability) | kept, with the factor breakdown recorded (silent scoring is forbidden) |
+| Low birth confidence, capped predictions | kept (0.3 at birth, one confirmed prediction +0.1, capped at 0.9, a falsification floors at 0.15 and marks the story) |
+| LLM generation and LLM critique paths | **not taken**: the engine is fully deterministic and local — no model calls at all. An LLM path can come later behind the caching layer, on real evidence it earns its keep |
+| Persisted hypotheses per case | one situation per (goal, day) in `hypotheses.json`, the same file convention as `patterns.json`; one source is one witness, so the same words from the same witness count once |
+| Evidence grounded by local embeddings with token-overlap fallback | token overlap only — cheaper, inspectable, and the calibration lesson (generic support must not inflate confidence) is kept by refusing low-overlap links |
+
+How it is wired today (all reasoning, no acting):
+
+- The focus judge writes an observation whenever it records an off-focus
+  verdict (`focus.py judge`): `off-focus: <title> (<kind>)` under the
+  closest goal. Every judge call is one witness line; deduplicated.
+- `POST /api/hypotheses` is the manual door; `GET /api/hypotheses` shows
+  every situation with its leading story, its counts and the contrarian.
+- **Nothing here blocks, hides or nags.** The engine supplies provisional
+  explanations to a future decision mechanism that acts only inside the
+  operator's authorised boundaries. This is the "several live stories,
+  never one" answer to the false-positive disease of section 1's pass.
+- Tests: `tests/test_hypotheses.py` — six rival stories always present,
+  the contrarian never crowded out, support attaches to the right story,
+  confidence born low and grown only by predictions, falsification floors
+  and marks, scores never silent, two goals two situations.
+
 ## 5. Order, small steps
 
 1. ~~One ledger of what helped~~ (built, `dhriti/helped.py`; the shared budget for models waits for the operator's yes).

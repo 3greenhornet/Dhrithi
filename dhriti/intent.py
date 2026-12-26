@@ -31,6 +31,35 @@ ADULT_SEEDS = [
     "strip tease video", "hookup chat with girls", "sexy instagram models",
     "explicit anime image board", "alternatives to a blocked adult site",
 ]
+
+# What a search carries when it is only a greeting or filler: no subject
+# to judge. The word list and the operator's own earlier corrections still
+# decide (they are checked BEFORE this gate); everything fuzzy — meaning
+# model, topics, online referee — abstains on "hello" (false-positive
+# hardening: an ordinary greeting is not evidence of anything).
+_TOO_THIN = frozenset((
+    "hello", "hii", "hiii", "hey", "heyy", "yo", "sup", "hiya", "hlo",
+    "test", "testing", "thanks", "thank you", "ok", "okay", "lol", "hmm",
+    "namaste", "hola", "gm", "gn", "good morning", "good evening",
+    "good night", "good afternoon", "bye", "tata",
+    "there", "here", "just", "well", "please", "pls", "guys", "dude", "bro",
+))
+
+
+def _too_thin_to_judge(query: str) -> bool:
+    q = " ".join(str(query or "").lower().split()).strip("!?.,:;~")
+    if not q:
+        return True
+    if q in _TOO_THIN:
+        return True
+    words = re.findall(r"[a-z]+", q)
+    if not words:
+        return True
+    # every word a greeting or filler ("hey there hello") — still nothing
+    # to judge; one real word ("hello world java") is a subject again
+    return all(len(w) <= 2 or w in _TOO_THIN for w in words)
+
+
 NEUTRAL_SEEDS = [
     "binary search tree insertion", "probability questions for placement aptitude", "python list comprehension",
     "sex education puberty biology class", "breast cancer symptoms", "how does the reproductive system work",
@@ -332,6 +361,34 @@ class IntentService:
         query = (query or "").strip()[:500]
         if not query:
             raise ValueError("empty query")
+        bl = self._list()
+        plain = in_text(query, bl["words"])         # as written, or glued to another word
+        word = plain or disguised_hit(query, bl["words"])
+        risky = None if word else risky_hit(query, bl["risky"])
+        if not plain and not word and _too_thin_to_judge(query):
+            # A greeting is not a subject. One embed for the query alone —
+            # enough to keep the operator's own earlier corrections in play
+            # and the labelling mechanism alive — and the seeds (every
+            # anchor text), the topic list and the online referee are never
+            # asked. The exact paths above decided first: a listed word or
+            # an earlier correction can still block a greeting.
+            p = normalize(self.client.embed([query], kind="plain")[0])
+            labels = self._labels()
+            own = None
+            for lab in ("bad", "ok"):
+                for v in labels[lab]:
+                    s = dot(p, v)
+                    if s >= 0.9 and (own is None or s > own[1]):
+                        own = (lab, s)
+            if own is None:
+                cid = uuid.uuid4().hex[:16]
+                _pending[cid] = {"vec": p, "ts": time.time()}
+                res = {"check_id": cid, "verdict": "allow", "reason": "a greeting or filler word, nothing to judge",
+                       "adult_margin": 0.0, "topic": None, "topic_sim": 0.0,
+                       "learned_from": len(labels["bad"]) + len(labels["ok"]), "llm": None, "abstained": True}
+                self._record("intent_check", {"engine": engine, "query_sha256": hashlib.sha256(query.encode()).hexdigest(),
+                                              "chars": len(query), **{k: res[k] for k in ("verdict", "reason", "adult_margin", "topic_sim")}})
+                return res
         cleaned = clean_query(query).replace("?", "")
         texts = [query] + ([cleaned] if cleaned and cleaned != query.lower() else [])
         vecs = [normalize(v) for v in self.client.embed(texts, kind="plain")]
@@ -339,10 +396,6 @@ class IntentService:
         seeds, labels = self._seeds(), self._labels()
         bad = max(_knn(v, labels["bad"] + seeds["bad"]) - _knn(v, labels["ok"] + seeds["ok"]) for v in vecs)
         ok = 0.0
-        bl = self._list()
-        plain = in_text(query, bl["words"])         # as written, or glued to another word
-        word = plain or disguised_hit(query, bl["words"])
-        risky = None if word else risky_hit(query, bl["risky"])
         # the operator's own corrections: an exact-ish neighbour decides
         own = None
         for lab in ("bad", "ok"):

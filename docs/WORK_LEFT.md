@@ -1,6 +1,6 @@
 # Everything that is left
 
-State: 2026-12-26, after what is coming and the manners of saying it (the commitments, the pattern notebook, the five questions, the tone table, the hours of parked thoughts; `CHANGELOG.md` of that date). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
+State: 2026-12-26, night, after the false-positive hardening and the honest library (`docs/FALSE_POSITIVES.md`, `CHANGELOG.md` of that date; before it: what is coming, the pattern notebook, the manners of saying it). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
 `[ ]` open · `[~]` partly there · `[?]` the operator decides first.
 
 ## 1. Which file to read (also for an AI that only sees GitHub)
@@ -9,6 +9,7 @@ State: 2026-12-26, after what is coming and the manners of saying it (the commit
 |---|---|
 | `PLAN.md` | where things stand, stages, rules, what is easily misread. **First** |
 | `WORK_LEFT.md` | this list |
+| `FALSE_POSITIVES.md` | the hardening pass of 2026-12-26: every false positive the operator hit, its cause, its fix, its test; the collections model; the hybrid retrieval; the home feed |
 | `IDEAS.md` | every idea with its verdict. A memory, not a list of orders. Section 2: what the operator decided |
 | `FROM_ICE_AND_HARI.md` | what is learned from the operator's other projects and how it is changed |
 | `UNDERSTANDING.md` | how a train of thought is followed, with exam results |
@@ -80,6 +81,25 @@ Points 1 and 2 are small and need no new understanding. Points 3 and 4 belong to
 - [ ] The Windows part: run `install-guard.ps1` again after changes, then test in a browser that was already open
 - [ ] The master switch checked from end to end in Brave, normal and private windows (`OPERATOR_OVERHAUL.md`)
 - [ ] The endless home feeds of some sites (later)
+
+## 5a. False positives and the honest library (built 2026-12-26, `docs/FALSE_POSITIVES.md`)
+
+The operator's law for the pass: Dhriti earns the right to interrupt
+before it gets more ways to interrupt. All of it is under regression
+tests (`tests/test_false_positives.py`); details and causes in the doc.
+
+- [x] "hello" no longer claims the Class 11 Maths video: the banner needs a strong field (title, channel, learned subject, the operator's own label); a description word is a maybe, shown to a person who asks, never announced (the strong gate, `vidura_corpus.py`; the wording "You saved N related items", with the source and a +N more expander, `search_escape.js`)
+- [x] Punctuation-only and stop-word-only searches return nothing, never "the newest saved items" (`meaningful_tokens`)
+- [x] A greeting abstains from the blocking judgement — the word list and the operator's corrections still decide, everything fuzzy stays out, and the seed anchors are not even asked (`intent.py`)
+- [x] The ChatGPT chat-history sidebar is no longer a suppression surface — the rule is removed, the suggested-follow-ups rule stays, a test holds it
+- [x] One video, many collections: Liked, Watch Later and each named playlist are separate memberships; the origin column is never rewritten again; the label says where a thing lives (the collections model, `vidura_corpus.py`; the From filter on the Library page)
+- [x] The operator's named playlists are imported, each as its own collection, after the account's channel is taught once (`sync_playlist.py`; `--channel @handle`, `--playlist`, `--no-playlists`)
+- [x] The semantic index knows what the sorter learned (subjects and shelves in the indexed text, a text hash re-embeds only on change); hybrid search fuses lexical, structured and meaning rankings by Reciprocal Rank Fusion; MMR picks different videos for the feed (`vidura_semantic.py`)
+- [x] The home feed is the whole person's library: Picked from your interests (every shelf with unstarted material, chosen to differ) and Worth returning to (the oldest unstarted item of each collection, round-robin) (`vidura_home.py`, `vidura_home.js`)
+- [x] The channel line no longer eats the description (the channel on cards was wrong for every import whose description ran on) — a latent bug found and fixed with the rest
+- [x] Rival explanations of an off-focus moment: the hypothesis engine, six live stories, the contrarian never crowded out, confidence earned only through predictions (`dhriti/hypotheses.py`, from ICE's `induction.py`; `docs/FROM_ICE_AND_HARI.md` §4a)
+- [ ] The real sync run on the operator's machine: confirm the channel is learned and the named playlists arrive (needs the operator's cookies)
+- [ ] The interest sections and the rotation looked at on a real library with real shelves
 
 ## 6. Using it on real days
 

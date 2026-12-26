@@ -42,6 +42,10 @@
 
     const topItem = items[0];
     const totalMatches = items.length;
+    // Where the first item really lives (Liked videos, Watch Later, a
+    // named playlist) — the claim must never leave the source out.
+    const src = (topItem.collections && topItem.collections.length)
+      ? topItem.collections.join(" · ") : "";
 
     const banner = document.createElement("div");
     banner.id = "dhriti-vidura-escape-banner";
@@ -108,15 +112,29 @@
           VIDURA ESCAPE
         </span>
         <span style="color: #cbd5e1;">
-          You already saved <strong>${totalMatches} item${totalMatches > 1 ? 's' : ''}</strong> on this:
-          <em style="color: #ffffff;">"${topItem.title.length > 40 ? topItem.title.substring(0, 40) + '...' : topItem.title}"</em>
+          You saved ${totalMatches} related ${totalMatches > 1 ? 'items' : 'item'}:
+          <em style="color: #ffffff;">"${topItem.title.length > 40 ? topItem.title.substring(0, 40) + '...' : topItem.title}"</em>${src ? ` <span style="color: #8b92b2;">(${src})</span>` : ''}
         </span>
       </div>
       <a href="${topItem.url}" class="dhriti-escape-btn" target="_blank" rel="noopener noreferrer">
         Open Saved ${topItem.kind === 'video' ? 'Video' : 'Item'}
       </a>
+      ${items.length > 1 ? `<button type="button" class="dhriti-close-escape" id="btn-more-vidura-escape" title="Show the other matches" style="color:#8b92b2;">+${items.length - 1} more</button>` : ''}
       <button type="button" class="dhriti-close-escape" id="btn-close-vidura-escape" title="Dismiss">✕</button>
     `;
+
+    const moreBtn = document.getElementById("btn-more-vidura-escape");
+    if (moreBtn) moreBtn.addEventListener("click", () => {
+      moreBtn.replaceWith(document.createElement("span"));
+      for (const it of items.slice(1, 5)) {
+        const s = (it.collections && it.collections.length) ? ` (${it.collections.join(" · ")})` : "";
+        banner.querySelector("div").appendChild(
+          Object.assign(document.createElement("div"), {
+            textContent: `– "${(it.title || "").substring(0, 46)}"${s}`,
+            style: "color:#8b92b2;font-size:12px;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
+          }));
+      }
+    });
 
     document.body.appendChild(banner);
 

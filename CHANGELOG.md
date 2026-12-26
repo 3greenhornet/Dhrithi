@@ -5,6 +5,79 @@ test suite, and each release line states the decision-register rows
 (`docs/DECISIONS_PROPOSED.md`) it implements. Formats follow the
 project's own rules — facts and dates, no spin.
 
+## Unreleased — 2026-12-26, night — false positives put right, and the library that keeps what each list meant
+
+> The operator hit the interrupting disease in the field: a search for
+> "hello" claimed a saved Class 11 Maths video; the ChatGPT chat-history
+> sidebar was outlined as something Dhriti "would have blocked"; liked
+> videos were labelled "Watch Later Queue"; the operator's own named
+> playlists were not imported at all. The law of this pass: Dhriti earns
+> the right to interrupt before it gets more ways to interrupt. 29 new
+> tests; 1041 pass in all. Full detail: `docs/FALSE_POSITIVES.md`.
+
+- **The banner tells the truth or stays silent** (`dhriti/vidura_corpus.py`,
+  `extension/search_escape.js`, `extension/background.js`): the automatic
+  banner claims an item only when a meaningful query word appears in a
+  strong field — the title, the channel, a subject the sorter learned, or
+  the operator's own label. A word found only in a description ("hello
+  students" in a Maths lecture) is a maybe, shown to a person who asks and
+  marked as such, never announced. The wording became "You saved N related
+  items", with the collection in brackets and a "+N more" expander.
+  Punctuation-only and stop-word-only searches ("!!") return nothing —
+  never "the newest saved items" again.
+- **A greeting is not a subject** (`dhriti/intent.py`): after the block
+  list and the operator's own earlier corrections decide, a pure greeting
+  or filler ("hello", "hey there hello") returns allow with "nothing to
+  judge" — one embed for the query alone; the meaning model's anchors and
+  the online referee are never asked. A listed word or a correction still
+  blocks a greeting if the operator says so.
+- **The chat history is the operator's own work** (`extension/suppress.js`):
+  the `ai-sidebar-history` rule is removed, not made optional — a
+  conversation history is not a recommendation feed. The suggested
+  follow-ups rule stays. A test holds the removal.
+- **One video, many collections** (`dhriti/vidura_corpus.py`): liking to
+  appreciate, saving to return, and placing in a named playlist are three
+  different facts about one video. New `collection`/`item_collection`
+  tables keep every membership; the origin column is never rewritten again
+  (the relabelling that destroyed Watch Later memberships is gone); the
+  first run migrates the old source column into the first membership. The
+  recall card, the Library, the banner and the search all say where an
+  item lives; the Library's From filter filters by collection.
+- **The operator's own playlists, imported** (`sync_playlist.py`): each
+  named playlist arrives as its own collection (Music, Entertainment,
+  …) through the channel's playlists tab; the account's channel is
+  learned from the Liked dump or taught once with `--channel @handle`;
+  `--playlist`, `--playlists-only`, `--no-playlists` cover the rest.
+- **The index knows what the sorter learned** (`dhriti/vidura_semantic.py`):
+  subjects, shelves and the secondary shelf join the embedded text (a
+  text hash re-embeds only on change); hybrid search fuses lexical,
+  structured and meaning rankings by Reciprocal Rank Fusion (from the
+  operator's ICE project), and works without the sidecar too; greedy MMR
+  keeps the feed's picks different from each other without buying
+  irrelevance. The Vidura home search and the dashboard use it.
+- **The home feed is the whole person's library** (`dhriti/vidura_home.py`,
+  `dashboard/vidura_home.js`): Picked from your interests — a section per
+  shelf with unstarted material, art and music and entertainment, not only
+  the study ones, each chosen by MMR and a stable daily rotation; and
+  Worth returning to — the oldest unstarted item of each collection,
+  round-robin, so the relaxation video buried under two hundred newer
+  likes is found without scrolling. Every card shows its collections.
+- **Rival explanations of an off-focus moment** (`dhriti/hypotheses.py`,
+  from ICE's `case_engine/induction.py`; `docs/FROM_ICE_AND_HARI.md` §4a):
+  six live stories about activity moving away from a goal — work under
+  another name, a chosen side-line, a deliberate break, a recommendation
+  chain, an interruption, and the contrarian "Dhriti may be misreading
+  this", which its own archive cell keeps alive. Fully deterministic, no
+  model calls; confidence born at 0.3 and earned only through predictions
+  coming true; a falsification floors and marks a story. The focus judge
+  writes observations; `/api/hypotheses` reads them. Nothing here blocks,
+  hides or nags.
+- **A latent bug found on the way** (`dhriti/vidura_home.py`,
+  `dhriti/vidura_corpus.py`): the channel-line parse captured to the end
+  of the line, so a channel parsed as "Sri Sir. hello students, welcome
+  back" — wrong channels on cards, and description words leaking into
+  the strong fields. The channel now ends at its first period.
+
 ## Unreleased — 2026-12-26, evening — what is coming, the patterns under the days, and the manners of saying it
 
 > The rest of the butler's promises (`docs/WORK_LEFT.md` §11): a coming matter

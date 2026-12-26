@@ -83,11 +83,12 @@
       // by AIMODE_RULES at apply time — see the note above the RULES table.
     ],
     "chatgpt.com": [
-      // The conversational springboard: suggested follow-ups and the
-      // sidebar of previous chats mid-session. Both end the "unit of
-      // work" by proposing the next one.
+      // Suggested follow-ups only. The sidebar of previous chats is NOT a
+      // suppression surface: a conversation history is the operator's own
+      // work and context, not a recommendation feed — hiding it was a
+      // false positive the operator hit in watch mode, so the rule was
+      // removed rather than made optional (false-positive hardening pass).
       { id: "ai-followups", css: "[data-testid='suggested-follow-ups'], #prompt-suggestions" },
-      { id: "ai-sidebar-history", css: "nav[aria-label='Chat history']" },
     ],
     "chat.openai.com": [
       { id: "ai-followups", css: "#prompt-suggestions" },

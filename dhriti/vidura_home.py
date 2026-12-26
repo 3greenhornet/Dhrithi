@@ -46,6 +46,9 @@ def catalogue(db_path: Path) -> List[dict]:
         gone = {r[0] for r in c.execute("SELECT yt FROM video_fact WHERE gone=1")} if "video_fact" in facts else set()
         more = {r["yt"]: r for r in c.execute("SELECT * FROM video_shelf")} if "video_shelf" in facts else {}
         mine = {r[0] for r in c.execute("SELECT item_id FROM item_facet WHERE facet_type='domain' AND assigned_by='operator'")} if "item_facet" in facts else set()
+        colls = {r[0]: r[1] for r in c.execute(
+            "SELECT ic.item_id, group_concat(c.label, '|') FROM item_collection ic "
+            "JOIN collection c ON c.id = ic.collection_id GROUP BY ic.item_id")} if "item_collection" in facts else {}
         sorted_yet = "facet_domain" in {r[1] for r in c.execute("PRAGMA table_info(content_item)")}   # the column comes with the first sorting
         rows = c.execute(
             f"SELECT i.id, i.external_id AS yt, i.title, i.description, i.duration_s, {'i.facet_domain' if sorted_yet else 'NULL AS facet_domain'}, i.status, p.pos_s, p.updated_at "
@@ -57,13 +60,16 @@ def catalogue(db_path: Path) -> List[dict]:
         if r["yt"] in seen or r["yt"] in gone or r["title"] in ("[Private video]", "[Deleted video]", "Private video", "Deleted video"):
             continue
         seen.add(r["yt"])
-        ch = re.match(r"channel: (.+?)\.?\s*$", (r["description"] or "").split("\n")[0])
+        # the channel ends at the first period of the channel line: the rest
+        # of that line is the description's first line, not the channel name
+        ch = re.match(r"channel: ([^.]+)", (r["description"] or "").split("\n")[0])
         s = more.get(r["yt"])
         by = "you" if r["id"] in mine else s["by"] if s else ""
         out.append({"by": by, "second": (s["second"] or "").lower() if s and by == "groq" else "", "subjects": json.loads(s["subjects"] or "[]") if s else [],
                     "id": r["id"], "yt": r["yt"], "title": r["title"], "channel": ch.group(1) if ch else "",
                     "s": int(r["duration_s"] or 0), "topic": r["facet_domain"] or "", "status": r["status"] or "unopened",
-                    "pos": int(r["pos_s"] or 0), "seen_at": r["updated_at"] or 0})
+                    "pos": int(r["pos_s"] or 0), "seen_at": r["updated_at"] or 0,
+                    "colls": [x for x in (colls.get(r["id"]) or "").split("|") if x]})
     return out
 
 
@@ -160,6 +166,74 @@ def ask_groups(env_file: str, goal: str, videos: List[dict], timeout: float = 25
         if groups is not None:
             return {"by": k.split("_")[0].lower(), "groups": groups}
     return None
+
+
+def interest_sections(db_path: Path, videos: List[dict], per_section: int = 6,
+                     max_sections: int = 6) -> List[dict]:
+    """'Picked from your interests': one section per shelf that has
+    unstarted material — art, music, entertainment and the rest, not only
+    the study shelves. Within a section the picks are chosen by MMR over
+    the embeddings (different makers, styles and materials), seeded by a
+    stable daily rotation so the handful changes every day but stays the
+    same all day. Nothing is invented here: only saved, live, unstarted
+    videos from the operator's own library."""
+    from . import vidura_semantic as vs
+
+    def daily(v: dict) -> float:
+        h = 7
+        for ch_ in time.strftime("%Y-%m-%d") + v["yt"]:
+            h = (h * 31 + ord(ch_)) & 0xFFFFFFFF
+        return (h % 1000) / 1000.0
+
+    live = [v for v in videos if v.get("status") in ("unopened", "in_progress")
+            and not v.get("pos")]
+    by_topic: Dict[str, List[dict]] = {}
+    for v in live:
+        if v.get("topic"):
+            by_topic.setdefault(v["topic"], []).append(v)
+    topics = sorted(by_topic, key=lambda t: -len(by_topic[t]))[:max_sections]
+    out = []
+    for t in topics:
+        cand = by_topic[t]
+        if len(cand) < 3:
+            continue
+        rel = {v["id"]: daily(v) for v in cand}
+        try:
+            ids = vs.mmr_select(db_path, [v["id"] for v in cand], rel, n=per_section)
+        except Exception:
+            ids = [i for i, _ in sorted(rel.items(), key=lambda kv: -kv[1])][:per_section]
+        out.append({"topic": t, "ids": ids})
+    return out
+
+
+def collection_rotation(videos: List[dict], n: int = 8) -> List[dict]:
+    """'Worth returning to': round-robin across the operator's
+    collections (Liked videos, Watch Later, the named playlists), taking
+    the OLDEST unstarted item each time — the relaxation video buried
+    under two hundred newer likes, without scrolling for it. A video in
+    several collections is offered once, under its first."""
+    pools: Dict[str, List[dict]] = {}
+    for v in sorted(videos, key=lambda x: x.get("seen_at") or 0):
+        if v.get("status") not in ("unopened", "in_progress") or v.get("pos"):
+            continue
+        for label in v.get("colls") or []:
+            pools.setdefault(label, []).append(v)
+    order = [k for k in ("Liked videos", "Watch Later") if k in pools] + \
+            [k for k in sorted(pools) if k not in ("Liked videos", "Watch Later")]
+    out, taken = [], set()
+    i = 0
+    while len(out) < n and any(pools[k] for k in order):
+        k = order[i % len(order)]
+        i += 1
+        while pools.get(k):
+            v = pools[k].pop(0)
+            if v["id"] not in taken:
+                taken.add(v["id"])
+                out.append({"collection": k, "id": v["id"]})
+                break
+        if not pools.get(k):
+            order = [x for x in order if pools.get(x)] or order
+    return out[:n]
 
 
 def goal_groups(db_path: Path, client, goal: str, ask: Optional[Callable] = None, words: Optional[List[str]] = None) -> Dict:

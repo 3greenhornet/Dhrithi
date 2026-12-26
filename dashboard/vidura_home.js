@@ -24,7 +24,7 @@
   // [label, from minutes, to minutes]; to = 0 means no limit
   const LENGTHS = [["Any length", 0, 0], ["Up to 10 min", 0, 10], ["Up to 20", 0, 20], ["Up to 45", 0, 45], ["Up to 1 hour", 0, 60], ["1 to 3 hours", 60, 180], ["Over 3 hours", 180, 0]];
   const WORK = ["coding", "ai", "study", "languages", "career", "science"];
-  let shelves = [];
+  let shelves = [], sections = [], rotation = [];
   const NONE = "unsorted", topicOf = (v) => v.topic || NONE, shelfName = (t) => shelves.find((s) => s.toLowerCase() === t) || t.replace(/^\w/, (c) => c.toUpperCase());
   const PAGE = 8;
   let info = "", videos = [], byId = new Map(), goals = [], len = store.get("len", [0, 60]), shorts = store.get("shorts", false), turn = 0;
@@ -58,12 +58,16 @@
     // YouTube answers with a 120 px grey picture when a video no longer exists
     img.onload = () => { if (img.naturalWidth === 120) { v.gone = true; box.remove(); } };
     const label = `${v.title}${v.s ? ", " + clock(v.s) : ""}`;
+    // where the video really lives: Liked, Watch Later, a named playlist —
+    // said on the card, never guessed
+    const from = (v.colls && v.colls.length) ? mk("span", { className: "from-list", textContent: v.colls.join(" · "), title: "In your " + v.colls.join(", ") }) : null;
     box.append(
       mk("button", { type: "button", className: "shot", "aria-label": "Play " + label, onclick: () => play(v, goal) }, img,
         mk("span", { className: "len", textContent: started(v) && v.s ? `${clock(v.pos)} of ${clock(v.s)}` : v.s ? clock(v.s) : "length unknown" }),
         started(v) && v.s ? mk("span", { className: "done", style: `width:${Math.min(100, (v.pos / v.s) * 100)}%` }) : null),
       mk("h3", {}, mk("a", { href: "https://www.youtube.com/watch?v=" + v.yt, textContent: v.title, title: v.title, onclick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); play(v, goal); } })),
       v.channel ? mk("button", { type: "button", className: "who", textContent: v.channel, title: "All saved videos from " + v.channel, onclick: () => goHash("channel", v.channel) }) : "",
+      from,
       mk("div", { className: "acts" },
         mk("button", { type: "button", className: "link", textContent: "Watched", onclick: () => setStatus(v, "completed", "Marked as watched.") }),
         goal ? mk("button", { type: "button", className: "link", textContent: "Not for this goal", onclick: () => reject(v, goal) })
@@ -139,15 +143,25 @@
 
   // ---------------------------------------------------------------- views
   // A different handful each day, the same all day: no endless reshuffling.
-  const daily = (v) => { let h = 7; for (const c of new Date().toDateString() + v.yt) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
   function home() {
     const out = [];
     const cont = videos.filter((v) => live(v) && started(v)).sort((a, b) => b.seen_at - a.seen_at);
     if (cont.length) out.push(mk("section", { className: "sec" }, head("Continue"), grid(cont, "", 4)));
     if (!goals.length) out.push(mk("div", { className: "empty sec" }, mk("p", { textContent: "No goals today. Add one above, for example “percentages for aptitude”, and your saved videos are sorted for it." })));
     for (const g of goals) out.push(goalSection(g.text));
-    const other = videos.filter((v) => live(v) && !started(v) && WORK.includes(v.topic) && v.s >= 180 && fits(v)).sort((a, b) => daily(a) - daily(b)).slice(0, 4);
-    if (other.length) out.push(mk("section", { className: "sec" }, head("From your other learning topics", "Four a day"), grid(other)));
+    // Picked from your interests: every shelf with unstarted material gets
+    // a section — art, music, entertainment and the rest, not only the
+    // study ones; a different handful each day, chosen to differ from each
+    // other (no five near-identical videos).
+    for (const s of sections) {
+      const list = (s.ids || []).map((i) => byId.get(i)).filter((v) => v && live(v) && fits(v));
+      if (list.length >= 3) out.push(mk("section", { className: "sec" }, head(shelfName(s.topic), "From what you saved, picked to differ"), grid(list, "")));
+    }
+    // Worth returning to: the oldest unstarted item of each collection,
+    // round-robin — the relaxation video buried under two hundred newer
+    // likes, without scrolling for it.
+    const back = (rotation || []).map((r) => byId.get(r.id)).filter((v) => v && live(v) && fits(v));
+    if (back.length) out.push(mk("section", { className: "sec" }, head("Worth returning to", "The oldest thing waiting in each of your lists"), grid(back, "")));
     const n = new Map(); for (const v of videos) if (live(v) && fits(v)) n.set(topicOf(v), (n.get(topicOf(v)) || 0) + 1);
     const chip = (t) => mk("button", { type: "button", className: "chip", onclick: () => goHash("topic", t) }, shelfName(t) + " ", mk("small", { textContent: n.get(t) }));
     const names = [...n.keys()].sort((a, b) => n.get(b) - n.get(a));

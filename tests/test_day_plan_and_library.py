@@ -114,14 +114,24 @@ class TestLibrary(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.c.set_status("nope", "completed")
 
-    def test_backfill_fills_channel_and_relabels_source(self):
+    def test_backfill_fills_channel_and_joins_collection(self):
+        """A video in Watch Later and Liked is TWO facts: the origin column
+        keeps the first import, the second sync joins the Liked videos
+        collection. The old behaviour relabelled the origin — losing the
+        Watch Later membership — which was a membership-destroying bug."""
         self.c.add_item(url="https://youtu.be/ccc", title="Old import", kind="video",
                         source="youtube_watch_later", external_id="ccc")
         res = self.c.backfill_from_playlist_json({"entries": [{"id": "ccc", "channel": "NeetCode"}]},
                                                  source="youtube_liked")
-        self.assertEqual(res, {"channels_filled": 1, "relabelled": 1})
+        self.assertEqual(res, {"channels_filled": 1, "collections_joined": 1})
         item = self.c.browse(q="neetcode")["items"][0]
-        self.assertEqual(item["source"], "youtube_liked")
+        # the origin stays what it was; the membership is what grew
+        self.assertEqual(item["source"], "youtube_watch_later")
+        self.assertIn("Liked videos", item["collections"])
+        self.assertIn("Watch Later", item["collections"])
+        # counts see the collection, and the collection filter finds it
+        self.assertEqual(self.c.counts()["collection"].get("Liked videos"), 1)
+        self.assertEqual(self.c.browse(filters={"collection": "Liked videos"})["total"], 1)
 
 
 class TestBridgeRoutes(unittest.TestCase):
@@ -188,6 +198,35 @@ class TestBridgeRoutes(unittest.TestCase):
         counts = json.loads(body)["counts"]
         self.assertEqual(counts["status"], {"completed": 1})
         self.assertEqual(counts["labelled_by_you"]["domain"], 1)
+
+    def test_search_route_strong_gate_and_collections(self):
+        """The banner's request (?strong=1) only gets strong matches and
+        every item says which collections it lives in; the punctuation
+        query gets an empty list, not the newest items."""
+        _, body, _ = self._req("/api/vidura/search?q=striver&strong=1")
+        d = json.loads(body)
+        self.assertEqual(d["count"], 1)
+        self.assertEqual(d["items"][0]["match"], "strong")
+        self.assertIn("Watch Later", d["items"][0]["collections"])
+        _, body, _ = self._req("/api/vidura/search?q=!!")
+        self.assertEqual(json.loads(body)["count"], 0)
+        _, body, _ = self._req("/api/vidura/search?q=striver")
+        d = json.loads(body)
+        self.assertEqual(d["count"], 1)         # a manual search keeps every match
+
+    def test_hypotheses_route_keeps_the_rival_stories(self):
+        code, body, _ = self._req("/api/hypotheses",
+                                  {"goal": "sql for the interview",
+                                   "text": "watched a comedy clip (youtube)", "witness": "operator"})
+        self.assertEqual(code, 200, body)
+        d = json.loads(body)
+        keys = {c["key"] for c in d["situation"]["candidates"]}
+        self.assertIn("recommendation_driven", keys)
+        self.assertIn("observation_error", keys)
+        code, body, _ = self._req("/api/hypotheses?goal=sql%20for%20the%20interview")
+        page = json.loads(body)
+        self.assertEqual(len(page["situations"]), 1)
+        self.assertIsNotNone(page["situations"][0]["contrarian"])
 
     def test_dashboard_fonts_are_served_and_escapes_refused(self):
         code, body, ctype = self._req("/fonts/lora.woff2")
