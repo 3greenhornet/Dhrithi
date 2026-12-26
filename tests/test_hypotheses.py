@@ -63,17 +63,32 @@ class TestHypothesisEngine(unittest.TestCase):
         sit1 = self.h.observe("sql for the interview", "watched a comedy clip (youtube)",
                               witness="w1")
         self.assertEqual(len(sit1["observations"]), 1)
-        # a prediction coming true raises confidence, capped. The
-        # observation says the prediction's own words: "the person saved
-        # and liked this before" — the chosen-thing prediction of the
-        # intentional-leisure story.
+        # Loose 2-word overlap does NOT falsely confirm a prediction
+        self.h.observe("sql for the interview",
+                       "saved something before",
+                       witness="weak-overlap")
+        # Genuine typed behavioral evidence confirms the prediction and raises confidence
         sit3 = self.h.observe("sql for the interview",
-                              "the person saved and liked this before, a chosen thing from their own collection (vidura)",
-                              witness="operator")
+                              "watched a chosen item from their own collection (vidura)",
+                              witness="operator",
+                              meta={"provenance": "vidura", "in_vidura": True, "dwell_s": 180})
         leisure = next(c for c in sit3["candidates"] if c["key"] == "intentional_leisure")
         confirmed = [p for p in leisure["predictions"] if p["status"] == "confirmed"]
         self.assertTrue(confirmed)
         self.assertGreater(leisure["confidence"], born["intentional_leisure"])
+
+    def test_date_scoping_isolates_yesterday_from_today(self):
+        self.h.observe("sql for the interview", "watched a comedy clip (youtube)", day="2026-12-26")
+        today_sit = self.h.observe("sql for the interview", "sql joins practice", day="2026-12-27")
+        self.assertEqual(len(today_sit["observations"]), 1)
+        self.assertEqual(today_sit["day"], "2026-12-27")
+        # API page() exposes full predictions, assumptions, discriminating_test, falsification
+        p = self.h.page()
+        s = next(x for x in p["situations"] if x["day"] == "2026-12-27")
+        self.assertIn("predictions", s["leading"])
+        self.assertIn("assumptions", s["leading"])
+        self.assertIn("discriminating_test", s["leading"])
+        self.assertIn("falsification", s["leading"])
 
     def test_falsification_floors_a_story_and_marks_it(self):
         self.h.observe("sql for the interview", "watched a comedy clip (youtube)")

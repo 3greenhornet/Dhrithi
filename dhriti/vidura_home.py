@@ -51,7 +51,7 @@ def catalogue(db_path: Path) -> List[dict]:
             "JOIN collection c ON c.id = ic.collection_id GROUP BY ic.item_id")} if "item_collection" in facts else {}
         sorted_yet = "facet_domain" in {r[1] for r in c.execute("PRAGMA table_info(content_item)")}   # the column comes with the first sorting
         rows = c.execute(
-            f"SELECT i.id, i.external_id AS yt, i.title, i.description, i.duration_s, {'i.facet_domain' if sorted_yet else 'NULL AS facet_domain'}, i.status, p.pos_s, p.updated_at "
+            f"SELECT i.id, i.external_id AS yt, i.title, i.description, i.duration_s, {'i.facet_domain' if sorted_yet else 'NULL AS facet_domain'}, i.status, i.saved_at, p.pos_s, p.updated_at "
             "FROM content_item i LEFT JOIN item_progress p ON p.item_id = i.id "
             "WHERE i.source LIKE 'youtube%' AND length(i.external_id) = 11 "
             "ORDER BY (i.source = 'youtube_watch_later') DESC, i.rowid").fetchall()
@@ -68,6 +68,7 @@ def catalogue(db_path: Path) -> List[dict]:
         out.append({"by": by, "second": (s["second"] or "").lower() if s and by == "groq" else "", "subjects": json.loads(s["subjects"] or "[]") if s else [],
                     "id": r["id"], "yt": r["yt"], "title": r["title"], "channel": ch.group(1) if ch else "",
                     "s": int(r["duration_s"] or 0), "topic": r["facet_domain"] or "", "status": r["status"] or "unopened",
+                    "saved_at": str(r["saved_at"] or ""),
                     "pos": int(r["pos_s"] or 0), "seen_at": r["updated_at"] or 0,
                     "colls": [x for x in (colls.get(r["id"]) or "").split("|") if x]})
     return out
@@ -240,8 +241,15 @@ def collection_rotation(videos: List[dict], n: int = 8) -> List[dict]:
     the OLDEST unstarted item each time — the relaxation video buried
     under two hundred newer likes, without scrolling for it. A video in
     several collections is offered once, under its first."""
+    def _oldest_key(v: dict):
+        # True original save date first (missing dates sort last), then seen_at
+        sv = str(v.get("saved_at") or "").strip()
+        if sv:
+            return (0, sv, float(v.get("seen_at") or 0))
+        return (1, "9999", float(v.get("seen_at") or 0))
+
     pools: Dict[str, List[dict]] = {}
-    for v in sorted(videos, key=lambda x: x.get("seen_at") or 0):
+    for v in sorted(videos, key=_oldest_key):
         if v.get("status") not in ("unopened", "in_progress") or v.get("pos"):
             continue
         for label in v.get("colls") or []:

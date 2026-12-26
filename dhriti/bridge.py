@@ -59,6 +59,9 @@ PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", 
 _SHADOW_LOCK = threading.Lock()
 _SHADOW_PIPE = None
 _SHADOW_LOG: list = []
+_SHADOW_LAST_TEXT = ""
+_SHADOW_LAST_VEC: list = []
+_SHADOW_LOADED = False
 _SHADOW_SHELLS = frozenset({
     "google", "youtube", "youtube music", "chatgpt", "claude", "new chat",
     "new chat - claude", "gemini", "google gemini", "github", "reddit",
@@ -66,15 +69,62 @@ _SHADOW_SHELLS = frozenset({
 })
 
 
-def _shadow_observe(text: str, surface: str, payload: dict, res: dict) -> None:
-    """Feed non-private live events into IntelligencePipeline in read-only shadow mode."""
-    global _SHADOW_PIPE
+def _shadow_file(home=None) -> Path:
+    return (Path(home) if home else Path.home() / ".dhriti") / "shadow_state.json"
+
+
+def _shadow_load(home=None) -> None:
+    global _SHADOW_LOADED, _SHADOW_LAST_TEXT
+    if _SHADOW_LOADED:
+        return
+    _SHADOW_LOADED = True
+    try:
+        d = json.loads(_shadow_file(home).read_text(encoding="utf-8"))
+        if isinstance(d, dict) and isinstance(d.get("recent"), list):
+            _SHADOW_LOG[:] = d["recent"][-30:]
+            _SHADOW_LAST_TEXT = str(d.get("last_text") or "")
+    except (OSError, ValueError):
+        pass
+
+
+def _shadow_persist(home=None) -> None:
+    try:
+        f = _shadow_file(home)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"last_text": _SHADOW_LAST_TEXT, "recent": _SHADOW_LOG[-30:]}), encoding="utf-8")
+        tmp.replace(f)
+    except OSError:
+        pass
+
+
+def _local_jaccard(a: str, b: str) -> float:
+    from .entry_focus import content_tokens
+    ta, tb = content_tokens(a), content_tokens(b)
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / len(ta | tb)
+
+
+def _shadow_observe(text: str, surface: str, payload: dict, res: dict, home=None) -> None:
+    """Feed non-private live events into IntelligencePipeline in read-only shadow mode
+    with independent goal_sim vs. local_sim, optional real embedding vec, and persistence."""
+    global _SHADOW_PIPE, _SHADOW_LAST_TEXT, _SHADOW_LAST_VEC
     clean = " ".join((text or "").split())
     if not clean or clean.lower() in _SHADOW_SHELLS:
         return
+    # Compute optional real event vector outside the shadow lock (short timeout, never blocks)
+    vec: list = []
+    try:
+        from .semantic import SidecarClient, normalize
+        raw_v = SidecarClient(home or Path.home() / ".dhriti", timeout=1.5).embed([clean[:240]], kind="plain")[0]
+        vec = list(normalize(raw_v))
+    except Exception:
+        vec = []
     try:
         from .pipeline import IncomingEvent, IntelligencePipeline
         with _SHADOW_LOCK:
+            _shadow_load(home)
             if _SHADOW_PIPE is None:
                 _SHADOW_PIPE = IntelligencePipeline()
             now_s = time.time()
@@ -82,21 +132,33 @@ def _shadow_observe(text: str, surface: str, payload: dict, res: dict) -> None:
             prov = "vidura" if payload.get("source") == "vidura" or payload.get("in_vidura") else (
                 "search" if surface == "search" else str(payload.get("origin") or "direct")
             )
+            # Separate goal_sim (relevance to today's goal) from local_sim (continuity with previous step)
             score = res.get("score")
-            sim = float(score) if isinstance(score, (int, float)) else 0.35
+            goal_sim = max(0.0, min(1.0, float(score))) if isinstance(score, (int, float)) else 0.35
+            if vec and _SHADOW_LAST_VEC and len(vec) == len(_SHADOW_LAST_VEC):
+                dot_val = sum(float(a) * float(b) for a, b in zip(vec, _SHADOW_LAST_VEC))
+                local_sim = max(0.0, min(1.0, dot_val))
+            elif _SHADOW_LAST_TEXT:
+                local_sim = max(0.0, min(1.0, _local_jaccard(clean, _SHADOW_LAST_TEXT)))
+            else:
+                local_sim = 0.0
             out = _SHADOW_PIPE.process(IncomingEvent(
                 event_id=ev_id,
                 at=now_s,
                 text=clean[:240],
                 tab_id=str(payload.get("key") or surface)[:80],
                 domain=surface,
+                vec=vec,
                 dwell_s=float(payload.get("seconds") or 0.0),
                 provenance=prov,
                 fresh_search=(surface == "search"),
-                local_sim=max(0.0, min(1.0, sim)),
-                goal_sim=max(0.0, min(1.0, sim)),
+                local_sim=local_sim,
+                goal_sim=goal_sim,
                 seam="tab_switch" if surface in ("search", "youtube") else None,
             ))
+            _SHADOW_LAST_TEXT = clean[:240]
+            if vec:
+                _SHADOW_LAST_VEC = vec
             _SHADOW_LOG.append({
                 "at": now_s,
                 "event_id": ev_id,
@@ -111,6 +173,9 @@ def _shadow_observe(text: str, surface: str, payload: dict, res: dict) -> None:
                 "pinball": out.route.pinball,
                 "drift": out.drift.state,
                 "log_odds": out.drift.log_odds,
+                "local_sim": round(local_sim, 3),
+                "goal_sim": round(goal_sim, 3),
+                "has_vec": bool(vec),
                 "stance": out.stance.stance if out.stance else "neutral_lookup",
                 "stance_inherited": bool(out.stance and out.stance.inherited),
                 "meta_prompt": out.meta_mirror.message if (out.meta_mirror and out.meta_mirror.prompt_user) else "",
@@ -119,12 +184,14 @@ def _shadow_observe(text: str, surface: str, payload: dict, res: dict) -> None:
             })
             if len(_SHADOW_LOG) > 30:
                 del _SHADOW_LOG[:-30]
+            _shadow_persist(home)
     except Exception:
         pass  # shadow mode never interrupts live judging
 
 
-def _shadow_snapshot() -> dict:
+def _shadow_snapshot(home=None) -> dict:
     with _SHADOW_LOCK:
+        _shadow_load(home)
         active_lanes = len(_SHADOW_PIPE.router.lanes) if _SHADOW_PIPE else 0
         pending = bool(_SHADOW_PIPE and _SHADOW_PIPE.gate.pending)
         recent = list(reversed(_SHADOW_LOG[-20:]))
@@ -386,8 +453,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 q = qs.get("q", [""])[0].strip()
                 if not q:
                     return self._send(400, {"error": "q required"})
-                items = vs.search(DB_VIDURA_PATH, client, q, k=int(qs.get("k", ["30"])[0]),
-                                  include_done=qs.get("all", ["1"])[0] == "1")
+                k = int(qs.get("k", ["30"])[0])
+                include_done = qs.get("all", ["1"])[0] == "1"
+                items = vs.hybrid_search(DB_VIDURA_PATH, client, q, k=max(k, 50) if not include_done else k)
+                if not include_done:
+                    items = [i for i in items if i.get("status") != "done"][:k]
                 # where each item lives (Liked videos, Watch Later, named
                 # playlists) — the collection filter on the Library page
                 # needs it
@@ -398,7 +468,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         i["collections"] = labels.get(i["id"], [])
                 except Exception:
                     pass
-                return self._send(200, {"ok": True, "items": items, "total": len(items)})
+                return self._send(200, {"ok": True, "items": items, "total": len(items), "mode": "hybrid"})
             if path == "/api/vidura/for_plan":
                 import datetime as _dt
                 from .day_plan import DayPlanService
@@ -1436,7 +1506,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         rec.step(rec.of(eid), "goal", "laptop" if "local" in str(res.get("by", "")) or not st.day()["goals"] else str(res.get("by", ""))[:20],
                                  "no goal set" if res["verdict"] == "no_focus" else f"{res['verdict']}: {res.get('why', '')}", f"closest goal: {res['closest_goal']}" if res.get("closest_goal") else "", res.get("score"))
                 if not payload.get("private") and path.endswith("judge"):
-                    _shadow_observe(text, surface, payload, res)
+                    _shadow_observe(text, surface, payload, res, home=self.home)
                 return self._send(200, out)
         except SidecarUnavailable as e:
             return self._send(503, {"error": "the local model is busy, it did not answer in time" if "timed out" in str(e) else "the local model is not running"})
@@ -1896,7 +1966,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(500, {"error": str(e)})
             return
         elif path == "/api/pipeline/shadow":
-            self._send(200, _shadow_snapshot())
+            self._send(200, _shadow_snapshot(self.home))
             return
         elif path == "/api/pipeline/shadow/reject":
             if self.command != "POST":
@@ -2397,7 +2467,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(400, {"error": str(e)})
             return
         elif path == "/api/pipeline/shadow":
-            self._send(200, _shadow_snapshot())
+            self._send(200, _shadow_snapshot(self.home))
             return
         elif path == "/api/pipeline/shadow/reject":
             if self.command != "POST":

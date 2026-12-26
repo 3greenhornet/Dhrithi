@@ -247,8 +247,10 @@ class Hypotheses:
         tmp.replace(self.file)
 
     @staticmethod
-    def _key(goal: str) -> str:
-        return " ".join(str(goal or "").lower().split())[:120] or "(no goal)"
+    def _key(goal: str, day: Optional[str] = None) -> str:
+        norm_goal = " ".join(str(goal or "").lower().split())[:120] or "(no goal)"
+        d = day if day else time.strftime("%Y-%m-%d", time.localtime())
+        return f"{d}::{norm_goal}"
 
     # ------------------------------------------------------------- generate
     def _candidates(self, observations: List[dict]) -> List[dict]:
@@ -400,19 +402,64 @@ class Hypotheses:
         return self._tournament(cands)
 
     # -------------------------------------------------------------- observe
-    def observe(self, goal: str, text: str, witness: str = "", meta: Optional[dict] = None) -> dict:
-        """A new observation for a goal's situation. One source is one
-        witness: the same words from the same witness count once. The
-        observation is matched against every candidate's predictions and
-        falsification condition: a prediction that comes true raises
-        confidence (capped), a falsification floors it. Candidates are
-        then re-grounded, re-critiqued and re-ordered."""
+    @staticmethod
+    def _verify_signal(cand_key: str, text: str, meta: dict) -> Optional[str]:
+        """Typed behavioral verification using structured observation metadata.
+        Returns 'confirmed', 'falsified', or None (still open)."""
+        if not meta:
+            return None
+        prov = str(meta.get("provenance") or meta.get("origin") or "").lower()
+        ret = meta.get("returned_to_goal")
+        same_b = meta.get("same_branch")
+        in_v = bool(meta.get("in_vidura"))
+        stance = str(meta.get("stance") or "")
+        goal_sim = meta.get("goal_sim")
+        local_sim = meta.get("local_sim")
+        dwell = meta.get("dwell_s")
+
+        if cand_key == "task_continuity":
+            if ret is True or (same_b is True and isinstance(goal_sim, (int, float)) and goal_sim >= 0.55):
+                return "confirmed"
+            if stance == "participant_study" or stance == "building_concrete":
+                return "confirmed"
+            if prov in ("autoplay", "offered") and ret is False:
+                return "falsified"
+        elif cand_key == "related_exploration":
+            if isinstance(local_sim, (int, float)) and local_sim >= 0.5 and prov in ("search", "direct", "vidura"):
+                return "confirmed"
+            if prov == "autoplay" and isinstance(goal_sim, (int, float)) and goal_sim < 0.2:
+                return "falsified"
+        elif cand_key == "intentional_leisure":
+            if prov in ("direct", "vidura") and isinstance(dwell, (int, float)) and dwell >= 120:
+                return "confirmed"
+            if prov == "autoplay" and isinstance(dwell, (int, float)) and dwell < 30:
+                return "falsified"
+        elif cand_key == "recommendation_driven":
+            if prov in ("autoplay", "offered") and ret is False:
+                return "confirmed"
+            if ret is True or in_v:
+                return "falsified"
+        elif cand_key == "context_interruption":
+            if ret is True:
+                return "confirmed"
+            if isinstance(dwell, (int, float)) and dwell >= 900 and ret is False:
+                return "falsified"
+        elif cand_key == "observation_error":
+            if meta.get("user_rejected") is True or meta.get("mark_wrong") is True:
+                return "confirmed"
+        return None
+
+    def observe(self, goal: str, text: str, witness: str = "", meta: Optional[dict] = None, day: Optional[str] = None) -> dict:
+        """A new observation for a (goal, day) situation. One source is one
+        witness: the same words from the same witness count once. Structured
+        meta signals confirm/falsify hypotheses reliably; token overlap is
+        kept only as a strict fallback (3+ tokens, >=0.72 overlap)."""
         with _LOCK:
             d = self.load()
-            key = self._key(goal)
+            key = self._key(goal, day=day)
             now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             sit = d["situations"].get(key) or {
-                "goal": str(goal or "")[:200], "created": now,
+                "goal": str(goal or "")[:200], "day": key.split("::", 1)[0], "created": now,
                 "observations": [], "candidates": []}
             wit = witness or f"obs:{len(sit['observations']) + 1}"
             if any(o.get("witness") == wit and (o.get("text") or "").strip() == str(text).strip()
@@ -422,6 +469,8 @@ class Hypotheses:
             if meta:
                 entry["meta"] = dict(meta)
             sit["observations"].append(entry)
+            if len(sit["observations"]) > 60:
+                sit["observations"] = sit["observations"][-60:]
             observations = sit["observations"]
 
             fresh = {c["key"]: c for c in self.explain(goal, observations)}
@@ -435,17 +484,27 @@ class Hypotheses:
                             if p_new["statement"] == p_old["statement"]:
                                 p_new["status"] = p_old.get("status", "open")
 
-            # the new observation resolves predictions and falsifications
+            # Resolve predictions via typed behavioral signals first; strict token fallback only without meta
             o_toks = _tokens(text)
             for cand in fresh.values():
-                for p in cand["predictions"]:
-                    p_toks = _tokens(p["statement"])
-                    if p["status"] == "open" and len(o_toks & p_toks) >= 2 and _overlap(o_toks, p_toks) >= 0.5:
-                        p["status"] = "confirmed"
-                        cand["confidence"] = min(_CAP, cand.get("confidence", _BORN) + _CONFIRM)
-                if _overlap(o_toks, _tokens(cand["falsification"])) >= 0.5:
+                verdict = self._verify_signal(cand["key"], text, meta or {})
+                if verdict == "confirmed":
+                    open_p = next((p for p in cand["predictions"] if p["status"] == "open"), None)
+                    if open_p:
+                        open_p["status"] = "confirmed"
+                    cand["confidence"] = min(_CAP, cand.get("confidence", _BORN) + _CONFIRM)
+                elif verdict == "falsified":
                     cand["falsified"] = True
                     cand["confidence"] = _FLOOR
+                elif not meta:
+                    for p in cand["predictions"]:
+                        p_toks = _tokens(p["statement"])
+                        if p["status"] == "open" and len(o_toks & p_toks) >= 3 and _overlap(o_toks, p_toks) >= 0.72:
+                            p["status"] = "confirmed"
+                            cand["confidence"] = min(_CAP, cand.get("confidence", _BORN) + _CONFIRM)
+                    if len(o_toks & _tokens(cand["falsification"])) >= 3 and _overlap(o_toks, _tokens(cand["falsification"])) >= 0.75:
+                        cand["falsified"] = True
+                        cand["confidence"] = _FLOOR
                 self._score(cand)
 
             # re-critique with the full observation set, then order
@@ -475,18 +534,24 @@ class Hypotheses:
             leading = live[0] if live else None
             out.append({
                 "goal": sit.get("goal"),
+                "day": sit.get("day") or (k.split("::", 1)[0] if "::" in k else ""),
                 "observations": len(sit.get("observations", [])),
                 "updated": sit.get("updated"),
                 "leading": ({k2: leading[k2] for k2 in
                              ("key", "statement", "mechanism", "confidence", "score",
-                              "supporting", "contradicting", "descriptors")}
+                              "supporting", "contradicting", "predictions",
+                              "assumptions", "discriminating_test", "falsification",
+                              "critique", "descriptors") if k2 in leading}
                             if leading else None),
                 "contrarian": ({k2: contrarian[k2] for k2 in
-                                ("key", "statement", "confidence")}
+                                ("key", "statement", "confidence", "predictions", "discriminating_test")
+                                if k2 in contrarian}
                                if contrarian else None),
                 "candidates": [{k2: c[k2] for k2 in
                                ("key", "statement", "confidence", "score", "falsified",
-                                "descriptors", "supporting", "contradicting")}
+                                "descriptors", "supporting", "contradicting",
+                                "predictions", "assumptions", "discriminating_test", "falsification")
+                                if k2 in c}
                                for c in live],
             })
         return {"situations": out}
