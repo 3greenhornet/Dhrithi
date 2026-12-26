@@ -234,6 +234,31 @@ class ViduraCorpus:
                 "GROUP BY c.id ORDER BY n DESC, c.label").fetchall()
         return [{"id": r["id"], "kind": r["kind"], "label": r["label"], "items": r["n"]} for r in rows]
 
+    def reconcile_collection(self, collection_id: str, live_external_ids: Sequence[str]) -> int:
+        """Remove stale item_collection memberships for videos no longer in a freshly
+        fetched playlist. Safety guard: refuses to wipe a collection when live_external_ids
+        is empty (protects against failed/partial fetches). Returns count removed."""
+        live = {str(x).strip() for x in live_external_ids if str(x).strip()}
+        if not collection_id or not live:
+            return 0
+        with self._get_conn() as conn:
+            rows = conn.execute(
+                "SELECT ic.item_id, i.external_id FROM item_collection ic "
+                "JOIN content_item i ON i.id = ic.item_id WHERE ic.collection_id = ?",
+                (collection_id,),
+            ).fetchall()
+            stale = [r["item_id"] for r in rows if (r["external_id"] or "") not in live]
+            if not stale:
+                return 0
+            for i in range(0, len(stale), 500):
+                chunk = stale[i:i + 500]
+                ph = ",".join("?" * len(chunk))
+                conn.execute(
+                    f"DELETE FROM item_collection WHERE collection_id = ? AND item_id IN ({ph})",
+                    [collection_id, *chunk],
+                )
+            return len(stale)
+
     def add_item(
         self,
         url: str,

@@ -98,6 +98,8 @@ class TestPromptStance(unittest.TestCase):
         self.assertEqual(by_place(site="programiz.com", title="Online Java Compiler"), TRY)
         self.assertEqual(by_place(site="unknownsite.dev", title="Interactive SQL Playground"), TRY)
         self.assertEqual(by_place(site="geeksforgeeks.org", title="What is Dynamic Programming?"), "")
+        # Movie recap / #shorts entertainment never falsely triggers participant_study
+        self.assertEqual(classify_stance("Spider-Man Suddenly Lost His All Powers! | Movie Explain | #shorts#usa#viral").stance, "neutral_lookup")
 
 
 if __name__ == "__main__":

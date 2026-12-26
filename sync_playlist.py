@@ -189,10 +189,13 @@ def sync_single_playlist(url: str, output_path: Path, source_name: str, browser:
             corpus = ViduraCorpus(DB_VIDURA_PATH)
             ingested_count = corpus.ingest_youtube_playlist_json(
                 dump, source=source_name, collection=collection, collection_id=collection_id)
+            # Reconcile removed items safely (only when fetch succeeded with >= 1 entries)
+            live_ids = [e.get("id") for e in entries if isinstance(e, dict) and e.get("id")]
+            removed = corpus.reconcile_collection(collection_id, live_ids) if (collection_id and live_ids) else 0
             # Items imported by older versions: add channel names, join the collection.
             repaired = corpus.backfill_from_playlist_json(
                 dump, source=source_name if source_name != "youtube_watch_later" else None)
-            print(f"[+] Repaired older items: {repaired}")
+            print(f"[+] Repaired older items: {repaired} | Removed stale memberships: {removed}")
             print(f"[+] Ingested {ingested_count} videos into Vidura Corpus ({DB_VIDURA_PATH.name})")
             for coll in corpus.collections_overview():
                 print(f"    - {coll['label']}: {coll['items']} items")

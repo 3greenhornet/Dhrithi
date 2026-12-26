@@ -122,11 +122,19 @@ def _is_continuation(clean: str) -> bool:
     return False
 
 
+_ENTERTAINMENT_NOISE_RX = re.compile(
+    r"(#\s*(shorts|viral|edit|meme|funny|reel|reels|trending|marvel|dc)\b|\b(movie|ending|story|scene)\s+explain(ed)?\b)",
+    re.I,
+)
+
+
 def classify_stance(text: str) -> StanceResult:
     """Classify one AI-chat prompt in isolation using phrase-first rules."""
     clean = " ".join((text or "").split())
     if not clean:
         return StanceResult("neutral_lookup", 0.0, "")
+    if _ENTERTAINMENT_NOISE_RX.search(clean):
+        return StanceResult("neutral_lookup", 0.4, "")
 
     m_study = _STUDY_RX.search(clean)
     m_build = _BUILD_RX.search(clean)

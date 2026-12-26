@@ -207,10 +207,22 @@ class Butler:
     def lang_of(self) -> str:
         return self._mind().get("lang", "en")
 
-    def speak(self, kind: str, facts: Optional[dict] = None, *, env_file: str = "", allow_llm: bool = True, timeout: float = 10.0) -> Optional[dict]:
-        """Return a dynamic English butler line grounded strictly in verified facts and the
-        chosen manner + form of address. Uses Groq when available & allowed; falls back
-        cleanly to the kept/un-struck drafted line from next_line()."""
+    def speak(
+        self,
+        kind: str,
+        facts: Optional[dict] = None,
+        *,
+        env_file: str = "",
+        allow_llm: bool = True,
+        category: str = "",
+        concern: str = "",
+        goal: str = "",
+        timeout: float = 10.0,
+    ) -> Optional[dict]:
+        """Return a dynamic English butler line grounded strictly in verified Dhriti context
+        (situation, category, concern, goal, manner, address, and facts). Tries every
+        configured provider in focus.PROVIDERS (plus optional LITELLM_BASE_URL +
+        LITELLM_API_KEY / LITELLM_MODEL from env); falls back cleanly to next_line()."""
         fallback = self.next_line(kind, facts)
         if not allow_llm or self.lang_of() != "en":
             return fallback
@@ -218,32 +230,53 @@ class Butler:
             import urllib.request
             from .focus import PROVIDERS, _env_keys, open_online
             keys = _env_keys(env_file) if env_file else {}
-            if not keys.get("GROQ_API_KEY"):
+            if not keys:
                 return fallback
             addr = self.form_of()
             manner = self.manner_of(kind)
-            fact_line = json.dumps(facts or {}, ensure_ascii=False)[:300]
+            fact_line = json.dumps(facts or {}, ensure_ascii=False)[:400]
+            draft_hint = fallback["text"] if fallback else ""
             prompt = (
-                f"You are Dhriti, a restrained, observant English butler (never preachy, never shaming, never guessing motives).\n"
-                f"Situation: {kind}\n"
-                f"Tone/manner: {manner}\n"
+                "You are Dhriti, a restrained, observant English butler (never preachy, never shaming, never guessing motives).\n"
+                f"Situation / kind: {kind}\n"
+                + (f"Category: {category}\n" if category else "")
+                + (f"Concern: {concern}\n" if concern else "")
+                + (f"Operator's goal: {goal}\n" if goal else "")
+                + f"Tone / manner: {manner}\n"
                 f"Address the user as: {addr}\n"
                 f"Verified facts (use ONLY these, invent nothing): {fact_line}\n"
-                f"Write ONE crisp, natural 1-2 sentence remark (max 28 words). Plain text only, no quotes, no emojis."
+                + (f"Example of desired voice: {draft_hint}\n" if draft_hint else "")
+                + "Write ONE crisp, natural 1-2 sentence remark (max 30 words). Plain text only, no quotes, no emojis."
             )
-            for k, url, model in PROVIDERS:
-                if k != "GROQ_API_KEY" or not keys.get(k):
+            candidates = list(PROVIDERS)
+            if keys.get("LITELLM_BASE_URL"):
+                ll_url = keys["LITELLM_BASE_URL"].rstrip("/") + "/chat/completions"
+                ll_model = keys.get("LITELLM_MODEL") or "gpt-4o-mini"
+                candidates.insert(0, ("LITELLM_API_KEY", ll_url, ll_model))
+            for k, url, model in candidates:
+                api_key = keys.get(k) or ("local" if k == "LITELLM_API_KEY" and keys.get("LITELLM_BASE_URL") else "")
+                if not api_key:
                     continue
-                payload = {"model": model, "temperature": 0.4, "max_tokens": 120,
+                payload = {"model": model, "temperature": 0.45, "max_tokens": 140,
                            "messages": [{"role": "user", "content": prompt}]}
                 req = urllib.request.Request(
                     url, data=json.dumps(payload).encode("utf-8"), method="POST",
-                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"},
+                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}", "User-Agent": "dhriti/0.7"},
                 )
-                with open_online(req, timeout) as r:
-                    txt = json.loads(r.read())["choices"][0]["message"]["content"].strip().strip('"')
-                if txt and len(txt) <= 260:
-                    return {"name": f"{kind}:llm", "text": txt, "kept": False, "struck": False, "manner": manner, "by": "groq"}
+                try:
+                    with open_online(req, timeout) as r:
+                        txt = json.loads(r.read())["choices"][0]["message"]["content"].strip().strip('"')
+                    if txt and len(txt) <= 280:
+                        return {
+                            "name": f"{kind}:llm",
+                            "text": txt,
+                            "kept": False,
+                            "struck": False,
+                            "manner": manner,
+                            "by": k.split("_")[0].lower(),
+                        }
+                except Exception:
+                    continue
         except Exception:
             pass
         return fallback
