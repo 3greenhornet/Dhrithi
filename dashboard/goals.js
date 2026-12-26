@@ -64,7 +64,7 @@
           !a.done && a.id ? quiet("Done", act({ action: "done", id: c.id, area_id: a.id }, `Marked done: ${a.label}`)) : ""))),
       c.authority !== "promised" ? chip("Keep", act({ action: "keep", id: c.id }, "Kept as promised.")) : "",
       quiet("Lift", act({ action: "lift", id: c.id }, `Removed: ${c.title}`))))
-      : [el("p", { className: "hint", textContent: "Nothing upcoming added yet." })]));
+      : [el("p", { className: "hint" }, "Nothing upcoming added yet. Add a deadline or promise above so Dhriti keeps it in mind when judging drift. ", el("a", { className: "link", href: "/guide#how-to", textContent: "How Commitments work" }))]));
   }
   $("cadd").onsubmit = turn(async (e) => {
     e.preventDefault();

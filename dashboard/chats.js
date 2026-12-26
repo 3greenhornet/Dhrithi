@@ -32,7 +32,11 @@
 
   function draw() {
     const n = list.chats.length, s = list.score, seen = s.right + s.wrong;
-    $("sum").textContent = !n ? !list.on ? "Keeping chats is switched off, see below." : list.waiting ? `${many(list.waiting, "message is", "messages are")} waiting; the chat is put together within two minutes.` : "No chat recorded yet." : seen ? `You checked ${many(seen, "exchange", "exchanges")}: ${s.right} read right, ${s.wrong} read wrong.` : "Check how each exchange was read. Right, or move it to where it belongs.";
+    $("sum").replaceChildren(...(!n
+      ? !list.on
+        ? ["Keeping chats is switched off, so new exchanges aren't saved here. Use the button below to turn it on, or read ", mk("a", { className: "link", href: "/guide#privacy-modes", textContent: "Privacy & Modes" }), "."]
+        : list.waiting ? [`${many(list.waiting, "message is", "messages are")} waiting; the chat is put together within two minutes.`] : ["No chat recorded yet."]
+      : seen ? [`You checked ${many(seen, "exchange", "exchanges")}: ${s.right} read right, ${s.wrong} read wrong.`] : ["Check how each exchange was read. Right, or move it to where it belongs."]));
     const g = (list.left || [])[0]; if (g) $("sum").append(mk("small", { textContent: ` Groq answers ${g.of} requests a day on your key, ${g.left} were left ${when(g.at)}.` }));
     $("list").replaceChildren(...list.chats.map((c) => mk("button", { type: "button", aria: { current: String(c.id === id) }, onclick: () => { id = c.id; history.replaceState(null, "", "#" + id); load(); scrollTo(0, 0); } },
       mk("b", { textContent: c.lines[0] || "Not read yet" }), mk("span", { className: "w", textContent: `${c.private ? "Private window, " : ""}${c.place}, ${many(c.count, "exchange", "exchanges")}${c.lines.length > 1 ? `, ${c.lines.length} subjects` : ""}, ${when(c.last)}` }))));

@@ -54,7 +54,13 @@
     $("feed").replaceChildren(...rows.map((x) => row(x, now)));
     seen = new Set(d.feed.map((x) => x.kind + x.at));
     $("empty").hidden = !!rows.length;
-    $("empty").textContent = filter === "job" ? "No background work had anything to tell yet." : d.recording ? "Nothing yet. Search for something or open a page: it appears here within seconds." : "Nothing is kept of what you do: the switch \"Full record for testing\" in Settings is off.";
+    $("empty").replaceChildren(
+      ...(filter === "job"
+        ? ["No background work had anything to tell yet. Check ", mk("a", { className: "link", href: "/guide#status-effects", textContent: "What Works & Switch Effects" }), "."]
+        : d.recording
+          ? ["Nothing yet. Search for something or open a page: it appears here within seconds."]
+          : ["Nothing is kept of what you do because \"Full record for testing\" is off. ", mk("a", { className: "link", href: "/tester#records", textContent: "Open Settings" }), " · ", mk("a", { className: "link", href: "/guide#recipes", textContent: "See recipes" }), "."])
+    );
   }
   async function load() {
     try {
