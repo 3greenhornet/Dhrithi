@@ -28,6 +28,15 @@ flowchart LR
 
 *Captured from an isolated, fictional 3-week simulation (`scripts/capture_showcase.py`) — zero personal data.*
 
+### Today — Daily Briefing Card & Honest Role Ribbon
+![Today page with honest daily briefing card and oldest saved gem](docs/screenshots/day-briefing.png)
+
+### Your Word — Framed *Ulysses and the Sirens* ("The Mast")
+![Your word page with framed Ulysses and the Sirens painting](docs/screenshots/word-mast.png)
+
+### Poem on Chimes — Straight Vertical Chains & Varied Stanza Gaps
+![Poem on chimes with Spring Quiet and interactive cloth](docs/screenshots/poem-chimes.png)
+
 ### What You Were On — Day Tree, Branching & Provenance
 ![What You Were On day tree](docs/screenshots/thoughts-tree.png)
 
@@ -53,20 +62,22 @@ Five words, used strictly: **planned** (written down) · **partly** (some runs) 
 |---|---|---|
 | **Observer** (`/noticed`) | tested | Tracks which search, video, page, or question came from which. Starts empty. **90% of 119** unseen labelled steps right (best simple rule: 85%). World-knowledge links: **11 of 30** unseen pairs via optional offline Simple English Wikipedia (`scripts/build_knowledge.py`). |
 | **Living Hypothesis** (`/thoughts`) | tested | 2–3 rival readings per line; each step speaks for, against, or neither; one source = one witness; thin evidence pulled toward "not sure". Exam (`scripts/check_readings.py`): **17 of 39** with readings (`FIT = 0.58`) vs **8 of 39** without. |
-| **Rival Off-Focus Stories** (`/api/hypotheses`) | tested | Six deterministic explanations when activity moves away from a goal (including the contrarian *Dhriti may be misreading this*), driven by real navigation provenance (`offered`, `search`, `saved_vidura`, `returned_to_goal`). Confidence starts at `0.3` and is earned only via confirmed predictions. |
-| **AI Chats** (`/chats`) | tested | Groups exchanges into lines of thought, keeping every earlier reading. Private chats stay local only and now use **`ruptures`** (`Pelt` RBF change-point detection) over local embeddings to catch mid-chat subject shifts with zero LLM call. |
+| **Common Evidence Layer** (`evidence_layer.py`) | tested | Strict **Observation ≠ Interpretation** contract (`EvidenceRecord`), `sensor_quality` (`captured`/`partial`/`inferred`/`missed`/`excluded`/`unknown`), `attention_level` (`available`/`visible`/`engaged`/`understood`), 8-stage `graduated_policy()` with explicit abstention, and measurable `TrustLedger` (`trust.json`, `/api/evidence/recent`, `/api/evidence/feedback`). |
+| **Unified Attention Pipeline** (`pipeline.py`) | tested | Conducts `entry_focus`, 4-lane routing (`lanes.py`), multi-parent Hawkes links (`trail_decay.py`), per-lane Wald SPRT (`drift_sprt.py`), `breakpoint.py`, `calibrate.py`, and **algorithmic `swipe_feed` isolation** (Shorts / Reels / TikTok / Reddit home feeds never pollute lanes or springboarding). Read-only shadow mode with independent `local_sim` vs `goal_sim`, real embeddings, and persistent `<home>/shadow_state.json`. |
+| **Rival Off-Focus Stories** (`/api/hypotheses`) | tested | Six deterministic explanations (including the contrarian *Dhriti may be misreading this*), **date-scoped (`YYYY-MM-DD::goal`)**, using **typed behavioral verification** (`provenance`, `returned_to_goal`, `goal_sim`, `local_sim`, `dwell_s`, `stance`, `mark_wrong`) with strict token-overlap fallback only when `meta` is absent. Exposes `predictions`, `assumptions`, `discriminating_test`, and `falsification`. |
+| **AI Stance & Honest Time** (`prompt_stance.py`, `doing.py`) | tested | Multi-turn stance inheritance across `"next?"`/`"ok"`/quiz replies. Separates **`Doing & studying`** (editors, online compilers, webpage-title compiler detection without storing raw titles, AI study sessions), **`Delegated to AI`** (`Antigravity`, `Claude Code`, `Cursor`, `Windsurf`, `chat.z.ai`), **`Asking & talking`** (general chats, `meta_validation`, Dhriti itself), and **`Audience`**. Skips `#shorts` / `Movie Explain` entertainment noise. |
+| **AI Chats** (`/chats`) | tested | Groups exchanges into lines of thought, keeping every earlier reading. Private chats stay local only and use **`ruptures`** (`Pelt` RBF change-point detection) over local embeddings to catch mid-chat subject shifts with zero LLM call. |
 | **Commitments** (`/goals`, `/api/commitments`) | tested | Multi-area upcoming matters (e.g., an interview and its prep areas). Primary date parsing via **`dateparser`** (`languages=["en"]`, `1.88 ms/call`); minutes accumulate automatically from non-private `Observer` steps; `done` is only the person's word. |
 | **Patterns** (`/map`, `/api/patterns`) | tested | Keeps observation, interpretation ("it may be chance" under 3×), and authority separate. Uses cached offline **`tldextract`** (plus user-tied `promises.py` sites) and **`PrefixSpan` + BIDE (`closed=True`)** to mine maximal recurring sequences without redundant sub-patterns. Strikeable on `/map`. |
-| **Saved Library** (`/vidura`, `/library`) | tested | Multi-collection model (`Liked`, `Watch Later`, and named playlists via `sync_playlist.py` coexist without overwriting origin). Hybrid search fuses **FTS5 BM25**, **`BM25Okapi`** over structured facets (shelf/subjects/`facet_domain`), and local embeddings via **Reciprocal Rank Fusion (`k=60`)**, plus greedy **MMR** diversity. |
+| **Saved Library** (`/vidura`, `/library`) | tested | Multi-collection model (`Liked`, `Watch Later`, and named playlists via `sync_playlist.py` + `yt-dlp` with **safe stale-membership pruning** `reconcile_collection()`). **`/api/vidura/semantic/search`** serves **hybrid RRF (`lex,sem,struct`)** live. Daily cached MMR `interest_sections()`, true **`saved_at`** oldest-item rotation, and a unified **`All saved`** home feed with optional `Shuffle` / `Reshuffle` (off by default). |
 | **False-Positive Hardening** | tested | Search banner fires only on strong-field matches (never description-only words or stop-word queries); greetings skip seed anchors and the online referee; ChatGPT's chat-history sidebar is never hidden (`tests/test_false_positives.py`). |
 | **Groq-Only LLM Switchboard** (`llm.py`) | tested | One zero-dependency router enforcing **Groq-only** (no silent OpenRouter/OpenAI fallback for user text), IPv4-first HTTPS, 429 cooldown rotation (`gpt-oss-120b` / `gpt-oss-20b`), fingerprint disk caching (`answers.sqlite3`), and persistent request diary (`requests.sqlite3`). |
-| **Speaking Gate & Butler** (`/now`, drafts) | partly | `values.py` (silence first) + `nudge.py` cooldowns (`may_speak()`) + `butler.py` manners. Still drafted/gated pending the operator's `VOICE.md` wording pass. |
-| **Convictions & Promises** (`/word`) | tested | Convictions block nothing. A promise closes only the sites the person named, for the time they named. |
+| **Speaking Gate & Butler** (`/now`, `/tester`) | works | `values.py` + `nudge.py` cooldowns + `butler.py` (English manners kept, `sir` + `Mr Bharath` balanced, `lang="te"` slot ready, multi-provider / optional LiteLLM `Butler.speak()` grounded strictly in verified facts with instant drafted fallback). Butler settings live in `/tester#speaks`. |
+| **Guided Settings Spotlight** (`/thoughts`, `/map`, `/noticed`, `/now`) | works | Truthful `observer_on` vs `record_on` status with inline underlined switch links opening `/tester#feat-<id>` with a pulsing border spotlight beam. |
+| **Selective Capture** (`record_typed.js`, `record_page.js`) | tested | Drops `email`/`tel` inputs and scopes typed capture to search engines, AI chats, and coding/reference sites; trims DOM captures (`12k → 3k` chars, `200 → 40` links/tags). |
+| **Convictions & Promises** (`/word`) | tested | Convictions block nothing. Framed *Ulysses and the Sirens* explains "The mast". A promise closes only the sites the person named, for the time they named. |
 | **Full Record & Deletion** (`/record`) | tested | Off unless switched on. *"Finish the teaching"* wipes raw DBs, `answers.sqlite3`, `hypotheses.json`, `patterns.json`, and unkept `commitments.json` proposals from `~/.dhriti` and backups (`tests/test_deletion.py`). |
-| **Trail** (`/trail`) and the pill | works | Older topic tree (being shadow-compared before switching fully to `Observer`). |
-| **Blocking** (own list, images, explicit) | works | Currently in testing mode (`mark_only`: marks instead of blocks — see [docs/SWITCHES.md](docs/SWITCHES.md)). |
-| **Status & Search** (`/now`, `/find`) | tested | Live background-job pulse (`GET /api/now/pulse`), error reasons, and plain-word search over everything kept. |
-| **Your Day** (`/day`) | tested | Time as audience, asking, handing work to an AI, or making in an editor/exercise/document. |
+| **Your Day & Time** (`/day`, `/time`) | tested | Daily Briefing card (`/api/day/briefing`: honest ratio + oldest saved Watch Later gem + Butler remark), proactive `"What is this?"` chips on `/time` for *Not clear* items `>= 5 min`, and a deeper low-pass `174 Hz` zen bell on *Open today*. |
 
 ---
 
