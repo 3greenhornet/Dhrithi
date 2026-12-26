@@ -37,6 +37,8 @@ KEEP_TEXT = 6000        # characters of a question or an answer
 NEAR, FAR, SHORT = 0.50, 0.45, 9        # this laptop's reading, tuned on the six DEV chats
 KIN = 0.85              # two whole chats this close are about the same matter
 BACK = 0.60             # a "new" line after an aside this close to an earlier one is a return to it
+SHIFT_PEN = 1.0         # ruptures PELT penalty for local topic-shift detection over normalized embeddings
+SHIFT_HOLD = 0.72       # similarity strong enough to override a detected regime shift and stay on prev
 _lock = threading.RLock()
 _vecs: Dict[str, tuple] = {}
 _synced: Dict[tuple, tuple] = {}     # what of a chat was already brought over
@@ -312,6 +314,13 @@ class Chats:
         if not any(not u["line"] for u in us):
             return
         self._vec(us)
+        shifts = set()
+        if len(us) >= 4:
+            try:
+                from .patterns import Patterns
+                shifts = set(Patterns.topic_shifts([_vecs[u["id"]][1] for u in us], pen=SHIFT_PEN))
+            except Exception:
+                shifts = set()
         with _lock:
             top = max([u["line"] for u in us] + [0])
             for i, u in enumerate(us):
@@ -324,10 +333,14 @@ class Chats:
                         s[x["line"]] = (c, x["n"])
                 prev, words = before[-1]["line"] if before else 0, len(self.text(u).split())
                 best = max(s, key=lambda k: s[k][0]) if s else 0
-                if prev and (s[prev][0] >= NEAR or (words <= SHORT and s[prev][0] >= FAR)):
+                shifted = i in shifts and prev and s[prev][0] < SHIFT_HOLD
+                if prev and not shifted and (s[prev][0] >= NEAR or (words <= SHORT and s[prev][0] >= FAR)):
                     line, why = prev, f"close to message {s[prev][1]}" if s[prev][0] >= NEAR else f"short, follows message {before[-1]['n']}"
-                elif best and s[best][0] >= NEAR:
+                elif best and best != prev and s[best][0] >= NEAR:
                     line, why = best, f"back to message {s[best][1]}"
+                elif shifted:
+                    top += 1
+                    line, why = top, "topic shift detected across messages"
                 elif len(s) > 1 and _RETURN.search(self.text(u)):
                     line = max((k for k in s if k != prev), key=lambda k: s[k][0])
                     why = f"says it goes back, closest earlier line is at message {s[line][1]}"

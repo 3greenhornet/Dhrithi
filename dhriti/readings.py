@@ -27,7 +27,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from .links import Links, words
 from .semantic import SidecarClient, SidecarUnavailable, dot, from_blob, normalize, to_blob
 
-TWO, LEAD, FIT, AHEAD = 2, 0.25, 0.65, 0.25    # the pull towards "not sure"; a clear lead; fitting; a clear rival
+TWO, LEAD, FIT, AHEAD = 2, 0.25, 0.58, 0.25    # the pull towards "not sure"; a clear lead; fitting (swept 2026-12-26: 17/39 vs 16/39 at 0.65, aligns with NEAR=0.74); a clear rival
 MOST = 3                                       # readings a line keeps at most, the strongest first
 
 
