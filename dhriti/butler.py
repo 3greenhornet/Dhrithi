@@ -233,6 +233,11 @@ class Butler:
             if not keys:
                 return fallback
             addr = self.form_of()
+            addr_rule = (
+                "Address the user naturally as 'sir' most of the time, and 'Mr Bharath' sparingly when a serious or opening remark warrants it."
+                if addr in ("sir", "Mr Bharath")
+                else f"Address the user as: {addr}"
+            )
             manner = self.manner_of(kind)
             fact_line = json.dumps(facts or {}, ensure_ascii=False)[:400]
             draft_hint = fallback["text"] if fallback else ""
@@ -243,8 +248,8 @@ class Butler:
                 + (f"Concern: {concern}\n" if concern else "")
                 + (f"Operator's goal: {goal}\n" if goal else "")
                 + f"Tone / manner: {manner}\n"
-                f"Address the user as: {addr}\n"
-                f"Verified facts (use ONLY these, invent nothing): {fact_line}\n"
+                + f"{addr_rule}\n"
+                + f"Verified facts (use ONLY these, invent nothing): {fact_line}\n"
                 + (f"Example of desired voice: {draft_hint}\n" if draft_hint else "")
                 + "Write ONE crisp, natural 1-2 sentence remark (max 30 words). Plain text only, no quotes, no emojis."
             )
