@@ -44,15 +44,23 @@
   let shown = "";
   function hall() {
     const s = JSON.stringify([have.own, have.daily, have.kept].map((l) => l.map((x) => x.id))); if (s !== shown) { shown = s;
-      $("hall").replaceChildren(...[["Your own", have.own], ["New in the last days", have.daily], ["Came with Dhriti", have.kept]].filter(([, l]) => l.length).flatMap(([name, l]) => [el("h3", { textContent: name }), el("div", { className: "hung" }, ...l.map((x) => { const b = el("button", { type: "button", onclick: () => { choose(x); scrollTo({ top: 0 }); } }, el("img", { src: x.small || x.url, alt: "", onload: (e) => { const r = e.target.naturalWidth / e.target.naturalHeight, w = Math.min(innerWidth - 60, 280 * r, 620); b.style.flex = `${r} 1 ${w}px`; b.style.maxWidth = `${1.35 * w}px`; } }), el("span", { textContent: [x.title, x.by].filter(Boolean).join(", ") })); b.dataset.id = x.id; return b; }))])); }
+      $("hall").replaceChildren(...[["Your own", have.own], ["New in the last days", have.daily], ["Came with Dhriti", have.kept]].filter(([, l]) => l.length).flatMap(([name, l]) => [el("h3", { textContent: name }), el("div", { className: "hung" }, ...l.map((x) => { const b = el("button", { type: "button", draggable: false, onclick: () => { choose(x); scrollTo({ top: 0 }); } }, el("img", { src: x.small || x.url, alt: "", draggable: false, onload: (e) => { const r = e.target.naturalWidth / e.target.naturalHeight, w = Math.min(innerWidth - 60, 280 * r, 620); b.style.flex = `${r} 1 ${w}px`; b.style.maxWidth = `${1.35 * w}px`; } }), el("span", { textContent: [x.title, x.by].filter(Boolean).join(", ") })); b.dataset.id = x.id; return b; }))])); }
     for (const b of $("hall").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.id === seen));
   }
   async function add(files) {
-    let n = 0; for (const f of files) if (f.type.startsWith("image/")) { try { const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); await post("/api/gallery/upload", { filename: f.name, data }); n++; } catch (e) { note(say(e)); } }
+    let n = 0, dup = 0; for (const f of files) if (f.type.startsWith("image/")) { try { const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }); const res = await post("/api/gallery/upload", { filename: f.name, data }); if (res && res.duplicate) dup++; else n++; } catch (e) { note(say(e)); } }
     if (n) { note(n === 1 ? "The picture is added." : `${n} pictures are added.`); hang(); }
+    else if (dup) note(dup === 1 ? "That picture is already in the gallery." : "Those pictures are already in the gallery.");
   }
   $("up").onchange = (e) => { add([...e.target.files]).then(() => { e.target.value = ""; }); };
-  const hallway = $("pictures"); hallway.addEventListener("dragover", (e) => { e.preventDefault(); hallway.classList.add("drop"); }); hallway.addEventListener("dragleave", () => hallway.classList.remove("drop")); hallway.addEventListener("drop", (e) => { e.preventDefault(); hallway.classList.remove("drop"); add([...e.dataTransfer.files]); });
+  const hallway = $("pictures");
+  let insideDrag = false;
+  document.addEventListener("dragstart", (e) => { if (e.target && e.target.closest && e.target.closest("#pictures, .art")) insideDrag = true; });
+  document.addEventListener("dragend", () => { insideDrag = false; hallway.classList.remove("drop"); });
+  const isFileDrag = (e) => !insideDrag && e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+  hallway.addEventListener("dragover", (e) => { if (!isFileDrag(e)) return; e.preventDefault(); hallway.classList.add("drop"); });
+  hallway.addEventListener("dragleave", () => hallway.classList.remove("drop"));
+  hallway.addEventListener("drop", (e) => { const files = isFileDrag(e) ? [...e.dataTransfer.files] : []; e.preventDefault(); hallway.classList.remove("drop"); insideDrag = false; if (files.length) add(files); });
   window.addEventListener("dhriti-look", hang); onChange(["fresh"], hang); hang();
   // going in through any of the links; coming back with the browser's button finds the wall as it was
   const zenBell = () => { try { window.DhritiAudio?.playBell(432, 2.6); } catch (_) {} };

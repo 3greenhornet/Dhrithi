@@ -2730,9 +2730,37 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 data_str = data_str.split(",", 1)[1]
             try:
                 img_bytes = base64.b64decode(data_str)
-                target_path.write_bytes(img_bytes)
             except Exception as e:
                 self._send(400, {"error": f"failed to decode image data: {e}"})
+                return
+
+            # Deduplicate identical image bytes against existing gallery files
+            import hashlib
+            digest = hashlib.sha256(img_bytes).hexdigest()
+            for existing in gallery_dir.iterdir():
+                if not existing.is_file() or existing.stat().st_size != len(img_bytes):
+                    continue
+                try:
+                    if hashlib.sha256(existing.read_bytes()).hexdigest() == digest:
+                        self._send(200, {
+                            "ok": True,
+                            "duplicate": True,
+                            "image": {
+                                "id": f"local-{existing.stem}",
+                                "title": existing.stem.replace("_", " ").title(),
+                                "filename": existing.name,
+                                "url": f"/gallery/{existing.name}",
+                                "size": len(img_bytes),
+                            },
+                        })
+                        return
+                except OSError:
+                    continue
+
+            try:
+                target_path.write_bytes(img_bytes)
+            except Exception as e:
+                self._send(500, {"error": f"failed to save image: {e}"})
                 return
 
             self._send(200, {
