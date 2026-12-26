@@ -57,15 +57,13 @@ BridgeHandlerStaticTypes = {'.js','.css','.woff2','.woff','.ttf','.otf','.png','
 PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find", "guide"}
 
 GUIDE_DOCS = (
-    ("user-guide", "Guide", "User Guide & FAQ", "USER_GUIDE.md"),
-    ("switches", "Safety & Rules", "What Is Off & Why", "docs/SWITCHES.md"),
-    ("false-positives", "Safety & Rules", "False Positives", "docs/FALSE_POSITIVES.md"),
-    ("design-laws", "Safety & Rules", "Design Laws", "docs/DESIGN_LAWS.md"),
-    ("plan", "Architecture", "Plan & Stages", "docs/PLAN.md"),
-    ("work-left", "Architecture", "What Is Left", "docs/WORK_LEFT.md"),
-    ("from-ice-hari", "Architecture", "From ICE & Hari", "docs/FROM_ICE_AND_HARI.md"),
-    ("interviews", "Interviews", "Interview Stories", "docs/INTERVIEW_STORIES.md"),
-    ("notes", "Interviews", "Engineering Notes (Dec 26)", "docs/ENGINEERING_NOTES_2026_12_26.md"),
+    ("user-guide", "Getting Started", "User Guide", "USER_GUIDE.md"),
+    ("glossary", "Getting Started", "Glossary: What Is What", "docs/user/GLOSSARY.md"),
+    ("how-to", "Using Dhriti", "How to Use Every Page", "docs/user/HOW_TO_USE.md"),
+    ("troubleshooting", "Using Dhriti", "Common Problems & Fixes", "docs/user/TROUBLESHOOTING.md"),
+    ("faq", "Questions & Limits", "FAQ: Can Dhriti Do This?", "docs/user/FAQ.md"),
+    ("switches", "Questions & Limits", "What Is Off & Why", "docs/SWITCHES.md"),
+    ("false-positives", "Questions & Limits", "When It Gets It Wrong", "docs/FALSE_POSITIVES.md"),
 )
 
 
