@@ -1,0 +1,44 @@
+# Engineering Notes — 2026-12-26 (Merge, Architecture Audit & Upgrades)
+
+A plain-facts record of the problems found, trade-offs made, bugs caught, and measurable wins from merging patches `0001`–`0011` and refactoring Dhriti's core architecture.
+
+## 1. Problems Found & How They Were Solved
+
+| Problem | Root Cause | Fix & Commit |
+|---|---|---|
+| **Spurious chmod noise in patch `0003`** | Another agent's Linux/WSL environment flipped `100644 → 100755` on **461 untouched files** (`.jpg`, `.md`, `.png`, `.json`, etc.). | Stripped mode-only hunks and normalized modes to `100644` before applying via `git am --3way` in an isolated worktree. Verified **0 content diffs** against both the folder and `Dhrithi.zip`. |
+| **Privacy & deletion leak (`PLAN.md` Rule 7)** | `focus.py` wrote 200-char raw excerpts into `hypotheses.json` with no private-window check; `daily_copy.py` backed up every `.json` file not in `SKIP`; `record.py` (`finish()`) never wiped `hypotheses.json`, `patterns.json`, or unkept `commitments.json` suggestions. | Added `hypotheses.json`/`patterns.json` to `SKIP` and `NOTED`; stripped non-`promised` entries from `commitments.json` on backup and `finish()`; skipped `Hypotheses.observe()` when `extra.private` is true; added regression tests in `tests/test_deletion.py` (`8fdddb4`). |
+| **Infinite test-suite hang on Windows** | `TestKael.test_ritual_quick_uses_yesterday` (`tests/test_v070_part3b.py`) called `cmd_ritual --quick`, which hit `input()` on non-TTY stdin and blocked forever. | Fed `io.StringIO("y\n")` in the test. Full `scripts/run_tests.py` now finishes end-to-end in **~6 min** (`test_v070_part3b.py`: 43/43 in 70 s) (`8fdddb4`). |
+| **4 separate online LLM callers with silent fallback** | `focus.py`, `intent.py`, `trail_links.py`, and `video_sort.py` each built their own HTTP requests, JSON parsers, and header counters; `focus.py` and `intent.py` could silently fall back to OpenRouter/OpenAI for user text. | Created one zero-dependency Groq-only switchboard (`dhriti/llm.py`) with IPv4-first HTTPS, shared JSON extraction, per-model 429 cooldown rotation (`gpt-oss-120b` / `gpt-oss-20b`), `AnswerCache` lookup/store, and `Requests` diary persistence (`68f49ca`, `71b654b`). |
+| **Disconnected modules ("island bloat")** | Repo had grown to 125 Python modules, 12 SQLite DBs, and 26+ JSON files. `Commitments`, `Patterns`, `Values`, and `Hypotheses` provenance were not wired into `FocusJudge`, `Observer`, `Nudge`, or the dashboard. | Wired `Commitments` → `FocusJudge.anchors()` + `Observer._read()` + `/api/commitments` (`/goals`); wired `Values` + `Nudge` cooldown via `may_speak()`; wired `Promises` sites into `Patterns` + `/api/patterns` (`/map` with **Strike**); coordinated `parked_return.py` with `review.py`'s `window` and `returned_at` (`68f49ca`). |
+| **XSS & brittle substring heuristics** | `search_escape.js` interpolated `title`/`url`/`collections` into `innerHTML`. `hypotheses.py` used substring matching (`"interest"` matched `"rest"`, `"shortcut"` matched `"short"`) and confirmed predictions on 1-word overlap. `commitments.py` used substring topic matching (`"go"` matched `"going"`). `patterns.py` required exact string match on `LEAVING` (missed `www.youtube.com`) and duplicated days on repeat calls. `values.py` parked every unrelated page whenever any deadline existed (`urg > 0`). | Added HTML escaping in `search_escape.js`; word-boundary matching + `>= 2` shared tokens in `hypotheses.py` (`9e9999a`); word-boundary matching & cancelled/postponed filtering in `commitments.py` (`c8e20cf`); `tldextract` (offline) + day deduplication in `patterns.py` (`0fb037c`, `903b691`, `c264bec`); fixed `values.py` `urg >= 0.4 and rel >= 0.25` (`68f49ca`). |
+| **Test pollution into live `~/.dhriti/`** | During refactoring, a 429 test temporarily wrote `(0, 100)` into `~/.dhriti/requests.sqlite3`, which caused `test_readings.py` to think the daily budget was exhausted. | Guarded `llm._record_headers()` so temp-home calls never mutate process-global `llm.LEFT`, updated `trail_links.ask_whole()` to respect patched `_diary().home`, and deleted the stray row from `~/.dhriti/requests.sqlite3`. |
+
+## 2. Measured Performance & Library Decisions
+
+- **`dateparser` (`BSD-3`) in `commitments.py`:**
+  - Measured `65.41 ms/call` with default 200-locale scanning vs. **`1.88 ms/call` with `languages=["en"]`** (**35× faster**). Made primary (`c264bec`), with lightweight regexes only if `dateparser` is absent.
+- **`tldextract` (`BSD-3`) in `patterns.py`:**
+  - Configured with `suffix_list_urls=()` (100% offline, zero unexpected network call). Caching `TLDExtract` at module level gives **`0.0056 ms/call`** (~180k calls/s) (`c264bec`).
+- **`PrefixSpan-py` (`MIT`) + BIDE (`closed=True`) in `patterns.py`:**
+  - Without `closed=True`, `['sql','docs','youtube','reddit']`, `['java','sql','docs','youtube']`, `['sql','docs','youtube']` produced 4 redundant patterns. With **`closed=True`**, it returns **only the single maximal sequence** `['sql', 'docs', 'youtube']` (`1045690`).
+- **`ruptures` (`BSD-2`) in `patterns.py`:**
+  - Added `Patterns.topic_shifts(vectors, pen=1.0)` using `Pelt(model="rbf")` for 100% local change-point detection over message embeddings (ready to calibrate `pen` on real private-chat embeddings).
+- **`rank-bm25` (`Apache-2.0`) in `vidura_semantic.py`:**
+  - Avoided double-counting FTS5 (which already runs BM25 over `title + description`). Instead upgraded `_structured_ranking` (shelf, subjects, second shelf, `facet_domain`) from flat `sum(t in hay)` to **`BM25Okapi`** so rare subjects outweigh ubiquitous shelves like `"study"` or `"coding"` (`d7b2360`).
+- **`compares.py` (`Before.of()`):**
+  - Added normalized per-piece centroids (`CENTROID_SCREEN = 0.45`) before exact pairwise dot products, plus optional `vec_sim` in `against(q, a)` for synonym answers (`68f49ca`).
+
+## 3. Verification Summary
+
+- **`python scripts/run_tests.py`:** ran end-to-end (**6 min 3 s**); **1,007 / 1,007 `unittest` tests green** (after updating `test_trail.py::TestOnline` to check `llm.call_json` + Groq-only policy in `llm.py`).
+- **`pytest` (12 previously skipped files after installing `pytest 9.2.0`):** **53 / 53 passed** in `17.78 s`.
+- **`node --check`:** passed on all modified JS files (`focus_bar.js`, `background.js`, `search_escape.js`, `suppress.js`, `thoughts.js`, `chats.js`, `goals.js`, `map.js`, `now.js`, `parked.js`, `vidura_home.js`, `library.js`).
+- **`scripts/check_readings.py`:** `8 of 39` without readings → **`16 of 39` with readings** (weight `0.3`–`1.0`).
+
+## 4. Still Open (Real-World Data, Not Shortcuts)
+
+- Calibrate `readings.py` (`FIT`) and `ruptures` (`pen`) on real held-back browsing/private-chat days.
+- Verify `sync_playlist.py` named-playlist auto-discovery with live YouTube cookies.
+- Complete the operator's `VOICE.md` wording pass before letting `butler.py` speak outside drafts.
+- Optional: install `gliner[onnx]` (`torch` is not installed yet) and benchmark zero-shot entity extraction against `links.py`'s exam.
