@@ -90,7 +90,7 @@
       else if (d.paused) mark("", "Paused", "Dhriti is paused. Watching goes on.");
       else mark(d.busy.length ? "on busy" : "on", "Working", d.busy.length ? "This moment: " + d.busy.join(", ") : "Everything is working. Open to see what it does.");
       well = Date.now(); old.hidden = true;
-    } catch (_) { old.hidden = false; old.textContent = `Dhriti does not answer. What stands on this page is from ${new Date(well).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} and does not renew itself until it is back. After an update that takes about a minute; otherwise press the Dhriti icon in the browser, then Repair.`; mark("gone", "Does not answer", "Dhriti's background program does not answer. After an update it needs about a minute."); }
+    } catch (_) { old.hidden = false; old.textContent = `Dhriti does not answer. What stands on this page is from ${new Date(well).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} and does not renew itself until it is back. After an update that takes about a minute; otherwise open the Dhriti browser extension (top-right toolbar, or puzzle icon) — if it is down, a Repair button will appear there.`; mark("gone", "Does not answer", "Dhriti's background program does not answer. After an update it needs about a minute."); }
   }
   (async function again() { if (!document.hidden) await look(); setTimeout(again, 6000); })();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });

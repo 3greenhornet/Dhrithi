@@ -34,14 +34,14 @@
     return mk("div", { className: "jb " + s }, gear(), mk("div", {}, mk("h3", { textContent: j.name }), mk("p", { textContent: j.what[0].toUpperCase() + j.what.slice(1) + "." }), said,
       mk("p", {}, line, s === "off" ? mk("span", {}, " Switch: ", mk("a", { className: "plain", href: "/tester#feat-" + j.switch, textContent: j.off.join(", ") })) : null)));
   }
-  const FIX = { browser: "Open your browser. If it is open, press the Dhriti icon and then Repair.", model: "It starts by itself with the browser. If it stays like this, press the Dhriti icon and then Repair.", check: "Press the Dhriti icon: its last line names it, with a button." };
+  const FIX = { browser: "Open your browser. If it is open, open the Dhriti browser extension (top-right toolbar, or puzzle icon) and press Repair if shown.", model: "It starts by itself with the browser. If it stays like this, open the Dhriti browser extension (top-right toolbar) and press Repair if shown.", check: "Open the Dhriti browser extension (top-right toolbar): its last line names it, with a button." };
   let last = null;
   function draw() {
     if (!last) return;
     const d = last, now = d.now + (Date.now() - d.got) / 1000, bad = d.jobs.filter((j) => j.state === "trouble"), busy = d.jobs.filter((j) => j.state === "busy");
     const kept = d.feed.find((x) => x.kind === "you"), at = Math.max(0, ...d.jobs.map((j) => j.at));
     $("sum").replaceChildren(lost ? "Dhriti does not answer." : d.paused ? "Dhriti is paused. It goes on watching." : bad.length ? `Dhriti is working, but ${bad.length === 1 ? "one part is" : bad.length + " parts are"} not.` : busy.length ? `Dhriti is working: ${busy.map((j) => j.name.toLowerCase()).join(", ")}.` : "Dhriti is working.",
-      mk("small", { textContent: lost ? `The last answer came ${ago((Date.now() - d.got) / 1000)}. Below is what it said then. After an update it needs about a minute; otherwise press the Dhriti icon in the browser and then Repair.`
+      mk("small", { textContent: lost ? `The last answer came ${ago((Date.now() - d.got) / 1000)}. Below is what it said then. After an update it needs about a minute; otherwise open the Dhriti browser extension (top-right toolbar, or puzzle icon) — Repair appears there if something is down.`
         : `Last sign of life ${ago(now - at)}. ${kept ? `The last thing you did that it kept: ${ago(now - kept.at)}.` : d.recording ? "Nothing of yours in the last 12 hours." : "It keeps no record of what you do: that switch is off."}${d.testing ? " Testing is on: it marks and blocks nothing." : ""}` }));
     $("wrong").replaceChildren(...(lost ? [] : bad.map((j) => mk("li", {}, `${j.name}: ${j.failed || "not heard of for a while"}. ${FIX[j.id] || "It tries again by itself."}`))));
     $("jobs").replaceChildren(...[...d.jobs].sort((a, b) => (a.state === "off") - (b.state === "off")).map((j) => tile(j, now)));
@@ -63,7 +63,7 @@
       last = { ...d, got: Date.now() }; lost = 0;
     } catch (_) {
       lost += 1;
-      if (!last) $("sum").replaceChildren("Dhriti does not answer.", mk("small", { textContent: "It is asked again every three seconds. After an update it needs about a minute; otherwise press the Dhriti icon in the browser and then Repair." }));
+      if (!last) $("sum").replaceChildren("Dhriti does not answer.", mk("small", { textContent: "It is asked again every three seconds. After an update it needs about a minute; otherwise open the Dhriti browser extension (top-right toolbar, or puzzle icon) — Repair appears there if something is down." }));
     }
     draw();
   }
