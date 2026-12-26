@@ -40,19 +40,28 @@ EXAMPLES: Dict[str, List[str]] = {
            "cricket match highlights", "best phone to buy", "restaurants near me", "biryani recipe", "do animals have tails", "song lyrics", "why do people behave like this", "celebrity interview",
            "how much does a pilot earn", "company layoffs 2026", "who invented the computer", "funny moments compilation", "weather tomorrow", "what is the meaning of life", "tech ceo talks about the future of ai"],
 }
+# Agentic AI coding tools where the agent writes/edits/audits while you direct & review.
+# Honest bucket: HAND ("Delegated to AI"), NOT MAKE ("Doing & studying").
+AGENT_APPS = {
+    "Antigravity", "Antigravity Ide", "Antigravity IDE",
+    "Claude Code", "Cursor", "Windsurf",
+}
+_AGENT_APP_RE = re.compile(r"^(antigravity|claude code|cursor|windsurf)\b", re.I)
+HAND_SITES = re.compile(r"(^|\.)(chat\.z\.ai|z\.ai)$", re.I)
+
 PROGRAMS = {
     "VS Code": TRY, "Visual Studio Code": TRY, "Code": TRY,
     "IntelliJ IDEA": TRY, "PyCharm": TRY, "Android Studio": TRY,
-    "Antigravity": TRY, "Antigravity Ide": TRY, "Antigravity IDE": TRY,
-    "Claude Code": TRY, "Cursor": TRY, "Windsurf": TRY,
+    "Antigravity": HAND, "Antigravity Ide": HAND, "Antigravity IDE": HAND,
+    "Claude Code": HAND, "Cursor": HAND, "Windsurf": HAND,
     "Terminal": TRY, "Windows Terminal": TRY, "WindowsTerminal": TRY,
     "PowerShell": TRY, "cmd": TRY,
     "DBeaver": TRY, "pgAdmin": TRY, "MySQL Workbench": TRY, "Postman": TRY,
     "Notepad++": TRY,
 }
 _TRY_APP_RE = re.compile(
-    r"^(antigravity|vs\s?code|visual studio|intellij|pycharm|android studio|"
-    r"claude code|cursor|windsurf|windows\s?terminal|powershell|cmd|dbeaver|"
+    r"^(vs\s?code|visual studio|intellij|pycharm|android studio|"
+    r"windows\s?terminal|powershell|cmd|dbeaver|"
     r"pgadmin|mysql workbench|postman|notepad\+\+)\b",
     re.I,
 )
@@ -107,10 +116,14 @@ def _examples(client, home=None) -> Dict[str, list]:
 def by_place(app: str = "", site: str = "") -> str:
     """What some programs and sites are for, whatever the title says."""
     if site:
+        if HAND_SITES.search(site):
+            return HAND
         return TRY if PRACTICE.search(site) else KNOW if FEEDS.search(site) else UNCLEAR
     if app in PROGRAMS:
         return PROGRAMS[app]
     a = str(app or "").strip()
+    if a and _AGENT_APP_RE.match(a):
+        return HAND
     if a and _TRY_APP_RE.match(a):
         return TRY
     return UNCLEAR
@@ -136,23 +149,27 @@ MAKES = {"Word", "Excel", "PowerPoint", "Photoshop", "Premiere Pro", "Blender", 
 JOINS = {"WhatsApp", "Telegram", "Teams", "Slack", "Discord", "Zoom", "Claude app", "ChatGPT app", "Outlook", "OneNote"}
 WATCHES = {"VLC", "Media Player", "Netflix", "Spotify", "Acrobat"}
 MAKE_SITES = re.compile(r"(^|\.)(docs\.google\.com|figma\.com|canva\.com|overleaf\.com|codepen\.io|codesandbox\.io|github\.dev)$")
-JOIN_SITES = re.compile(r"(^|\.)(chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|chat\.deepseek\.com|web\.whatsapp\.com|web\.telegram\.org|mail\.google\.com|meet\.google\.com|teams\.microsoft\.com|discord\.com"
+JOIN_SITES = re.compile(r"(^|\.)(chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|chat\.deepseek\.com|chat\.qwen\.ai|qwen\.ai|perplexity\.ai|web\.whatsapp\.com|web\.telegram\.org|mail\.google\.com|meet\.google\.com|teams\.microsoft\.com|discord\.com"
                         r"|google\.[a-z.]{2,6}|bing\.com|duckduckgo\.com|search\.brave\.com)$")
 
 
 def role(app: str, site: str, kind: str, sure: bool = False, stance: str = "") -> str:
-    """make = Doing & studying (editors, Antigravity, Claude Code, online compilers, SQL/Java AI study).
-    hand = Delegated to AI (told AI to write/build it for you).
-    join = Asking & talking (chats, searches, emails, project-audit/meta prompts).
+    """make = Doing & studying (hands-on editors/compilers, SQL/Java/project study inside AI chat).
+    hand = Delegated to AI (Antigravity, Claude Code, Cursor, Windsurf, Z.ai, or AI told to build it).
+    join = Asking & talking (chats, searches, emails, Dhriti itself, project-audit/meta prompts).
     watch = Audience (videos, feeds, passive browsing).
     "" = Not clear.
     """
+    # Explicit manual correction by the operator wins first
     if sure and kind == TRY:
         return MAKE
-    # Studying or concrete debugging inside AI chat counts as Doing & studying (not stuck in "Asking")
+    # Studying or concrete debugging inside online AI chat counts as Doing & studying
     if stance in ("participant_study", "building_concrete"):
         return MAKE
-    if by_place(app, site) == TRY or (site and MAKE_SITES.search(site)) or (not site and app in MAKES):
+    place = by_place(app, site)
+    if place == HAND:
+        return HAND
+    if place == TRY or (site and MAKE_SITES.search(site)) or (not site and app in MAKES):
         return MAKE
     # Dhriti's own dashboard is checking/configuring your tool, never passive "Audience"
     if site and _SELF_SITES.match(site.strip()):

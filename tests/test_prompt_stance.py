@@ -73,18 +73,24 @@ class TestPromptStance(unittest.TestCase):
         self.assertFalse(after_gap.inherited)
 
     def test_sept_26_meta_improvement_card_and_doing_roles(self):
-        from dhriti.doing import MAKE, JOIN, role
+        from dhriti.doing import HAND, MAKE, JOIN, role
         self.assertEqual(classify_stance("How can I improve this project overall?").stance, "meta_validation")
         self.assertEqual(classify_stance("Invite contributions").stance, "meta_validation")
-        # Antigravity, Claude Code, and online compilers count as Doing & studying (MAKE)
-        self.assertEqual(role("Antigravity", "", ""), MAKE)
-        self.assertEqual(role("Claude Code", "", ""), MAKE)
+        # Agentic AI coding tools count honestly as Delegated to AI (HAND), NOT Doing & studying (MAKE)
+        self.assertEqual(role("Antigravity", "", ""), HAND)
+        self.assertEqual(role("Antigravity Ide", "", "try"), HAND)
+        self.assertEqual(role("Claude Code", "", ""), HAND)
+        self.assertEqual(role("Brave", "chat.z.ai", "read"), HAND)
+        # Hands-on editors and online compilers count as Doing & studying (MAKE)
+        self.assertEqual(role("VS Code", "", ""), MAKE)
         self.assertEqual(role("", "onecompiler.com", ""), MAKE)
         self.assertEqual(role("", "sqliteonline.com", ""), MAKE)
-        # Studying SQL inside Gemini counts as Doing & studying (MAKE), NOT stuck in JOIN
+        # Studying SQL/projects inside online AI counts as Doing & studying (MAKE)
         self.assertEqual(role("", "gemini.google.com", "read", stance="participant_study"), MAKE)
-        # Meta-validation stays Asking & talking (JOIN), NEVER inflated into Doing & studying
+        self.assertEqual(role("Brave", "chat.qwen.ai", "read", stance="participant_study"), MAKE)
+        # Meta-validation and Dhriti's own dashboard stay Asking & talking (JOIN)
         self.assertEqual(role("", "gemini.google.com", "", stance="meta_validation"), JOIN)
+        self.assertEqual(role("Brave", "dhriti", "know"), JOIN)
 
 
 if __name__ == "__main__":
