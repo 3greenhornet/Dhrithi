@@ -162,8 +162,11 @@ class TestTrailDiary(CacheCase):
             with self.assertRaises(trail_links.Busy):
                 trail_links.ask_whole(str(self.home / ".env"), "the text", 3.0)
         finally:
+            from dhriti import llm
             trail_links._diary, focus._env_keys, focus.open_online = real, real_keys, real_open
             trail_links.LEFT.clear()
+            llm.LEFT.clear()
+            llm._cooldown.clear()
         self.assertEqual(Requests(self.home).count(), 0)          # a refused request is not a used one...
         self.assertEqual(Requests(self.home).tally()["parts"]["links"]["n"], 1)   # ...but it stands in the diary
         self.assertEqual(Requests(self.home).left_of(trail_links.MODEL)[:2], (0, 100))   # Groq's own count, kept

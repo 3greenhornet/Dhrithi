@@ -1271,7 +1271,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -1607,6 +1607,23 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .hypotheses import Hypotheses
                 home = self.home or Path.home() / ".dhriti"
                 self._send(200, {"ok": True, **Hypotheses(home).page(qs.get("goal", [None])[0])})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+        elif path == "/api/patterns":
+            try:
+                from .patterns import Patterns
+                home = self.home or Path.home() / ".dhriti"
+                self._send(200, {"ok": True, "patterns": Patterns(home).page()})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+        elif path == "/api/commitments":
+            try:
+                from .commitments import Commitments
+                home = self.home or Path.home() / ".dhriti"
+                cm = Commitments(home)
+                self._send(200, {"ok": True, "commitments": [cm.report(c["id"]) for c in cm.open_()]})
             except Exception as e:
                 self._send(500, {"error": str(e)})
             return
@@ -2035,6 +2052,50 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "candidates": [{"key": c["key"], "statement": c["statement"],
                                      "confidence": c["confidence"], "falsified": c["falsified"]}
                                     for c in sit.get("candidates", [])]}})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+        elif path == "/api/patterns":
+            try:
+                from .patterns import Patterns
+                home = self.home or Path.home() / ".dhriti"
+                ps = Patterns(home)
+                if payload.get("strike"):
+                    p = ps.strike(str(payload["strike"])[:40])
+                    self._send(200, {"ok": True, "pattern": p})
+                    return
+                self._send(200, {"ok": True, "patterns": ps.page()})
+            except ValueError as e:
+                self._send(400, {"error": str(e)})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+        elif path == "/api/commitments":
+            try:
+                from .commitments import Commitments
+                home = self.home or Path.home() / ".dhriti"
+                cm = Commitments(home)
+                act = str(payload.get("action") or "")
+                cid = str(payload.get("id") or "")[:40]
+                if act == "add":
+                    reqs = [(r.get("label", ""), r.get("topics") or [], r.get("importance", "normal"))
+                            for r in (payload.get("requirements") or []) if isinstance(r, dict)]
+                    c = cm.add(str(payload.get("title", "")), str(payload.get("day", "")), reqs,
+                               authority=str(payload.get("authority") or "promised"))
+                    self._send(200, {"ok": True, "commitment": cm.report(c["id"])})
+                elif act == "keep":
+                    cm.keep(cid)
+                    self._send(200, {"ok": True, "commitment": cm.report(cid)})
+                elif act == "lift":
+                    cm.lift(cid, str(payload.get("note") or ""))
+                    self._send(200, {"ok": True})
+                elif act == "done":
+                    cm.done(cid, str(payload.get("area_id") or "")[:40])
+                    self._send(200, {"ok": True, "commitment": cm.report(cid)})
+                else:
+                    self._send(200, {"ok": True, "commitments": [cm.report(c["id"]) for c in cm.open_()]})
+            except ValueError as e:
+                self._send(400, {"error": str(e)})
             except Exception as e:
                 self._send(500, {"error": str(e)})
             return

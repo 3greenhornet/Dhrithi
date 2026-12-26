@@ -27,7 +27,7 @@
       layout: { name: "cose", animate: !still, animationDuration: 500, randomize: true, padding: 50, nodeOverlap: 30, idealEdgeLength: () => 130, nodeRepulsion: () => 160000, componentSpacing: 110, gravity: 0.5, numIter: 1400 } });
     cy.on("tap", (e) => pick(e.target === cy ? "" : e.target.isNode() ? e.target.id() : at)); if (!ids.has(at)) at = ""; side();
   }
-  async function load() { try { d = await post("/api/observer/view", { private: priv, week: true }); $("msg").textContent = ""; await document.fonts.load("15px Lora"); draw(); note(); } catch (e) { $("msg").textContent = say(e); } }
+  async function load() { try { d = await post("/api/observer/view", { private: priv, week: true }); $("msg").textContent = ""; await document.fonts.load("15px Lora"); draw(); note(); patterns(); } catch (e) { $("msg").textContent = say(e); } }
   function note() {                              // the week in plain words (dhriti/week_note.py)
     const w = d.week || {}, rows = [];
     const line = (word, list, how) => list.length ? el("p", {}, el("b", { textContent: word + " " }), list.map((e, i) => [i ? ", " : "", e.name ? el("span", { textContent: `${e.name} (${how(e)})` }) : "one without a name"]).flat()) : "";
@@ -46,6 +46,18 @@
     $("driftnote").replaceChildren(...list.map((e) => el("p", {}, el("b", { textContent: e.name + ": " }),
       `${e.count === 1 ? "once" : `${e.count} times`}, ${e.mins < 60 ? e.mins + " min" : `${Math.floor(e.mins / 60)} h${e.mins % 60 ? " " + e.mins % 60 + " min" : ""}`} in all, around ${e.hours.map((h) => String(h).padStart(2, "0") + ":00").join(", ")}. ` +
       `Goal work came back after ${e.back} of ${e.count}. `, el("a", { className: "link", href: "/day#" + e.day, textContent: "The day" }))));
+  }
+  async function patterns() {
+    let r; try { r = await post("/api/patterns", {}); } catch (_) { return; }
+    const list = (r && r.patterns) || [];
+    $("patsec").hidden = !list.length;
+    if (!list.length) return;
+    $("patlist").replaceChildren(...list.map((p) => el("p", {},
+      el("b", { textContent: `${p.kind}: ` }),
+      `${p.reading || p.words.join(", ")} (${p.times}x${p.may_be_chance ? ", it may be chance" : ""}). `,
+      el("button", { type: "button", className: "chip", textContent: "Strike", onclick: async () => {
+        try { await post("/api/patterns", { strike: p.id }); patterns(); } catch (e) { $("msg").textContent = say(e); }
+      } }))));
   }
   load();
 })();

@@ -98,35 +98,21 @@ def left_today(model: str) -> Optional[tuple]:
 
 
 def ask_whole(env_file: str, text: str, timeout: float = 9.0, model: str = MODEL, part: str = "links") -> dict:
-    from .focus import PROVIDERS, _env_keys, open_online
-    name, url, _ = PROVIDERS[0]
-    key = _env_keys(env_file).get(name)
-    if not key:
+    from .focus import _env_keys, open_online
+    from . import llm
+    if not _env_keys(env_file).get("GROQ_API_KEY"):
         raise LookupError("no Groq key")
-    body = {"model": model, "temperature": 0, "max_tokens": 2400, "reasoning_effort": "none" if "qwen" in model else "low",
-            "response_format": {"type": "json_object"},
-            "messages": [{"role": "user", "content": text}]}
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={
-        "Content-Type": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "dhriti/0.7"})
-    began, d = time.time(), _diary()
+    d = _diary()
     try:
-        with open_online(req, timeout) as r:
-            _count(model, r.headers)
-            out = json.loads(r.read())["choices"][0]["message"]["content"]
-    except urllib.error.HTTPError as e:
-        if e.code == 429:
-            _count(model, e.headers)
-            if d:
-                d.sent(part, model, len(text), int(1000 * (time.time() - began)), ok=False)      # the day's allowance is used up: the diary knows
-            try:
-                wait = float(e.headers.get("retry-after") or 20)
-            except ValueError:
-                wait = 20.0
-            raise Busy(max(2.0, min(wait, 1800.0)))
-        raise
-    if d:
-        d.sent(part, model, len(text), int(1000 * (time.time() - began)))
-    got = json.loads(out[out.find("{"):out.rfind("}") + 1])
+        got, _, _, _, _ = llm.call_json(
+            env_file=env_file, prompt=text, part=part, home=d.home if d is not None else None,
+            models=(model,), max_tokens=2400, timeout=timeout, json_mode=True,
+            opener=open_online,
+        )
+    except llm.Busy as e:
+        raise Busy(e.wait)
+    if model in llm.LEFT:
+        LEFT[model] = llm.LEFT[model]
     return got if isinstance(got, dict) else {}
 
 

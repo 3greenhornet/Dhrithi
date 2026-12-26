@@ -194,6 +194,16 @@ class Observer:
                 m["readings"].see(full, got, m["links"])      # the living hypothesis: what the new step says about the line's readings
                 for w, before, why in m["links"].explains(full, got["line"]):
                     self._joins(m, w, before, why, s["id"])
+            if not s.get("private") and (self.home / "commitments.json").exists():
+                try:
+                    from .commitments import Commitments
+                    mins = max(1.0, min(30.0, ((s.get("last") or s["at"]) - s["at"]) / 60.0))
+                    cm = Commitments(self.home, today=lambda: _day(s["at"]))
+                    for c in cm.open_(_day(s["at"])):
+                        if c.get("authority") == "promised":
+                            cm.counted(c["id"], s["text"], mins, _day(s["at"]))
+                except Exception:
+                    pass
 
     def _joins(self, m: dict, w: dict, before: dict, why: list, by: str) -> None:
         """A step that stood alone found its place, because of a later one. What was thought before is kept (table `was`)."""

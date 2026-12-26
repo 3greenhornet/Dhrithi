@@ -51,11 +51,31 @@ class WeighCase(DhritiTestCase):
         self.assertEqual(v["what"], "return")
         self.assertEqual(v["manner"], "consultative")
 
-    def test_what_can_wait_is_written_down(self):
+    def test_low_urgency_unrelated_page_stays_silent(self):
         v = self.w({"relevance": 0.1, "continuity": 0.0, "unfinished": False},
                    {"what": "the movie whose trailer passed by", "urgency": 0.1})
+        self.assertEqual(v["what"], "let")
+        self.assertIn("not every step", v["why"])
+
+    def test_moderate_urgency_related_enough_can_be_parked(self):
+        v = self.w({"relevance": 0.3, "continuity": 0.0, "unfinished": False},
+                   {"what": "an article related to the interview", "urgency": 0.45})
         self.assertEqual(v["what"], "park")
         self.assertIn("written down", v["why"])
+
+    def test_may_speak_honors_nudge_cooldown(self):
+        import time as _time
+        from dhriti.values import may_speak
+        from dhriti.nudge import Nudges
+        now = _time.time()
+        n = Nudges(self.home, now=lambda: now)
+        n.say({"kind": "stretch", "secs": 3600})
+        v = may_speak(self.home, {"relevance": 0.2, "continuity": 0.1}, {"urgency": 0.9, "what": "cricket"}, now=now + 60)
+        self.assertEqual(v["what"], "let")
+        self.assertEqual(v["suppressed"], "warn")
+        # promises always pass cooldown
+        vp = may_speak(self.home, {"promised_site": True}, {"what": "netflix"}, now=now + 60)
+        self.assertEqual(vp["what"], "protect")
 
     def test_the_unclear_is_asked_once(self):
         v = self.w({"relevance": 0.45, "continuity": 0.2}, {"what": "something half-related"})

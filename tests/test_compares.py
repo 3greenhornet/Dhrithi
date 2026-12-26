@@ -96,6 +96,10 @@ class AgainstCase(unittest.TestCase):
         v = against("How does sql work?", "1. An sql table stores rows.\n2. Use `SELECT` to query.")
         self.assertTrue(v["answered"])
 
+    def test_semantic_similarity_catches_synonym_answers(self):
+        v = against("How do I speed up a query?", "1. Add an index on the foreign key column.", vec_sim=0.72)
+        self.assertTrue(v["answered"])
+
 
 if __name__ == "__main__":
     unittest.main()

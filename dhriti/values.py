@@ -78,11 +78,30 @@ def _decide(rel, cont, urg, consequence, availability, hops, promised, rest, unf
         return "return", "it picks up a matter that stood half-done — the thread is offered back, not forced"
     if consequence >= 0.5 and availability >= 0.5:
         return "park", "it can be written down and kept; the thread that stands here is worth more than the switch"
-    if urg > 0 and availability >= 0.7:
+    if urg >= 0.4 and availability >= 0.5 and rel >= 0.25:
         return "park", "it can wait without loss — written down, one line, one glance, back to work"
     if 0.35 <= rel < 0.6 and not rest:
         return "question", "it is not clear whether this belongs to today — asked once, not guessed"
     return "let", "nothing in it stands out; not every step means something"
+
+
+def may_speak(home, event: dict, context: Optional[dict] = None, now: Optional[float] = None) -> dict:
+    """Unified speaking gate: combines weigh() with nudge.py's cooldown & daily silence limits
+    so cooldown state lives in one place (nudges.json). Promises ("protect") always pass."""
+    import time as _time
+    verdict = weigh(event, context)
+    if verdict["what"] in ("protect", "let"):
+        return verdict
+    t = _time.time() if now is None else now
+    try:
+        from .nudge import GAP, Nudges
+        d = Nudges(home, now=lambda: t).load()
+        if t < d.get("until", 0) or (d.get("log") and t - d["log"][-1]["at"] < GAP):
+            return {**verdict, "what": "let", "suppressed": verdict["what"],
+                    "why": "resting after an earlier word; silence stays the rule"}
+    except Exception:
+        pass
+    return verdict
 
 
 def what_is(unfinished: bool) -> str:

@@ -127,6 +127,14 @@ class LeavingSoonCase(PatternCase):
         self.assertIsNotNone(first)
         self.assertEqual(second["times"], first["times"])
 
+    def test_promise_sites_extend_leaving_places_dynamically(self):
+        import time as _time
+        from dhriti.promises import Promises
+        Promises(self.home).tie("no news until exam", [], ["customnews.example"], _time.time() + 86400, "reason")
+        out = self.p.avoidance(self.gone_days(2, left="customnews.example"))
+        self.assertIsNotNone(out)
+        self.assertEqual(out["kind"], "sequence")
+
 
 if __name__ == "__main__":
     unittest.main()

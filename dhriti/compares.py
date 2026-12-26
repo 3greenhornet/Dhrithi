@@ -13,10 +13,11 @@ import re
 from typing import Dict, List
 
 from .observer import Observer
-from .semantic import dot, from_blob
+from .semantic import dot, from_blob, normalize
 from .stands import Stands
 
 NEAR = 0.74                    # the same closeness the sorting of pieces uses
+CENTROID_SCREEN = 0.45         # fast pre-filter on piece centroids before exact vector scan
 AGREE = re.compile(r"^\W*(?:that'?s?\s+(?:a\s+)?(?:great|good|excellent|perfect|wonderful|sharp)\b.{0,40}?!|"
                    r"(?:great|good|excellent|perfect|wonderful|sharp)\s+(?:question|point|observation|catch)\b|"
                    r"you'?re?\s+(?:absolutely\s+)?(?:right|correct)|you\s+(?:are|have)\s+(?:absolutely\s+)?right|"
@@ -45,17 +46,27 @@ class Before:
         for r in rows:
             vecs.setdefault(r["piece"], []).append(list(from_blob(r["vec"])))
             first[r["piece"]] = min(first.get(r["piece"], r["at"]), r["at"])
+        centroids: Dict[str, list] = {}
+        for pid, vs in vecs.items():
+            if vs:
+                dim = len(vs[0])
+                centroids[pid] = normalize([sum(v[i] for v in vs) / len(vs) for i in range(dim)])
         names = {p["id"]: p["name"].lower() for p in self.o.run("SELECT id, name FROM piece WHERE private=?", (int(private),))}
         out: Dict[str, List[dict]] = {}
         for piece in first:
             if stands.get(piece, {}).get("by") == "you":     # the person already knows where this one stands
                 continue
+            cp = centroids.get(piece)
             for other in first:
                 if other == piece or first[piece] - first[other] < 86400:
                     continue
                 st = stands.get(other, {})
-                near = any(dot(x, y) >= NEAR for x in vecs.get(piece, []) for y in vecs.get(other, []))
-                if not (near or names.get(piece) == names.get(other)) or not st:
+                same_name = names.get(piece) == names.get(other)
+                co = centroids.get(other)
+                near = False
+                if not same_name and cp is not None and co is not None and dot(cp, co) >= CENTROID_SCREEN:
+                    near = any(dot(x, y) >= NEAR for x in vecs.get(piece, []) for y in vecs.get(other, []))
+                if not (near or same_name) or not st:
                     continue
                 decided = next((e["text"] for e in reversed(st.get("story", [])) if e["state"] == "decided"), "")
                 out.setdefault(piece, []).append({"piece": other, "name": names.get(other, ""), "state": st.get("state", ""),
@@ -63,14 +74,18 @@ class Before:
         return {k: sorted(v, key=lambda e: -e["at"])[:3] for k, v in out.items() if v}
 
 
-def against(q: str, a: str) -> dict:
-    """One AI answer against its question. Laptop only, no request."""
+def against(q: str, a: str, vec_sim: float = None) -> dict:
+    """One AI answer against its question. Laptop only, no request.
+    Optional vec_sim (cosine similarity from local embeddings) catches synonym answers
+    when literal word overlap misses."""
     if not a or not a.strip():
         return {}
     ago = bool(AGREE.search(a[:160]))
     shown = bool(SHOWN.search(a[:800]))
     asked = {w for w in re.findall(r"[a-z0-9+.#]{2,}", (q or "").lower()) if w not in STOP}
-    answered = bool(shown and not ago and asked & set(re.findall(r"[a-z0-9+.#]{2,}", a[:800].lower())))
+    word_hit = bool(asked & set(re.findall(r"[a-z0-9+.#]{2,}", a[:800].lower())))
+    sem_hit = vec_sim is not None and float(vec_sim) >= 0.62
+    answered = bool(shown and not ago and (word_hit or sem_hit))
     if ago and not shown:
         word = "agrees more than it answers"
     elif ago:

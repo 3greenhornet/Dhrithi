@@ -49,6 +49,21 @@
     const s = await post("/api/screen/day", { day: "" }), f = s.finished || []; $("finsec").hidden = !f.length;
     $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
     weeks(D.matters || { goals: [], weeks: [] });
+    commitments();
+  }
+  async function commitments() {               // upcoming matters & prep areas (dhriti/commitments.py)
+    let r; try { r = await get("/api/commitments"); } catch (_) { return; }
+    const list = (r && r.commitments) || [];
+    $("csec").hidden = !list.length;
+    if (!list.length) return;
+    const act = (b) => turn(async () => { await post("/api/commitments", b); await commitments(); });
+    $("commits").replaceChildren(...list.map((c) => el("div", { className: "g" },
+      el("div", {},
+        el("h4", { textContent: `${c.title} · ${c.day} (${c.days} day${c.days === 1 ? "" : "s"} left, ${c.level})` }),
+        el("p", { className: "w", textContent: `${c.authority}${c.source ? " — " + c.source : ""}` }),
+        ...(c.areas || []).map((a) => el("p", { className: "w", textContent: `${a.done ? "Done: " : ""}${a.label} — ${Math.round(a.minutes)} min across ${many(a.days_on, "day")}${a.later ? `, later ${a.later}x` : ""}` }))),
+      c.authority !== "promised" ? chip("Keep", act({ action: "keep", id: c.id })) : "",
+      quiet("Lift", act({ action: "lift", id: c.id })))));
   }
   function weeks(m) {                        // what the days held, week by week (dhriti/matters.py)
     const ws = m.weeks || [], gs = m.goals || [], box = $("weeks");

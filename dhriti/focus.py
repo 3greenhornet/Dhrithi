@@ -383,24 +383,22 @@ PROVIDERS = [
 
 def llm_status(env_file: str) -> dict:
     keys = _env_keys(env_file)
-    for k, url, model in PROVIDERS:
-        if keys.get(k):
-            return {"available": True, "provider": k.split("_")[0].lower(), "model": model}
+    if keys.get("GROQ_API_KEY"):
+        return {"available": True, "provider": "groq", "model": PROVIDERS[0][2]}
     return {"available": False, "provider": None, "model": None}
 
 
 def _llm_model(env_file: str) -> str:
-    """Which model the goal check would ask, for the answer's fingerprint."""
+    """Which model the goal check asks (Groq-only policy via dhriti/llm.py)."""
     keys = _env_keys(env_file)
-    for k, _, model in PROVIDERS:
-        if keys.get(k):
-            return f"{k.split('_')[0].lower()}:{model}"
+    if keys.get("GROQ_API_KEY"):
+        return f"groq:{PROVIDERS[0][2]}"
     return "none"
 
 
 def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: float = 4.0) -> tuple:
-    """-> (answer | None, how large the ask was, how long it took). The diary row is written by the caller."""
-    keys = _env_keys(env_file)
+    """-> (answer | None, how large the ask was, how long it took). Groq-only via llm.py switchboard."""
+    from . import llm
     prompt = (
         "You check whether someone's current activity serves their goals for today.\n"
         f"Goals today:\n- " + "\n- ".join(goals) + "\n\n"
@@ -412,29 +410,20 @@ def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: floa
         'Reply with JSON only: {"relevant": true|false, "why": "<= 12 words", '
         '"topic": "the closest topic from the list, copied exactly"'
         + "}")
-    for k, url, model in PROVIDERS:
-        if not keys.get(k):
-            continue
-        payload = {"model": model, "temperature": 0, "max_tokens": 400,
-                   "messages": [{"role": "user", "content": prompt}]}
-        if "gpt-oss" in model:
-            payload["reasoning_effort"] = "low"
-        body = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(url, data=body, method="POST", headers={
-            "Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"})
-        began = time.time()
-        try:
-            with open_online(req, timeout) as r:
-                out = json.loads(r.read())["choices"][0]["message"]["content"]
-            s, e = out.find("{"), out.rfind("}")
-            d = json.loads(out[s:e + 1])
-            return {"relevant": bool(d.get("relevant")), "why": str(d.get("why", ""))[:120],
-                    "topic": d.get("topic") if d.get("topic") in TOPICS else "",
-                    "points": [str(p)[:32] for p in d.get("points") or [] if isinstance(p, str)][:3],
-                    "provider": k.split("_")[0].lower()}, len(prompt), int(1000 * (time.time() - began))
-        except Exception:
-            continue
-    return None, 0, 0
+    try:
+        d, _, chars, ms, _ = llm.call_json(
+            env_file=env_file, prompt=prompt, part="goal",
+            models=("openai/gpt-oss-20b", "openai/gpt-oss-120b"),
+            max_tokens=400, timeout=timeout, opener=open_online,
+        )
+    except llm.Busy:
+        return None, 0, 0
+    if not d:
+        return None, 0, 0
+    return {"relevant": bool(d.get("relevant")), "why": str(d.get("why", ""))[:120],
+            "topic": d.get("topic") if d.get("topic") in TOPICS else "",
+            "points": [str(p)[:32] for p in d.get("points") or [] if isinstance(p, str)][:3],
+            "provider": "groq"}, chars, ms
 
 
 def _hypothesis_meta(extra: Optional[dict]) -> dict:
@@ -481,6 +470,19 @@ class FocusJudge:
                 row = self.db.query_one("SELECT 1 FROM contract WHERE kind='daily' AND scope_date=? AND state='SEALED'", (_today(),))
                 if row:
                     out += [a for a in ChatWatch(self.db, self.client)._plan_anchors(_today()) if a and a.strip()]
+            except Exception:
+                pass
+        # Wire open promised commitments whose day is near enough to matter (attentive+)
+        if (self.home / "commitments.json").exists():
+            try:
+                from .commitments import Commitments
+                cm = Commitments(self.home, today=_today)
+                for c in cm.open_(_today()):
+                    if c.get("authority") != "promised":
+                        continue
+                    u = cm.urgency(c, _today())
+                    if u["level"] in ("attentive", "serious", "critical"):
+                        out += [r["label"] for r in u["outstanding"] if r.get("label")]
             except Exception:
                 pass
         return [a for a in dict.fromkeys(out) if a.strip()]

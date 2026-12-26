@@ -35,7 +35,12 @@ class Parked:
 
     def _items(self, entry: dict) -> list:
         out = []
+        now_dt = _dt.datetime.fromtimestamp(self.now(), tz=_dt.timezone.utc)
         for r in self.lot.pending()[-200:]:
+            if r.get("returned_at"):
+                continue
+            if hasattr(self.lot, "_window_open") and not self.lot._window_open(r, now_dt):
+                continue
             at = _dt.datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")).timestamp()
             out.append({"id": r["id"], "kind": "thought", "text": r["question"], "at": at})
         for r in self.trail.parked():

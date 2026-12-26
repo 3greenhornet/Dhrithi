@@ -39,9 +39,20 @@ SOON = 15
 _lock = threading.RLock()
 
 
-def _is_leaving(site: str) -> bool:
+def _is_leaving(site: str, extra: tuple = ()) -> bool:
     s = site.strip().lower()
-    return any(s == x or s.endswith("." + x) or s.startswith(x + ".") or ("." + x + ".") in s for x in LEAVING)
+    pool = (*LEAVING, *(x.strip().lower() for x in extra if x))
+    return any(s == x or s.endswith("." + x) or s.startswith(x + ".") or ("." + x + ".") in s for x in pool)
+
+
+def _promise_sites(home: Path) -> tuple:
+    """Extend the leaving-site list dynamically with domains the person tied in promises.py."""
+    try:
+        from .promises import Promises
+        sites = {s.removeprefix("www.") for p in Promises(home).all() for s in p.get("sites") or []}
+        return tuple(sorted(sites))
+    except Exception:
+        return ()
 
 
 class Patterns:
@@ -173,8 +184,9 @@ class Patterns:
         hour it was left for a known leaving-place, and it did not come back that hour. Twice or
         more and it is a candidate — worded as what happened, never as why. Under three times it
         carries the chance line. Never a label; the person may strike the whole page."""
+        pool = _promise_sites(self.home)
         lefts = [d for d in days or [] if d.get("begun") and d.get("left_for")
-                 and _is_leaving(str(d.get("left_for", "")))
+                 and _is_leaving(str(d.get("left_for", "")), pool)
                  and float(d.get("minutes_before_leaving", 0)) <= SOON and not d.get("came_back")]
         if len(lefts) < 2:
             return None
