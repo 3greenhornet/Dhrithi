@@ -102,6 +102,16 @@ def _find_valley(blocks: List[str]) -> Optional[int]:
     return best_i if best_depth >= VALLEY_THRESHOLD else None
 
 
+def _is_code_or_brace_only(block: str) -> bool:
+    """True for trailing brace/punctuation/code stubs like '}\\n}' caught in real Gemini logs."""
+    letters = re.findall(r"[a-zA-Z]{2,}", block or "")
+    if len(letters) < 2:
+        return True
+    if not _ASK_CUE.search(block) and len(re.findall(r"[{};<>]", block)) >= max(3, len(letters) // 2):
+        return True
+    return False
+
+
 def partition_entry(text: str, *, prior_text: str = "") -> EntryPartition:
     """Partition short, medium, or long pasted entries cleanly."""
     clean = (text or "").strip()
@@ -130,6 +140,9 @@ def partition_entry(text: str, *, prior_text: str = "") -> EntryPartition:
         if _is_quoted(b):
             ref_blocks.append(b)
             continue
+        if _is_code_or_brace_only(b) and not _ASK_CUE.search(b):
+            ref_blocks.append(b)
+            continue
         # Score unquoted block: prefer opening/closing, questions, and novel text
         edge = (idx == 0 or idx == len(blocks) - 1 or (seam is not None and idx >= seam))
         is_ask = bool(_ASK_CUE.search(b))
@@ -142,9 +155,15 @@ def partition_entry(text: str, *, prior_text: str = "") -> EntryPartition:
             live_blocks.append(b)
 
     if not live_blocks:
-        # Fallback: take the last block so live_ask is never silently empty
-        live_blocks = [blocks[-1]]
-        ref_blocks = blocks[:-1]
+        # Prefer the last non-code/non-brace block so we never return "}\n}" as live_ask
+        prose = [b for b in blocks if not _is_code_or_brace_only(b)]
+        if prose:
+            pick = prose[-1]
+            live_blocks = [pick]
+            ref_blocks = [b for b in blocks if b is not pick]
+        else:
+            live_blocks = [blocks[-1]]
+            ref_blocks = blocks[:-1]
 
     live_ask = "\n\n".join(live_blocks)
     return EntryPartition("long", live_ask, tuple(ref_blocks), seam, _nov(live_ask))

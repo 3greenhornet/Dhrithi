@@ -19,7 +19,7 @@ from typing import Dict, List, Optional, Sequence, Set, Tuple
 from .breakpoint import BreakpointGate, FrozenPrompt
 from .calibrate import CalibConfig, FIT_GRID, KnobState, SHIFT_PEN_GRID, cross_inhibit, evaluate_knob, record_feedback
 from .drift_sprt import DriftSnapshot, DriftState, StepEvent, reset_drift, update_drift
-from .entry_focus import EntryPartition, ShortQueryResult, directional_overlap, expand_short_query, partition_entry
+from .entry_focus import EntryPartition, ShortQueryResult, content_tokens, directional_overlap, expand_short_query, partition_entry
 from .lanes import LaneEvent, LaneRouter, RouteResult
 from .trail_decay import CandidateNode, RankedDecision, rank_candidates
 
@@ -115,9 +115,22 @@ class IntelligencePipeline:
                 continue
             # Prefer within_lane_gap_s when scoring nodes in the active lane
             eff_dt = rt.within_lane_gap_s if info["lane_id"] == rt.lane_id else dt
-            ask_toks = part.live_ask.lower().split()
-            sim = (0.0 if (len(ask_toks) <= 1 and (not ask_toks or ask_toks[0].strip("?.!") in _ECHO_SKIP))
-                   else directional_overlap(ask_toks, info["live_ask"].lower().split())) if part.live_ask else 0.0
+            # Echo/link guard (caught by 365-day replay): require >= 2 real content tokens
+            # and skip punctuation, boilerplate ("Prompted"), and short-inside-giant-reply hits.
+            cur_ct = set(content_tokens(part.live_ask))
+            cand_ct = set(content_tokens(info["live_ask"]))
+            if len(cur_ct) < 2 or len(cand_ct) < 2:
+                sim = 0.0
+            else:
+                shared = len(cur_ct & cand_ct)
+                if shared < 2:
+                    sim = 0.0
+                else:
+                    # Blend symmetric Jaccard with directional containment so a giant AI reply
+                    # containing 2 common words can't swallow an unrelated short search.
+                    jacc = shared / len(cur_ct | cand_ct)
+                    d_ov = directional_overlap(cur_ct, cand_ct)
+                    sim = jacc if (len(cand_ct) > 3 * len(cur_ct)) else min(d_ov, max(jacc * 1.6, d_ov * 0.85))
             candidates.append(CandidateNode(
                 node_id=nid,
                 dt_seconds=eff_dt,
