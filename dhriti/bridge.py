@@ -56,6 +56,81 @@ BridgeHandlerStaticTypes = {'.js','.css','.woff2','.woff','.ttf','.otf','.png','
 # dashboard/<name>.html, each at /<name>; the menu is dashboard/nav.js
 PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find", "guide"}
 
+_SHADOW_LOCK = threading.Lock()
+_SHADOW_PIPE = None
+_SHADOW_LOG: list = []
+_SHADOW_SHELLS = frozenset({
+    "google", "youtube", "youtube music", "chatgpt", "claude", "new chat",
+    "new chat - claude", "gemini", "google gemini", "github", "reddit",
+    "new tab", "deepseek", "home", "search", "sign in", "google accounts",
+})
+
+
+def _shadow_observe(text: str, surface: str, payload: dict, res: dict) -> None:
+    """Feed non-private live events into IntelligencePipeline in read-only shadow mode."""
+    global _SHADOW_PIPE
+    clean = " ".join((text or "").split())
+    if not clean or clean.lower() in _SHADOW_SHELLS:
+        return
+    try:
+        from .pipeline import IncomingEvent, IntelligencePipeline
+        with _SHADOW_LOCK:
+            if _SHADOW_PIPE is None:
+                _SHADOW_PIPE = IntelligencePipeline()
+            now_s = time.time()
+            ev_id = f"live-{int(now_s * 1000)}"
+            prov = "vidura" if payload.get("source") == "vidura" or payload.get("in_vidura") else (
+                "search" if surface == "search" else str(payload.get("origin") or "direct")
+            )
+            score = res.get("score")
+            sim = float(score) if isinstance(score, (int, float)) else 0.35
+            out = _SHADOW_PIPE.process(IncomingEvent(
+                event_id=ev_id,
+                at=now_s,
+                text=clean[:240],
+                tab_id=str(payload.get("key") or surface)[:80],
+                domain=surface,
+                dwell_s=float(payload.get("seconds") or 0.0),
+                provenance=prov,
+                fresh_search=(surface == "search"),
+                local_sim=max(0.0, min(1.0, sim)),
+                goal_sim=max(0.0, min(1.0, sim)),
+                seam="tab_switch" if surface in ("search", "youtube") else None,
+            ))
+            _SHADOW_LOG.append({
+                "at": now_s,
+                "surface": surface,
+                "mode": out.partition.mode,
+                "lane": out.route.lane_id,
+                "route": out.route.action,
+                "link": out.link.action,
+                "echo": out.link.is_echo,
+                "pinball": out.route.pinball,
+                "drift": out.drift.state,
+                "log_odds": out.drift.log_odds,
+                "prompt": out.delivered_prompt.message if out.delivered_prompt else "",
+                "text": clean[:60],
+            })
+            if len(_SHADOW_LOG) > 30:
+                del _SHADOW_LOG[:-30]
+    except Exception:
+        pass  # shadow mode never interrupts live judging
+
+
+def _shadow_snapshot() -> dict:
+    with _SHADOW_LOCK:
+        active_lanes = len(_SHADOW_PIPE.router.lanes) if _SHADOW_PIPE else 0
+        pending = bool(_SHADOW_PIPE and _SHADOW_PIPE.gate.pending)
+        recent = list(reversed(_SHADOW_LOG[-20:]))
+        return {
+            "ok": True,
+            "mode": "shadow",
+            "active_lanes": active_lanes,
+            "pending_prompt": pending,
+            "count": len(_SHADOW_LOG),
+            "recent": recent,
+        }
+
 GUIDE_DOCS = (
     ("user-guide", "Getting Started", "User Guide", "USER_GUIDE.md"),
     ("glossary", "Getting Started", "Glossary: What Is What", "docs/user/GLOSSARY.md"),
@@ -1331,6 +1406,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     if rec:
                         rec.step(rec.of(eid), "goal", "laptop" if "local" in str(res.get("by", "")) or not st.day()["goals"] else str(res.get("by", ""))[:20],
                                  "no goal set" if res["verdict"] == "no_focus" else f"{res['verdict']}: {res.get('why', '')}", f"closest goal: {res['closest_goal']}" if res.get("closest_goal") else "", res.get("score"))
+                if not payload.get("private") and path.endswith("judge"):
+                    _shadow_observe(text, surface, payload, res)
                 return self._send(200, out)
         except SidecarUnavailable as e:
             return self._send(503, {"error": "the local model is busy, it did not answer in time" if "timed out" in str(e) else "the local model is not running"})
@@ -1394,7 +1471,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path == "/api/pipeline/shadow" or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -1788,6 +1865,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **Hypotheses(home).page(qs.get("goal", [None])[0])})
             except Exception as e:
                 self._send(500, {"error": str(e)})
+            return
+        elif path == "/api/pipeline/shadow":
+            self._send(200, _shadow_snapshot())
             return
         elif path == "/api/guide":
             root = Path(__file__).resolve().parent.parent
@@ -2275,6 +2355,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **res})
             except Exception as e:
                 self._send(400, {"error": str(e)})
+            return
+        elif path == "/api/pipeline/shadow":
+            self._send(200, _shadow_snapshot())
             return
         elif path == "/api/guide":
             root = Path(__file__).resolve().parent.parent
