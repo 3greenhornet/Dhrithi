@@ -1,6 +1,6 @@
 # What is switched off, why, and how to turn it back on
 
-State: 2026-12-25, on the operator's laptop. Every part in the first tables is still in the code and tested. What the redesign of 2026-12-25 took off the screen stands under "Without a page".
+State: 2026-12-25, on the operator's laptop; updated 2026-12-26 (the stop button is in the open now, and assessment mode exists for online exams). Every part in the first tables is still in the code and tested. What the redesign of 2026-12-25 took off the screen stands under "Without a page".
 See the real state with `python -m dhriti.cli tester status`; this file may be older than it.
 
 ## Blocking (the big one)
@@ -58,7 +58,7 @@ Working code that nobody can reach. Found on 2026-12-25; the operator has not de
 | Winding down after the goals | `decompression.py` | yes, dropped |
 | Practice drills without AI | `capability.py`, `/api/oa/` | never |
 | Interview questions from one's own project | `project_defense.py` | never |
-| A button that stops Dhriti | `/api/system/shutdown` | not now |
+| A button that stops Dhriti | `/api/system/shutdown` | yes, since 2026-12-26: "Stop Dhriti" in the popup's footer, two presses; the exam-safe state is "Before an exam" there and `Exam-Mode.bat` in the folder |
 
 ## Adding to this file
 

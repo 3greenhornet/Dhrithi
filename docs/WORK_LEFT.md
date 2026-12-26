@@ -1,6 +1,6 @@
 # Everything that is left
 
-State: 2026-12-26, later, after the off-switch in the open and the operator's manual (`USER_GUIDE.md`, rewritten; the popup's health line carries its button, Stop Dhriti in its footer); before it: the false-positive hardening and the honest library (`docs/FALSE_POSITIVES.md`). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
+State: 2026-12-26, latest, after assessment mode (the popup's "Before an exam", `Exam-Mode.bat` / `Exam-Over.bat`, and the table of every hold in the manual); before it: the off-switch in the open and the operator's manual (`USER_GUIDE.md`, rewritten; the popup's health line carries its button, Stop Dhriti in its footer); before that: the false-positive hardening and the honest library (`docs/FALSE_POSITIVES.md`). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
 `[ ]` open · `[~]` partly there · `[?]` the operator decides first.
 
 ## 1. Which file to read (also for an AI that only sees GitHub)
@@ -117,7 +117,7 @@ Built and tested on invented days, not yet judged on many real ones:
 
 - [?] Thought bubbles · a hard task for equal small ones · winding down after the goals. Dropped in the redesign without asking
 - [?] Practice drills without AI · interview questions from one's own project. Never had a page
-- [?] A button that stops Dhriti
+- [x] A button that stops Dhriti (the popup's Stop Dhriti, two presses; `Kill-Dhriti.bat` without a browser; 2026-12-26). The exam-safe state is "Before an exam" there and `Exam-Mode.bat` in the folder
 
 ## 8. Housekeeping
 
@@ -192,6 +192,7 @@ Sections 2 to 9 make what exists reliable. This is what turns it into the butler
 
 **It protects, also without a goal**
 
+- [x] Assessment mode: the exam-safe state in one place — "Before an exam" in the popup (stops the background program cleanly, opens the browser's extension switch, which is the only thing that ends the extension's own rules) and `Exam-Mode.bat` / `Exam-Over.bat` in the folder, which pause and restore the Windows lock as well (disabled, never uninstalled, nothing deleted). Not yet tried in a real proctored exam — one practice run first (`extension/popup.js`, `Exam-Mode.bat`, `Exam-Over.bat`, `integrations/windows/exam-guard.ps1`; 2026-12-26)
 - [~] A quiet time the person asks for: "I have nothing planned, I just do not want to be pulled along." Today a promise only holds named sites
 - [x] Putting a thought away in the same moment it is stopped, and one calm hour in which such thoughts come back together. The stop at the cover writes it down with one key; the return is grouped — all held thoughts at once, on the finished goal or in the evening (`dhriti/review.py`, `extension/focus_bar.js`; 2026-12-26). A thought given an hour of its own — "21:00", "evening" — waits for its hour, not the finish alone (`window`; 2026-12-26)
 - [ ] Leaving free time empty: no suggestion only because nothing is happening

@@ -274,6 +274,33 @@
     stopArmed = setTimeout(() => { stopArmed = null; b.textContent = "Stop Dhriti"; }, 4000);
   });
 
+  // --------------------------------------------- before an exam (assessment mode)
+  // The operator is a final-year student: an online assessment may require a laptop
+  // with no popups, no extension, nothing running in the background. Three parts
+  // make that state, and one of them cannot be done from inside the browser: the
+  // extension itself (its rules hold even while Dhriti is stopped — that is their
+  // purpose, and only its own switch ends them). So this stops the background
+  // program the clean way, opens the browser's own page where that switch stands,
+  // and says the rest. Exam-Mode.bat and Exam-Over.bat, in the project folder, do
+  // all of it from outside, the Windows lock included.
+  let examArmed = null;
+  $("exam-btn").addEventListener("click", async () => {
+    const b = $("exam-btn");
+    if (examArmed) {
+      clearTimeout(examArmed); examArmed = null; b.textContent = "Before an exam"; b.disabled = true;
+      let lock = false;
+      try { lock = ((await api("/api/tester/images_policy")).guard || {}).installed || false; } catch (_) {}
+      try { await api("/api/daemon/stop"); } catch (_) {}
+      chrome.tabs.create({ url: "chrome://extensions/?id=" + chrome.runtime.id });
+      health(lock
+        ? "The background program is stopped. The Windows lock is on this laptop: run Exam-Mode.bat in the project folder as well. After the exam: Exam-Over.bat."
+        : "Assessment mode: the background program is stopped. Turn Dhriti off with the switch on the page that opened. After the exam: Exam-Over.bat, or Dhriti.bat.");
+      return;
+    }
+    b.textContent = "Press again for the exam";
+    examArmed = setTimeout(() => { examArmed = null; b.textContent = "Before an exam"; }, 4000);
+  });
+
   loadPower().then(watching); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); pictures(); check(false);
   setInterval(loadSites, 15000);
 })();

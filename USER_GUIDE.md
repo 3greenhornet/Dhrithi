@@ -2,8 +2,9 @@
 
 > **Dhriti** *(Sanskrit: धृति)* — *the steadfast faculty that holds the line when an impulse tries to break it.*
 
-State of this manual: 2026-12-26, after the eleventh wave (false positives put right, and the
-library that keeps what each list meant). What is open and honest: `docs/WORK_LEFT.md`.
+State of this manual: 2026-12-26, after the thirteenth wave (the off-switch in the open, this
+manual, and before it the false positives and the honest library; now also assessment
+mode and the table of every hold). What is open and honest: `docs/WORK_LEFT.md`.
 Everything in here describes what the code does today, not what it may do someday.
 
 ---
@@ -71,6 +72,45 @@ again — wait before repairing; and a page whose data stopped renewing says so 
 ("Dhriti does not answer… does not renew itself until it is back") — that is the daemon,
 so it is Repair or Stop and Dhriti.bat.
 
+### Before an online exam (assessment mode)
+An online assessment may demand a laptop with no popups, no extensions and nothing
+running in the background — any of it can get you eliminated. Three things make the
+laptop exam-safe, and one of them cannot be done from inside the browser: the
+extension itself (its rules — your locked list, image search — hold even while Dhriti
+is stopped, because that is what they are for; only the extension's own switch ends
+them).
+
+**In the browser (the short way):** the Dhriti icon → at the bottom, **"Before an
+exam"** → press twice (the first press only asks again). It stops the background
+program the clean way and opens the browser's extensions page on Dhriti: turn the
+switch off there, close and open the browser once — done.
+
+**From the folder (the complete way):** double-click **`Exam-Mode.bat`** in the project
+folder. It does the same stop, force-stops anything left, and — if the Windows lock is
+installed (a timed site says "still locked in Windows") — pauses its task and takes
+its rules out of the browsers; Windows asks permission once, say Yes. Then the
+extension switch, as above.
+
+**After the exam:** double-click **`Exam-Over.bat`**. The Windows lock returns (within
+two minutes) and Dhriti starts again; turn the extension back on, and everything is
+exactly as it was. Nothing is deleted by any of this — no data, no settings, no lists.
+One honest word: this has not yet been tried in a real proctored exam — do one practice
+run before the first real one.
+
+### When something holds you, and where the button is
+Every hold in Dhriti has its button, and none is open-ended without one. The whole list:
+
+| What holds | How long it holds | The button |
+|---|---|---|
+| A mark on a page (testing mode) | while the page stands | Right / Wrong, on the mark itself |
+| Blocking, when it is on | until its reason is gone | the mark says what, check, why, who, when and "To change"; the popup's note box reports a wrong one |
+| The locked list (your own sites and words) | until you take one off | Settings (`/tester`); after taking one off, the Windows part follows within a day — an impulse cannot talk its way out |
+| Timed sites | the minutes you granted | the popup: Release, Close now, or take the site off the list |
+| A promise (the mast) | until its named end, at most 14 days | by its knot: "reason" opens for 30 minutes when you write why, "wait" opens 20 minutes after asking, "hold" does not open — and "end this promise" on Your word ends any of them for good |
+| A sealed day | while the day's plan stays sealed | Settings: "Open a sealed day for 30 minutes" (a reason of ten letters or more, written to the log) |
+| Pause | until you turn it on again | the popup: Turn on |
+| The Windows lock | follows its switches | Settings switches reach it within about two minutes; the popup's Release frees a timed site; `Exam-Mode.bat` pauses it for an exam, `uninstall-guard.ps1` removes it for good |
+
 ## 4. The browser extension — your remote control
 
 ### The pill (the small bar on pages)
@@ -94,6 +134,7 @@ From top to bottom:
 | **Park** | "Write it down for later, then Enter." A parked thought is kept, with a list of the open ones. |
 | **Sites that ask for time** | The timed sites: Release, Close now, or take a site off the list; add one by typing it. |
 | **More for this page** | "Block this site", "Mark a wrong picture", and the last search with **Should be allowed / Should be blocked** — this is how you teach it. The note box ("Something wrong here?") lands on the Settings page. |
+| **Before an exam** | Two presses: stops the background program cleanly and opens the browser's extensions page on Dhriti, where the one switch stands that ends the browser's part. `Exam-Mode.bat` in the folder does all of it, Windows lock included. |
 | **Footer** | The health line with **Check again / Repair** (section 3) and **Stop Dhriti**. |
 
 ### The mark and the banner
@@ -196,6 +237,17 @@ subjects and meaning fused together — "art" finds sculpture, sumi-e and oil pa
 The popup's last line, "Stop Dhriti", twice — or `Kill-Dhriti.bat`. After Stop, the daemon
 and the local model are gone; the extension stays in the browser but nothing answers it
 until you start again with `Dhriti.bat`.
+
+**Q: An online assessment is coming, and it must find nothing running.**
+"Before an exam" in the popup, twice — then the extension's own switch off, and the
+browser closed and opened once. Or `Exam-Mode.bat` in the project folder, which does
+all of it, the Windows lock included. After the exam: `Exam-Over.bat`. Section 3 has
+the whole thing.
+
+**Q: Something is holding me and I cannot find the button.**
+The table in section 3 ("When something holds you") is the whole list: every hold,
+how long it holds, and its button. The strongest one is the sealed day, which opens
+for 30 minutes from Settings with a written reason.
 
 **Q: Why does nothing get blocked?**
 Blocking is in testing mode (your request, 2026-12-24): pages are marked with the reason

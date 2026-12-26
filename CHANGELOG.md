@@ -5,6 +5,46 @@ test suite, and each release line states the decision-register rows
 (`docs/DECISIONS_PROPOSED.md`) it implements. Formats follow the
 project's own rules — facts and dates, no spin.
 
+## Unreleased — 2026-12-26, latest — assessment mode, and every hold with its button
+
+> The operator is a final-year student: an online assessment can demand a laptop
+> with no popups, no extensions and nothing running in the background — one of
+> those found running can end the degree. And behind it the harder question: if a
+> hold ever lands on him wrongly, where is the button? Both answered in the open.
+
+- **"Before an exam", in the popup's footer** (`extension/popup.js`,
+  `extension/popup.html`): two presses, like Stop; the first only asks again. The
+  second stops the background program the clean way (`/api/daemon/stop`, the
+  existing route — no new way down invented) and opens the browser's own extensions
+  page on Dhriti. That page is the point: the one step that cannot be done from
+  inside the browser is the extension itself — its rules (the locked list, image
+  search) hold even while Dhriti is stopped, because that is their purpose, and
+  only its own switch ends them. When the Windows lock is installed, the line says
+  so and names `Exam-Mode.bat`.
+- **`Exam-Mode.bat` and `Exam-Over.bat`, in the project folder** (the pattern of
+  `Dhriti.bat` and `Kill-Dhriti.bat`): the complete way, no browser needed.
+  Exam-Mode stops the background program cleanly first, force-stops anything left,
+  and pauses the Windows lock — its task is **disabled**, not merely stopped,
+  because it re-applies every two minutes — and takes its rules out of the
+  browsers with the guard's own `-Clear`, which touches nothing but Dhriti's
+  entries. The research hosts block, when it was applied, is lifted the same way.
+  Exam-Over brings everything back: the task enabled and started (its rules return
+  within two minutes), then `Dhriti.bat`. Nothing is deleted by any of it — no
+  data, no settings, no lists — and the lock is never uninstalled.
+- **`integrations/windows/exam-guard.ps1`**: the Windows part, self-elevating the
+  way `install-guard.ps1` is, and asking nothing when there is nothing to do (no
+  lock installed, or already back on).
+- **The table of every hold, in the manual** (`USER_GUIDE.md`): every thing that
+  can hold — marks, blocking, the locked list (with the honest 24-hour tail in the
+  Windows part), timed sites, the three knots of a promise, the sealed day, pause,
+  the Windows lock — each with how long it holds and where its button is, so that
+  a hold never needs a terminal, the repo and an AI to find its way out. Two new
+  FAQ entries: the online assessment; something holds and no button is in sight.
+  The honest word is in there too: exam mode has not yet been tried in a real
+  proctored exam — one practice run before the first real one.
+- Tests: `tests/test_assessment_mode.py` pins the surfaces (the two bats, the
+  guard script's disable-not-stop, the popup's flow, the manual's sections).
+
 ## Unreleased — 2026-12-26, later — the off-switch in the open, and the operator's manual
 
 > The operator asked where the repair button and the kill switch had gone, and said
