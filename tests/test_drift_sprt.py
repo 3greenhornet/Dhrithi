@@ -44,6 +44,13 @@ class TestDriftSPRT(unittest.TestCase):
         self.assertEqual(s.steps, [])
         self.assertLess(s.log_odds, 0.0)
 
+    def test_transit_redirect_under_5s_is_ignored(self):
+        s = DriftState()
+        r = update_drift(s, StepEvent(dwell_s=2.0, local_sim=0.1, goal_sim=0.1, provenance="direct"))
+        self.assertEqual(r.n_steps, 0)
+        self.assertEqual(r.log_odds, 0.0)
+        self.assertEqual(r.state, "unclear")
+
 
 if __name__ == "__main__":
     unittest.main()

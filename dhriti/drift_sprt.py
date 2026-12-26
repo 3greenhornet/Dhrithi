@@ -39,6 +39,7 @@ CLAMP_MAX = 4.5
 MIN_STEPS = 3
 MIN_ELAPSED_S = 180.0
 WARMUP_TAX_S = 25.0       # virtual context-reload cost on a domain/topic jump
+TRANSIT_MAX_S = 5.0       # sub-5s redirects/search hubs (real Brave median dwell=5.5s!)
 BREAK_PRIOR_L0 = -1.0     # extra headroom when user started an explicit timer break
 
 # Thresholds for tube-axis vs. transverse jump
@@ -148,7 +149,23 @@ def _dwell_accel(steps: List[StepEvent]) -> float:
 
 
 def update_drift(session: DriftState, ev: StepEvent) -> DriftSnapshot:
-    """Advance the sitting's SPRT state by one step and return its current verdict."""
+    """Advance the sitting's SPRT state by one step and return its current verdict.
+
+    Sub-5s transit hops (redirects, link pass-throughs, search hubs) are skipped
+    so normal fast browsing (observed Brave median dwell = 5.5s) never inflates
+    shallow-hop counts or collapses useful_yield.
+    """
+    if ev.dwell_s < TRANSIT_MAX_S and (ev.provenance or "direct").lower() not in ("autoplay", "offered", "recommendation"):
+        elapsed = round(sum(max(0.0, s.dwell_s + s.switch_gap_s) for s in session.steps), 1)
+        return DriftSnapshot(
+            state="settled_rest" if session.log_odds <= LOWER_B else "unclear",
+            log_odds=session.log_odds,
+            useful_yield=_useful_yield(session.steps),
+            dwell_accel=_dwell_accel(session.steps),
+            n_steps=len(session.steps),
+            elapsed_s=elapsed,
+            mirror="",
+        )
     prev_dwells = [s.dwell_s for s in session.steps]
     delta = _step_increment(ev, prev_dwells)
     session.steps.append(ev)
