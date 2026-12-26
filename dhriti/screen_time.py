@@ -374,7 +374,7 @@ def start(home, db, stop: threading.Event, quiet: Callable[[], bool] = lambda: F
         return
     from . import blocklist
     from .daily_copy import copies, ensure
-    from .doing import _examples, kind_of
+    from .doing import _examples, by_place, kind_of
     from .intent import IntentService, reads_explicit
     from .semantic import SidecarClient, normalize
     from .tester import TesterStore
@@ -400,7 +400,8 @@ def start(home, db, stop: threading.Event, quiet: Callable[[], bool] = lambda: F
             return "", False
         topic = Trail(home, client)._name([vec])[0][0]
         topic = "" if topic in (OTHER, "Small talk") else topic
-        return topic, True, kind_of(client, vec, text, topic, home)
+        k = by_place(site=site, title=title) or kind_of(client, vec, text, topic, home)
+        return topic, True, k
 
     s = Sampler(home, Windows(), subject, on)
 

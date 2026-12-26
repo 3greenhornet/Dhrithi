@@ -91,6 +91,13 @@ class TestPromptStance(unittest.TestCase):
         # Meta-validation and Dhriti's own dashboard stay Asking & talking (JOIN)
         self.assertEqual(role("", "gemini.google.com", "", stance="meta_validation"), JOIN)
         self.assertEqual(role("Brave", "dhriti", "know"), JOIN)
+        # Webpage-title compiler/playground detection (privacy-safe, any domain)
+        from dhriti.doing import by_place, TRY
+        self.assertEqual(by_place(site="geeksforgeeks.org", title="Online Java Compiler - GeeksforGeeks"), TRY)
+        self.assertEqual(by_place(site="w3schools.com", title="W3Schools Tryit Editor - SQL"), TRY)
+        self.assertEqual(by_place(site="programiz.com", title="Online Java Compiler"), TRY)
+        self.assertEqual(by_place(site="unknownsite.dev", title="Interactive SQL Playground"), TRY)
+        self.assertEqual(by_place(site="geeksforgeeks.org", title="What is Dynamic Programming?"), "")
 
 
 if __name__ == "__main__":

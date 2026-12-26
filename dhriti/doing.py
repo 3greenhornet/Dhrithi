@@ -70,7 +70,19 @@ PRACTICE = re.compile(
     r"(^|\.)(leetcode\.com|hackerrank\.com|codechef\.com|codeforces\.com|codewars\.com|"
     r"sqlzoo\.net|replit\.com|colab\.research\.google\.com|exercism\.org|atcoder\.jp|"
     r"codingbat\.com|onlinegdb\.com|gdbonline\.com|programiz\.(pro|com)|onecompiler\.com|"
-    r"ideone\.com|jdoodle\.com|sqliteonline\.com|dbfiddle\.uk|db-fiddle\.com|kaggle\.com)$"
+    r"ideone\.com|jdoodle\.com|sqliteonline\.com|dbfiddle\.uk|db-fiddle\.com|kaggle\.com|"
+    r"mycompiler\.io|rextester\.com|paiza\.io|sqlfiddle\.com|codepen\.io|jsfiddle\.net|"
+    r"stackblitz\.com|codesandbox\.io)$"
+)
+# Detect online compilers / interactive editors by page title or URL path (never stores raw title).
+_PRACTICE_TITLE_RE = re.compile(
+    r"\b("
+    r"online\s+(?:compiler|ide|editor|interpreter|sql\s+editor)|"
+    r"(?:java|python|c\+\+|c#|c|js|javascript|typescript|sql|mysql|postgres|postgresql|go|rust|php|ruby|kotlin|swift|r|bash|shell)\s+(?:online\s+)?(?:compiler|ide|playground|sandbox|fiddle|executor|runner|repl)|"
+    r"tryit\s+editor|try\s+sql|sql\s+practice|code\s+playground|interactive\s+sql|"
+    r"live\s+code\s+editor|run\s+code\s+online"
+    r")\b",
+    re.I,
 )
 ROLE_LABELS = {
     "make": "Doing & studying",
@@ -113,18 +125,26 @@ def _examples(client, home=None) -> Dict[str, list]:
         return _vecs
 
 
-def by_place(app: str = "", site: str = "") -> str:
-    """What some programs and sites are for, whatever the title says."""
+def by_place(app: str = "", site: str = "", title: str = "") -> str:
+    """What some programs and sites are for, whatever the title says.
+    For sites, an optional webpage title also detects online compilers/playgrounds
+    (e.g. GeeksforGeeks compiler, W3Schools Tryit Editor) without storing raw titles."""
     if site:
         if HAND_SITES.search(site):
             return HAND
-        return TRY if PRACTICE.search(site) else KNOW if FEEDS.search(site) else UNCLEAR
+        if PRACTICE.search(site):
+            return TRY
+        if title and _PRACTICE_TITLE_RE.search(title):
+            return TRY
+        return KNOW if FEEDS.search(site) else UNCLEAR
     if app in PROGRAMS:
         return PROGRAMS[app]
     a = str(app or "").strip()
     if a and _AGENT_APP_RE.match(a):
         return HAND
     if a and _TRY_APP_RE.match(a):
+        return TRY
+    if title and _PRACTICE_TITLE_RE.search(title):
         return TRY
     return UNCLEAR
 
