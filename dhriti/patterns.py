@@ -39,12 +39,22 @@ SOON = 15
 _lock = threading.RLock()
 
 
+_TLD_EXT = None
+
+
+def _get_tld_ext():
+    global _TLD_EXT
+    if _TLD_EXT is None:
+        import tldextract
+        _TLD_EXT = tldextract.TLDExtract(suffix_list_urls=())
+    return _TLD_EXT
+
+
 def _is_leaving(site: str, extra: tuple = ()) -> bool:
     s = site.strip().lower()
     pool = (*LEAVING, *(x.strip().lower() for x in extra if x))
     try:
-        import tldextract
-        ext = tldextract.TLDExtract(suffix_list_urls=())(s)
+        ext = _get_tld_ext()(s)
         reg = f"{ext.domain}.{ext.suffix}" if ext.domain and ext.suffix else (ext.domain or s)
         dom = ext.domain or s
         for x in pool:

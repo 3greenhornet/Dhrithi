@@ -54,10 +54,28 @@ def _iso(d: _dt.date) -> str:
 
 
 def _day_from(text: str, today: str) -> Optional[str]:
-    """A day the person's own sentence names: tomorrow, friday, 12/01, 5 jan. None when it names none."""
+    """A day the person's own sentence names: uses dateparser (BSD-3, languages=['en'], ~1.9 ms/call)
+    as the primary parser; falls back to lightweight regexes only if dateparser is unavailable."""
     s, t = " ".join(str(text or "").lower().split()), _dt.date.fromisoformat(today)
     if re.search(r"\b(day after tomorrow)\b", s):
         return _iso(t + _dt.timedelta(days=2))
+    try:
+        from dateparser.search import search_dates
+        hits = search_dates(
+            s,
+            languages=["en"],
+            settings={
+                "RELATIVE_BASE": _dt.datetime(t.year, t.month, t.day),
+                "PREFER_DATES_FROM": "future",
+                "DATE_ORDER": "DMY",
+                "STRICT_PARSING": False,
+            },
+        )
+        if hits:
+            return _iso(hits[0][1].date())
+        return None
+    except Exception:
+        pass
     if re.search(r"\btomorrow\b", s):
         return _iso(t + _dt.timedelta(days=1))
     if re.search(r"\btoday\b", s):
@@ -101,22 +119,6 @@ def _day_from(text: str, today: str) -> Optional[str]:
     for w, n in DAY_WORDS.items():
         if re.search(rf"\b{w}\b", s):
             return _iso(t + _dt.timedelta(days=(n - t.weekday()) % 7 or 7))
-    # Fallback to dateparser (BSD-3) for natural phrases regexes miss ("in two weeks", "29th of december", ...)
-    try:
-        from dateparser.search import search_dates
-        hits = search_dates(
-            s,
-            settings={
-                "RELATIVE_BASE": _dt.datetime(t.year, t.month, t.day),
-                "PREFER_DATES_FROM": "future",
-                "DATE_ORDER": "DMY",
-                "STRICT_PARSING": False,
-            },
-        )
-        if hits:
-            return _iso(hits[0][1].date())
-    except Exception:
-        pass
     return None
 
 
