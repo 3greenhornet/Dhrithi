@@ -47,7 +47,7 @@ A living checklist for you as the owner/developer, so you never have to wonder w
 | Strong-match gate & honest collection labels | **Done** | Fixed "hello" false positives, description leakage, and Watch Later relabelling; supports multiple collections per video. |
 | Hybrid meaning + structured BM25 search | **Done** | Wired in `vidura_semantic.py` with RRF + MMR. |
 | Named YouTube playlist sync | **Needs live check** | `sync_playlist.py` exists; still needs a real run with live YouTube cookies. |
-| Random / shuffled Vidura home feed order | **Not built yet** | Currently ordered Watch Later first, then insertion order. |
+| Random / shuffled Vidura home feed order | **Done (off by default)** | **Shuffle** toggle + **Reload / Reshuffle** button in the filter bar on `/vidura`; starts Off every visit. |
 
 ---
 

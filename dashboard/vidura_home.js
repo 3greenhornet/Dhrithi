@@ -28,7 +28,16 @@
   const NONE = "unsorted", topicOf = (v) => v.topic || NONE, shelfName = (t) => shelves.find((s) => s.toLowerCase() === t) || t.replace(/^\w/, (c) => c.toUpperCase());
   const PAGE = 8;
   let info = "", videos = [], byId = new Map(), goals = [], len = store.get("len", [0, 60]), shorts = store.get("shorts", false), turn = 0;
+  let shuffleOn = false, shuffleSeed = 0;   // random order is off by default
   const groupsOf = new Map();   // goal -> promise of groups
+  function mix(list) {
+    if (!shuffleOn || list.length < 2) return list;
+    const out = list.slice();
+    let s = (shuffleSeed || 1) >>> 0;
+    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    return out;
+  }
 
   const live = (v) => v && !v.gone && v.status !== "completed" && v.status !== "archived";
   const started = (v) => v.pos >= 30;   // a video opened by accident is not "in progress"
@@ -132,7 +141,7 @@
         const pill = (name, n, on) => mk("button", { type: "button", className: "chip", "aria-pressed": String(on), onclick: () => { picked.set(goal, name); render(true); } }, name || "All", " ", mk("small", { textContent: n }));
         parts.push(mk("div", { className: "chips subs", role: "group", "aria-label": "Parts of " + goal }, pill("", shown.length, !cur), ...open.map((g) => pill(g.name, g.fit.length, g === cur))));
       }
-      if (shown.length) parts.push(grid(cur ? cur.fit : shown, goal));
+      if (shown.length) parts.push(grid(mix(cur ? cur.fit : shown), goal));
       else parts.push(mk("div", { className: "empty" }, mk("p", { textContent: "None of them have this length." })));
       const foot = mk("div", { className: "acts more" }, lengthNote(all, shown), all.length < 6 ? ytSearch(goal) : null);
       if (foot.childNodes.length) parts.push(foot);
@@ -145,7 +154,7 @@
   // A different handful each day, the same all day: no endless reshuffling.
   function home() {
     const out = [];
-    const cont = videos.filter((v) => live(v) && started(v)).sort((a, b) => b.seen_at - a.seen_at);
+    const cont = mix(videos.filter((v) => live(v) && started(v)).sort((a, b) => b.seen_at - a.seen_at));
     if (cont.length) out.push(mk("section", { className: "sec" }, head("Continue"), grid(cont, "", 4)));
     if (!goals.length) out.push(mk("div", { className: "empty sec" }, mk("p", { textContent: "No goals today. Add one above, for example “percentages for aptitude”, and your saved videos are sorted for it." })));
     for (const g of goals) out.push(goalSection(g.text));
@@ -154,13 +163,13 @@
     // study ones; a different handful each day, chosen to differ from each
     // other (no five near-identical videos).
     for (const s of sections) {
-      const list = (s.ids || []).map((i) => byId.get(i)).filter((v) => v && live(v) && fits(v));
-      if (list.length >= 3) out.push(mk("section", { className: "sec" }, head(shelfName(s.topic), "From what you saved, picked to differ"), grid(list, "")));
+      const list = mix((s.ids || []).map((i) => byId.get(i)).filter((v) => v && live(v) && fits(v)));
+      if (list.length >= 3) out.push(mk("section", { className: "sec" }, head(shelfName(s.topic), shuffleOn ? "Shuffled from what you saved" : "From what you saved, picked to differ"), grid(list, "")));
     }
     // Worth returning to: the oldest unstarted item of each collection,
     // round-robin — the relaxation video buried under two hundred newer
     // likes, without scrolling for it.
-    const back = (rotation || []).map((r) => byId.get(r.id)).filter((v) => v && live(v) && fits(v));
+    const back = mix((rotation || []).map((r) => byId.get(r.id)).filter((v) => v && live(v) && fits(v)));
     if (back.length) out.push(mk("section", { className: "sec" }, head("Worth returning to", "The oldest thing waiting in each of your lists"), grid(back, "")));
     const n = new Map(); for (const v of videos) if (live(v) && fits(v)) n.set(topicOf(v), (n.get(topicOf(v)) || 0) + 1);
     const chip = (t) => mk("button", { type: "button", className: "chip", onclick: () => goHash("topic", t) }, shelfName(t) + " ", mk("small", { textContent: n.get(t) }));
@@ -185,7 +194,7 @@
     return view;
   }
   function listView(title, all) {
-    const shown = all.filter(fits);
+    const shown = mix(all.filter(fits));
     return [mk("section", { className: "sec" }, mk("a", { className: "plain", href: "#", textContent: "Back to the feed" }), head(title, `${shown.length} videos`),
       shown.length ? grid(shown, "", 24) : mk("div", { className: "empty" }, mk("p", { textContent: "Nothing of this length." })), mk("div", { className: "acts more" }, lengthNote(all, shown)))];
   }
@@ -200,6 +209,8 @@
     const mine = ++turn, y = scrollY;
     $("lengths").replaceChildren(...LENGTHS.map(([t, a, b]) => mk("button", { type: "button", className: "chip", "aria-pressed": String(len[0] === a && len[1] === b), textContent: t, onclick: () => { $("mins").value = ""; setLen([a, b]); } })));
     $("shorts").checked = shorts;
+    $("shuffle").setAttribute("aria-pressed", String(shuffleOn));
+    $("reload").textContent = shuffleOn ? "Reshuffle" : "Reload";
     if (!LENGTHS.some(([, a, b]) => len[0] === a && len[1] === b)) $("mins").value = len[1];
     $("goals").replaceChildren(...goals.map((g) => mk("span", { className: "goal" }, mk("button", { type: "button", textContent: g.text, title: "Go to this goal", onclick: () => { if (location.hash) goHash(); setTimeout(() => [...document.querySelectorAll(".sec h2")].find((h) => h.textContent === g.text)?.scrollIntoView({ block: "center" }), 50); } }),
       g.id ? mk("button", { type: "button", textContent: "✕", "aria-label": "Remove goal " + g.text, onclick: async () => { try { await api("/api/focus/remove", { id: g.id, source: "vidura" }); await loadGoals(); } catch (e) { failed(e); } } }) : null)));
@@ -281,6 +292,24 @@
   $("have").addEventListener("submit", (e) => { e.preventDefault(); const m = Number($("mins").value); if (m >= 1) setLen([0, Math.round(m)]); });
   $("mins").addEventListener("change", () => { const m = Number($("mins").value); if (m >= 1 && m !== len[1]) setLen([0, Math.round(m)]); });
   $("shorts").addEventListener("change", (e) => { shorts = e.target.checked; store.set("shorts", shorts); render(); });
+  $("shuffle").addEventListener("click", () => {
+    shuffleOn = !shuffleOn;
+    if (shuffleOn) shuffleSeed = Math.floor(Math.random() * 0xffffffff) || 1;
+    render(false);
+    toast(shuffleOn ? "Shuffle on. Press Reshuffle for a new order." : "Shuffle off. Back to the usual order.");
+  });
+  $("reload").addEventListener("click", async () => {
+    if (shuffleOn) shuffleSeed = Math.floor(Math.random() * 0xffffffff) || 1;
+    groupsOf.clear();
+    try {
+      const d = await api("/api/vidura/home");
+      info = [d.last_saved ? "Last synced " + new Date(d.last_saved).toLocaleDateString([], { day: "numeric", month: "long" }) : "", d.hidden ? d.hidden + " hidden by your block list" : "", sorting(d.videos)].filter(Boolean).join(" · ");
+      shelves = d.shelves; videos = d.videos; byId = new Map(videos.map((v) => [v.id, v])); goals = d.goals;
+      sections = d.sections || sections; rotation = d.rotation || rotation;
+      render(false);
+      toast(shuffleOn ? "Reshuffled." : "Feed reloaded.");
+    } catch (e) { failed(e); }
+  });
   $("add-goal").addEventListener("submit", async (e) => {
     e.preventDefault(); const t = $("goal").value.trim(); if (!t) return;
     try { await api("/api/focus/add", { text: t, source: "vidura" }); $("goal").value = ""; if (location.hash) goHash(); await loadGoals(); } catch (err) { failed(err); }

@@ -7,7 +7,7 @@ Honest answers about what Dhriti can do today, what it **cannot** do yet, and th
 ## Vidura & Videos
 
 ### Can Vidura's home feed give me videos in a random / shuffled order instead of the same order every time?
-**Not yet.** Right now, Vidura always shows **Watch Later** videos first, followed by the order they were saved. There is no Shuffle / Random button on the home feed today. You can vary what you see by searching by meaning, picking a different goal, or filtering by video length (**I have _X_ min** / **Shorts**).
+**Yes (off by default).** On **Library → Videos (`/vidura`)**, click **Shuffle** in the filter bar to mix the order of the feed. While Shuffle is on, the **Reload** button changes to **Reshuffle** so you can get a fresh mix anytime. Every new visit starts with Shuffle **Off** (Watch Later first, then saved order).
 
 ### Why does a video show up under "Watch Later" even though I liked it?
 A video can belong to more than one collection at once (for example, *Liked videos*, *Watch Later*, and a named playlist). Vidura stores each video once and keeps all of its memberships—you'll see the collection labels on the card.
