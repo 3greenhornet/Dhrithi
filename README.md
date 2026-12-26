@@ -28,6 +28,9 @@ flowchart LR
 
 *Captured from an isolated, fictional 3-week simulation (`scripts/capture_showcase.py`) — zero personal data.*
 
+### What You Were On — Day Tree, Branching & Provenance
+![What You Were On day tree](docs/screenshots/thoughts-tree.png)
+
 ### At Work Now — Rival Explanations & Read-Only Shadow Pipeline
 ![At Work Now showing Rival Explanations and Shadow Pipeline](docs/screenshots/now-shadow-hypotheses.png)
 

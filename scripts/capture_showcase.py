@@ -192,6 +192,52 @@ def _install_demo_map_mock() -> None:
                 "ok": True, "on": True, "born": time.time() - 21 * 86400,
                 "interests": ints, "web": web, "ways": [], "week": week,
                 "drift": [], "patterns": patterns,
+                "day": today.isoformat(), "days": [(today - dt.timedelta(days=1)).isoformat(), today.isoformat()],
+                "lines": [
+                    {
+                        "id": "l1", "about": ["SQL & Joins"], "thought": [{"seems": "SQL placement prep", "by": "ai", "steps": ["s1", "s2", "s3"]}],
+                        "readings": [{"text": "SQL placement prep", "for": 3, "against": 0, "not_sure": False, "runner": "Backend project"}],
+                        "steps": [
+                            {"id": "s1", "at": time.time() - 14400, "kind": "search", "surface": "google", "text": "SQL joins & window functions", "parent": "", "bridge": "", "sure": "", "move": "", "words": [], "hidden": False, "url": "https://example.com/sql"},
+                            {"id": "s2", "at": time.time() - 13800, "kind": "ask", "surface": "gemini", "text": "Why does LEFT JOIN keep NULL?", "parent": "s1", "bridge": "question", "sure": "fact", "move": "deeper", "words": ["join", "null"], "hidden": False, "url": "https://example.com/sql-q"},
+                            {"id": "s3", "at": time.time() - 13100, "kind": "video", "surface": "youtube", "text": "Second-highest salary in SQL", "parent": "s2", "bridge": "offered", "sure": "clear", "move": "deeper", "words": ["salary"], "hidden": False, "url": "https://example.com/sql-v"},
+                            {"id": "s4", "at": time.time() - 10200, "kind": "search", "surface": "google", "text": "ACID properties in SQL transactions", "parent": "s3", "bridge": "subject", "sure": "clear", "move": "deeper", "words": ["sql"], "hidden": False, "url": "https://example.com/acid"},
+                        ],
+                    },
+                    {
+                        "id": "l2", "about": ["Bonsai"], "thought": [{"seems": "Deliberate rest", "by": "ai", "steps": ["b1"]}],
+                        "readings": [{"text": "Deliberate rest (Vidura)", "for": 2, "against": 0, "not_sure": False, "runner": ""}],
+                        "steps": [
+                            {"id": "b1", "at": time.time() - 9600, "kind": "video", "surface": "vidura", "text": "Japanese Larch Bonsai restoration", "parent": "s4", "bridge": "next", "sure": "maybe", "move": "jump", "words": [], "hidden": False, "url": "https://example.com/bonsai"},
+                            {"id": "b2", "at": time.time() - 8400, "kind": "video", "surface": "vidura", "text": "Chinese Juniper Bonsai pruning", "parent": "b1", "bridge": "subject", "sure": "clear", "move": "deeper", "words": ["bonsai"], "hidden": False, "url": "https://example.com/bonsai2"},
+                        ],
+                    },
+                    {
+                        "id": "l3", "about": ["Core Java"], "thought": [{"seems": "Core Java & OOP", "by": "ai", "steps": ["j1"]}],
+                        "readings": [{"text": "Core Java interview prep", "for": 3, "against": 0, "not_sure": False, "runner": ""}],
+                        "steps": [
+                            {"id": "j1", "at": time.time() - 6200, "kind": "search", "surface": "google", "text": "Java HashMap internal working", "parent": "", "bridge": "", "sure": "you", "move": "", "words": [], "hidden": False, "url": "https://example.com/hashmap"},
+                            {"id": "j2", "at": time.time() - 5600, "kind": "ask", "surface": "gemini", "text": "Static vs instance variable in Java", "parent": "j1", "bridge": "subject", "sure": "clear", "move": "deeper", "words": ["java"], "hidden": False, "url": "https://example.com/static"},
+                            {"id": "j3", "at": time.time() - 4800, "kind": "page", "surface": "github", "text": "Dhriti architecture & Shadow pipeline", "parent": "j2", "bridge": "offered", "sure": "fact", "move": "jump", "words": [], "hidden": False, "url": "https://github.com/3greenhornet/Dhrithi"},
+                        ],
+                    },
+                ],
+                "pieces": {
+                    "of": {"s1": "p1", "s2": "p1", "s3": "p1", "s4": "p1", "b1": "p2", "b2": "p2", "j1": "p3", "j2": "p3", "j3": "p3"},
+                    "label": {
+                        "s1": "SQL joins", "s2": "LEFT JOIN NULL", "s3": "2nd highest salary", "s4": "ACID transactions",
+                        "b1": "Larch Bonsai", "b2": "Juniper Bonsai",
+                        "j1": "Java HashMap", "j2": "static vs instance", "j3": "Dhriti shadow",
+                    },
+                    "waiting": 0, "loose": [], "others": [],
+                    "pieces": [
+                        {"id": "p1", "name": "SQL placement prep", "by": "you", "hidden": False, "what": "Joins, window functions, and ACID transactions.", "kinds": {"search": 2, "ask": 1, "video": 1}, "steps": ["s1", "s2", "s3", "s4"], "start": time.time() - 14400, "end": time.time() - 10200, "days": 14},
+                        {"id": "p2", "name": "Deliberate rest (Vidura)", "by": "laptop", "hidden": False, "what": "Two saved bonsai restoration videos.", "kinds": {"video": 2}, "steps": ["b1", "b2"], "start": time.time() - 9600, "end": time.time() - 8400, "days": 4},
+                        {"id": "p3", "name": "Core Java & Dhriti", "by": "you", "hidden": False, "what": "HashMap internals, static vs instance, and repo work.", "kinds": {"search": 1, "ask": 1, "page": 1}, "steps": ["j1", "j2", "j3"], "start": time.time() - 6200, "end": time.time() - 4800, "days": 16},
+                    ],
+                },
+                "helped": {"sentence": {"kept": 5, "not_it": 1, "yours": 2, "open": 1}, "ask": {"answered": 3}, "mark": {"right": 9, "wrong": 1}},
+                "asking": {"all": 4, "parts": {"links": {"n": 2, "cached": 1}, "chats": {"n": 2, "cached": 1}}, "left": [96, 100]},
             })
         return orig(self, path, p)
 
@@ -253,6 +299,7 @@ def main() -> None:
     time.sleep(1.5)
     try:
         shots = [
+            (f"http://127.0.0.1:{PORT}/thoughts", SHOT_DIR / "thoughts-tree.png", "1440,1040"),
             (f"http://127.0.0.1:{PORT}/now", SHOT_DIR / "now-shadow-hypotheses.png", "1440,1450"),
             (f"http://127.0.0.1:{PORT}/guide#recipes", SHOT_DIR / "guide-recipes.png", "1440,980"),
             (f"http://127.0.0.1:{PORT}/map", SHOT_DIR / "map-weeks.png", "1440,960"),
