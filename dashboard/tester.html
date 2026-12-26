@@ -73,6 +73,30 @@
       <h3>A second opinion from outside</h3><p class="hint" id="llm-out"></p>
       <details><summary>Where the keys are</summary><div class="row"><input id="llm-env" aria-label="File with the keys"><button type="button" class="chip" id="llm-save">Save</button></div></details>
       <p class="hint" id="focus-today"></p></div>
+    <div class="extra" id="butler-settings"><h3>Butler &amp; notifications</h3>
+      <p class="hint">Choose how Dhriti addresses you and how firm its tone may be. All wordings remain drafts until you review and keep them.</p>
+      <div class="row">
+        <label class="w" for="butler-form">Addresses me as</label>
+        <select id="butler-form" aria-label="How the butler addresses you">
+          <option value="you">you</option>
+          <option value="sir">sir</option>
+          <option value="madam">madam</option>
+          <option value="the name they gave">A name of my own</option>
+        </select>
+        <input id="butler-own" maxlength="40" placeholder="The name itself" aria-label="Custom form of address" hidden>
+        <button type="button" class="chip" id="butler-form-save">Save</button>
+      </div>
+      <div class="row">
+        <span class="w">Tone / manner</span>
+        <div class="seg" role="radiogroup" aria-label="Butler manner">
+          <button type="button" role="radio" id="butler-quiet" data-manner="quiet" aria-checked="true">Quiet</button>
+          <button type="button" role="radio" id="butler-familiar" data-manner="familiar" aria-checked="false">Familiar</button>
+        </div>
+        <span class="hint" id="butler-manner-hint" style="margin:0"></span>
+      </div>
+      <p class="acts"><a class="link" href="/now#butsec">Review, keep, or strike drafted wordings on At work now</a> <span class="w" id="butler-flash" role="status"></span></p>
+      <p class="hint">Delivery status: English wordings are drafted in code (<code>dhriti/butler.py</code>), while live pop-up delivery stays quiet until you keep the lines you like and finish passing through <code>docs/VOICE.md</code>.</p>
+    </div>
   </section>
 
   <section class="part" id="testing"><h2>Testing</h2>

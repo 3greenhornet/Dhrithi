@@ -43,9 +43,22 @@ Ready-made combinations of switches and buttons for everyday situations—so you
 ---
 
 ## "Keep Dhriti working in the background, but hide the floating pill"
-- **Settings (`/tester`):**
+- **One-click:** Press **`Hide floating pill`** in the recipes above (or open **`Ctrl K`** from any dashboard page and choose it).
+- **Or manually in Settings (`/tester`):**
   - **Focus bar (`checklist_overlay`)** → **Off**
 - **Result:** The floating pill disappears from every tab while `observer`, `screen_time`, `chat_guard`, `page_check`, and your blocking rules keep working quietly in the background. *(Full-screen videos/slides already hide the pill automatically.)*
+
+---
+
+## "Stop springboarding too hard — without hard blocking sites"
+- **One-click:** Press **`Stop springboarding only`** in the recipes above (or via **`Ctrl K`**).
+- **Or manually in Settings (`/tester`):**
+  - **Testing: mark, do not block (`mark_only`)** → **On**
+  - **Follow my line of thought (`springboard`)** → **On**
+  - **The small bar on every page (`checklist_overlay`)** → **On**
+  - **Sites that pull you away (`site_blocking`)**, **Explicit pages (`page_check`)**, **Explicit searches (`adult_intent`)** → **Off**
+  - **Close open tabs of stopped sites** & **Close private windows** → **Off**
+- **Result:** Dhriti stays quiet about hard blocking and lets you browse freely, while still tracking your line of thought and noticing rapid springboarding.
 
 ---
 

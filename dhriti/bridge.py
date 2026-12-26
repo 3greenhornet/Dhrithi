@@ -200,6 +200,22 @@ RECIPES = (
         "confirm": False,
         "set": {"checklist_overlay": "off"},
     },
+    {
+        "id": "springboard_only",
+        "title": "Stop springboarding only",
+        "desc": "Watches for springboarding and keeps the live pill on without hard blocking or closing tabs.",
+        "confirm": False,
+        "set": {
+            "mark_only": "on",
+            "springboard": "on",
+            "checklist_overlay": "on",
+            "site_blocking": "off",
+            "page_check": "off",
+            "adult_intent": "off",
+            "close_blocked_tabs": "off",
+            "incognito_close": "off",
+        },
+    },
 )
 
 
@@ -967,11 +983,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 b = Butler(home)
                 if p.get("form") is not None:
                     return self._send(200, {"ok": True, "was": b.choose(str(p.get("form") or "you")[:40], str(p.get("own") or "")[:40])})
+                if p.get("manner") is not None:
+                    return self._send(200, {"ok": True, "was": b.choose_manner(str(p.get("manner") or "quiet"))})
                 if p.get("wording") is not None:
-                    b.verdict(int(p.get("wording")), p.get("keep") is not False)
+                    raw = p.get("wording")
+                    which = raw if isinstance(raw, str) and ":" in raw else int(raw)
+                    b.verdict(which, p.get("keep") is not False)
                     return self._send(200, {"ok": True})
                 now = lambda: time.time()
-                return self._send(200, {"ok": True, **b.drafts(WeekNote(Observer(home, now=now)).of(p.get("private") is True))})
+                return self._send(200, {"ok": True, "manner": b._mind().get("manner", "quiet"), **b.drafts(WeekNote(Observer(home, now=now)).of(p.get("private") is True))})
             svc = IntentService(self._main_db(), None, home=home)
             self._send(200, works.now(home, svc.on_list))
         except Exception as e:

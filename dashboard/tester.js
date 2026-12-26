@@ -578,7 +578,40 @@
     setInterval(async () => renderFocus(await api("/api/focus").catch(() => null)), 15000);
   }
 
+  // ------------------------------------------------------ butler settings
+  async function wireButler() {
+    const sel = $("butler-form"), own = $("butler-own"), flash = $("butler-flash");
+    const qBtn = $("butler-quiet"), fBtn = $("butler-familiar"), mHint = $("butler-manner-hint");
+    if (!sel) return;
+    const render = (d) => {
+      if (!d || !d.ok) return;
+      const isCustom = !!(d.own && d.form === d.own);
+      sel.value = isCustom ? "the name they gave" : (["you", "sir", "madam"].includes(d.form) ? d.form : "you");
+      own.hidden = sel.value !== "the name they gave";
+      if (isCustom && document.activeElement !== own) own.value = d.own;
+      const fam = d.manner === "familiar";
+      qBtn.setAttribute("aria-checked", String(!fam));
+      fBtn.setAttribute("aria-checked", String(fam));
+      mHint.textContent = fam ? "Allows firmer, familiar nudges when something is postponed repeatedly." : "Stays polite and restrained; never cheeky.";
+    };
+    const load = async () => render(await api("/api/now/butler", {}).catch(() => null));
+    const save = async (body, msg) => {
+      try {
+        await api("/api/now/butler", body);
+        flash.textContent = msg || "Saved.";
+        setTimeout(() => { flash.textContent = ""; }, 3500);
+        await load();
+      } catch (e) { flash.textContent = "Failed: " + e.message; }
+    };
+    sel.addEventListener("change", () => { own.hidden = sel.value !== "the name they gave"; if (!own.hidden) own.focus(); });
+    $("butler-form-save").addEventListener("click", () => save({ form: sel.value, own: own.value.trim() }, "Form of address saved."));
+    qBtn.addEventListener("click", () => save({ manner: "quiet" }, "Manner set to Quiet."));
+    fBtn.addEventListener("click", () => save({ manner: "familiar" }, "Manner set to Familiar."));
+    load();
+  }
+
   init();
   wireExtra();
   wireFocus();
+  wireButler();
 })();
