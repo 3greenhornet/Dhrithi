@@ -443,24 +443,47 @@
   }
 
   // --- Where the cards hang ---
-  // A poem is read downwards (operator, 2026-12-25): up to three stanzas that fit hang under each other in one column in the
-  // middle; four as 1, 2 and beside them 3, 4; five and six as three and the rest. The columns together stand around the middle
-  // string. Where two columns do not fit beside each other there is one long column. `tall`: the height that can be seen at once.
+  function _hashSeed(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return () => { h += 0x6d2b79f5; let t = Math.imul(h ^ (h >>> 15), 1 | h); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  // A poem is read downwards: up to three stanzas per column, with an organic seeded stagger
+  // (non-uniform column starts, varied vertical gaps, and slight ±1 col horizontal drift) so
+  // adjacent stanzas flow on the cloth instead of locking into a rigid rectangular box grid.
   function place(cards, room, tall = 760) {
-    const gridW = Math.max(9, Math.min(CONFIG.gridW, Math.floor(room / 26))) | 1, gap = 30, side = 56, n = cards.length, widest = Math.max(300, ...cards.map((c) => c._cardW));
-    const sum = (l) => l.reduce((x, c) => x + c._cardH, 0) + gap * Math.max(0, l.length - 1), line = CONFIG.height / (CONFIG.gridH - 1), space = Math.max(CONFIG.height, tall) - 90;
+    const rnd = _hashSeed((currentPoem && (currentPoem.title + "|" + currentPoem.author)) || "dhriti");
+    const gridW = Math.max(9, Math.min(CONFIG.gridW, Math.floor(room / 26))) | 1, baseGap = 30, side = 68, n = cards.length, widest = Math.max(300, ...cards.map((c) => c._cardW));
+    const sum = (l) => l.reduce((x, c) => x + c._cardH, 0) + baseGap * Math.max(0, l.length - 1), line = CONFIG.height / (CONFIG.gridH - 1), space = Math.max(CONFIG.height, tall) - 90;
     const cut = (per) => { const cols = Math.ceil(n / per), out = []; let i = 0; for (let k = 0; k < cols; k++) { const m = Math.ceil((n - i) / (cols - k)); out.push(cards.slice(i, i + m).map((c, j) => [c, i + j])); i += m; } return out; };       // evenly, the first ones longer
     const high = (l) => Math.max(...l.map((c) => sum(c.map(([x]) => x))));
     let columns = [3, 2, 1].map(cut).find((l) => high(l) <= space) || cut(1);
-    const step = (k, cell) => { let s = Math.ceil((widest + side) / cell); if (k % 2 === 0 && s % 2) s++; return s; };       // even, so that two columns stand evenly beside the middle string
+    const step = (k, cell) => { let s = Math.ceil((widest + side) / cell); if (k % 2 === 0 && s % 2) s++; return s; };
     const wide = (k, cell) => (k - 1) * step(k, cell) * cell + widest;
     while (columns.length > 1 && wide(columns.length, room / (gridW - 1)) > room) columns = cut(Math.ceil(n / (columns.length - 1)));
-    const k = columns.length, width = Math.min(room, Math.max(CONFIG.width, k * (widest + side))), cell = width / (gridW - 1), all = high(columns);
-    const height = Math.max(CONFIG.height, all + 90), gridH = Math.round(height / line) + 1, places = [];
+    const k = columns.length, width = Math.min(room, Math.max(CONFIG.width, k * (widest + side))), cell = width / (gridW - 1);
+    const maxColH = high(columns);
+    // Compute staggered start Y, varied inter-card gaps, and subtle ±1 col drift per stanza
+    const colOffsets = columns.map((_, i) => (k === 1 ? 0 : (i % 2 === 0 ? -1 : 1) * Math.round(18 + rnd() * 26)));
+    const rawPlaces = [];
+    let maxEnd = 0, minStart = Infinity;
     columns.forEach((c, i) => {
-      let y = Math.max(line * 1.5, (height - sum(c.map(([x]) => x))) / 2 - 12);
-      for (const [card, idx] of c) { places.push({ col: Math.round((gridW - 1) / 2 + (i - (k - 1) / 2) * step(k, cell)), startRow: Math.round(y / line), stanzaIdx: idx }); y += card._cardH + gap; }
+      const baseCol = Math.round((gridW - 1) / 2 + (i - (k - 1) / 2) * step(k, cell));
+      let y = Math.max(line * 1.4, (Math.max(CONFIG.height, maxColH + 140) - sum(c.map(([x]) => x))) / 2 - 14 + colOffsets[i]);
+      c.forEach(([card, idx], j) => {
+        const drift = k > 1 ? Math.round((rnd() - 0.5) * 2) : Math.round((rnd() - 0.5) * 2.4);
+        const minC = Math.max(2, baseCol - 1), maxC = Math.min(gridW - 3, baseCol + 1);
+        const col = Math.max(minC, Math.min(maxC, baseCol + drift));
+        if (y < minStart) minStart = y;
+        rawPlaces.push({ col, y, cardH: card._cardH, stanzaIdx: idx });
+        const varyGap = baseGap + Math.round((rnd() - 0.35) * 34); // ~18px..52px organic breathing room
+        y += card._cardH + (j < c.length - 1 ? Math.max(18, varyGap) : 0);
+      });
+      if (y > maxEnd) maxEnd = y;
     });
+    const shift = Math.max(0, line * 1.6 - minStart);
+    const height = Math.max(CONFIG.height, maxEnd + shift + 52), gridH = Math.round(height / line) + 1;
+    const places = rawPlaces.map((p) => ({ col: p.col, startRow: Math.round((p.y + shift) / line), stanzaIdx: p.stanzaIdx }));
     return { gridW, gridH, cellWidth: cell, cellHeight: line, width, height, places };
   }
   let layout = null;
