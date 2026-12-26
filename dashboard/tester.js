@@ -140,7 +140,7 @@
   function goToSwitch() {                    // other pages link to one switch: /tester#feat-<id>
     const f = /^#feat-\w+$/.test(location.hash) && document.querySelector(location.hash);
     if (f) window.dispatchEvent(new CustomEvent("dhriti-part", { detail: f.closest(".part").id }));
-    if (f) { f.scrollIntoView({ block: "center" }); f.classList.add("here"); setTimeout(() => f.classList.remove("here"), 4000); }
+    if (f) { f.scrollIntoView({ block: "center", behavior: "smooth" }); f.classList.remove("here"); void f.offsetWidth; f.classList.add("here"); setTimeout(() => f.classList.remove("here"), 5500); }
   }
   addEventListener("hashchange", goToSwitch);
 

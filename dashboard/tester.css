@@ -5,7 +5,22 @@
 .hub { display:grid; grid-template-columns:270px minmax(0,1fr); gap:30px 64px; align-items:start; } .toc { position:sticky; top:24px; display:grid; gap:4px; } .toc a { text-decoration:none; padding:13px 16px; border-radius:10px; display:block; } .toc a:hover { background:var(--wash); } .toc b { font:400 17px/1.4 var(--sans); display:block; } .toc span { color:var(--mut); font-size:15px; line-height:1.4; display:block; } .toc a[aria-current] { background:var(--panel); } .toc a[aria-current] b { color:var(--acc); }
 .part { display:none; margin:0; } .part.open { display:block; } .part > h2 { font:400 34px/1.2 var(--title); margin-bottom:14px; } .sifting .part { display:block; } .sifting .extra, .sifting .part > :not([data-groups]):not(.extra), .sifting #looks, .sifting #help, .sifting .toc { display:none; } .sifting .hub { grid-template-columns:minmax(0,1fr); } .sifting #self-check { display:block; } .sifting #self-check > :not([data-groups]) { display:none; }
 .group { margin:0 0 34px; } .group > h3, .extra > h3 { font:500 17px/1.4 var(--sans); margin:30px 0 6px; } .part > h3 { margin:34px 0 10px; } .extra { margin-bottom:44px; } .extra > h3:first-child { margin-top:0; }
-.feature { border-top:1px solid var(--line); padding:22px 0; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 28px; } .feature.here { background:var(--wash); box-shadow:0 0 0 14px var(--wash); border-radius:4px; } .feature.unavailable { opacity:.6; }
+.feature { border-top:1px solid var(--line); padding:22px 0; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 28px; position:relative; }
+.feature.here {
+  background:var(--wash);
+  border-radius:10px;
+  padding-inline:16px;
+  margin-inline:-16px;
+  border-top-color:transparent;
+  box-shadow:0 0 0 2px var(--acc), 0 0 24px rgba(170,190,255,.18);
+  animation:guide-beam 1.6s ease-in-out 3;
+}
+@keyframes guide-beam {
+  0%, 100% { box-shadow:0 0 0 1.5px var(--acc), 0 0 0 0 rgba(170,190,255,0); }
+  50% { box-shadow:0 0 0 2.5px var(--acc), 0 0 0 7px rgba(170,190,255,.14), 0 0 28px rgba(170,190,255,.22); }
+}
+@media (prefers-reduced-motion:reduce) { .feature.here { animation:none; } }
+.feature.unavailable { opacity:.6; }
 .name { font-size:19px; } .exact { grid-column:1; } .exact summary { color:var(--mut); font-size:14px; padding:4px 0; } .exact p { color:var(--soft); font-size:15.5px; margin:8px 0 0; } .what { grid-column:1; color:var(--soft); font-size:16px; } .effect { grid-column:1; color:var(--mut); font-size:15.5px; } .effect::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--rail); margin-right:9px; } .effect[data-level=on]::before, .effect[data-level=always]::before { background:var(--on); } .effect[data-level=watch]::before { background:var(--amb); }
 .controls { grid-column:2; grid-row:1 / 3; display:flex; flex-direction:column; align-items:flex-end; gap:10px; max-width:330px; } .meta { display:flex; flex-wrap:wrap; gap:4px 16px; justify-content:flex-end; color:var(--mut); font:400 13.5px/1.5 var(--sans); text-align:right; } .meta button { background:none; border:0; padding:2px 0; color:var(--mut); text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--rail); } .meta button:hover { color:var(--ink); }
 .seg { display:inline-flex; border:1px solid var(--rail); border-radius:8px; overflow:hidden; } .seg button { background:none; border:0; border-left:1px solid var(--line); min-height:38px; padding:7px 14px; font:400 14px/1.4 var(--sans); color:var(--soft); white-space:nowrap; } .seg button:first-child { border-left:0; } .seg button:hover:not(:disabled) { background:var(--wash); } .seg button:disabled { opacity:.35; cursor:default; } .seg button[aria-checked=true] { background:var(--ink); color:var(--bg); } .seg button[aria-checked=true][data-level=watch] { background:var(--amb); color:#1f1405; } .seg button[aria-checked=true][data-level=on], .seg button[aria-checked=true][data-level=always] { background:var(--on); color:#0b1f16; } :root[data-look=paper] .seg button[aria-checked=true]:not([data-level=off]) { color:#fff; }

@@ -59,7 +59,7 @@
         ? ["No background work had anything to tell yet. Check ", mk("a", { className: "link", href: "/guide#status-effects", textContent: "What Works & Switch Effects" }), "."]
         : d.recording
           ? ["Nothing yet. Search for something or open a page: it appears here within seconds."]
-          : ["Nothing is kept of what you do because \"The full record\" is off. ", mk("a", { className: "link", href: "/tester#feat-full_record", textContent: "Open switch in Settings" }), " · ", mk("a", { className: "link", href: "/guide#recipes", textContent: "See recipes" }), "."])
+          : ["Nothing is kept of what you do because ", mk("a", { className: "link", href: "/tester#feat-full_record", textContent: "The full record" }), " is off."])
     );
   }
   async function load() {

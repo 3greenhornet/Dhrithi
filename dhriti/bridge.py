@@ -1090,7 +1090,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 drift = [e for e in DriftNote(home).of() if not bad(e["name"])]
             else:
                 drift = []
-            return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": lv.get("observer", "on") == "on" and lv.get("full_record", "off") == "on",
+            obs_on = lv.get("observer", "on") == "on"
+            rec_on = lv.get("full_record", "off") == "on"
+            return self._send(200, {"ok": True, "day": day, "days": sorted({*o.days(private), today}), "on": obs_on and rec_on,
+                                    "observer_on": obs_on, "record_on": rec_on,
                                     "knows": o.knows(private), "born": o.born(), "world": o.mind()["links"].know is not None, "online": lv.get("trail_links", "off") == "on", "failed": Thoughts(o).failed(), "helped": {} if private else Helped(home).tally(), "asking": Helped(home).asking(),
                                     "lines": lines, "pieces": pieces, "stands": stands, "before": before, "week": week, "drift": drift,
                                     "interests": ints, "ways": o.ways(private), "web": o.web({i["id"] for i in ints}, private)})
