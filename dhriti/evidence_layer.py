@@ -42,6 +42,10 @@ TRUST_EVENTS = (
 )
 
 
+SENSOR_QUALITIES = ("captured", "partial", "inferred", "missed", "excluded", "unknown")
+ATTENTION_LEVELS = ("available", "visible", "engaged", "understood")
+
+
 @dataclass(frozen=True)
 class EvidenceRecord:
     record_id: str
@@ -50,6 +54,8 @@ class EvidenceRecord:
     timestamp: float
     context: Dict[str, Any] = field(default_factory=dict)
     obs_confidence: float = 1.0
+    sensor_quality: str = "captured"
+    attention_level: str = "visible"
     interpretation: Dict[str, Any] = field(default_factory=dict)
     intervention: str = "observe"
     user_correction: Optional[str] = None

@@ -283,6 +283,8 @@ class IntelligencePipeline:
             rapid_form_submit=ev.rapid_form_submit,
         )
         obs_conf = 0.9 if (ev.vec or len(part.live_ask.split()) >= 3) else 0.45
+        s_qual = "captured" if (ev.vec or len(part.live_ask.split()) >= 3) else "partial"
+        att_lvl = "engaged" if (ev.dwell_s >= 15.0 or ev.fresh_search or stance_obj.stance in ("participant_study", "building_concrete")) else "visible"
         intervention = graduated_policy(
             drift_state=drift.state,
             provenance=ev.provenance,
@@ -306,6 +308,8 @@ class IntelligencePipeline:
                 "within_lane_gap_s": round(rt.within_lane_gap_s, 1),
             },
             obs_confidence=obs_conf,
+            sensor_quality=s_qual,
+            attention_level=att_lvl,
             interpretation={
                 "link_action": link.action,
                 "parent_id": link.parent_id,

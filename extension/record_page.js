@@ -95,11 +95,12 @@
     return {
       description: yt && !video ? "" : yt ? [...document.querySelectorAll("ytd-watch-metadata #description, #description-inline-expander, ytd-text-inline-expander")].map((e) => flat(e.textContent)).sort((a, b) => b.length - a.length)[0] || "" : meta("description", "og:description", "twitter:description"),
       headline: yt && !video ? "" : yt ? flat((document.querySelector("ytd-watch-metadata h1") || {}).innerText) : all("h1", 1)[0] || meta("og:title"),
-      headings: all("h2,h3", 30), tags: [...tags].slice(0, 200), keywords: meta("keywords", "news_keywords"), type: meta("og:type"),
+      headings: all("h2,h3", 15), tags: [...tags].slice(0, 40), keywords: meta("keywords", "news_keywords"), type: meta("og:type"),
       by: yt && !video ? "" : yt ? flat((document.querySelector("ytd-watch-metadata ytd-channel-name a") || {}).textContent) : meta("author", "article:author") || all('[rel="author"]', 1)[0] || "",
       facts: facts(), published: meta("article:published_time"),
-      text: yt ? "" : flat(main && main.innerText).slice(0, 12000),
-      offered: all(yt ? "#video-title, ytd-watch-next-secondary-results-renderer h3, ytd-rich-item-renderer h3" : "a[href]", 200, (e) => { const t = flat(e.innerText || (e.querySelector && (e.querySelector("img[title],img[alt]") || {}).title) || (e.querySelector && (e.querySelector("img[alt]") || {}).alt) || e.title); return t.length > 11 ? t : ""; }),
+      // Selective contextual capture (down from 12k chars / 200 links) — keeps meaning, cuts noise
+      text: yt ? "" : flat(main && main.innerText).slice(0, 3000),
+      offered: all(yt ? "#video-title, ytd-watch-next-secondary-results-renderer h3, ytd-rich-item-renderer h3" : "a[href]", 40, (e) => { const t = flat(e.innerText || (e.querySelector && (e.querySelector("img[title],img[alt]") || {}).title) || (e.querySelector && (e.querySelector("img[alt]") || {}).alt) || e.title); return t.length > 11 ? t : ""; }),
     };
   }
   // How long it stood in front, how far down you went, and of a video how much ran and what was played again.
@@ -109,9 +110,9 @@
   function look() {
     if (signIn()) return;
     const on = (e) => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 8 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
-    for (const e of document.querySelectorAll('[role="listbox"] [role="option"],[role="listbox"] li,datalist option')) if (on(e)) note(suggested, e.getAttribute("aria-label") || e.innerText, 150);
+    for (const e of document.querySelectorAll('[role="listbox"] [role="option"],[role="listbox"] li,datalist option')) if (on(e)) note(suggested, e.getAttribute("aria-label") || e.innerText, 40);
     if (stay.secs % 2) return;
-    for (const e of [...document.querySelectorAll("h1,h2,h3,h4,#video-title,a[title],a img[alt]")].slice(0, 1500)) if (!e.closest("nav,header,footer") && on(e)) note(shown, e.alt || e.title || e.innerText, 400);
+    for (const e of [...document.querySelectorAll("h1,h2,h3,h4,#video-title,a[title],a img[alt]")].slice(0, 600)) if (!e.closest("nav,header,footer") && on(e)) note(shown, e.alt || e.title || e.innerText, 80);
   }
   const stay = { url: "", secs: 0, far: 0, ran: 0, again: 0, high: 0, told: "" };
   function leaving() {

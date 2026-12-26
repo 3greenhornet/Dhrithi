@@ -19,10 +19,13 @@
   const clean = (s) => String(s || "").replace(/[\u200b\ufeff]/g, "").replace(/\u00a0/g, " ").trim();
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 
+  // Never capture email/tel fields or arbitrary personal form submissions on unrelated sites.
+  const TYPED_SITE = /(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.brave\.com|youtube\.com|chatgpt\.com|chat\.openai\.com|claude\.ai|gemini\.google\.com|chat\.deepseek\.com|chat\.qwen\.ai|qwen\.ai|perplexity\.ai|copilot\.microsoft\.com|grok\.com|meta\.ai|chat\.mistral\.ai|poe\.com|duck\.ai|chat\.z\.ai|z\.ai|github\.com|stackoverflow\.com|reddit\.com|wikipedia\.org)$/i;
+  const typedSiteAllowed = () => TYPED_SITE.test(location.hostname);
   function box(n) {       // the box this happened in, or null
-    if (!n || n.nodeType !== 1) return null;
+    if (!n || n.nodeType !== 1 || !typedSiteAllowed()) return null;
     if (n.isContentEditable) { let e = n; while (e.parentElement && e.parentElement.isContentEditable) e = e.parentElement; return e; }
-    return n.tagName === "TEXTAREA" || (n.tagName === "INPUT" && /^(text|search|url|email|tel|)$/.test((n.getAttribute("type") || "").toLowerCase())) ? n : null;
+    return n.tagName === "TEXTAREA" || (n.tagName === "INPUT" && /^(text|search|url|)$/.test((n.getAttribute("type") || "").toLowerCase())) ? n : null;
   }
   const secrets = new WeakSet();
   function secret(b) {
@@ -48,7 +51,7 @@
     if (draft.get(w.b) === w.text) draft.delete(w.b);
     gone.set(w.b, w.text);
     if (!on.yes || !w.text) return;
-    const id = uid(), body = { id, at: w.at, text: w.text.slice(0, 20000), how: w.how, url: w.url, title: document.title.slice(0, 300) };
+    const id = uid(), body = { id, at: w.at, text: w.text.slice(0, 8000), how: w.how, url: w.url, title: document.title.slice(0, 300) };
     post(body);
     if (w.long) came(id, w.text);
   }
