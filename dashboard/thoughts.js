@@ -61,13 +61,21 @@
       let k = -1; for (let j = near ? near : 0; j < lanes.length; j++) if (lanes[j] < a - 24) { k = j; break; } if (k < 0) { k = lanes.findIndex((e) => e < a - 24); if (k < 0) k = lanes.length; }
       lanes[k] = z; l.said = said; l.y = top + k * row; wide = Math.max(wide, z); for (const s of l.steps) place.set(s.id, [left + nth.get(s.id) * gap, l.y, k]);
     }
-    const W = Math.max(wide + 60, 320), H = Math.max(top + lanes.length * row + 24, $("tree").clientHeight || 420); g.setAttribute("width", W); g.setAttribute("height", H); g.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const W = Math.max(wide + 60, 320), baseH = top + lanes.length * row + 24, H = Math.max(baseH, $("tree").clientHeight || 420); g.setAttribute("width", W); g.setAttribute("height", H); g.setAttribute("viewBox", `0 0 ${W} ${H}`); g.dataset.baseH = String(baseH); g.dataset.w = String(W);
     let hr = "", lastLx = -999; all.forEach((s, i) => { const h = new Date(s.at * 1000).getHours(); if (h === hr) return; hr = h; const x = left + i * gap, lx = x - (i ? gap / 2 - 7 : 6); if (i) g.append(sv("line", { x1: x - gap / 2, x2: x - gap / 2, y1: 0, y2: H, class: "late", "data-n": i })); if (lx - lastLx >= 46) { const t = sv("text", { x: lx, y: 20, class: "hr late", "data-n": i }); t.textContent = time(s.at); g.append(t); lastLx = lx; } });
     for (const s of all) { const p = place.get(s.parent), [x, y] = place.get(s.id); if (!p) continue; const dx = x - p[0], c = p[1] === y ? (dx > gap * 1.5 ? `M${p[0]} ${y}Q${(p[0] + x) / 2} ${y + 22} ${x} ${y}` : `M${p[0]} ${y}L${x} ${y}`) : `M${p[0]} ${p[1]}C${p[0] + Math.min(34, dx * 0.6)} ${p[1]} ${x - Math.min(60, dx * 0.7)} ${y} ${x} ${y}`; g.append(sv("path", { d: c, class: ["late", s.sure === "maybe" ? "maybe" : "", s.move === "jump" ? "jump" : ""].join(" ").trim(), "data-to": s.id, "data-n": nth.get(s.id) })); }
     for (const l of lines) { const t = sv("text", { x: place.get(l.steps[0].id)[0] - 7, y: l.y - 16, class: "late", "data-n": nth.get(l.steps[0].id) }); t.textContent = l.said; g.append(t);
       let end = place.get(l.steps[0].id)[0] + l.said.length * 7.9, on = d.pieces.of[l.steps[0].id]; for (const s of l.steps.slice(1)) { const p = d.pieces.of[s.id], x = place.get(s.id)[0]; if (!p || p === on) continue; on = p; if (x < end + 26) continue; const n = cut(name(p), 34), m = sv("text", { x: x - 7, y: l.y - 16, class: "late", "data-n": nth.get(s.id) }); m.textContent = n; end = x + n.length * 7.9; g.append(m); } }
     for (const s of all) { const [x, y] = place.get(s.id), tip = sv("title"); tip.textContent = `${time(s.at)} ${text(s)}`; const e = sv("g", { class: `pt late${own(s) ? " own" : ""}${s.parent ? "" : " new"}`, tabindex: "0", role: "button", "aria-label": `${time(s.at)} ${text(s)}`, "data-id": s.id, "data-n": nth.get(s.id) }, tip, sv("rect", { x: x - gap / 2, y: y - 18, width: gap, height: 36 }), sv("circle", { cx: x, cy: y, r: 7 })); e.onclick = () => pick(s.id); e.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(s.id); } else if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") { ev.preventDefault(); const n = all[nth.get(s.id) + (ev.key === "ArrowRight" ? 1 : -1)]; if (n) { pick(n.id); g.querySelector(`[data-id="${CSS.escape(n.id)}"]`).focus(); } } }; g.append(e); }
     $("tree").replaceChildren(g);
+    syncLines();
+  }
+  function syncLines() {
+    const svg = $("tree").firstElementChild; if (!svg || !svg.dataset.baseH) return;
+    const h = Math.max(+svg.dataset.baseH, $("tree").clientHeight || 0);
+    if (+svg.getAttribute("height") === h) return;
+    svg.setAttribute("height", h); svg.setAttribute("viewBox", `0 0 ${svg.dataset.w} ${h}`);
+    for (const ln of svg.querySelectorAll("line")) ln.setAttribute("y2", h);
   }
 
   function pick(id) {
@@ -85,6 +93,7 @@
       kids.length ? el("h3", { textContent: "And then" }) : "", ...kids.map((x) => el("p", {}, chip(text(x), () => pick(x.id), "link"))),
       read(l, g), wrong(s));
     box.scrollTop = 0;
+    syncLines();
   }
   // the line's readings: the strongest, how sure, and the runner-up (dhriti/readings.py)
   function read(l, g) {
