@@ -25,6 +25,7 @@ from .trail_decay import CandidateNode, RankedDecision, rank_candidates
 
 
 PINBALL_MAX_NUDGE = 0.25   # capped to one small nudge per multi-lane burst (no double count!)
+_ECHO_SKIP = frozenset({"yes", "no", "ok", "okay", "sure", "continue", "more", "next", "thanks", "thank", "done", "yep", "yeah"})
 
 
 @dataclass(frozen=True)
@@ -114,7 +115,9 @@ class IntelligencePipeline:
                 continue
             # Prefer within_lane_gap_s when scoring nodes in the active lane
             eff_dt = rt.within_lane_gap_s if info["lane_id"] == rt.lane_id else dt
-            sim = directional_overlap(part.live_ask.lower().split(), info["live_ask"].lower().split()) if part.live_ask else 0.0
+            ask_toks = part.live_ask.lower().split()
+            sim = (0.0 if (len(ask_toks) <= 1 and (not ask_toks or ask_toks[0].strip("?.!") in _ECHO_SKIP))
+                   else directional_overlap(ask_toks, info["live_ask"].lower().split())) if part.live_ask else 0.0
             candidates.append(CandidateNode(
                 node_id=nid,
                 dt_seconds=eff_dt,
