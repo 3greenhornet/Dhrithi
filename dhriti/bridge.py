@@ -76,6 +76,51 @@ GUIDE_DOCS = (
     ("notes", "Project & Plans", "Engineering Notes (Dec 26)", "docs/ENGINEERING_NOTES_2026_12_26.md"),
 )
 
+RECIPES = (
+    {
+        "id": "silent",
+        "title": "Observe silently",
+        "desc": "Zero blocking, zero closed tabs—tracks your day and marks what it would have done.",
+        "confirm": False,
+        "set": {"mark_only": "on", "observer": "on", "screen_time": "on", "close_blocked_tabs": "off", "incognito_close": "off"},
+    },
+    {
+        "id": "strict_keep_ai",
+        "title": "Strict blocking, keep AI chats",
+        "desc": "Turns real blocking ON for distracting sites while keeping AI chats on watch only.",
+        "confirm": True,
+        "set": {"mark_only": "off", "site_blocking": "on", "block_list": "on", "chat_guard": "watch", "surface_suppression": "on"},
+    },
+    {
+        "id": "study_sprint",
+        "title": "Deep study sprint",
+        "desc": "Keeps the live pill, saved-library search hints, observer, and drift watch ready.",
+        "confirm": False,
+        "set": {"checklist_overlay": "on", "search_escape": "on", "observer": "on", "focus_search": "watch"},
+    },
+    {
+        "id": "calibrate",
+        "title": "Calibrate false positives",
+        "desc": "Marks-only mode with fuzzy checks set to Only watch so you can press Right / Wrong.",
+        "confirm": False,
+        "set": {"mark_only": "on", "adult_intent": "watch", "focus_search": "watch", "youtube_rabbit_hole": "watch"},
+    },
+    {
+        "id": "max_privacy",
+        "title": "Maximum privacy",
+        "desc": "Turns off raw text recording and all optional online helpers (local only).",
+        "confirm": False,
+        "set": {"full_record": "off", "record_history": "off", "record_private": "off", "chat_record": "off", "trail_links": "off", "llm_judge": "off", "library_sort": "off"},
+    },
+    {
+        "id": "hide_pill",
+        "title": "Hide floating pill",
+        "desc": "Removes the floating pill from tabs while keeping background watching and rules running.",
+        "confirm": False,
+        "set": {"checklist_overlay": "off"},
+    },
+)
+
 
 def _dt_utc(at: float) -> str:
     import datetime as _dt
@@ -1349,7 +1394,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -1440,6 +1485,47 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     self._send(403, {"ok": False, "error": "locked: turning this off needs the typing challenge on the tester page"})
                 else:
                     self._send(200, store.set_level(fid, lvl, source))
+            elif path == "/api/tester/recipe":
+                from .tester import LOCKED_OFF
+                undo_path = store.home / "recipe_undo.json"
+                if payload.get("undo"):
+                    if not undo_path.exists():
+                        self._send(400, {"ok": False, "error": "no previous settings saved to undo"})
+                    else:
+                        snap = json.loads(undo_path.read_text(encoding="utf-8"))
+                        restored, skipped = [], []
+                        cur_f = store.load()["features"]
+                        for fid, lvl in (snap.get("previous") or {}).items():
+                            if fid in LOCKED_OFF and lvl != "on" and cur_f.get(fid) == "on":
+                                skipped.append(fid)
+                                continue
+                            store.set_level(fid, lvl, source)
+                            restored.append(fid)
+                        try:
+                            undo_path.unlink()
+                        except Exception:
+                            pass
+                        self._send(200, {"ok": True, "restored": restored, "skipped": skipped, "label": snap.get("label", "")})
+                else:
+                    rid = str(payload.get("id", ""))
+                    rec = next((r for r in RECIPES if r["id"] == rid), None)
+                    if rec is None:
+                        self._send(404, {"ok": False, "error": "unknown recipe"})
+                    else:
+                        cur_f = store.load()["features"]
+                        prev = {fid: cur_f.get(fid, "off") for fid in rec["set"]}
+                        applied, skipped = [], []
+                        for fid, lvl in rec["set"].items():
+                            if fid in LOCKED_OFF and lvl != "on" and cur_f.get(fid) == "on":
+                                skipped.append(fid)
+                                continue
+                            store.set_level(fid, lvl, source)
+                            applied.append(fid)
+                        undo_path.write_text(
+                            json.dumps({"id": rid, "label": rec["title"], "at": time.time(), "previous": prev}),
+                            encoding="utf-8",
+                        )
+                        self._send(200, {"ok": True, "id": rid, "label": rec["title"], "applied": applied, "skipped": skipped, "undo_available": True})
             elif path == "/api/tester/master":
                 self._send(200, store.set_master(payload.get("master", ""), source))
             elif path == "/api/tester/blocklist":
@@ -1687,6 +1773,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **Hypotheses(home).page(qs.get("goal", [None])[0])})
             except Exception as e:
                 self._send(500, {"error": str(e)})
+            return
+        elif path == "/api/tester/recipes":
+            from .tester import TesterStore
+            home = Path(self.home) if hasattr(self, "home") and self.home else (Path.home() / ".dhriti")
+            cur_f = TesterStore(home).load()["features"]
+            undo_path = home / "recipe_undo.json"
+            undo_info = None
+            if undo_path.exists():
+                try:
+                    u = json.loads(undo_path.read_text(encoding="utf-8"))
+                    undo_info = {"label": u.get("label", ""), "at": u.get("at", 0)}
+                except Exception:
+                    undo_info = None
+            out = []
+            for r in RECIPES:
+                matches = all(cur_f.get(fid) == lvl for fid, lvl in r["set"].items())
+                out.append({**r, "active": matches, "current": {fid: cur_f.get(fid, "off") for fid in r["set"]}})
+            self._send(200, {"ok": True, "recipes": out, "undo": undo_info})
             return
         elif path == "/api/guide":
             root = Path(__file__).resolve().parent.parent
@@ -2174,6 +2278,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **res})
             except Exception as e:
                 self._send(400, {"error": str(e)})
+            return
+        elif path == "/api/tester/recipes":
+            from .tester import TesterStore
+            home = Path(self.home) if hasattr(self, "home") and self.home else (Path.home() / ".dhriti")
+            cur_f = TesterStore(home).load()["features"]
+            undo_path = home / "recipe_undo.json"
+            undo_info = None
+            if undo_path.exists():
+                try:
+                    u = json.loads(undo_path.read_text(encoding="utf-8"))
+                    undo_info = {"label": u.get("label", ""), "at": u.get("at", 0)}
+                except Exception:
+                    undo_info = None
+            out = []
+            for r in RECIPES:
+                matches = all(cur_f.get(fid) == lvl for fid, lvl in r["set"].items())
+                out.append({**r, "active": matches, "current": {fid: cur_f.get(fid, "off") for fid in r["set"]}})
+            self._send(200, {"ok": True, "recipes": out, "undo": undo_info})
             return
         elif path == "/api/guide":
             root = Path(__file__).resolve().parent.parent

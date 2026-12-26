@@ -2,8 +2,62 @@
    instant search, and a safe DOM-based markdown renderer (zero raw innerHTML). */
 (() => {
   "use strict";
-  const $ = (id) => document.getElementById(id), { el, get, say } = window.Dhriti;
+  const $ = (id) => document.getElementById(id), { el, get, post, say, note } = window.Dhriti;
   let active = location.hash.slice(1) || "user-guide";
+  let armedRecipe = "";
+
+  async function renderRecipesBox() {
+    const wrap = el("section", { className: "g-rwrap" }, el("p", { className: "hint", textContent: "Loading one-click recipes…" }));
+    try {
+      const r = await get("/api/tester/recipes");
+      const list = r.recipes || [], undo = r.undo;
+      const head = el("div", { className: "g-rhead" },
+        el("strong", { textContent: "One-Click Recipes (applies all switches together)" }),
+        undo ? el("button", {
+          type: "button", className: "chip",
+          textContent: `Undo “${undo.label}”`,
+          onclick: async () => {
+            try {
+              const res = await post("/api/tester/recipe", { undo: true });
+              note(`Restored ${res.restored.length} switch${res.restored.length === 1 ? "" : "es"}.`);
+              loadDoc("recipes");
+            } catch (e) { $("msg").textContent = say(e); }
+          },
+        }) : el("span", { className: "hint", textContent: "Undo appears here after you apply a recipe." }));
+      const cards = list.map((rec) => {
+        const changes = Object.entries(rec.set).map(([k, v]) => `${k} → ${v}`).join(" · ");
+        const armed = armedRecipe === rec.id;
+        return el("div", { className: "g-rcard" + (rec.active ? " on" : "") },
+          el("h3", { textContent: rec.title + (rec.active ? " · active" : "") }),
+          el("p", { textContent: rec.desc }),
+          el("p", { className: "hint", textContent: changes }),
+          el("button", {
+            type: "button",
+            className: "chip" + (rec.active ? "" : " main"),
+            textContent: rec.active ? "Already active" : armed ? "Press again to turn blocking ON" : "Apply",
+            disabled: rec.active,
+            onclick: async () => {
+              if (rec.confirm && armedRecipe !== rec.id) {
+                armedRecipe = rec.id;
+                loadDoc("recipes");
+                return;
+              }
+              armedRecipe = "";
+              try {
+                const res = await post("/api/tester/recipe", { id: rec.id });
+                const skip = res.skipped && res.skipped.length ? ` (${res.skipped.join(", ")} kept locked)` : "";
+                note(`Applied “${rec.title}”${skip}. Use Undo above to revert.`);
+                loadDoc("recipes");
+              } catch (e) { $("msg").textContent = say(e); }
+            },
+          }));
+      });
+      wrap.replaceChildren(head, el("div", { className: "g-recipes" }, ...cards), el("hr"));
+    } catch (e) {
+      wrap.replaceChildren(el("p", { className: "hint", textContent: "One-click recipes unavailable: " + say(e) }));
+    }
+    return wrap;
+  }
 
   function inline(text) {
     const out = [];
@@ -122,7 +176,12 @@
       const doc = docs.find((d) => d.id === id) || docs[0];
       if (!doc || !doc.text) { $("gdoc").replaceChildren(el("p", { className: "hint", textContent: "That document was not found." })); return; }
       const meta = el("p", { className: "hint", textContent: `${doc.category} · ${doc.path}` });
-      $("gdoc").replaceChildren(meta, renderMd(doc.text));
+      if (id === "recipes") {
+        const box = await renderRecipesBox();
+        $("gdoc").replaceChildren(meta, box, renderMd(doc.text));
+      } else {
+        $("gdoc").replaceChildren(meta, renderMd(doc.text));
+      }
       window.scrollTo(0, 0);
     } catch (e) {
       $("msg").textContent = say(e);
