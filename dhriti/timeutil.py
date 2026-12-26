@@ -114,3 +114,47 @@ class SimulatedClock(Clock):
     def set(self, dt: _dt.datetime):
         self._now = dt.astimezone(UTC)
         return self
+
+
+# -- heartbeat merging & AFK intersection (synthesized from ActivityWatch) ---
+
+def merge_heartbeats(events: list, pulsetime: float = 120.0,
+                     key_fn=lambda e: e.get("key")) -> list:
+    """Merge consecutive identical events within `pulsetime` seconds into one
+    duration span (ActivityWatch pulsetime pattern).
+
+    Each input event: {"at": float, "end": float (optional), "key": hashable, ...}.
+    Returns sorted spans [{"at": start, "end": end, "duration": end-start, "key": k, "beats": n}].
+    """
+    ordered = sorted((e for e in (events or []) if e is not None), key=lambda e: float(e["at"]))
+    spans: list = []
+    for e in ordered:
+        at = float(e["at"])
+        end = max(at, float(e.get("end", at)))
+        key = key_fn(e)
+        if spans and spans[-1]["key"] == key and at - spans[-1]["end"] <= pulsetime:
+            spans[-1]["end"] = max(spans[-1]["end"], end)
+            spans[-1]["duration"] = round(spans[-1]["end"] - spans[-1]["at"], 3)
+            spans[-1]["beats"] += 1
+        else:
+            spans.append({"at": at, "end": end, "duration": round(end - at, 3), "key": key, "beats": 1})
+    return spans
+
+
+def intersect_active(spans: list, active_windows: list) -> float:
+    """Total seconds where `spans` overlap `active_windows` (AFK separation:
+    an open editor left idle for 2 hours counts 0 active seconds).
+
+    Both lists contain dicts with numeric {"at", "end"} (start/end timestamps).
+    """
+    total = 0.0
+    for s in spans or []:
+        sa, sb = float(s["at"]), float(s["end"])
+        if sb <= sa:
+            continue
+        for w in active_windows or []:
+            wa, wb = float(w["at"]), float(w["end"])
+            lo, hi = max(sa, wa), min(sb, wb)
+            if hi > lo:
+                total += hi - lo
+    return round(total, 3)

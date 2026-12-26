@@ -252,6 +252,51 @@ class Patterns:
         rows.sort(key=lambda r: (-r[0], -len(r[1]), r[1]))
         return [{"steps": list(seq), "times": int(n), "may_be_chance": int(n) < 3} for n, seq in rows[:limit]]
 
+    @classmethod
+    def discovery_cards(cls, sessions: List[dict], min_support: int = 2, min_len: int = 2, limit: int = 8) -> List[dict]:
+        """Turn BIDE closed sequences into inspectable habit/workflow cards (synthesized from
+        Screenpipe's discovery report shape: trigger -> handoffs -> frequency/active time ->
+        exceptions -> explicit evidence gaps). Zero motive guessing, never auto-acts.
+
+        Each session: {"day": str, "steps": [str, ...], "minutes": float (optional), "returned": bool (optional)}.
+        """
+        valid = [s for s in (sessions or []) if isinstance(s, dict) and len(s.get("steps") or []) >= min_len]
+        seqs = [[str(x).strip().lower() for x in s["steps"] if x] for s in valid]
+        mined = cls.mine_sequences(seqs, min_support=min_support, min_len=min_len, limit=limit, closed=True)
+        cards: List[dict] = []
+        for m in mined:
+            pat = m["steps"]
+            matched = []
+            exceptions = []
+            for s, norm_steps in zip(valid, seqs):
+                it = iter(norm_steps)
+                if all(tok in it for tok in pat):
+                    matched.append(s)
+                elif pat[0] in norm_steps:
+                    exceptions.append(s.get("day", ""))
+            has_mins = any(s.get("minutes") is not None for s in matched)
+            active_mins = round(sum(float(s.get("minutes") or 0.0) for s in matched), 1) if has_mins else None
+            has_return_info = any("returned" in s for s in matched)
+            gaps: List[str] = []
+            if m["may_be_chance"]:
+                gaps.append("fewer than 3 observations — may be chance")
+            if not has_mins:
+                gaps.append("no active-time spans recorded yet")
+            if not has_return_info:
+                gaps.append("no return-to-goal observation recorded")
+            cards.append({
+                "trigger": pat[0],
+                "steps": pat,
+                "handoffs": [f"{a} -> {b}" for a, b in zip(pat, pat[1:])],
+                "times": m["times"],
+                "may_be_chance": m["may_be_chance"],
+                "days": sorted({str(s.get("day") or "") for s in matched if s.get("day")}),
+                "active_minutes": active_mins,
+                "exceptions": len(exceptions),
+                "evidence_gaps": gaps,
+            })
+        return cards
+
     # ------------------------------------------------------------ local topic shifts (ruptures)
     @staticmethod
     def topic_shifts(vectors: List[List[float]], pen: float = 1.0) -> List[int]:

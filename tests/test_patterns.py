@@ -151,6 +151,21 @@ class LeavingSoonCase(PatternCase):
         shifts = self.p.topic_shifts(vecs, pen=0.5)
         self.assertEqual(shifts, [3])
 
+    def test_discovery_cards_structure_exceptions_and_gaps(self):
+        sessions = [
+            {"day": "2026-12-20", "steps": ["sql", "docs", "youtube"], "minutes": 25},
+            {"day": "2026-12-21", "steps": ["sql", "docs", "youtube"], "minutes": 15},
+            {"day": "2026-12-22", "steps": ["sql", "vscode"]},  # broke sequence -> exception
+        ]
+        cards = self.p.discovery_cards(sessions, min_support=2, min_len=2)
+        self.assertEqual(len(cards), 1)
+        c = cards[0]
+        self.assertEqual(c["trigger"], "sql")
+        self.assertEqual(c["handoffs"], ["sql -> docs", "docs -> youtube"])
+        self.assertEqual((c["times"], c["active_minutes"], c["exceptions"]), (2, 40.0, 1))
+        self.assertTrue(any("may be chance" in g for g in c["evidence_gaps"]))
+        self.assertTrue(any("return-to-goal" in g for g in c["evidence_gaps"]))
+
 
 if __name__ == "__main__":
     unittest.main()
