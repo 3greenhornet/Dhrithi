@@ -175,8 +175,16 @@
     const chip = (t) => mk("button", { type: "button", className: "chip", onclick: () => goHash("topic", t) }, shelfName(t) + " ", mk("small", { textContent: n.get(t) }));
     const names = [...n.keys()].sort((a, b) => n.get(b) - n.get(a));
     if (!videos.length) { out.push(mk("section", { className: "sec" }, head("No videos saved yet"), mk("div", { className: "empty" }, mk("p", { textContent: "What you put in Watch Later or like on YouTube comes here: open Dashboard, Saved videos, and press Sync YouTube." }), mk("a", { href: "/dashboard#vidura", textContent: "Go there" })))); return out; }
-    out.push(mk("section", { className: "sec" }, head("Browse everything you saved", info),
+    out.push(mk("section", { className: "sec" }, head("Browse by shelf", info),
       mk("div", { className: "chips subs" }, ...names.filter((t) => WORK.includes(t)).map(chip)), mk("div", { className: "chips" }, ...names.filter((t) => !WORK.includes(t) && t !== NONE).map(chip), ...names.filter((t) => t === NONE).map(chip))));
+    // Combined home feed: every live unstarted video across all tags and collections in one stream.
+    // Shuffle (off by default) mixes the entire combined feed; Reshuffle draws a fresh order.
+    const allLive = mix(videos.filter((v) => live(v) && !started(v) && fits(v)));
+    if (allLive.length) {
+      out.push(mk("section", { className: "sec" },
+        head("All saved", shuffleOn ? `${allLive.length} videos · shuffled across all tags` : `${allLive.length} videos · all tags combined`),
+        grid(allLive, "", 12)));
+    }
     return out;
   }
   // One shelf: the groups in it are the subjects its own videos share, so they grow and go with what is saved.
@@ -327,6 +335,8 @@
   }
   api("/api/vidura/home").then((d) => {
     info = [d.last_saved ? "Last synced " + new Date(d.last_saved).toLocaleDateString([], { day: "numeric", month: "long" }) : "", d.hidden ? d.hidden + " hidden by your block list" : "", sorting(d.videos)].filter(Boolean).join(" · ");
-    shelves = d.shelves; videos = d.videos; byId = new Map(videos.map((v) => [v.id, v])); goals = d.goals; return render(); })
+    shelves = d.shelves; videos = d.videos; byId = new Map(videos.map((v) => [v.id, v])); goals = d.goals;
+    sections = d.sections || []; rotation = d.rotation || [];
+    return render(); })
     .catch((e) => $("feed").replaceChildren(mk("div", { className: "empty" }, mk("p", { textContent: "Your library could not be loaded: " + e.message }), mk("button", { type: "button", className: "btn", textContent: "Try again", onclick: () => location.reload() }))));
 })();
