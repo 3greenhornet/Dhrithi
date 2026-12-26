@@ -21,6 +21,7 @@ from .breakpoint import BreakpointGate, FrozenPrompt
 from .calibrate import CalibConfig, FIT_GRID, KnobState, SHIFT_PEN_GRID, cross_inhibit, evaluate_knob, record_feedback
 from .drift_sprt import DriftSnapshot, DriftState, StepEvent, reset_drift, update_drift
 from .entry_focus import EntryPartition, ShortQueryResult, content_tokens, directional_overlap, expand_short_query, partition_entry
+from .evidence_layer import EvidenceRecord, graduated_policy
 from .lanes import LaneEvent, LaneRouter, RouteResult
 from .prompt_stance import MetaMirror, MetaStreakTracker, StanceResult
 from .trail_decay import CandidateNode, RankedDecision, rank_candidates
@@ -81,6 +82,7 @@ class PipelineOutput:
     stance: Optional[StanceResult] = None
     meta_mirror: Optional[MetaMirror] = None
     swipe_feed: bool = False
+    evidence: Optional[EvidenceRecord] = None
 
 
 class IntelligencePipeline:
@@ -153,6 +155,16 @@ class IntelligencePipeline:
                 stance=StanceResult("neutral_lookup", 0.4, "swipe_feed", inherited=False),
                 meta_mirror=None,
                 swipe_feed=True,
+                evidence=EvidenceRecord(
+                    record_id=ev.event_id,
+                    observation=f"Opened swipe feed item: {part.live_ask[:140] or ev.text[:140]}",
+                    provenance="swipe_feed",
+                    timestamp=ev.at,
+                    context={"domain": ev.domain, "tab_id": ev.tab_id, "dwell_s": ev.dwell_s},
+                    obs_confidence=0.95,
+                    interpretation={"swipe_feed": True, "stance": "neutral_lookup", "drift": "settled_rest"},
+                    intervention="capture",
+                ),
             )
 
         sq: Optional[ShortQueryResult] = None
@@ -270,7 +282,45 @@ class IntelligencePipeline:
             focus_timer_steady=ev.focus_timer_steady,
             rapid_form_submit=ev.rapid_form_submit,
         )
-        return PipelineOutput(ev.event_id, part, sq, rt, link, drift, delivered, stance_obj, meta_m)
+        obs_conf = 0.9 if (ev.vec or len(part.live_ask.split()) >= 3) else 0.45
+        intervention = graduated_policy(
+            drift_state=drift.state,
+            provenance=ev.provenance,
+            obs_confidence=obs_conf,
+            stance=stance_obj.stance,
+            swipe_feed=False,
+            typing_active=ev.typing_active,
+            focus_timer_steady=ev.focus_timer_steady,
+            meta_streak=bool(meta_m and meta_m.prompt_user),
+        )
+        evidence = EvidenceRecord(
+            record_id=ev.event_id,
+            observation=part.live_ask[:180] or ev.text[:180],
+            provenance=ev.provenance,
+            timestamp=ev.at,
+            context={
+                "domain": ev.domain,
+                "lane_id": rt.lane_id,
+                "tab_id": ev.tab_id,
+                "dwell_s": ev.dwell_s,
+                "within_lane_gap_s": round(rt.within_lane_gap_s, 1),
+            },
+            obs_confidence=obs_conf,
+            interpretation={
+                "link_action": link.action,
+                "parent_id": link.parent_id,
+                "is_echo": link.is_echo,
+                "drift_state": drift.state,
+                "log_odds": round(drift.log_odds, 3),
+                "local_sim": round(ev.local_sim, 3),
+                "goal_sim": round(ev.goal_sim, 3),
+                "stance": stance_obj.stance,
+                "stance_inherited": stance_obj.inherited,
+                "pinball": rt.pinball,
+            },
+            intervention=intervention,
+        )
+        return PipelineOutput(ev.event_id, part, sq, rt, link, drift, delivered, stance_obj, meta_m, False, evidence)
 
     def reject_link(self, event_id: str, parent_id: str) -> dict:
         """One-click 'Unrelated — started fresh': zero future excitation & subtract from Rocchio."""

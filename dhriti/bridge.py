@@ -183,6 +183,8 @@ def _shadow_observe(text: str, surface: str, payload: dict, res: dict, home=None
                 "has_vec": bool(vec),
                 "stance": out.stance.stance if out.stance else "neutral_lookup",
                 "stance_inherited": bool(out.stance and out.stance.inherited),
+                "intervention": out.evidence.intervention if out.evidence else "observe",
+                "evidence": out.evidence.to_dict() if out.evidence else None,
                 "meta_prompt": out.meta_mirror.message if (out.meta_mirror and out.meta_mirror.prompt_user) else "",
                 "prompt": out.delivered_prompt.message if out.delivered_prompt else "",
                 "text": clean[:60],
@@ -1575,7 +1577,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -1972,6 +1974,132 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         elif path == "/api/pipeline/shadow":
             self._send(200, _shadow_snapshot(self.home))
+            return
+        elif path == "/api/evidence/recent":
+            try:
+                from .evidence_layer import TrustLedger
+                home = self.home or Path.home() / ".dhriti"
+                snap = _shadow_snapshot(home)
+                ev_rows = [r["evidence"] for r in snap.get("recent", []) if r.get("evidence")]
+                self._send(200, {
+                    "ok": True,
+                    "records": ev_rows,
+                    "trust": TrustLedger(home).summary(),
+                })
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+        elif path == "/api/evidence/feedback":
+            if self.command != "POST":
+                self._send(405, {"ok": False, "error": "use POST"})
+                return
+            try:
+                from .evidence_layer import TrustLedger
+                home = self.home or Path.home() / ".dhriti"
+                res = TrustLedger(home).record(
+                    str(payload.get("kind") or ""),
+                    record_id=str(payload.get("record_id") or ""),
+                    note=str(payload.get("note") or ""),
+                )
+                self._send(200, {"ok": True, "trust": res})
+            except ValueError as e:
+                self._send(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/day/briefing":
+            try:
+                import datetime as _dt
+                from .butler import Butler
+                from .evidence_layer import TrustLedger
+                from .focus import FocusStore
+                from .my_day import MyDay
+                from .vidura_home import catalogue, collection_rotation
+
+                home = self.home or Path.home() / ".dhriti"
+                today_str = _dt.date.today().isoformat()
+                day_data = MyDay(home).view(today_str)
+                parts = day_data.get("parts") or {}
+                secs = sum(int(parts.get(k) or 0) for k in ("make", "hand", "join", "watch", "unclear"))
+                make_m = round(int(parts.get("make") or 0) / 60)
+                hand_m = round(int(parts.get("hand") or 0) / 60)
+                join_m = round(int(parts.get("join") or 0) / 60)
+                watch_m = round(int(parts.get("watch") or 0) / 60)
+                unclear_m = round(int(parts.get("unclear") or 0) / 60)
+
+                # Oldest forgotten saved gem (strictly from operator's own library)
+                gem = None
+                try:
+                    from .constants import DB_VIDURA_PATH as _vdb
+                    vids = catalogue(Path(_vdb))
+                    # Prefer Watch Later when available so "oldest forgotten gem" isn't just a casual Like
+                    wl = [v for v in vids if "Watch Later" in (v.get("colls") or [])]
+                    rot = collection_rotation(wl or vids, n=1)
+                    if rot:
+                        by_id = {v["id"]: v for v in vids}
+                        gv = by_id.get(rot[0]["id"])
+                        if gv:
+                            gem = {
+                                "id": gv["id"],
+                                "yt": gv["yt"],
+                                "title": gv["title"],
+                                "channel": gv.get("channel") or "",
+                                "saved_at": gv.get("saved_at") or "",
+                                "collection": rot[0]["collection"],
+                                "origin_label": "Saved by you",
+                                "url": f"https://www.youtube.com/watch?v={gv['yt']}",
+                            }
+                except Exception:
+                    gem = None
+
+                # Dynamic Butler remark (sir / Mr Bharath), grounded only in verified facts
+                b = Butler(home)
+                env_file = ""
+                try:
+                    env_file = (FocusStore(home).load().get("llm") or {}).get("env_file") or ""
+                except Exception:
+                    pass
+                facts = {
+                    "doing_studying_min": make_m,
+                    "delegated_to_ai_min": hand_m,
+                    "asking_talking_min": join_m,
+                    "audience_min": watch_m,
+                    "not_clear_min": unclear_m,
+                    "oldest_saved_gem": gem["title"][:60] if gem else "",
+                }
+                remark = b.speak(
+                    "daily_briefing",
+                    facts,
+                    env_file=env_file,
+                    category="daily_summary",
+                    concern="honest balance between hands-on work, AI delegation, and passive watching",
+                    allow_llm=bool(env_file),
+                )
+                if not remark:
+                    remark = {"text": f"{make_m} min doing & studying, {hand_m} min delegated to AI, {watch_m} min as audience.", "by": "facts", "manner": b.manner_of("reminder")}
+                elif remark.get("text", "").startswith("I do not have enough context"):
+                    addr = b.form_of()
+                    prefix = "Mr Bharath, " if addr == "Mr Bharath" else ("Sir, " if addr == "sir" else "")
+                    if hand_m > 0 and make_m == 0:
+                        txt = f"{prefix}{hand_m} min delegated to AI so far today, with none hands-on yet. One small exercise or query of your own would change the ledger."
+                    elif make_m >= 30:
+                        txt = f"{prefix}{make_m} min hands-on so far today ({hand_m} min delegated to AI, {watch_m} min as audience). Steady ground."
+                    elif secs < 60:
+                        txt = f"{prefix}the day is still blank on the ledger. Shall we set one clear target before opening tabs?"
+                    else:
+                        txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
+                    remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
+
+                self._send(200, {
+                    "ok": True,
+                    "parts_min": {"make": make_m, "hand": hand_m, "join": join_m, "watch": watch_m, "unclear": unclear_m},
+                    "total_min": round(secs / 60),
+                    "gem": gem,
+                    "butler": remark,
+                    "trust": TrustLedger(home).summary(),
+                })
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
             return
         elif path == "/api/pipeline/shadow/reject":
             if self.command != "POST":
@@ -2473,6 +2601,132 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         elif path == "/api/pipeline/shadow":
             self._send(200, _shadow_snapshot(self.home))
+            return
+        elif path == "/api/evidence/recent":
+            try:
+                from .evidence_layer import TrustLedger
+                home = self.home or Path.home() / ".dhriti"
+                snap = _shadow_snapshot(home)
+                ev_rows = [r["evidence"] for r in snap.get("recent", []) if r.get("evidence")]
+                self._send(200, {
+                    "ok": True,
+                    "records": ev_rows,
+                    "trust": TrustLedger(home).summary(),
+                })
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+        elif path == "/api/evidence/feedback":
+            if self.command != "POST":
+                self._send(405, {"ok": False, "error": "use POST"})
+                return
+            try:
+                from .evidence_layer import TrustLedger
+                home = self.home or Path.home() / ".dhriti"
+                res = TrustLedger(home).record(
+                    str(payload.get("kind") or ""),
+                    record_id=str(payload.get("record_id") or ""),
+                    note=str(payload.get("note") or ""),
+                )
+                self._send(200, {"ok": True, "trust": res})
+            except ValueError as e:
+                self._send(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/day/briefing":
+            try:
+                import datetime as _dt
+                from .butler import Butler
+                from .evidence_layer import TrustLedger
+                from .focus import FocusStore
+                from .my_day import MyDay
+                from .vidura_home import catalogue, collection_rotation
+
+                home = self.home or Path.home() / ".dhriti"
+                today_str = _dt.date.today().isoformat()
+                day_data = MyDay(home).view(today_str)
+                parts = day_data.get("parts") or {}
+                secs = sum(int(parts.get(k) or 0) for k in ("make", "hand", "join", "watch", "unclear"))
+                make_m = round(int(parts.get("make") or 0) / 60)
+                hand_m = round(int(parts.get("hand") or 0) / 60)
+                join_m = round(int(parts.get("join") or 0) / 60)
+                watch_m = round(int(parts.get("watch") or 0) / 60)
+                unclear_m = round(int(parts.get("unclear") or 0) / 60)
+
+                # Oldest forgotten saved gem (strictly from operator's own library)
+                gem = None
+                try:
+                    from .constants import DB_VIDURA_PATH as _vdb
+                    vids = catalogue(Path(_vdb))
+                    # Prefer Watch Later when available so "oldest forgotten gem" isn't just a casual Like
+                    wl = [v for v in vids if "Watch Later" in (v.get("colls") or [])]
+                    rot = collection_rotation(wl or vids, n=1)
+                    if rot:
+                        by_id = {v["id"]: v for v in vids}
+                        gv = by_id.get(rot[0]["id"])
+                        if gv:
+                            gem = {
+                                "id": gv["id"],
+                                "yt": gv["yt"],
+                                "title": gv["title"],
+                                "channel": gv.get("channel") or "",
+                                "saved_at": gv.get("saved_at") or "",
+                                "collection": rot[0]["collection"],
+                                "origin_label": "Saved by you",
+                                "url": f"https://www.youtube.com/watch?v={gv['yt']}",
+                            }
+                except Exception:
+                    gem = None
+
+                # Dynamic Butler remark (sir / Mr Bharath), grounded only in verified facts
+                b = Butler(home)
+                env_file = ""
+                try:
+                    env_file = (FocusStore(home).load().get("llm") or {}).get("env_file") or ""
+                except Exception:
+                    pass
+                facts = {
+                    "doing_studying_min": make_m,
+                    "delegated_to_ai_min": hand_m,
+                    "asking_talking_min": join_m,
+                    "audience_min": watch_m,
+                    "not_clear_min": unclear_m,
+                    "oldest_saved_gem": gem["title"][:60] if gem else "",
+                }
+                remark = b.speak(
+                    "daily_briefing",
+                    facts,
+                    env_file=env_file,
+                    category="daily_summary",
+                    concern="honest balance between hands-on work, AI delegation, and passive watching",
+                    allow_llm=bool(env_file),
+                )
+                if not remark:
+                    remark = {"text": f"{make_m} min doing & studying, {hand_m} min delegated to AI, {watch_m} min as audience.", "by": "facts", "manner": b.manner_of("reminder")}
+                elif remark.get("text", "").startswith("I do not have enough context"):
+                    addr = b.form_of()
+                    prefix = "Mr Bharath, " if addr == "Mr Bharath" else ("Sir, " if addr == "sir" else "")
+                    if hand_m > 0 and make_m == 0:
+                        txt = f"{prefix}{hand_m} min delegated to AI so far today, with none hands-on yet. One small exercise or query of your own would change the ledger."
+                    elif make_m >= 30:
+                        txt = f"{prefix}{make_m} min hands-on so far today ({hand_m} min delegated to AI, {watch_m} min as audience). Steady ground."
+                    elif secs < 60:
+                        txt = f"{prefix}the day is still blank on the ledger. Shall we set one clear target before opening tabs?"
+                    else:
+                        txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
+                    remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
+
+                self._send(200, {
+                    "ok": True,
+                    "parts_min": {"make": make_m, "hand": hand_m, "join": join_m, "watch": watch_m, "unclear": unclear_m},
+                    "total_min": round(secs / 60),
+                    "gem": gem,
+                    "butler": remark,
+                    "trust": TrustLedger(home).summary(),
+                })
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
             return
         elif path == "/api/pipeline/shadow/reject":
             if self.command != "POST":

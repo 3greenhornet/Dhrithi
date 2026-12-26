@@ -150,8 +150,16 @@
       const k = d.kind_of[what][r.name] || { kind: "unclear" }, own = k.fixed ? k.kind : "";
       const sel = mk("select", { aria: { label: `${r.name} counts as` }, onchange: (e) => act("/api/screen/kind", { name: r.name, kind: e.target.value }) },
         ...[["", k.fixed ? "decide by itself" : (KIND[k.kind] || "").toLowerCase() + ", by itself"], ["try", "always trying"], ["read", "always reading"], ["know", "always knowing"]].map(([v, t]) => mk("option", { value: v, textContent: t, selected: v === own })));
-      return mk("div", { className: "item" }, mk("span", { textContent: r.name }), mk("span", { className: "w", textContent: long(r.secs) }), sel,
+      const row = mk("div", { className: "item" }, mk("span", { textContent: r.name }), mk("span", { className: "w", textContent: long(r.secs) }), sel,
         what === "place" ? quiet("Do not record", () => act("/api/screen/skip", { what: r.name, on: true }, `Do not record ${r.name} any more, and delete what is stored about it?`)) : null);
+      if (what === "place" && !k.fixed && k.kind === "unclear" && r.secs >= 300) {
+        row.append(mk("div", { className: "ask-kind" },
+          mk("span", { textContent: `Not clear for ${long(r.secs)} — what is this?` }),
+          mk("button", { type: "button", className: "chip", textContent: "Trying", onclick: () => act("/api/screen/kind", { name: r.name, kind: "try" }) }),
+          mk("button", { type: "button", className: "chip", textContent: "Reading", onclick: () => act("/api/screen/kind", { name: r.name, kind: "read" }) }),
+          mk("button", { type: "button", className: "chip", textContent: "Knowing", onclick: () => act("/api/screen/kind", { name: r.name, kind: "know" }) })));
+      }
+      return row;
     }) : [mk("p", { className: "none", textContent: none })]));
   }
   function details() {
@@ -175,12 +183,33 @@
     $("sum").replaceChildren(!some ? (d.on ? (day === today ? "Nothing recorded yet today. It starts by itself while you use the laptop." : "Nothing recorded on this day.") : "Screen time is switched off, so there are no times here. Searches and chats are still listed. ")
       : `${k.make >= 60 ? long(k.make) : "No time"} doing & studying, ${k.hand >= 60 ? long(k.hand) + " delegated to AI, " : ""}${k.join >= 60 ? long(k.join) : "no time"} asking & talking, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(!some && !d.on ? [quiet("Switch it on", () => act("/api/tester/feature", { id: "screen_time", level: "on" }))] : []), ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
     ribbon();
-    if (TODAY) { $("title").textContent = day === today ? "Today" : date(day, { weekday: "long" }); $("totree").href = "/thoughts" + (day === today ? "" : "#" + day); columns(); plan(); waiting(); return; }
+    if (TODAY) { $("title").textContent = day === today ? "Today" : date(day, { weekday: "long" }); $("totree").href = "/thoughts" + (day === today ? "" : "#" + day); columns(); plan(); waiting(); if (day === today) briefing(); else if ($("briefing")) $("briefing").hidden = true; return; }
     week(); patterns(); details();
     $("skipped").replaceChildren(...(d.skip.length ? ["Not recorded at your wish: ", ...d.skip.flatMap((x, n) => [n ? ", " : "", x + " ", quiet("record again", () => act("/api/screen/skip", { what: x, on: false }))])] : []));
     $("power").textContent = d.on ? "Switch screen time off" : "Switch screen time on";
     $("power").onclick = () => act("/api/tester/feature", { id: "screen_time", level: d.on ? "off" : "on" });
     $("clear").hidden = !d.days.includes(day); $("clear").onclick = () => act("/api/screen/clear", {}, "Delete the screen time of this day? The daily copy of your data keeps it for up to 7 days.");
+  }
+  async function briefing() {
+    const box = $("briefing"); if (!box) return;
+    try {
+      const r = await fetch("/api/day/briefing", { cache: "no-store" }), b = await r.json();
+      if (!b || !b.ok) return;
+      const kids = [];
+      if (b.butler && b.butler.text) kids.push(mk("p", { className: "butler-line", textContent: b.butler.text }));
+      const meta = [];
+      if (b.gem) {
+        const dt = b.gem.saved_at ? ` (${b.gem.saved_at.slice(0, 10)})` : "";
+        meta.push(mk("span", {}, `${b.gem.origin_label} · ${b.gem.collection}${dt}: `,
+          mk("a", { className: "gem-link", href: b.gem.url, target: "_blank", rel: "noopener", textContent: b.gem.title })));
+      }
+      if (b.trust && b.trust.total > 0 && b.trust.precision !== null) {
+        meta.push(mk("span", { textContent: `Trust precision: ${Math.round(b.trust.precision * 100)}% (${b.trust.total} checks)` }));
+      }
+      if (meta.length) kids.push(mk("div", { className: "brief-meta" }, ...meta));
+      box.hidden = !kids.length;
+      box.replaceChildren(...kids);
+    } catch (_) { /* quiet fallback */ }
   }
   function go(x) { day = x; lit = ""; all = wide = false; history.replaceState(null, "", x === today ? at0 : "#" + x); load(); }
   if (!TODAY) $("all").onclick = () => { all = !all; details(); };
