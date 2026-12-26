@@ -234,9 +234,11 @@ class Patterns:
 
     # ------------------------------------------------------------ general sequence mining (PrefixSpan)
     @staticmethod
-    def mine_sequences(sequences: List[List[str]], min_support: int = 2, min_len: int = 2, limit: int = 10) -> List[dict]:
-        """Discover any recurring multi-step order across days/sessions via PrefixSpan (MIT).
-        Returns [{"steps": [...], "times": n, "may_be_chance": n < 3}], longest/most frequent first."""
+    def mine_sequences(sequences: List[List[str]], min_support: int = 2, min_len: int = 2,
+                       limit: int = 10, closed: bool = True) -> List[dict]:
+        """Discover recurring multi-step orders across days/sessions via PrefixSpan + BIDE (MIT).
+        closed=True drops redundant sub-sequences (e.g. emits ['sql','docs','youtube'] without
+        also emitting ['sql','docs'], ['sql','youtube'], ['docs','youtube'])."""
         clean = [[str(x).strip().lower() for x in seq if x] for seq in (sequences or []) if len(seq) >= min_len]
         if len(clean) < min_support:
             return []
@@ -244,7 +246,7 @@ class Patterns:
             from prefixspan import PrefixSpan
             ps = PrefixSpan(clean)
             ps.minlen = min_len
-            rows = ps.frequent(min_support)
+            rows = ps.frequent(min_support, closed=closed)
         except Exception:
             return []
         rows.sort(key=lambda r: (-r[0], -len(r[1]), r[1]))

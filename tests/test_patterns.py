@@ -142,7 +142,9 @@ class LeavingSoonCase(PatternCase):
             ["sql", "docs", "youtube"],
         ]
         found = self.p.mine_sequences(seqs, min_support=2, min_len=2)
-        self.assertTrue(any(f["steps"] == ["sql", "docs", "youtube"] and f["times"] == 3 and not f["may_be_chance"] for f in found))
+        # BIDE closed=True returns only the maximal sequence, not redundant sub-patterns
+        self.assertEqual([f["steps"] for f in found], [["sql", "docs", "youtube"]])
+        self.assertEqual((found[0]["times"], found[0]["may_be_chance"]), (3, False))
 
     def test_ruptures_detects_local_topic_shift(self):
         vecs = [[1.0, 0.0], [0.99, 0.05], [0.98, 0.02], [0.0, 1.0], [0.02, 0.99], [0.04, 0.98]]
