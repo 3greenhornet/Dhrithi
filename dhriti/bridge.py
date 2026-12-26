@@ -1465,6 +1465,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send(200, {"ok": True, "rows": store.watch_log()})
         elif path == "/api/tester/images_policy":
             self._send(200, T.images_policy_status())
+        elif path == "/api/tester/recipes":
+            cur_f = store.load()["features"]
+            undo_path = store.home / "recipe_undo.json"
+            undo_info = None
+            if undo_path.exists():
+                try:
+                    u = json.loads(undo_path.read_text(encoding="utf-8"))
+                    undo_info = {"label": u.get("label", ""), "at": u.get("at", 0)}
+                except Exception:
+                    undo_info = None
+            out = []
+            for r in RECIPES:
+                matches = all(cur_f.get(fid) == lvl for fid, lvl in r["set"].items())
+                out.append({**r, "active": matches, "current": {fid: cur_f.get(fid, "off") for fid in r["set"]}})
+            self._send(200, {"ok": True, "recipes": out, "undo": undo_info})
         else:
             self._send(404, {"error": "unknown tester endpoint"})
 
@@ -1773,24 +1788,6 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **Hypotheses(home).page(qs.get("goal", [None])[0])})
             except Exception as e:
                 self._send(500, {"error": str(e)})
-            return
-        elif path == "/api/tester/recipes":
-            from .tester import TesterStore
-            home = Path(self.home) if hasattr(self, "home") and self.home else (Path.home() / ".dhriti")
-            cur_f = TesterStore(home).load()["features"]
-            undo_path = home / "recipe_undo.json"
-            undo_info = None
-            if undo_path.exists():
-                try:
-                    u = json.loads(undo_path.read_text(encoding="utf-8"))
-                    undo_info = {"label": u.get("label", ""), "at": u.get("at", 0)}
-                except Exception:
-                    undo_info = None
-            out = []
-            for r in RECIPES:
-                matches = all(cur_f.get(fid) == lvl for fid, lvl in r["set"].items())
-                out.append({**r, "active": matches, "current": {fid: cur_f.get(fid, "off") for fid in r["set"]}})
-            self._send(200, {"ok": True, "recipes": out, "undo": undo_info})
             return
         elif path == "/api/guide":
             root = Path(__file__).resolve().parent.parent
@@ -2278,24 +2275,6 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **res})
             except Exception as e:
                 self._send(400, {"error": str(e)})
-            return
-        elif path == "/api/tester/recipes":
-            from .tester import TesterStore
-            home = Path(self.home) if hasattr(self, "home") and self.home else (Path.home() / ".dhriti")
-            cur_f = TesterStore(home).load()["features"]
-            undo_path = home / "recipe_undo.json"
-            undo_info = None
-            if undo_path.exists():
-                try:
-                    u = json.loads(undo_path.read_text(encoding="utf-8"))
-                    undo_info = {"label": u.get("label", ""), "at": u.get("at", 0)}
-                except Exception:
-                    undo_info = None
-            out = []
-            for r in RECIPES:
-                matches = all(cur_f.get(fid) == lvl for fid, lvl in r["set"].items())
-                out.append({**r, "active": matches, "current": {fid: cur_f.get(fid, "off") for fid in r["set"]}})
-            self._send(200, {"ok": True, "recipes": out, "undo": undo_info})
             return
         elif path == "/api/guide":
             root = Path(__file__).resolve().parent.parent
