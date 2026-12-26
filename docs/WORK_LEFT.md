@@ -1,6 +1,6 @@
 # Everything that is left
 
-State: 2026-12-26, after the evening of the kept promises (held thoughts, the carried-goal ask, the drift note; `CHANGELOG.md` of that date). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
+State: 2026-12-26, after what is coming and the manners of saying it (the commitments, the pattern notebook, the five questions, the tone table, the hours of parked thoughts; `CHANGELOG.md` of that date). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
 `[ ]` open · `[~]` partly there · `[?]` the operator decides first.
 
 ## 1. Which file to read (also for an AI that only sees GitHub)
@@ -69,8 +69,8 @@ Points 1 and 2 are small and need no new understanding. Points 3 and 4 belong to
 - [ ] Morning plan on the opening page
 - [ ] The middle length between conviction and goal: a direction for weeks
 - [x] A goal put off several times: asked about once. Day 4 on the list and later: "Keep it" ends the asking, "Take it off" also removes it, "Not now" keeps it quiet for a week (`dhriti/focus.py` `put_off`, the pill asks; 2026-12-26)
-- [x] A parked thought comes back when the goal it interrupted is done. Parked while a goal stands open = held for it (`held_for`), returned once, together, on the goal's finish; the evening return stands as before — whichever comes first (`dhriti/review.py` `held_back`, `my_day.py` `finish`; 2026-12-26). Written down in the same moment it is stopped: the cover on a stopped search or video has "Write it down for later" (`extension/focus_bar.js`; 2026-12-26)
-- [ ] Covering one answer, video or page under a promise the person tied
+- [x] A parked thought comes back when the goal it interrupted is done. Parked while a goal stands open = held for it (`held_for`), returned once, together, on the goal's finish; the evening return stands as before — whichever comes first (`dhriti/review.py` `held_back`, `my_day.py` `finish`; 2026-12-26). Written down in the same moment it is stopped: the cover on a stopped search or video has "Write it down for later" (`extension/focus_bar.js`; 2026-12-26). And a thought may be given an hour of its own: "21:00" does not come back before nine, "evening" waits for the calm hour (`review.py` `window`; 2026-12-26)
+- [~] Covering one answer, video or page under a promise the person tied. The verdict and the wording are built: the five questions hold what the person tied above everything (`dhriti/values.py` "protect"), and the butler shows their own words, no lecture (`butler.py` "holding"). The holding itself waits for blocking to return (stage 6)
 
 ## 5. Blocking again (stage 6)
 
@@ -142,6 +142,25 @@ Sections 2 to 9 make what exists reliable. This is what turns it into the butler
 - [x] An AI's answer with the question: was it answered, is it shown or only claimed, does it merely agree. Private ones on the laptop only (`dhriti/compares.py` `against`: opening words, code steps numbers, content words shared with the question — the last a weak sign, said only as "seems"; under every answer on /chats)
 - [x] What the person says matters with what the days contain, over weeks (`dhriti/matters.py`: each goal with the pieces near it in meaning, hours per week, the stand reached; on the goals page)
 
+**It remembers what is coming**
+
+- [x] A coming matter held as one commitment, not six reminders: the interview with its day and under it the areas that want preparing (the job description's own subjects), each with the words that count as working on it (`dhriti/commitments.py`, built 2026-12-26; gated — nothing is said until a wording is kept)
+- [x] Never invented: the person's own sentence proposes it and names its day, only their yes promises it, and a sentence that speaks of it as over proposes nothing (`found`, `keep`, `lift`; a lifted one is never kept again)
+- [x] Activity is not accomplishment: time counts only where the words meet the area with depth — two of its own subjects, or the one it was named by — so two hours of java memes are not core java revision; done is only the person's word (`counted`, `done`)
+- [x] One or two areas for a day, not the whole list: the most important first, then the one that has heard "later" the longest; the rest are named as kept for tomorrow. "Later" is counted, not felt — an area hears it when the day's choice stood above it in the person's own order, and that count is what firms the butler's word (`propose`, `answer`)
+- [x] Quiet while the days are roomy (one area a day is the quiet plan), one notice a day at most, and the card says the whole matter (`urgency`, `notice`, `report`)
+- [ ] The person's chats and days read for what is coming, as a proposal to keep or drop (`found` exists; nothing feeds it yet — no request is made for this)
+
+**It understands patterns, without diagnosing**
+
+- [x] What happened, what it may mean, and what may be done about it — three parts kept apart by law; a reading is a maybe with its counts and "it may be chance" under three times; a page struck by the person is never said again, observations kept (`dhriti/patterns.py`, built 2026-12-26; gated)
+- [x] Six kinds of repeats, each its own question: topics, sequences, interruptions, unfinished matters, intention-conflicts, changing patterns. New behaviour gets its own page, never forced into an old one (`see`, `KINDS`)
+- [x] Nothing repeats itself into permission: only a promise the person tied grants an act, and the grant is shown in their own words (`authority_for`)
+- [x] The detective's question — what do these have in common — answered with the shared words, in the order they were first seen (`common`)
+- [x] The leaving-soon sequence: work begun, left for a known leaving-place within a quarter hour, not come back — counted as what happened, never explained as why (`avoidance`)
+- [ ] The day's record feeds the notebook by itself (today the caller writes the observations)
+- [ ] One shared shape of how sure a thing is: told, observed, inferred, suspected (today there are three shapes: sureness in `readings.py`, hedges in `butler.py`, authority in `patterns.py` and `commitments.py`)
+
 **It helps with starting and with getting able**
 
 - [~] Opening the project, the file and the first small step. Only a script from the first version (`launcher/`)
@@ -153,12 +172,14 @@ Sections 2 to 9 make what exists reliable. This is what turns it into the butler
 **It protects, also without a goal**
 
 - [~] A quiet time the person asks for: "I have nothing planned, I just do not want to be pulled along." Today a promise only holds named sites
-- [x] Putting a thought away in the same moment it is stopped, and one calm hour in which such thoughts come back together. The stop at the cover writes it down with one key; the return is grouped — all held thoughts at once, on the finished goal or in the evening (`dhriti/review.py`, `extension/focus_bar.js`; 2026-12-26)
+- [x] Putting a thought away in the same moment it is stopped, and one calm hour in which such thoughts come back together. The stop at the cover writes it down with one key; the return is grouped — all held thoughts at once, on the finished goal or in the evening (`dhriti/review.py`, `extension/focus_bar.js`; 2026-12-26). A thought given an hour of its own — "21:00", "evening" — waits for its hour, not the finish alone (`window`; 2026-12-26)
 - [ ] Leaving free time empty: no suggestion only because nothing is happening
 
 **It serves**
 
-- [x] A butler that knows the situation, in several wordings, with the form of address chosen by the person, or in the person's own words (`dhriti/butler.py`: three wordings, each to keep or strike, a struck one never said again; the form is never guessed. On /now, said nowhere else until a wording is kept — this is where `VOICE.md` gets gone through)
+- [x] A butler that knows the situation, in several wordings, with the form of address chosen by the person, or in the person's own words (`dhriti/butler.py`: three wordings, each to keep or strike, a struck one never said again; the form is never guessed. On /now, said nowhere else until a wording is kept — this is where `VOICE.md` gets gone through). The manners came on 2026-12-26: one manner for each situation, the familiar almost cheeky tone only where the person chose it (`MANNERS`, `choose_manner`), a wording of any situation kept or struck by name (`says`), and how sure Dhriti is said in plain words (`hedge`)
+- [x] The five questions before any word: relevance, urgency, continuity, consequence, availability — weighed without a request, silence first; the carnival line at four steps of a wandering chain, what can wait written down, the unclear asked once, nothing standing out is silence (`dhriti/values.py` `weigh`; built 2026-12-26, gated)
+- [ ] Seven moments when the butler may begin itself, with judgement. Built: the day's notice on what is coming. The rest wait for the wiring and the operator's go
 - [x] A notebook for the week in plain words: what grew, what was put off, what came back, how sure it is (`dhriti/week_note.py`, on the weeks page)
 - [x] Notes in plain words on where the thread was lost: on days that had a goal, the lines that led away — where they went, how often, around which hour, whether the goal's work came back — each with its day for provenance (`dhriti/drift_note.py`, on `/map` under the week note; recorded data only, no request; 2026-12-26)
 - [~] Bringing back what was explored weeks ago when a new thought touches it (`dhriti/compares.py` `Before` says what came of the one like it; "explored" without a decision is still weakly covered: only pieces with a stand speak)

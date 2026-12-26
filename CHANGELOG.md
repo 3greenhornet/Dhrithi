@@ -5,6 +5,81 @@ test suite, and each release line states the decision-register rows
 (`docs/DECISIONS_PROPOSED.md`) it implements. Formats follow the
 project's own rules — facts and dates, no spin.
 
+## Unreleased — 2026-12-26, evening — what is coming, the patterns under the days, and the manners of saying it
+
+> The rest of the butler's promises (`docs/WORK_LEFT.md` §11): a coming matter
+> held as one commitment, not six reminders; the pattern notebook that keeps
+> what happened, what it may mean and what may be done about it three apart;
+> the five questions asked before any word is said; the manners — one for each
+> situation, the familiar tone only where the person chose it; and a parked
+> thought given an hour of its own waits for that hour. 57 new tests; 1012
+> pass in all. Everything on this laptop, pure counting, no request — the
+> weighing never asks a model anything.
+
+- **What is coming** (`dhriti/commitments.py`): a commitment is one larger
+  matter — "the technical interview on Friday" — with its day and under it
+  the areas that want preparing, each with the words that count as working
+  on it. It is never invented: `found` reads the person's own sentence
+  ("i have my interview on friday, must prepare") and proposes, with the
+  day named in it; only `keep` promises, and only promised ones are ever
+  spoken about. A sentence that speaks of the matter as over ("my test was
+  on friday") proposes nothing. Time counts only where the words meet the
+  area with depth — two of its own subjects, or the one it was named by —
+  so two hours of java memes are not core java revision; and an area is
+  done only by the person's word, never by minutes crossing a line. Each
+  day proposes one or two areas at most, the most important first, then
+  the one that has heard "later" the longest; the rest are named as kept
+  for tomorrow, not dropped. "Later" is counted, not felt: an area hears it
+  when the day's choice stood above it in the person's own order, and that
+  count is what firms the butler's word. Nothing is said while the days
+  are roomy (one area a day is the quiet plan), a notice comes at most
+  once a day, and the card says the whole matter: days left, areas, hours,
+  laters, today's chosen.
+- **The pattern notebook** (`dhriti/patterns.py`): what happened, what it
+  may mean, and what may be done about it are three different things and
+  never blur. Six kinds of repeats — topics, sequences, interruptions,
+  unfinished matters, intention-conflicts, changing patterns — each its
+  own page; new behaviour gets its own page, never forced into an old one.
+  A reading is a maybe with its counts, never a diagnosis or a label;
+  under three times it carries "it may be chance" by law; the person may
+  strike a page and it is never said again, observations kept. Nothing
+  repeats itself into permission: only a promise the person tied grants an
+  act, and the grant is shown in their own words. The detective's question
+  — what do these have in common — answers with the shared words in the
+  order they were first seen. And the leaving-soon sequence (work begun,
+  left for a known leaving-place within a quarter hour, not come back) is
+  counted as what happened, never explained as why.
+- **The five questions before any word** (`dhriti/values.py`): relevance,
+  urgency, continuity, consequence, availability — each answerable without
+  guessing, weighed before the butler says or does anything about an
+  incoming thing. The ladder is silence-first: free time stays free; what
+  the person tied is held; a near day warns against the unrelated; what
+  serves or continues needs no word; a wandering chain earns the carnival
+  line at four steps ("the carnival does not close; this one can be kept
+  for the evening"); a half-done matter is offered back, not forced; what
+  can wait without loss is written down; the unclear is asked once, not
+  guessed; and nothing standing out is silence — not every step means
+  something. Every verdict carries its reason in plain words and its
+  manner; no motives, no shaming. The numbers come from the caller —
+  this file only weighs and words.
+- **The manners** (`dhriti/butler.py`): one manner for each situation —
+  polite and quiet for a reminder, serious and attentive for a near day,
+  firm and familiar for a thing that has heard "later" too often,
+  consultative when two things could take the day, acknowledging when an
+  area is settled, respectful and unobtrusive in free time, decisive and
+  explanatory for a promise the person tied ("I only hold the knot you
+  tied"), the carnival for the wandering chain. The familiar, almost
+  cheeky tone ("Shall we postpone it yet again?") is used only where the
+  person chose it, and the wording of any situation can be kept or struck
+  by name — a struck one is never said again. How sure Dhriti is, is said
+  in plain words: "the evidence is thin", "it may be chance", "I am
+  fairly sure".
+- **An hour of its own** (`dhriti/review.py`): a parked thought may be
+  given the hour it belongs to — "21:00" does not come back before nine,
+  "evening" waits for the calm hour, "" keeps the old behaviour and comes
+  with the goal's finish. A thought given to the evening stays on the
+  list, not disposed; its hour decides, not the finish alone.
+
 ## Unreleased — 2026-12-26 — the butler keeps what it stopped, and brings it back
 
 > The parking promises of `docs/WORK_LEFT.md` §4 and §11: a thought stopped

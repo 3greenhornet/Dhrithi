@@ -165,5 +165,37 @@ class TestDriftNote(HeldCase):
         self.assertEqual(DriftNote(self.home, now=lambda: self.t + 7200).of(), [])
 
 
+class WindowCase(HeldCase):
+    """The availability the person named (2026-12-26): a parked thing with an hour of its own
+    does not come back with a morning finish — it waits for the calm hour."""
+
+    def test_a_thought_given_to_the_evening_waits_for_it(self):
+        self.story()
+        self.parking.park("the person who waited through the work", source="pill",
+                          held_for="sql joins", window="evening")
+        self.assertEqual(self.d.finish(self.goal["id"], lot=self.parking)["held_back"], [])
+        self.assertEqual(len(self.parking.pending()), 1)         # it stays on the list, not disposed
+
+    def test_a_thought_given_to_nine_comes_back_only_after_nine(self):
+        self.story()                                             # the clock stands at 10 in the morning
+        self.parking.park("the nine o'clock thought", held_for="sql joins", window="21:00")
+        self.assertEqual(self.d.finish(self.goal["id"], lot=self.parking)["held_back"], [])
+        self.clock.advance(hours=12)                             # 22:00 the same day
+        self.assertEqual([h["question"] for h in self.parking.held_back("sql joins")],
+                         ["the nine o'clock thought"])
+
+    def test_a_thought_whose_hour_has_come_returns_with_the_finish(self):
+        self.story()
+        self.parking.park("the early one", held_for="sql joins", window="09:00")
+        out = self.d.finish(self.goal["id"], lot=self.parking)
+        self.assertEqual([h["text"] for h in out["held_back"]], ["the early one"])
+
+    def test_a_thought_without_a_window_keeps_the_old_behaviour(self):
+        self.story()
+        self.parking.park("no hour named", held_for="sql joins")
+        out = self.d.finish(self.goal["id"], lot=self.parking)
+        self.assertEqual([h["text"] for h in out["held_back"]], ["no hour named"])
+
+
 if __name__ == "__main__":
     unittest.main()

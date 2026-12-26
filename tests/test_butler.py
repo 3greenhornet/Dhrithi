@@ -43,5 +43,61 @@ class ButlerCase(DhritiTestCase):
         self.assertEqual(self.b.form_of(), "you")
 
 
+class MannerCase(DhritiTestCase):
+    """The manners (2026-12-26): one manner for each situation, the familiar tone only where chosen,
+    uncertainty said in plain words, and nothing said anywhere until a wording is kept."""
+
+    def setUp(self):
+        super().setUp()
+        self.b = Butler(self.home)
+
+    def test_every_situation_has_its_manner(self):
+        for kind, manner in Butler.MANNERS.items():
+            self.assertTrue(self.b.says(kind, {"what": "the interview", "days": 4, "later": 2,
+                                               "outstanding": ["sql", "java"]}))   # no crash, any facts
+
+    def test_the_form_of_address_is_never_guessed_in_a_manner(self):
+        d = self.b.says("reminder", {"what": "the interview", "day": "2026-12-25", "outstanding": ["sql"]})
+        self.assertNotIn("Sir", d[0]["text"])                   # "you" is the start, not "sir"
+        self.b.choose("sir")
+        d = self.b.says("reminder", {"what": "the interview", "day": "2026-12-25", "outstanding": ["sql"]})
+        self.assertIn("sir", d[0]["text"].lower())              # said only once chosen
+
+    def test_the_familiar_tone_comes_only_by_choice(self):
+        facts = {"what": "the interview", "later": 3, "outstanding": ["sql"]}
+        self.assertIn("firm", self.b.manner_of("postponed"))
+        quiet = self.b.says("postponed", facts)
+        self.assertIn("later", quiet[0]["text"].lower())
+        self.assertNotIn("yet again", " ".join(w["text"] for w in quiet))
+        self.b.choose_manner("familiar")
+        familiar = self.b.says("postponed", facts)
+        self.assertIn("yet again", familiar[0]["text"])         # the cheeky line, only with consent
+
+    def test_a_struck_manner_wording_is_never_said_again(self):
+        d = self.b.says("deadline", {"what": "interview", "day": "2026-12-25", "days": 4,
+                                     "outstanding": ["sql", "core java"]})
+        name = d[0]["name"]
+        self.b.verdict(name, keep=False)
+        d2 = self.b.says("deadline", {"what": "interview", "day": "2026-12-25", "days": 4,
+                                       "outstanding": ["sql", "core java"]})
+        self.assertTrue(d2[0]["struck"])
+
+    def test_holding_shows_the_persons_own_words_and_no_lecture(self):
+        d = self.b.says("holding", {"promise": "no films until my test on friday", "until": "friday"})
+        self.assertIn("no films until my test", d[0]["text"])
+        self.assertIn("you tied yourself", d[0]["text"])
+
+    def test_the_carnival_line_names_the_chain_and_keeps_the_day(self):
+        d = self.b.says("wander", {"hops": 5})
+        self.assertIn("carnival", d[1]["text"])
+        self.assertIn("audience", d[0]["text"])
+
+    def test_uncertainty_is_said_in_plain_words(self):
+        self.assertIn("thin", self.b.hedge(0.2))
+        self.assertIn("chance", self.b.hedge(0.5))
+        self.assertIn("fairly sure", self.b.hedge(0.9))
+        self.assertIn("enough context", self.b.hedge(None))
+
+
 if __name__ == "__main__":
     unittest.main()

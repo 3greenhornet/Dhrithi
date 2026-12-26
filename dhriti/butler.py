@@ -71,8 +71,9 @@ class Butler:
         self._write(d)
         return was
 
-    def verdict(self, which: int, keep: bool) -> bool:
-        """Keep or strike a wording. Struck ones are never said again."""
+    def verdict(self, which, keep: bool) -> bool:
+        """Keep or strike a wording — by number for the week, by name ("postponed:0") for the manners.
+        Struck ones are never said again."""
         d = self._mind()
         if keep:
             d["kept"] = sorted({*d["kept"], which})
@@ -82,3 +83,98 @@ class Butler:
             d["kept"] = [w for w in d["kept"] if w != which]
         self._write(d)
         return True
+
+    # ------------------------------------------------------------ the manners
+    # One manner for each situation, chosen the way the form of address is chosen: never guessed.
+    # Firm is as far as it goes — no shaming, no motive, "you asked me to" is the deepest reason given.
+    MANNERS = {
+        "reminder": "polite and quiet",        # something waits, the days are roomy
+        "deadline": "serious and attentive",   # the day is near and areas stand open
+        "postponed": "firm and familiar",      # later has been said too often — familiar only with consent
+        "unclear": "consultative",             # two things matter and the choice is the person's
+        "done": "acknowledging",               # an area is settled; say it once, update, move on
+        "rest": "respectful and unobtrusive",  # free time stays free; at most one quiet word
+        "holding": "decisive and explanatory", # a promise the person tied; the own words are shown, not a lecture
+        "wander": "the carnival",              # the chain goes on; it will still be there this evening
+    }
+
+    def manner_of(self, kind: str) -> str:
+        """The manner for a situation. The familiar tone is used only where the person chose it."""
+        m = self.MANNERS.get(kind, "polite and quiet")
+        if m == "firm and familiar" and self._mind().get("manner") != "familiar":
+            return "firm"
+        return m
+
+    def choose_manner(self, how: str) -> str:
+        """The person's choice of how firm the butler may be. "quiet" is the start; "familiar" adds the
+        personal, almost cheeky wordings — never said until chosen, and never to somebody overwhelmed."""
+        d, was = self._mind(), self._mind().get("manner", "quiet")
+        d["manner"] = "familiar" if how == "familiar" else "quiet"
+        self._write(d)
+        return was
+
+    def _address(self) -> str:
+        f = self.form_of()
+        return f"{f}," if f not in ("you",) else ""
+
+    def says(self, kind: str, facts: Optional[dict] = None) -> List[dict]:
+        """Draft wordings for one situation, in the manner it calls for. Each can be kept or struck
+        by name ("postponed:0"); a struck one is never said again. Nothing here is said anywhere
+        until a wording is kept — the gate stands."""
+        facts = facts or {}
+        d, addr = self._mind(), self._address()
+        what, later = str(facts.get("what", ""))[:60], int(facts.get("later", 0))
+        days, outstanding = facts.get("days"), facts.get("outstanding") or []
+        the_rest = ", ".join(outstanding[:3]) or "the rest"
+        if kind == "reminder":
+            words = [f"{addr} {what} stands before {facts.get('day', 'its day')}. {the_rest} wait. Shall we take one up today?".strip(),
+                     f"{('A quiet word, ' + addr[:-1] + ':') if addr else 'A quiet word:'} {what} comes on {facts.get('day', '')}. Nothing is settled yet."]
+        elif kind == "deadline":
+            words = [f"The {what} is on {facts.get('day', '')} — {days} day{'s' if days != 1 else ''} left. Still open: {the_rest}.",
+                     f"It is getting near, and {the_rest} are not yet touched. I suggest we settle at least one today; I keep the rest."]
+        elif kind == "postponed":
+            if self._mind().get("manner") == "familiar":
+                words = [f"{addr[:-1] + ', shall we postpone it yet again?' if addr else 'Shall we postpone it yet again?'} We have given this particular postponement {later} day{'s' if later != 1 else ''} of attention. One area today — I keep the rest.",
+                         f"We have said later for a while now. One area today, the rest parked. That is my whole suggestion."]
+            else:
+                words = [f"This has heard 'later' {later} times. I suggest one area today; everything else stays parked.",
+                         f"Later, {later} times now. One area today — the rest I keep for you."]
+        elif kind == "unclear":
+            a, b = str(facts.get("a", "one thing")), str(facts.get("b", "the other"))
+            words = [f"I am not sure which matters more today, {a} or {b}. Which shall it be?",
+                     f"Two things could take the day: {a}, or {b}. I would rather ask than choose for you."]
+        elif kind == "done":
+            left = len(outstanding)
+            words = [f"Noted: {facts.get('area', 'it')} is settled." + (f" {left} remain{'s' if left == 1 else ''}." if left else " That was the last one."),
+                     f"{facts.get('area', 'It')}, done. " + (f"{left} to go." if left else "The whole matter is settled.")]
+        elif kind == "rest":
+            words = ["", "Nothing is asked in free time. What waits keeps waiting; it is written down."]
+        elif kind == "holding":
+            words = [f"This one you tied yourself: \u201c{str(facts.get('promise', ''))[:140]}\u201d — until {facts.get('until', 'it ends')}.",
+                     f"Your own words stand here: \u201c{str(facts.get('promise', ''))[:140]}\u201d. I only hold the knot you tied."]
+        elif kind == "wander":
+            hops = facts.get("hops", 0)
+            words = [f"The chain goes on — {hops} steps now without settling anywhere. It will still be there this evening; you do not have to be its audience all day.",
+                     f"This one I can keep for you. The carnival does not close; the day does."]
+        elif kind == "unsure":
+            words = [f"It looks like {facts.get('reading', 'a pattern')}. The evidence is thin; it may be chance.",
+                     f"A possible thread, not a certainty: {facts.get('reading', 'something repeating')}. I write it down as a maybe."]
+        else:
+            words = [f"I do not have enough context to say whether this matters now."]
+        out = []
+        for n, w in enumerate(words):
+            if not w:
+                continue
+            out.append({"name": f"{kind}:{n}", "text": w, "kept": f"{kind}:{n}" in d["kept"],
+                        "struck": f"{kind}:{n}" in d["struck"], "manner": self.manner_of(kind)})
+        return out
+
+    def hedge(self, sure: Optional[float]) -> str:
+        """How sure Dhriti is, said in plain words — the honest part of every reading."""
+        if sure is None:
+            return "I do not have enough context to say"
+        if sure < 0.34:
+            return "I may be wrong — the evidence is thin"
+        if sure < 0.67:
+            return "I am not sure; it may be chance"
+        return "I am fairly sure"

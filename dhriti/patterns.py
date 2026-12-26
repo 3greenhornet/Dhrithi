@@ -1,0 +1,194 @@
+"""The pattern notebook: what repeats, said with its evidence — and the three kept apart.
+
+The law this file is built on: what happened, what it may mean, and what may be done about it are
+three different things, and they never blur.
+
+    Observation    what a day actually shows: steps, switches, hours, sites — recorded, with their day.
+    Interpretation    a candidate reading of a repeat, with its sureness and its counts. It is a maybe,
+                   never a diagnosis, never a label attached to the person; under three times it
+                   carries the words "it may be chance" by law.
+    Authority     what Dhriti may DO about it. Nothing repeats itself into permission: only a promise
+                   the person tied, a belief they kept, or an ask they answered grants an act.
+
+Kinds of repeats (each a different question):
+    topic          returned to, with or without an end
+    sequence       the same order again: begun, then left for the same place
+    interruption   the same thing that keeps cutting in
+    unfinished     matters that stay half-done, questions never answered to the end
+    conflict       days that keep going against a sentence the person kept
+    changing       a repeat that is growing, shrinking or changing form
+
+New behaviour is its own pattern, never forced into an old one (the detective's second law: when
+the new event fits nothing, it gets its own page — the case is open, not closed by force).
+"""
+from __future__ import annotations
+
+import json
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Dict, List, Optional
+
+KINDS = ("topic", "sequence", "interruption", "unfinished", "conflict", "changing")
+# the words that say a site is a leaving-place (kept in one place, plain)
+LEAVING = ("youtube", "instagram", "facebook", "netflix", "reddit", "x.com", "twitter", "tiktok", "hotstar", "primevideo")
+# minutes between beginning and leaving that still count as "left it soon after it began"
+SOON = 15
+
+_lock = threading.RLock()
+
+
+class Patterns:
+    def __init__(self, home, now=None):
+        self.home, self.now_fn = Path(home), now or (lambda: time.strftime("%Y-%m-%d"))
+        self.file = self.home / "patterns.json"
+
+    # ------------------------------------------------------------ the store
+    def load(self) -> dict:
+        try:
+            d = json.loads(self.file.read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) and isinstance(d.get("patterns"), list) else {"patterns": []}
+        except (OSError, ValueError):
+            return {"patterns": []}
+
+    def _save(self, d: dict) -> None:
+        self.home.mkdir(parents=True, exist_ok=True)
+        tmp = self.file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(self.file)
+
+    # ------------------------------------------------------------ the notebook
+    def see(self, kind: str, what: str, where: str = "", day: Optional[str] = None, words: Optional[List[str]] = None) -> dict:
+        """One observation, written into the pattern it belongs to — or into its own new page.
+        Match: same kind and enough shared words. No match: a new pattern (the second law)."""
+        if kind not in KINDS:
+            raise ValueError(f"kind must be one of {KINDS}")
+        day = day or self.now_fn()
+        what, where, words = str(what or "")[:160], str(where or "")[:80], [str(w).lower()[:40] for w in (words or []) if w]
+        with _lock:
+            d = self.load()
+            best, best_n = None, 0
+            for p in d["patterns"]:
+                if p["kind"] != kind or p["state"] != "open":
+                    continue
+                shared = len(set(words) & set(p["words"]))
+                if shared > best_n and shared >= max(1, min(2, len(p["words"]))):
+                    best, best_n = p, shared
+            if best:
+                best["observations"].append({"day": day, "what": what, "where": where})
+                best["last"] = day
+                best["times"] += 1
+                best["words"] = sorted({*best["words"], *words})[:24]
+                p = best
+            else:
+                p = {"id": uuid.uuid4().hex[:8], "kind": kind, "words": words[:12], "reading": "",
+                     "observations": [{"day": day, "what": what, "where": where}],
+                     "times": 1, "since": day, "last": day, "state": "open", "authority": ""}
+                d["patterns"].append(p)
+            self._save(d)
+        return self.plain(p)
+
+    def plain(self, p: dict) -> dict:
+        """One pattern as it may be shown: the reading (if any), the counts, the evidence, and the
+        coincidence line the law demands while the count is under three."""
+        return {"id": p["id"], "kind": p["kind"], "words": p["words"], "reading": p["reading"],
+                "times": p["times"], "since": p["since"], "last": p["last"], "state": p["state"],
+                "may_be_chance": p["times"] < 3,
+                "evidence": p["observations"][-12:],
+                "authority": p.get("authority", "") or "nothing — noted only"}
+
+    def read(self, pid: str, reading: str) -> dict:
+        """Write the candidate reading of a repeat — in plain words, as a maybe. It never becomes
+        a label: it sits beside the evidence, and the person may strike it."""
+        with _lock:
+            d = self.load()
+            p = next((x for x in d["patterns"] if x["id"] == pid), None)
+            if not p:
+                raise ValueError("no such pattern")
+            p["reading"] = " ".join(str(reading or "").split())[:200]
+            self._save(d)
+        return self.plain(p)
+
+    def strike(self, pid: str) -> dict:
+        """A pattern struck by the person: it is never said again, but the observations stay."""
+        with _lock:
+            d = self.load()
+            p = next((x for x in d["patterns"] if x["id"] == pid), None)
+            if not p:
+                raise ValueError("no such pattern")
+            p["state"] = "struck"
+            self._save(d)
+        return self.plain(p)
+
+    # ------------------------------------------------------------ authority (the third part)
+    def authority_for(self, pid: str, grants: List[dict]) -> dict:
+        """What may be DONE about a pattern. grants: [{text, kind}] — promises tied and beliefs kept,
+        each in the person's own words. A pattern only gains authority by standing under one; a
+        reading alone grants nothing, ever."""
+        with _lock:
+            d = self.load()
+            p = next((x for x in d["patterns"] if x["id"] == pid), None)
+            if not p:
+                raise ValueError("no such pattern")
+            under = [g for g in grants if any(w in str(g.get("text", "")).lower() for w in p["words"])]
+            p["authority"] = under[0]["text"][:160] if under else ""
+            self._save(d)
+        return {"id": pid, "may_do": bool(under), "under": p["authority"] or None,
+                "said_as": "you tied this yourself: \u201c" + p["authority"] + "\u201d" if p["authority"] else
+                           "nothing was granted — it stays a note in the cold book"}
+
+    # ------------------------------------------------------------ the detective
+    def common(self, observations: List[dict]) -> dict:
+        """What do these have in common? Given observations with words, the shared ones come back as
+        the candidate thread — no more than the words themselves say, and 'it may be chance' while
+        fewer than three stand under it."""
+        if not observations:
+            return {"shared": [], "times": 0, "may_be_chance": True, "reading": ""}
+        sets = [set(str(w).lower()[:40] for w in (o.get("words") or []) if w) for o in observations]
+        common = set.intersection(*sets) if sets else set()
+        shared = sorted(common)
+        # the reading says the words in the order they were first seen, not alphabetically —
+        # the thread is what the person followed, and they followed it in that order
+        seen_first = []
+        for o in observations:
+            for w in (o.get("words") or []):
+                wl = str(w).lower()[:40]
+                if wl in common and wl not in seen_first:
+                    seen_first.append(wl)
+        times = len(observations)
+        reading = ("returns to " + ", ".join(seen_first[:4])) if common and times >= 3 else ""
+        return {"shared": shared[:12], "times": times, "may_be_chance": times < 3,
+                "reading": reading or ("a thread, not yet said — too few times" if common else "nothing shared")}
+
+    # ------------------------------------------------------------ avoidance candidates (a sequence, never a motive)
+    def avoidance(self, days: List[dict]) -> Optional[dict]:
+        """days: [{day, goal_words: [..], begun bool (a step matched the goal), left_for site,
+        minutes_before_leaving, came_back bool}]. The signal: work began, and within a quarter
+        hour it was left for a known leaving-place, and it did not come back that hour. Twice or
+        more and it is a candidate — worded as what happened, never as why. Under three times it
+        carries the chance line. Never a label; the person may strike the whole page."""
+        lefts = [d for d in days or [] if d.get("begun") and d.get("left_for")
+                 and str(d.get("left_for", "")).lower() in LEAVING
+                 and float(d.get("minutes_before_leaving", 0)) <= SOON and not d.get("came_back")]
+        if len(lefts) < 2:
+            return None
+        places = sorted({str(d["left_for"]).lower() for d in lefts})
+        out = None
+        for d in lefts:                       # each leaving is one observation of its own day
+            out = self.see("sequence", f"begun, then left for {', '.join(places)} within {SOON} minutes",
+                           "the day's record", day=d["day"],
+                           words=[w for w in (d.get("goal_words") or [])][:12] or places)
+        if not out["reading"]:
+            self.read(out["id"], f"begun, then left for {', '.join(places)} — {len(lefts)} times, said as counting, not as why")
+            out = self.plain(next(x for x in self.load()["patterns"] if x["id"] == out["id"]))
+        return out
+
+    # ------------------------------------------------------------ the page
+    def page(self, kinds: Optional[List[str]] = None) -> List[dict]:
+        """The notebook as it may be shown: every open pattern, its evidence, its reading with its
+        hedges, and what was granted — provenance on demand, no raw log unless asked."""
+        out = [self.plain(p) for p in self.load()["patterns"]
+               if p["state"] == "open" and (not kinds or p["kind"] in kinds)]
+        out.sort(key=lambda p: (-p["times"], p["last"]))
+        return out

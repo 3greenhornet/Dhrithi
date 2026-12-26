@@ -18,12 +18,12 @@ Three mechanisms (v0.5.0 shape):
 
 import json
 import uuid
-from datetime import timedelta
+from datetime import datetime as _dt, timedelta
 from pathlib import Path
 from typing import Optional
 
 from .db import Database
-from .timeutil import Clock, RealClock, parse_iso, to_iso
+from .timeutil import Clock, RealClock, local_tz, parse_hhmm, parse_iso, to_iso
 
 
 # -- parking lot ------------------------------------------------------------
@@ -37,16 +37,20 @@ class ParkingLotService:
     VALID_KINDS = ("question", "resource", "desire", "association")
 
     def __init__(self, db: Database, clock: Optional[Clock] = None,
-                 ledger=None):
+                 ledger=None, tz: str = "Asia/Kolkata"):
         self.db = db
         self.clock = clock or RealClock()
         self.ledger = ledger
+        self.tz = tz
         # held_for / returned_at (2026-12-26): a thought parked while a goal
         # stands open is held for that goal and comes back once when it is
         # finished. Guarded ALTER: an old database gets the columns lazily.
+        # window (2026-12-26): the availability the person named — "" returns
+        # with the goal's finish, "evening" only in the calm hour, "HH:MM"
+        # not before that hour of the day.
         with self.db._lock:
             have = {r[1] for r in self.db.conn.execute("PRAGMA table_info(parking_lot)")}
-            for col in ("held_for", "returned_at"):
+            for col in ("held_for", "returned_at", "window"):
                 if col not in have:
                     self.db.conn.execute(f"ALTER TABLE parking_lot ADD COLUMN {col} TEXT")
             self.db.conn.commit()
@@ -57,12 +61,15 @@ class ParkingLotService:
              sparked_by_event_id: Optional[str] = None,
              session_id: Optional[str] = None,
              day_id: Optional[str] = None,
-             held_for: Optional[str] = None) -> dict:
+             held_for: Optional[str] = None,
+             window: str = "") -> dict:
         """One line, one glance, back to work. The wall takes mail; it
         does not discuss it. Kinds: question | resource | desire |
         association (the four shapes curiosity takes). held_for: the goal
         that stood open when the thought was stopped; the thought comes
-        back once, on the day that goal is finished."""
+        back once, on the day that goal is finished. window: the hour the
+        person gave — "" with the finish, "evening" only in the calm hour,
+        "21:00" not before nine."""
         question = (question or "").strip()
         if not question:
             raise ValueError("park a question, not an empty line")
@@ -91,6 +98,7 @@ class ParkingLotService:
             "approved_to_contract_day": None,
             "held_for": (held_for or "")[:200] or None,
             "returned_at": None,
+            "window": (str(window or "").strip().lower())[:10] or None,
         })
         if self.ledger is not None:
             self.ledger.record(
@@ -223,24 +231,42 @@ class ParkingLotService:
                              "for the evening")
         return items
 
+    def _window_open(self, row: dict, now: _dt) -> bool:
+        """Is the hour this thing was given? "" and "after goal" — with the finish;
+        "evening" — only in the calm hour (it stays on the list until then);
+        "HH:MM" — not before that hour of the person's day."""
+        w = (row.get("window") or "").strip().lower()
+        if not w or w in ("after goal", "anytime"):
+            return True
+        if w == "evening":
+            return False
+        try:
+            t = parse_hhmm(w)
+        except Exception:
+            return True
+        local = now.astimezone(local_tz(self.tz))
+        return (local.hour, local.minute) >= (t.hour, t.minute)
+
     def held_back(self, goal_text: str) -> list:
         """The thoughts that were stopped while this goal stood open: they
-        come back now, once, all together — the goal is finished. Staying
-        on the list is the person's own cold-state decision, so they are
+        come back now, once, all together — the goal is finished — but only
+        the ones whose hour has come; the rest wait for the calm hour.
+        Staying on the list is the person's own cold-state decision, so they are
         returned, not disposed."""
         goal = (goal_text or "").strip().lower()
         if not goal:
             return []
+        now = self.clock.now_utc()
         items = [r for r in self.pending()
                  if (r["held_for"] or "").strip().lower() == goal
-                 and not r["returned_at"]]
+                 and not r["returned_at"] and self._window_open(r, now)]
         if not items:
             return []
-        now = self.clock.now_utc().strftime("%Y-%m-%dT%H:%M:%SZ")
+        stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         for item in items:
             self.db.execute(
                 "UPDATE parking_lot SET returned_at=? WHERE id=?",
-                (now, item["id"]))
+                (stamp, item["id"]))
         if self.ledger is not None:
             self.ledger.record(
                 "parking_returned_on_finish",
