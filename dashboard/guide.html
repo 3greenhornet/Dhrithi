@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · guide &amp; FAQ</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/thoughts.css">
+<style>
+  .g-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:24px;align-items:start}
+  @media(max-width:780px){.g-layout{grid-template-columns:1fr}}
+  .g-nav{position:sticky;top:16px}
+  .g-cat{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.65;margin:16px 0 6px}
+  .g-item{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;padding:6px 10px;border-radius:8px;cursor:pointer;font:inherit;opacity:.85}
+  .g-item:hover,.g-item.on{background:rgba(255,255,255,.08);opacity:1}
+  .g-doc{max-width:76ch;line-height:1.65}
+  .g-doc h1{font-size:1.8em;margin:.2em 0 .6em}
+  .g-doc h2{font-size:1.3em;margin:1.6em 0 .45em;border-bottom:1px solid rgba(255,255,255,.12);padding-bottom:4px}
+  .g-doc h3{font-size:1.05em;margin:1.2em 0 .35em}
+  .g-doc pre{padding:12px 14px;border-radius:8px;overflow:auto;background:rgba(0,0,0,.28);font-size:.88em}
+  .g-doc code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;background:rgba(255,255,255,.07);padding:1px 5px;border-radius:4px}
+  .g-doc pre code{background:none;padding:0}
+  .g-doc blockquote{margin:12px 0;padding:6px 14px;border-left:3px solid var(--acc,#8b78f6);opacity:.9}
+  .g-doc table{width:100%;border-collapse:collapse;margin:12px 0;font-size:.92em}
+  .g-doc th,.g-doc td{border-bottom:1px solid rgba(255,255,255,.12);padding:6px 8px;text-align:left;vertical-align:top}
+  .g-hit{padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.05);margin:8px 0;cursor:pointer}
+  .g-hit:hover{background:rgba(255,255,255,.1)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Guide &amp; FAQ</h1>
+</header>
+<main class="wide">
+  <p class="hint">Everything in one place — straight from the repository's own live documents, no File Explorer needed.</p>
+  <form id="gsearch" class="row" style="margin:12px 0 18px">
+    <input id="gq" type="search" placeholder="Search guide, exam mode, repair, privacy, interview stories…" aria-label="Search guide" autocomplete="off">
+    <button class="chip" type="submit">Search</button>
+    <button class="link" type="button" id="gclear" hidden>Clear</button>
+  </form>
+  <p class="msg" id="msg" role="status"></p>
+  <div class="g-layout">
+    <aside class="g-nav" id="gnav" aria-label="Guide sections"></aside>
+    <article class="g-doc" id="gdoc"><p class="hint">Loading guide…</p></article>
+  </div>
+</main>
+<script src="/nav.js"></script>
+<script src="/guide.js"></script>
+</body>
+</html>

@@ -54,7 +54,19 @@ BridgeHandlerStaticTypes = {'.js','.css','.woff2','.woff','.ttf','.otf','.png','
 
 
 # dashboard/<name>.html, each at /<name>; the menu is dashboard/nav.js
-PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find"}
+PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find", "guide"}
+
+GUIDE_DOCS = (
+    ("user-guide", "Guide", "User Guide & FAQ", "USER_GUIDE.md"),
+    ("switches", "Safety & Rules", "What Is Off & Why", "docs/SWITCHES.md"),
+    ("false-positives", "Safety & Rules", "False Positives", "docs/FALSE_POSITIVES.md"),
+    ("design-laws", "Safety & Rules", "Design Laws", "docs/DESIGN_LAWS.md"),
+    ("plan", "Architecture", "Plan & Stages", "docs/PLAN.md"),
+    ("work-left", "Architecture", "What Is Left", "docs/WORK_LEFT.md"),
+    ("from-ice-hari", "Architecture", "From ICE & Hari", "docs/FROM_ICE_AND_HARI.md"),
+    ("interviews", "Interviews", "Interview Stories", "docs/INTERVIEW_STORIES.md"),
+    ("notes", "Interviews", "Engineering Notes (Dec 26)", "docs/ENGINEERING_NOTES_2026_12_26.md"),
+)
 
 
 def _dt_utc(at: float) -> str:
@@ -1318,7 +1330,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -1654,6 +1666,33 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .hypotheses import Hypotheses
                 home = self.home or Path.home() / ".dhriti"
                 self._send(200, {"ok": True, **Hypotheses(home).page(qs.get("goal", [None])[0])})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
+            return
+        elif path == "/api/guide":
+            root = Path(__file__).resolve().parent.parent
+            qs = parse_qs(urlparse(self.path).query)
+            want = (qs.get("id") or [""])[0]
+            q = (qs.get("q") or [""])[0].strip().lower()
+            try:
+                docs = []
+                for did, cat, title, rel in GUIDE_DOCS:
+                    fp = root / rel
+                    if not fp.is_file():
+                        continue
+                    text = fp.read_text(encoding="utf-8", errors="replace")
+                    item = {"id": did, "category": cat, "title": title, "path": rel}
+                    if want == did or (not want and did == "user-guide" and not q):
+                        item["text"] = text
+                    elif q and (q in text.lower() or q in title.lower()):
+                        # Return a small matching snippet for instant search
+                        idx = text.lower().find(q)
+                        if idx >= 0:
+                            a, b = max(0, idx - 60), min(len(text), idx + 120)
+                            item["snippet"] = text[a:b].replace("\n", " ").strip()
+                        item["match"] = True
+                    docs.append(item)
+                self._send(200, {"ok": True, "docs": docs})
             except Exception as e:
                 self._send(500, {"error": str(e)})
             return
@@ -2116,6 +2155,33 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, **res})
             except Exception as e:
                 self._send(400, {"error": str(e)})
+            return
+        elif path == "/api/guide":
+            root = Path(__file__).resolve().parent.parent
+            qs = parse_qs(urlparse(self.path).query)
+            want = (qs.get("id") or [""])[0]
+            q = (qs.get("q") or [""])[0].strip().lower()
+            try:
+                docs = []
+                for did, cat, title, rel in GUIDE_DOCS:
+                    fp = root / rel
+                    if not fp.is_file():
+                        continue
+                    text = fp.read_text(encoding="utf-8", errors="replace")
+                    item = {"id": did, "category": cat, "title": title, "path": rel}
+                    if want == did or (not want and did == "user-guide" and not q):
+                        item["text"] = text
+                    elif q and (q in text.lower() or q in title.lower()):
+                        # Return a small matching snippet for instant search
+                        idx = text.lower().find(q)
+                        if idx >= 0:
+                            a, b = max(0, idx - 60), min(len(text), idx + 120)
+                            item["snippet"] = text[a:b].replace("\n", " ").strip()
+                        item["match"] = True
+                    docs.append(item)
+                self._send(200, {"ok": True, "docs": docs})
+            except Exception as e:
+                self._send(500, {"error": str(e)})
             return
         elif path == "/api/patterns":
             try:
