@@ -62,6 +62,7 @@ GUIDE_DOCS = (
     ("how-to", "Using Dhriti", "How to Use Every Page", "docs/user/HOW_TO_USE.md"),
     ("troubleshooting", "Using Dhriti", "Common Problems & Fixes", "docs/user/TROUBLESHOOTING.md"),
     ("faq", "Questions & Limits", "FAQ: Can Dhriti Do This?", "docs/user/FAQ.md"),
+    ("status-effects", "Questions & Limits", "What Works & Switch Effects", "docs/user/WHAT_WORKS_AND_EFFECTS.md"),
     ("switches", "Questions & Limits", "What Is Off & Why", "docs/SWITCHES.md"),
     ("false-positives", "Questions & Limits", "When It Gets It Wrong", "docs/FALSE_POSITIVES.md"),
 )
