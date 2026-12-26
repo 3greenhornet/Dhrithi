@@ -544,6 +544,36 @@
     });
   }
 
+  function playZenBell(fundamental = 174, duration = 2.8) {
+    const ctx = getSharedCtx();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(620, t);
+    lp.Q.setValueAtTime(0.6, t);
+    lp.connect(ctx.destination);
+    const partials = [
+      { r: 1.0, g: 0.72, d: duration },
+      { r: 1.5, g: 0.22, d: duration * 0.7 },
+      { r: 2.0, g: 0.16, d: duration * 0.55 },
+      { r: 2.76, g: 0.05, d: duration * 0.3 }
+    ];
+    partials.forEach(m => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(fundamental * m.r, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(m.g * 0.18, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + m.d);
+      osc.connect(g);
+      g.connect(lp);
+      osc.start(t);
+      osc.stop(t + m.d + 0.05);
+    });
+  }
+
   function playProceduralAlarm(name = "singing_bowl") {
     switch (name) {
       case "singing_bowl":
@@ -787,6 +817,7 @@
     playChime: (noteIdx, vel) => stringChimes.strike({ x: noteIdx * 40, y: 100, intensity: vel, force: true }),
     playFlipClick,
     playBell,
+    playZenBell,
     playGong: (freq = 196, dur = 5) => playBell(freq, dur),
     playPebble: (pitchMul = 1.0) => playFlipClick(),
     playClick: () => playFlipClick(),
