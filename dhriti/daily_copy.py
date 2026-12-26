@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Optional
 
 KEEP = 7
-SKIP = {".env", "trail_topics.json", "bridge_token", "daemon.lock", "extension_last_seen", "record.sqlite3", "observer.sqlite3", "knowledge.sqlite3", "answers.sqlite3", "requests.sqlite3"}
+SKIP = {".env", "trail_topics.json", "bridge_token", "daemon.lock", "extension_last_seen", "record.sqlite3", "observer.sqlite3", "knowledge.sqlite3", "answers.sqlite3", "requests.sqlite3", "hypotheses.json", "patterns.json"}
 NAME = re.compile(r"^dhriti-\d{4}-\d\d-\d\d\.zip$")
 _lock = threading.Lock()
 
@@ -52,6 +52,16 @@ def ensure(home, today: Optional[_dt.date] = None) -> Path:
                     finally:
                         a.close(); b.close()
                     z.write(copy, p.name)
+                elif p.name == "commitments.json":
+                    # Only promised matters belong in a backup; unkept suggestions may quote raw chats
+                    import json as _json
+                    try:
+                        d = _json.loads(p.read_text(encoding="utf-8"))
+                        if isinstance(d, dict) and isinstance(d.get("commitments"), list):
+                            d["commitments"] = [c for c in d["commitments"] if c.get("authority") == "promised"]
+                            z.writestr(p.name, _json.dumps(d, ensure_ascii=False, indent=1))
+                    except (OSError, ValueError):
+                        pass
                 elif p.suffix in (".json", ".jsonl", ".txt"):
                     z.write(p, p.name)
         part.replace(out)

@@ -75,6 +75,12 @@ class TestDeletion(DhritiTestCase):
         AnswerCache(self.home).put("safety", "v", "groq:m", "k" + w, {"block": False, "why": f"asks about {w}"})      # a reason can quote the words
         AnswerCache(self.home).put("goal", "v", "groq:m", "g" + w, {"relevant": False, "why": f"not about {w}"})
         Requests(self.home).sent("links", "groq:m", 900, 8)          # the diary keeps counts only: it stays
+        from dhriti.hypotheses import Hypotheses
+        from dhriti.patterns import Patterns
+        from dhriti.commitments import Commitments
+        Hypotheses(self.home).observe("sql", f"off-focus: {w}", witness="test")
+        Patterns(self.home).see("topic", f"looked at {w}", words=[w])
+        Commitments(self.home).add(f"suggested {w}", "2026-12-30", authority="suggested")
         with (self.home / "tester_watch.jsonl").open("a", encoding="utf-8") as f:
             f.write(f'{{"feature": "x", "url": "https://{w}.example/"}}\n')
 
@@ -91,7 +97,7 @@ class TestDeletion(DhritiTestCase):
         daily_copy.ensure(self.home, dt.date(2026, 11, 1))
         self.through_every_door(NEXT)
         before = places(self.home)
-        self.assertLessEqual({"record.sqlite3", "observer.sqlite3", "chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3", "dhriti.sqlite3", "tester_watch.jsonl", "answers.sqlite3",
+        self.assertLessEqual({"record.sqlite3", "observer.sqlite3", "chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3", "dhriti.sqlite3", "tester_watch.jsonl", "answers.sqlite3", "hypotheses.json", "patterns.json", "commitments.json",
                               "dhriti-2026-11-01.zip:chats.sqlite3", "dhriti-2026-11-01.zip:trail.sqlite3", "dhriti-2026-11-01.zip:dhriti.sqlite3"}, before)      # or the test proves nothing
         self.r.finish()
         self.assertEqual((places(self.home), places(self.home, NEXT)), (set(), set()))

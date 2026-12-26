@@ -437,6 +437,32 @@ def ask_llm(env_file: str, goals: List[str], text: str, kind: str, timeout: floa
     return None, 0, 0
 
 
+def _hypothesis_meta(extra: Optional[dict]) -> dict:
+    """Structured navigation provenance forwarded to hypotheses.py (no extra LLM call)."""
+    e = extra or {}
+    out = {}
+    for k in ("origin", "from_offered", "from_search", "in_vidura", "returned_to_goal", "same_branch", "topic_sim"):
+        if k in e and e[k] is not None:
+            out[k] = e[k]
+    return out
+
+
+def _hypothesis_text(text: str, kind: str, extra: Optional[dict]) -> str:
+    """Include real navigation provenance in the observation text when callers provide it."""
+    e = extra or {}
+    tags = []
+    if e.get("from_offered") or e.get("origin") in ("offered", "autoplay", "recommendation"):
+        tags.append("offered autoplay recommendation")
+    if e.get("from_search") or e.get("origin") == "search":
+        tags.append("searched")
+    if e.get("in_vidura") or e.get("origin") == "vidura":
+        tags.append("watched from saved vidura playlist")
+    if e.get("returned_to_goal"):
+        tags.append("came back resumed")
+    suffix = (" [" + ", ".join(tags) + "]") if tags else ""
+    return f"off-focus: {text[:200]} ({kind}){suffix}"
+
+
 # ------------------------------------------------------------------ judge
 class FocusJudge:
     def __init__(self, home: Path, db=None, client: Optional[SidecarClient] = None, ledger=None, llm_enabled: bool = True):
@@ -516,7 +542,7 @@ class FocusJudge:
                                             chars, ms, cached=cached, changed=res["verdict"] != without)
                 except Exception:
                     pass
-        if record and res.get("verdict") == "off":
+        if record and res.get("verdict") == "off" and not (extra or {}).get("private"):
             # A rival-story page is kept for this goal (hypotheses.py): one
             # story is never enough, because "off-focus" has several live
             # explanations — work under another name, a chosen side-line, a
@@ -526,7 +552,9 @@ class FocusJudge:
                 from .hypotheses import Hypotheses
                 Hypotheses(self.home).observe(
                     res.get("closest_goal") or "(no goal)",
-                    f"off-focus: {text[:200]} ({kind})", witness="focus judge")
+                    _hypothesis_text(text, kind, extra),
+                    witness=str((extra or {}).get("witness") or "focus judge"),
+                    meta=_hypothesis_meta(extra))
             except Exception:
                 pass
         return self._out(res, record, extra)

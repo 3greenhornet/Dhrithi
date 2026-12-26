@@ -248,9 +248,32 @@ class Hypotheses:
             supporting, contradicting = [], []
             for o in observations:
                 text = (o.get("text") or "").lower()
-                if any(_has_phrase(text, w) for w in tpl["contradict"]):
+                m = o.get("meta") or {}
+                sup = any(_has_phrase(text, w) for w in tpl["support"])
+                con = any(_has_phrase(text, w) for w in tpl["contradict"])
+                # Structured provenance from Observer/extension overrides blind keyword guessing
+                if tpl["key"] == "recommendation_driven":
+                    if m.get("from_offered") or m.get("origin") in ("offered", "autoplay", "recommendation"):
+                        sup = True
+                    elif m.get("from_search") or m.get("in_vidura") or m.get("origin") in ("search", "vidura"):
+                        con = True
+                elif tpl["key"] == "intentional_leisure":
+                    if m.get("in_vidura") or m.get("origin") == "vidura":
+                        sup = True
+                    elif m.get("from_offered") or m.get("origin") in ("offered", "autoplay", "recommendation"):
+                        con = True
+                elif tpl["key"] == "task_continuity":
+                    if m.get("returned_to_goal") or (m.get("topic_sim") is not None and float(m["topic_sim"]) >= 0.55):
+                        sup = True
+                elif tpl["key"] == "related_exploration":
+                    if m.get("from_search") and m.get("topic_sim") is not None and 0.35 <= float(m["topic_sim"]) < 0.55:
+                        sup = True
+                elif tpl["key"] == "context_interruption":
+                    if m.get("returned_to_goal"):
+                        sup = True
+                if con:
                     contradicting.append((o.get("text") or "")[:160])
-                elif any(_has_phrase(text, w) for w in tpl["support"]):
+                elif sup:
                     supporting.append((o.get("text") or "")[:160])
             cand = {
                 "key": tpl["key"],
@@ -342,7 +365,7 @@ class Hypotheses:
         return self._tournament(cands)
 
     # -------------------------------------------------------------- observe
-    def observe(self, goal: str, text: str, witness: str = "") -> dict:
+    def observe(self, goal: str, text: str, witness: str = "", meta: Optional[dict] = None) -> dict:
         """A new observation for a goal's situation. One source is one
         witness: the same words from the same witness count once. The
         observation is matched against every candidate's predictions and
@@ -360,7 +383,10 @@ class Hypotheses:
             if any(o.get("witness") == wit and (o.get("text") or "").strip() == str(text).strip()
                    for o in sit["observations"]):
                 return sit
-            sit["observations"].append({"text": str(text)[:300], "witness": wit, "at": now})
+            entry = {"text": str(text)[:300], "witness": wit, "at": now}
+            if meta:
+                entry["meta"] = dict(meta)
+            sit["observations"].append(entry)
             observations = sit["observations"]
 
             fresh = {c["key"]: c for c in self.explain(goal, observations)}

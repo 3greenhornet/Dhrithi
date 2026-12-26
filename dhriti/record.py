@@ -98,7 +98,7 @@ def marked(item: dict) -> bool:
 RECORDING = ("full_record", "record_private", "record_history", "chat_record")       # the switches of everything that keeps words
 RAW = ("chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3")
 CACHED = ("answers.sqlite3",)        # the goal and safety checks' answers, by fingerprint (caching.py): a reason can quote the words
-NOTED = ("tester_watch.jsonl", "observer_labels.json")
+NOTED = ("tester_watch.jsonl", "observer_labels.json", "hypotheses.json", "patterns.json")
 MAIN, SEARCHES = "dhriti.sqlite3", ("query_eval_log",)
 
 
@@ -468,10 +468,24 @@ class Record:
             emptied(self.home / MAIN, SEARCHES)
         for name in NOTED:
             (self.home / name).unlink(missing_ok=True)
+        # Keep promised commitments (user's own plans), drop unkept proposals derived from raw chats
+        cf = self.home / "commitments.json"
+        if cf.exists():
+            try:
+                d = json.loads(cf.read_text(encoding="utf-8"))
+                if isinstance(d, dict) and isinstance(d.get("commitments"), list):
+                    kept = [c for c in d["commitments"] if c.get("authority") == "promised"]
+                    if len(kept) != len(d["commitments"]):
+                        d["commitments"] = kept
+                        tmp = cf.with_suffix(".tmp")
+                        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+                        tmp.replace(cf)
+            except (OSError, ValueError):
+                pass
         for z in copies(self.home):
             with zipfile.ZipFile(z) as a, tempfile.TemporaryDirectory() as tmp:
                 names = set(a.namelist())
-                if not names & {*RAW, *NOTED, MAIN}:
+                if not names & {*RAW, *NOTED, MAIN, "commitments.json"}:
                     continue
                 fd, new = tempfile.mkstemp(dir=z.parent, suffix=".part")
                 os.close(fd)
@@ -482,6 +496,14 @@ class Record:
                             f.write_bytes(a.read(x))
                             emptied(f, SEARCHES)
                             b.write(f, x)
+                        elif x == "commitments.json":
+                            try:
+                                d = json.loads(a.read(x).decode("utf-8"))
+                                if isinstance(d, dict) and isinstance(d.get("commitments"), list):
+                                    d["commitments"] = [c for c in d["commitments"] if c.get("authority") == "promised"]
+                                    b.writestr(x, json.dumps(d, ensure_ascii=False, indent=1))
+                            except (ValueError, UnicodeDecodeError):
+                                pass
                         elif x not in RAW and x not in NOTED:
                             b.writestr(x, a.read(x))
             os.replace(new, z)

@@ -158,12 +158,15 @@ class TestKael(DhritiTestCase):
 
     def test_ritual_quick_uses_yesterday(self):
         # yesterday's contract exists
+        import io
+        from unittest.mock import patch
         yesterday = "2026-11-01"
         payload = daily_payload()
         payload["workspace_dir"] = str(self.home)
         self.contracts.seal(yesterday, payload)
-        out, code = self._run("cmd_ritual", {"quick": True,
-                                             "set": None})
+        with patch("sys.stdin", io.StringIO("y\n")):
+            out, code = self._run("cmd_ritual", {"quick": True,
+                                                 "set": None})
         self.assertIn("yesterday's contract", out)
         self.assertTrue((self.home / "contract-2026-11-02.json")
                         .exists())
