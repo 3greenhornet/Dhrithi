@@ -2059,6 +2059,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if self._foreign():
                 return self._send(403, {"error": "only from Dhriti's own pages"})
             return self._now_route(path, payload)
+        elif path == "/api/ingest/chronicle":
+            # Token-protected HTTP loader target for Chronicle CLI (adapters/chronicle.py)
+            try:
+                from .adapters.chronicle import ingest as chronicle_ingest
+                home = self.home or Path.home() / ".dhriti"
+                recs = payload if isinstance(payload, list) else (payload.get("records") if isinstance(payload.get("records"), list) else [payload])
+                res = chronicle_ingest(home, recs, private=bool(isinstance(payload, dict) and payload.get("private")))
+                self._send(200, {"ok": True, **res})
+            except Exception as e:
+                self._send(400, {"error": str(e)})
+            return
         elif path == "/api/patterns":
             try:
                 from .patterns import Patterns
