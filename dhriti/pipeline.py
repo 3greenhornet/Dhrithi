@@ -13,6 +13,7 @@ double-counting, stale centroid drift, and out-of-sync timestamps.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
@@ -27,6 +28,25 @@ from .trail_decay import CandidateNode, RankedDecision, rank_candidates
 
 PINBALL_MAX_NUDGE = 0.25   # capped to one small nudge per multi-lane burst (no double count!)
 _ECHO_SKIP = frozenset({"yes", "no", "ok", "okay", "sure", "continue", "more", "next", "thanks", "thank", "done", "yep", "yeah"})
+
+_SWIPE_URL_RX = re.compile(
+    r"(/shorts/|/reels?/|tiktok\.com|youtube\.com/shorts|instagram\.com/reels?|"
+    r"reddit\.com/(?:\?|$|best/?$|hot/?$|top/?$|popular/?$))",
+    re.I,
+)
+_SWIPE_TEXT_RX = re.compile(r"(#\s*(shorts?|reels?|fyp|tiktok)\b)", re.I)
+
+
+def is_swipe_feed(text: str = "", url: str = "", surface: str = "") -> bool:
+    """True for algorithmic swipe feeds (Shorts, Reels, TikTok, Reddit home feed)
+    whose random unrelated hops must never be counted as intentional springboarding."""
+    if surface in ("shorts", "reels", "tiktok", "swipe_feed"):
+        return True
+    if url and _SWIPE_URL_RX.search(url):
+        return True
+    if text and _SWIPE_TEXT_RX.search(text):
+        return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -60,6 +80,7 @@ class PipelineOutput:
     delivered_prompt: Optional[FrozenPrompt]
     stance: Optional[StanceResult] = None
     meta_mirror: Optional[MetaMirror] = None
+    swipe_feed: bool = False
 
 
 class IntelligencePipeline:
@@ -91,6 +112,49 @@ class IntelligencePipeline:
     def process(self, ev: IncomingEvent, *, context_docs: Sequence[str] = (), prior_text: str = "") -> PipelineOutput:
         # 1. Clean raw text first
         part = partition_entry(ev.text, prior_text=prior_text)
+
+        # 1a. Algorithmic swipe feed boundary (Shorts / Reels / TikTok / Reddit home feed):
+        # Never pollute lanes, topic centroids, pinball counts, trail links, or study stance!
+        if ev.provenance == "swipe_feed" or is_swipe_feed(ev.text, surface=ev.domain):
+            return PipelineOutput(
+                event_id=ev.event_id,
+                partition=part,
+                short_query=None,
+                route=RouteResult(
+                    lane_id="swipe_feed",
+                    event_status="ignored",
+                    action="ignore_swipe_feed",
+                    from_lane=None,
+                    split_ids=(),
+                    within_lane_gap_s=ev.dwell_s,
+                    pinball=False,
+                ),
+                link=RankedDecision(
+                    action="ignore_swipe_feed",
+                    parent_id=None,
+                    also_id=None,
+                    is_echo=False,
+                    sure="fact",
+                    score=0.0,
+                    p_new_root=0.0,
+                    ranked=(),
+                    reason="algorithmic swipe feed isolated from springboarding",
+                ),
+                drift=DriftSnapshot(
+                    state="settled_rest",
+                    log_odds=0.0,
+                    useful_yield=0.0,
+                    dwell_accel=0.0,
+                    n_steps=0,
+                    elapsed_s=ev.dwell_s,
+                    mirror="",
+                ),
+                delivered_prompt=None,
+                stance=StanceResult("neutral_lookup", 0.4, "swipe_feed", inherited=False),
+                meta_mirror=None,
+                swipe_feed=True,
+            )
+
         sq: Optional[ShortQueryResult] = None
         if part.mode == "short" and context_docs:
             sq = expand_short_query(part.live_ask, context_docs, rejected_docs=self.rejected_docs)

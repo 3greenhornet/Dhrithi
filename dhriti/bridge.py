@@ -122,16 +122,21 @@ def _shadow_observe(text: str, surface: str, payload: dict, res: dict, home=None
     except Exception:
         vec = []
     try:
-        from .pipeline import IncomingEvent, IntelligencePipeline
+        from .pipeline import IncomingEvent, IntelligencePipeline, is_swipe_feed
         with _SHADOW_LOCK:
             _shadow_load(home)
             if _SHADOW_PIPE is None:
                 _SHADOW_PIPE = IntelligencePipeline()
             now_s = time.time()
             ev_id = f"live-{int(now_s * 1000)}"
-            prov = "vidura" if payload.get("source") == "vidura" or payload.get("in_vidura") else (
-                "search" if surface == "search" else str(payload.get("origin") or "direct")
-            )
+            if is_swipe_feed(clean, url=str(payload.get("url") or ""), surface=surface):
+                prov = "swipe_feed"
+            elif payload.get("source") == "vidura" or payload.get("in_vidura"):
+                prov = "vidura"
+            elif surface == "search":
+                prov = "search"
+            else:
+                prov = str(payload.get("origin") or "direct")
             # Separate goal_sim (relevance to today's goal) from local_sim (continuity with previous step)
             score = res.get("score")
             goal_sim = max(0.0, min(1.0, float(score))) if isinstance(score, (int, float)) else 0.35
