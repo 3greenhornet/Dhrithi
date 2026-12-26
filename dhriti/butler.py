@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
-FORMS = ("you", "sir", "madam", "the name they gave")     # the last one: the form they wrote themselves
+FORMS = ("you", "sir", "madam", "Mr Bharath", "the name they gave")     # the last one: the form they wrote themselves
 
 
 class Butler:
@@ -196,6 +196,57 @@ class Butler:
             out.append({"name": f"{kind}:{n}", "text": w, "kept": f"{kind}:{n}" in d["kept"],
                         "struck": f"{kind}:{n}" in d["struck"], "manner": self.manner_of(kind)})
         return out
+
+    def choose_lang(self, lang: str) -> str:
+        """Language slot: 'en' (default) or 'te' (ready for operator-authored Telugu lines)."""
+        d, was = self._mind(), self._mind().get("lang", "en")
+        d["lang"] = "te" if lang == "te" else "en"
+        self._write(d)
+        return was
+
+    def lang_of(self) -> str:
+        return self._mind().get("lang", "en")
+
+    def speak(self, kind: str, facts: Optional[dict] = None, *, env_file: str = "", allow_llm: bool = True, timeout: float = 10.0) -> Optional[dict]:
+        """Return a dynamic English butler line grounded strictly in verified facts and the
+        chosen manner + form of address. Uses Groq when available & allowed; falls back
+        cleanly to the kept/un-struck drafted line from next_line()."""
+        fallback = self.next_line(kind, facts)
+        if not allow_llm or self.lang_of() != "en":
+            return fallback
+        try:
+            import urllib.request
+            from .focus import PROVIDERS, _env_keys, open_online
+            keys = _env_keys(env_file) if env_file else {}
+            if not keys.get("GROQ_API_KEY"):
+                return fallback
+            addr = self.form_of()
+            manner = self.manner_of(kind)
+            fact_line = json.dumps(facts or {}, ensure_ascii=False)[:300]
+            prompt = (
+                f"You are Dhriti, a restrained, observant English butler (never preachy, never shaming, never guessing motives).\n"
+                f"Situation: {kind}\n"
+                f"Tone/manner: {manner}\n"
+                f"Address the user as: {addr}\n"
+                f"Verified facts (use ONLY these, invent nothing): {fact_line}\n"
+                f"Write ONE crisp, natural 1-2 sentence remark (max 28 words). Plain text only, no quotes, no emojis."
+            )
+            for k, url, model in PROVIDERS:
+                if k != "GROQ_API_KEY" or not keys.get(k):
+                    continue
+                payload = {"model": model, "temperature": 0.4, "max_tokens": 120,
+                           "messages": [{"role": "user", "content": prompt}]}
+                req = urllib.request.Request(
+                    url, data=json.dumps(payload).encode("utf-8"), method="POST",
+                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {keys[k]}", "User-Agent": "dhriti/0.7"},
+                )
+                with open_online(req, timeout) as r:
+                    txt = json.loads(r.read())["choices"][0]["message"]["content"].strip().strip('"')
+                if txt and len(txt) <= 260:
+                    return {"name": f"{kind}:llm", "text": txt, "kept": False, "struck": False, "manner": manner, "by": "groq"}
+        except Exception:
+            pass
+        return fallback
 
     def next_line(self, kind: str, facts: Optional[dict] = None) -> Optional[dict]:
         """Return the first un-struck English line for a situation (prefers kept lines)."""

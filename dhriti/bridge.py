@@ -100,7 +100,7 @@ def _shadow_persist(home=None) -> None:
 
 def _local_jaccard(a: str, b: str) -> float:
     from .entry_focus import content_tokens
-    ta, tb = content_tokens(a), content_tokens(b)
+    ta, tb = set(content_tokens(a)), set(content_tokens(b))
     if not ta or not tb:
         return 0.0
     return len(ta & tb) / len(ta | tb)

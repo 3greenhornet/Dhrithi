@@ -586,7 +586,7 @@
     const render = (d) => {
       if (!d || !d.ok) return;
       const isCustom = !!(d.own && d.form === d.own);
-      sel.value = isCustom ? "the name they gave" : (["you", "sir", "madam"].includes(d.form) ? d.form : "you");
+      sel.value = isCustom ? "the name they gave" : (["you", "sir", "madam", "Mr Bharath"].includes(d.form) ? d.form : "you");
       own.hidden = sel.value !== "the name they gave";
       if (isCustom && document.activeElement !== own) own.value = d.own;
       const fam = d.manner === "familiar";
