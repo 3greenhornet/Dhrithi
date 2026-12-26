@@ -9,6 +9,7 @@
 .wait { color:var(--mut); }
 #jobs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .jb { background:var(--panel); border-radius:14px; padding:12px 16px; display:grid; grid-template-columns:26px minmax(0,1fr); gap:0 12px; } .jb h3 { font-size:17px; margin:0; } .jb p { margin:1px 0 0; font-size:15px; color:var(--mut); overflow-wrap:anywhere; } .jb p.s { color:var(--soft); }
+.ncard { background:var(--panel); border-radius:14px; padding:14px 18px; margin-bottom:10px; } .ncard h3 { font-size:17px; margin:0 0 6px; } .ncard p { margin:3px 0; font-size:15px; color:var(--soft); overflow-wrap:anywhere; } .ncard p.w { color:var(--mut); font-size:14px; } .ncard details { margin-top:6px; font-size:14px; color:var(--mut); } .ncard button.chip { margin-top:8px; }
 .gear { width:24px; height:24px; color:var(--rail); margin-top:1px; } .ready .gear { color:var(--on); } .busy .gear { color:var(--on); animation:turn 2.4s linear infinite; } .trouble .gear, .trouble p.s, .again p.s { color:var(--amb); } .off { background:none; box-shadow:inset 0 0 0 1px var(--line); }
 @keyframes turn { to { transform:rotate(360deg); } } @keyframes come { from { background:var(--wash); } }
 @media (prefers-reduced-motion:reduce) { .busy .gear, #feed li.fresh { animation:none; } }

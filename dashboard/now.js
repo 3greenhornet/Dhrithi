@@ -94,7 +94,7 @@
     const sits = d.situations || [];
     $("hypsec").hidden = !sits.length;
     if (!sits.length) return;
-    $("hyplist").replaceChildren(...sits.map((s) => mk("div", { className: "jb" },
+    $("hyplist").replaceChildren(...sits.map((s) => mk("div", { className: "ncard" },
       mk("div", {},
         mk("h3", { textContent: `${s.goal} (${s.observations} observation${s.observations === 1 ? "" : "s"})` }),
         s.leading ? mk("p", {}, mk("b", { textContent: "Leading: " }), `${s.leading.statement} (${Math.round(s.leading.confidence * 100)}% sure, +${s.leading.supporting.length} / -${s.leading.contradicting.length})`) : null,
@@ -121,7 +121,7 @@
     };
     $("pipelist").replaceChildren(...rows.slice(0, 12).map((x) => {
       const target = x.echo_id || x.parent_id;
-      return mk("div", { className: "jb" },
+      return mk("div", { className: "ncard" },
         mk("div", {},
           mk("p", {}, mk("b", { textContent: x.text || "(untitled)" }), " ",
             mk("span", { className: "w", textContent: `· ${x.lane} (${x.route}) · link: ${x.link}${x.echo ? " [echo]" : ""} · drift: ${x.drift} (${x.log_odds}) · stance: ${x.stance}${x.stance_inherited ? " (inherited)" : ""}${x.pinball ? " · pinball" : ""}` })),

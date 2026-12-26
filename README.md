@@ -24,6 +24,24 @@ flowchart LR
 
 ---
 
+## Screenshots (21-Day Simulated Showcase)
+
+*Captured from an isolated, fictional 3-week simulation (`scripts/capture_showcase.py`) — zero personal data.*
+
+### At Work Now — Rival Explanations & Read-Only Shadow Pipeline
+![At Work Now showing Rival Explanations and Shadow Pipeline](docs/screenshots/now-shadow-hypotheses.png)
+
+### Map of Weeks — Multi-Week Topic Web (Cytoscape)
+![Map of Weeks topic web](docs/screenshots/map-weeks.png)
+
+### In-App Guide & FAQ — One-Click Recipes with Undo
+![Guide & FAQ One-Click Recipes](docs/screenshots/guide-recipes.png)
+
+### In-App Guide & FAQ — Intentions → Reality Audit
+![Guide & FAQ Intentions Audit](docs/screenshots/guide-intentions.png)
+
+---
+
 ## How Far Each Part Is
 
 Five words, used strictly: **planned** (written down) · **partly** (some runs) · **works** (runs and is used) · **tested** (automated tests or a labelled exam guard it) · **proven** (weeks of ordinary use without correction). *Nothing here is proven yet.*
