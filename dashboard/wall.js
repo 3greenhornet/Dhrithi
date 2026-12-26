@@ -55,7 +55,8 @@
   const hallway = $("pictures"); hallway.addEventListener("dragover", (e) => { e.preventDefault(); hallway.classList.add("drop"); }); hallway.addEventListener("dragleave", () => hallway.classList.remove("drop")); hallway.addEventListener("drop", (e) => { e.preventDefault(); hallway.classList.remove("drop"); add([...e.dataTransfer.files]); });
   window.addEventListener("dhriti-look", hang); onChange(["fresh"], hang); hang();
   // going in through any of the links; coming back with the browser's button finds the wall as it was
-  const calm = matchMedia("(prefers-reduced-motion:reduce)"), leave = (href) => { if (calm.matches) { location.href = href; return; } document.body.classList.add("going"); setTimeout(() => { location.href = href; }, 420); };
+  const zenBell = () => { try { window.DhritiAudio?.playBell(432, 2.6); } catch (_) {} };
+  const calm = matchMedia("(prefers-reduced-motion:reduce)"), leave = (href) => { if (href === "/day") zenBell(); if (calm.matches) { setTimeout(() => { location.href = href; }, href === "/day" ? 280 : 0); return; } document.body.classList.add("going"); setTimeout(() => { location.href = href; }, href === "/day" ? 680 : 420); };
   document.addEventListener("click", (e) => { const a = e.target.closest("a[href^='/']"); if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); leave(a.getAttribute("href")); });
   addEventListener("pageshow", () => document.body.classList.remove("going"));
   document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === document.body) leave("/day"); });
