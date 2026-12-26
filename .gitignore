@@ -76,3 +76,6 @@ dashboard/gallery/*
 # Real chats of a person, however short: never here (kept in <home>/notes)
 analysis/specimens/SPECIMEN_001/
 analysis/specimens/specimen_001*
+
+# Private local replay / sandbox exports (never commit)
+scratch/
