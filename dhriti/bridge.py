@@ -59,12 +59,21 @@ PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", 
 GUIDE_DOCS = (
     ("user-guide", "Getting Started", "User Guide", "USER_GUIDE.md"),
     ("glossary", "Getting Started", "Glossary: What Is What", "docs/user/GLOSSARY.md"),
+    ("recipes", "Getting Started", "Recipes: If You Want X, Do Y", "docs/user/RECIPES.md"),
     ("how-to", "Using Dhriti", "How to Use Every Page", "docs/user/HOW_TO_USE.md"),
+    ("privacy-modes", "Using Dhriti", "What It Sees, Private & Modes", "docs/user/PRIVACY_AND_MODES.md"),
     ("troubleshooting", "Using Dhriti", "Common Problems & Fixes", "docs/user/TROUBLESHOOTING.md"),
     ("faq", "Questions & Limits", "FAQ: Can Dhriti Do This?", "docs/user/FAQ.md"),
     ("status-effects", "Questions & Limits", "What Works & Switch Effects", "docs/user/WHAT_WORKS_AND_EFFECTS.md"),
     ("switches", "Questions & Limits", "What Is Off & Why", "docs/SWITCHES.md"),
     ("false-positives", "Questions & Limits", "When It Gets It Wrong", "docs/FALSE_POSITIVES.md"),
+    ("intentions", "Project & Plans", "Intentions → Reality Audit", "docs/user/INTENTIONS_AUDIT.md"),
+    ("plan", "Project & Plans", "Plan & Stages", "docs/PLAN.md"),
+    ("work-left", "Project & Plans", "What Is Left", "docs/WORK_LEFT.md"),
+    ("design-laws", "Project & Plans", "Design Laws", "docs/DESIGN_LAWS.md"),
+    ("from-ice-hari", "Project & Plans", "Notes from ICE & Hari", "docs/FROM_ICE_AND_HARI.md"),
+    ("interviews", "Project & Plans", "Interview Stories", "docs/INTERVIEW_STORIES.md"),
+    ("notes", "Project & Plans", "Engineering Notes (Dec 26)", "docs/ENGINEERING_NOTES_2026_12_26.md"),
 )
 
 
