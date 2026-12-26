@@ -378,8 +378,13 @@ class TestTree(TrailCase):
 class TestOnline(unittest.TestCase):
     def test_links_ask_groq_and_no_one_else(self):
         src = (ROOT / "dhriti" / "trail_links.py").read_text(encoding="utf-8")
-        self.assertIn("PROVIDERS[0]", src)
+        llm_src = (ROOT / "dhriti" / "llm.py").read_text(encoding="utf-8")
+        self.assertIn("llm.call_json(", src)
+        self.assertIn("GROQ_API_KEY", llm_src)
+        self.assertNotIn("OPENROUTER_API_KEY", llm_src)
+        self.assertNotIn("OPENAI_API_KEY", llm_src)
         from dhriti.focus import PROVIDERS
+        self.assertEqual(PROVIDERS[0][0], "GROQ_API_KEY")
         self.assertEqual(PROVIDERS[0][0], "GROQ_API_KEY")
 
     def test_a_dead_ipv6_address_is_not_tried_first(self):
