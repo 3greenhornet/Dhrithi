@@ -293,6 +293,24 @@
     box.append(el("h4", "", "This branch"), el("div", "", h.path.map((x) => x.name).join(" → ") + (facts ? ` (${facts})` : "")));
     if (h.title) box.append(el("div", "msg", `Underneath, maybe: ${h.title}`));
     else if (h.guess) box.append(el("div", "msg", h.guess));
+    const mind = (trail && trail.mind) || {};
+    if (mind.reading || mind.hypothesis) {
+      const mbox = el("div", "msg");
+      mbox.style.opacity = "0.85";
+      const parts = [];
+      if (mind.reading) {
+        const r = mind.reading;
+        parts.push(r.not_sure && r.runner
+          ? `Reading (not sure): ${r.text} or ${r.runner}`
+          : `Reading: ${r.text} (${r.for} for${r.against ? `, ${r.against} against` : ""})`);
+      }
+      if (mind.hypothesis) {
+        const hy = mind.hypothesis;
+        parts.push(`Off-focus story: ${hy.leading} (${Math.round(hy.confidence * 100)}%${hy.contrarian != null ? `, contrarian ${Math.round(hy.contrarian * 100)}%` : ""})`);
+      }
+      mbox.textContent = parts.join(" · ");
+      box.append(mbox);
+    }
     box.append(acts); acts.style.marginBottom = "13px";
   }
 

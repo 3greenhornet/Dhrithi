@@ -431,6 +431,52 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return self._send(500, {"error": f"{type(e).__name__}: {e}"})
         return self._send(404, {"error": "unknown endpoint"})
 
+    @staticmethod
+    def _pill_mind(home, goals: list, private: bool) -> dict:
+        """Read-only hybrid overlay for the opened pill: latest Observer reading,
+        off-focus Hypotheses summary, and newest Observer link — never blocks Trail."""
+        if private:
+            return {}
+        out: dict = {}
+        try:
+            from .observer import Observer
+            from .readings import LEAD, Readings
+            o = Observer(home)
+            if o.path.exists():
+                row = o.run("SELECT id, line, bridge, sure, parent FROM step WHERE private=0 ORDER BY at DESC LIMIT 1")
+                if row:
+                    st = row[0]
+                    out["bridge"] = st["bridge"] or ""
+                    out["sure"] = st["sure"] or ""
+                    rs = [r for r in Readings(o).of(st["line"]) if r["fell"] is None]
+                    if rs:
+                        top = rs[0]
+                        out["reading"] = {
+                            "text": top["text"],
+                            "sure": top["sure"],
+                            "for": top["for_i"],
+                            "against": top["against"],
+                            "not_sure": bool(top["lead"] < LEAD),
+                            "runner": rs[1]["text"] if len(rs) > 1 else "",
+                        }
+        except Exception:
+            pass
+        try:
+            from .hypotheses import Hypotheses
+            goal = goals[0] if goals else None
+            page = Hypotheses(home).page(goal)
+            sits = page.get("situations") or []
+            if sits and sits[0].get("leading"):
+                ld, ct = sits[0]["leading"], sits[0].get("contrarian")
+                out["hypothesis"] = {
+                    "leading": ld["statement"],
+                    "confidence": ld["confidence"],
+                    "contrarian": ct["confidence"] if ct else None,
+                }
+        except Exception:
+            pass
+        return out
+
     def _trail_route(self, path, payload, home, judge, links_on=False, lv=None):
         """The trail of searches, chats and videos (dhriti/trail.py)."""
         from .intent import IntentService, reads_explicit
@@ -440,7 +486,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
         client = SidecarClient(home, timeout=8)
         tr, private, eid = Trail(home, client), bool(payload.get("private")), str(payload.get("id", ""))[:40]
         if path == "/api/focus/trail":
-            return {**tr.state(private), "goals": [g["text"] for g in judge.store.day()["goals"]]}
+            goals = [g["text"] for g in judge.store.day()["goals"]]
+            return {**tr.state(private), "goals": goals, "mind": self._pill_mind(home, goals, private)}
         if path == "/api/focus/trail_day":
             return tr.day(str(payload.get("day", "")))
         if path == "/api/focus/trail_add":
