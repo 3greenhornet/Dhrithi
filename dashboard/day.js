@@ -18,7 +18,7 @@
   const date = (x, o) => new Date(x + "T12:00").toLocaleDateString(undefined, o || { weekday: "long", day: "numeric", month: "long" });
   const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : n + " times");
   const KIND = { try: "Trying", read: "Reading", know: "Knowing", unclear: "Not clear" };
-  const PART = { make: "In an editor, exercise or document", hand: "Handed to an AI", join: "Asking and talking", watch: "Audience", unclear: "Not clear" }, SHADE = { make: "try", hand: "hand", join: "read", watch: "know", unclear: "unclear" };
+  const PART = { make: "Doing & studying", hand: "Delegated to AI", join: "Asking & talking", watch: "Audience", unclear: "Not clear" }, SHADE = { make: "try", hand: "hand", join: "read", watch: "know", unclear: "unclear" };
   const today = iso(new Date());
   let day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : today, d = null, last = "", lit = "", all = false, wide = false;
 
@@ -173,7 +173,7 @@
     $("prev").onclick = () => go(past[0]); $("next").onclick = () => go(later.sort()[0]);
     const some = d.secs >= 60, long1 = d.longest && `The longest time on one subject was ${long(d.longest.secs)}: ${d.longest.name}, from ${clock(d.longest.at)}.`;
     $("sum").replaceChildren(!some ? (d.on ? (day === today ? "Nothing recorded yet today. It starts by itself while you use the laptop." : "Nothing recorded on this day.") : "Screen time is switched off, so there are no times here. Searches and chats are still listed. ")
-      : `${k.make >= 60 ? long(k.make) : "No time"} in an editor, exercise or document, ${k.hand >= 60 ? long(k.hand) + " handing work to an AI, " : ""}${k.join >= 60 ? long(k.join) : "no time"} asking and talking, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(!some && !d.on ? [quiet("Switch it on", () => act("/api/tester/feature", { id: "screen_time", level: "on" }))] : []), ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
+      : `${k.make >= 60 ? long(k.make) : "No time"} doing & studying, ${k.hand >= 60 ? long(k.hand) + " delegated to AI, " : ""}${k.join >= 60 ? long(k.join) : "no time"} asking & talking, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(!some && !d.on ? [quiet("Switch it on", () => act("/api/tester/feature", { id: "screen_time", level: "on" }))] : []), ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
     ribbon();
     if (TODAY) { $("title").textContent = day === today ? "Today" : date(day, { weekday: "long" }); $("totree").href = "/thoughts" + (day === today ? "" : "#" + day); columns(); plan(); waiting(); return; }
     week(); patterns(); details();

@@ -14,7 +14,7 @@
   const date = (x) => new Date(x + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "long" });
   const when = (t) => new Date(t * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const link = (text, fn) => mk("button", { type: "button", className: "link", textContent: text, onclick: fn }), chip = (text, fn) => mk("button", { type: "button", className: "chip", textContent: text, onclick: fn });
-  const WHAT = { make: "in an editor, exercise or document", join: "asking and talking", watch: "as audience" };
+  const WHAT = { make: "doing & studying", join: "asking & talking", watch: "as audience" };
   const TOWARD = [["make", "making and practising"], ["less", "being audience less"], ["join", "taking part"], ["", "nothing, just keep it"]];
   let d = null, found = null, last = "";
   const typing = () => document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName);

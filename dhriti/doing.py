@@ -40,8 +40,26 @@ EXAMPLES: Dict[str, List[str]] = {
            "cricket match highlights", "best phone to buy", "restaurants near me", "biryani recipe", "do animals have tails", "song lyrics", "why do people behave like this", "celebrity interview",
            "how much does a pilot earn", "company layoffs 2026", "who invented the computer", "funny moments compilation", "weather tomorrow", "what is the meaning of life", "tech ceo talks about the future of ai"],
 }
-PROGRAMS = {"VS Code": TRY, "IntelliJ IDEA": TRY, "PyCharm": TRY, "Android Studio": TRY, "Terminal": TRY, "PowerShell": TRY, "Notepad++": TRY}
-PRACTICE = re.compile(r"(^|\.)(leetcode\.com|hackerrank\.com|codechef\.com|codeforces\.com|codewars\.com|sqlzoo\.net|replit\.com|colab\.research\.google\.com|exercism\.org|atcoder\.jp|codingbat\.com|onlinegdb\.com|programiz\.pro)$")
+PROGRAMS = {
+    "VS Code": TRY, "IntelliJ IDEA": TRY, "PyCharm": TRY, "Android Studio": TRY,
+    "Antigravity": TRY, "Claude Code": TRY, "Cursor": TRY, "Windsurf": TRY,
+    "Terminal": TRY, "Windows Terminal": TRY, "PowerShell": TRY, "cmd": TRY,
+    "DBeaver": TRY, "pgAdmin": TRY, "MySQL Workbench": TRY, "Postman": TRY,
+    "Notepad++": TRY,
+}
+PRACTICE = re.compile(
+    r"(^|\.)(leetcode\.com|hackerrank\.com|codechef\.com|codeforces\.com|codewars\.com|"
+    r"sqlzoo\.net|replit\.com|colab\.research\.google\.com|exercism\.org|atcoder\.jp|"
+    r"codingbat\.com|onlinegdb\.com|gdbonline\.com|programiz\.(pro|com)|onecompiler\.com|"
+    r"ideone\.com|jdoodle\.com|sqliteonline\.com|dbfiddle\.uk|db-fiddle\.com|kaggle\.com)$"
+)
+ROLE_LABELS = {
+    "make": "Doing & studying",
+    "hand": "Delegated to AI",
+    "join": "Asking & talking",
+    "watch": "Audience",
+    "": "Not clear",
+}
 FEEDS = re.compile(r"(^|\.)(instagram|facebook|x|twitter|reddit|netflix|primevideo|hotstar|cricbuzz|espncricinfo)\.com$")
 # An order to make something, at the start of the message or after "can you". "Make sense of", "write down for me what it means" are questions.
 ORDER = re.compile(r"^\W*(?:(?:ok(?:ay)?|yes|yeah|now|then|so|and|also|please|pls|hey|hi|first|next|just|can you|could you|will you|would you|i want you to|i need you to|help me(?: to)?|go ahead and|let'?s)\W+){0,5}"
@@ -107,15 +125,23 @@ JOIN_SITES = re.compile(r"(^|\.)(chatgpt\.com|chat\.openai\.com|claude\.ai|gemin
                         r"|google\.[a-z.]{2,6}|bing\.com|duckduckgo\.com|search\.brave\.com)$")
 
 
-def role(app: str, site: str, kind: str, sure: bool = False) -> str:
-    """make = in a place where things get made (editor, exercise, document) and using it; whether anything came out is not seen.
-    hand = an AI was told to make it, join = asking, searching, talking, watch = audience of somebody else's work. A lesson is watched
-    or read: also audience. "" = not clear. What a text is about never makes it "make": only the place does, or the operator (sure)."""
+def role(app: str, site: str, kind: str, sure: bool = False, stance: str = "") -> str:
+    """make = Doing & studying (editors, Antigravity, Claude Code, online compilers, SQL/Java AI study).
+    hand = Delegated to AI (told AI to write/build it for you).
+    join = Asking & talking (chats, searches, emails, project-audit/meta prompts).
+    watch = Audience (videos, feeds, passive browsing).
+    "" = Not clear.
+    """
     if sure and kind == TRY:
+        return MAKE
+    # Studying or concrete debugging inside AI chat counts as Doing & studying (not stuck in "Asking")
+    if stance in ("participant_study", "building_concrete"):
         return MAKE
     if by_place(app, site) == TRY or (site and MAKE_SITES.search(site)) or (not site and app in MAKES):
         return MAKE
     if (site and JOIN_SITES.search(site)) or (not site and app in JOINS):
+        if stance == "meta_validation":
+            return JOIN
         return HAND if kind == HAND else JOIN
     return WATCH if site or app in WATCHES else UNCLEAR
 

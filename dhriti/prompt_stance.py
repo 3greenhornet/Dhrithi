@@ -39,6 +39,8 @@ _META_RX = re.compile(
     r"|\b(tak(e|ing) short[- ]?cuts?|short[- ]?cut[- ]?(based|approach)|lazy approach|half[- ]?(baked|assed)|blindly (merge|overwrite|copy|accept))\b"
     r"|\b((only|very|too) surface[- ]?level|looked at (very )?surface[- ]?level)\b"
     r"|\b(audit(or|ing|ed|s)?|find (more )?(gaps|problems)|potential (for )?improv\w*|what else can (we|you) (add|improv\w*))\b"
+    r"|\b(how can i improve (this|my|the) (project|repo|app|system|idea))\b"
+    r"|\b(invite contributions|file analysis request|integration request)\b"
     r"|\b(philosophy|analogy|bigger picture)\b.{0,40}\b(project|dhriti|dhrithi|hari|ice|repo)\b"
     r"|\b(you'?re (ignoring|forgetting|dumping)|are you (dumping|just))\b"
     r")",
