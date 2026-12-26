@@ -1,78 +1,115 @@
 # DHRITI
 
-**A local observer that notices what leads to what, keeps what you said you wanted next to what you did, and holds only the promises you tied yourself.**
-A personal experiment, in its testing stage. It runs on one Windows laptop. Not a therapist, not a cheerful coach, not a parent.
+**A local observer that notices what leads to what, holds what you said you wanted next to what you actually did, and enforces only the promises you tied yourself.**
 
-> Dhriti (Sanskrit धृति: to hold, to bear, to sustain): what holds the line when an impulse tries to break it.
+Runs locally on one Windows laptop. Not a therapist, not a cheerful coach, not a parent.
 
-## How far each part is
+> *Dhriti* (Sanskrit धृति: to hold, to bear, to sustain): what holds the line when an impulse tries to break it.
 
-Five words, used strictly: **planned** (only written down) · **partly** (some of it runs) · **works** (runs and is used) · **tested**
-(works, and automatic tests or a labelled exam guard it) · **proven** (weeks of ordinary use without a correction). Nothing here is proven yet.
+---
+
+## Architecture at a Glance
+
+```mermaid
+flowchart LR
+  B["Browser Extension (MV3)<br/>searches, pages, chats, videos"] --> D["Local Daemon<br/>bridge.py (:7311)"]
+  D --> O["Observer<br/>observer.py + links.py + readings.py"]
+  D --> F["Focus & Safety<br/>focus.py + intent.py"]
+  D --> V["Vidura Library<br/>multi-collection + RRF (FTS5 / BM25 / vectors)"]
+  O --> C["Commitments & Patterns<br/>dateparser · tldextract · PrefixSpan BIDE"]
+  F --> H["Rival Hypotheses<br/>hypotheses.py (6 stories, contrarian kept)"]
+  O & F --> G["Speaking Gate<br/>values.py + nudge.py cooldowns → butler.py (drafts)"]
+  F & O & V -. "optional, Groq-only" .-> L["LLM Switchboard<br/>llm.py + caching.py (disk cache & diary)"]
+```
+
+---
+
+## How Far Each Part Is
+
+Five words, used strictly: **planned** (written down) · **partly** (some runs) · **works** (runs and is used) · **tested** (automated tests or a labelled exam guard it) · **proven** (weeks of ordinary use without correction). *Nothing here is proven yet.*
 
 | Part | State | What it does, and where it stops |
 |---|---|---|
-| Observer (`/noticed`) | tested | Which search, video, page or question came out of which. Starts empty. 90% of 119 unseen, labelled steps right; the best simple rule gets 85%. Links that only knowledge of the world gives (a film, then the car in it): 11 of 30 unseen, made-up pairs, from an offline encyclopedia (optional, `scripts/build_knowledge.py`). For each line a guess at what it is about, with its reasons (online model, optional; new, not yet judged on real days) |
-| Trail (`/trail`) and the pill | works | The older tree of topics; will read from the observer |
-| AI chats as lines of thought (`/chats`) | tested | Which question belongs to which line, with every earlier reading |
-| The reading of a line, rival readings (`/thoughts`) | works | Two or three readings per line; each new step speaks for, against or for neither; the strongest with "not sure" and the runner-up. On invented people the next step out of ten: 16 of 39 with them, 8 without |
-| Your day (`/day`) | tested | Time as audience, asking, handing work to an AI, or in an editor, exercise or document. It cannot see whether something came out of it |
-| Convictions and promises (`/word`) | tested | Convictions block nothing. A promise closes only the sites the person named, for the time they named |
-| Full record (`/record`) | tested | For teaching only, **off unless switched on**. Everything goes at once with "Finish the teaching"; `tests/test_deletion.py` searches every file for what was in it |
-| Blocking: own list, image search, explicit pages | works | Right now in testing mode on the author's laptop: marks instead of blocks ([why, and how to turn it back on](docs/SWITCHES.md)) |
-| What it is doing (`/now`, also in the popup) | tested | Each part that works in the background: when it last ran, what came of it, and why when it failed. What you did a moment ago and how it was read |
-| Search over everything kept (`/find`) | tested | Plain words over searches, chats, lines, trail, parked thoughts, goals and videos. Private and listed things are only counted. No search by meaning |
-| What became of the guesses (helped.py) | works | One line on `/thoughts`: sentences kept, not it or in the person's own words; questions answered or passed over; marks right or wrong |
-| Saved videos (`/vidura`) | works | Rows per goal; brings saved things back |
-| Contracts, sessions, day window, hash chain | tested | The first version of Dhriti (v0.3 to v0.7), still in the core |
-| Suggestions | planned | On purpose the last thing to be built |
-| Phones, several computers, other people | planned | |
+| **Observer** (`/noticed`) | tested | Tracks which search, video, page, or question came from which. Starts empty. **90% of 119** unseen labelled steps right (best simple rule: 85%). World-knowledge links: **11 of 30** unseen pairs via optional offline Simple English Wikipedia (`scripts/build_knowledge.py`). |
+| **Living Hypothesis** (`/thoughts`) | tested | 2–3 rival readings per line; each step speaks for, against, or neither; one source = one witness; thin evidence pulled toward "not sure". Exam (`scripts/check_readings.py`): **17 of 39** with readings (`FIT = 0.58`) vs **8 of 39** without. |
+| **Rival Off-Focus Stories** (`/api/hypotheses`) | tested | Six deterministic explanations when activity moves away from a goal (including the contrarian *Dhriti may be misreading this*), driven by real navigation provenance (`offered`, `search`, `saved_vidura`, `returned_to_goal`). Confidence starts at `0.3` and is earned only via confirmed predictions. |
+| **AI Chats** (`/chats`) | tested | Groups exchanges into lines of thought, keeping every earlier reading. Private chats stay local only and now use **`ruptures`** (`Pelt` RBF change-point detection) over local embeddings to catch mid-chat subject shifts with zero LLM call. |
+| **Commitments** (`/goals`, `/api/commitments`) | tested | Multi-area upcoming matters (e.g., an interview and its prep areas). Primary date parsing via **`dateparser`** (`languages=["en"]`, `1.88 ms/call`); minutes accumulate automatically from non-private `Observer` steps; `done` is only the person's word. |
+| **Patterns** (`/map`, `/api/patterns`) | tested | Keeps observation, interpretation ("it may be chance" under 3×), and authority separate. Uses cached offline **`tldextract`** (plus user-tied `promises.py` sites) and **`PrefixSpan` + BIDE (`closed=True`)** to mine maximal recurring sequences without redundant sub-patterns. Strikeable on `/map`. |
+| **Saved Library** (`/vidura`, `/library`) | tested | Multi-collection model (`Liked`, `Watch Later`, and named playlists via `sync_playlist.py` coexist without overwriting origin). Hybrid search fuses **FTS5 BM25**, **`BM25Okapi`** over structured facets (shelf/subjects/`facet_domain`), and local embeddings via **Reciprocal Rank Fusion (`k=60`)**, plus greedy **MMR** diversity. |
+| **False-Positive Hardening** | tested | Search banner fires only on strong-field matches (never description-only words or stop-word queries); greetings skip seed anchors and the online referee; ChatGPT's chat-history sidebar is never hidden (`tests/test_false_positives.py`). |
+| **Groq-Only LLM Switchboard** (`llm.py`) | tested | One zero-dependency router enforcing **Groq-only** (no silent OpenRouter/OpenAI fallback for user text), IPv4-first HTTPS, 429 cooldown rotation (`gpt-oss-120b` / `gpt-oss-20b`), fingerprint disk caching (`answers.sqlite3`), and persistent request diary (`requests.sqlite3`). |
+| **Speaking Gate & Butler** (`/now`, drafts) | partly | `values.py` (silence first) + `nudge.py` cooldowns (`may_speak()`) + `butler.py` manners. Still drafted/gated pending the operator's `VOICE.md` wording pass. |
+| **Convictions & Promises** (`/word`) | tested | Convictions block nothing. A promise closes only the sites the person named, for the time they named. |
+| **Full Record & Deletion** (`/record`) | tested | Off unless switched on. *"Finish the teaching"* wipes raw DBs, `answers.sqlite3`, `hypotheses.json`, `patterns.json`, and unkept `commitments.json` proposals from `~/.dhriti` and backups (`tests/test_deletion.py`). |
+| **Trail** (`/trail`) and the pill | works | Older topic tree (being shadow-compared before switching fully to `Observer`). |
+| **Blocking** (own list, images, explicit) | works | Currently in testing mode (`mark_only`: marks instead of blocks — see [docs/SWITCHES.md](docs/SWITCHES.md)). |
+| **Status & Search** (`/now`, `/find`) | tested | Live background-job pulse (`GET /api/now/pulse`), error reasons, and plain-word search over everything kept. |
+| **Your Day** (`/day`) | tested | Time as audience, asking, handing work to an AI, or making in an editor/exercise/document. |
 
-`docs/IDEAS.md` has every idea with a verdict, `docs/PLAN.md` the order of work, `docs/WORK_LEFT.md` everything still open, `docs/UNDERSTANDING.md` how it follows a line of thought.
+---
 
-## What stays on the laptop
+## Privacy & What Stays on the Laptop
 
-Everything is stored under `~/.dhriti`. Meaning is compared by a model that runs locally. Two switches, off unless switched on or given a key, may ask an
-online model: the names and links of ordinary searches and AI questions, and unsure checks against a goal. Never sent: private windows, titles of
-videos, answers of an AI, anything a block rule touched. A new installation keeps no texts, chats or browser history until the switches for that are set on the tester page; subjects and times are kept from the start.
+Everything lives under `~/.dhriti`. Meaning comparison runs locally (`classifier_sidecar/`).
+
+- **Never sent online:** private windows, video titles (except saved videos sorted when `library_sort` is enabled), AI answers, and blocked text.
+- **Groq-only policy:** `dhriti/llm.py` enforces Groq-only for user text (no silent fallback to OpenRouter/OpenAI).
+- **Clean deletion:** `hypotheses.json`, `patterns.json`, `answers.sqlite3`, and unkept `commitments.json` proposals are excluded from daily backups and wiped by *"Finish the teaching"*.
+
+---
 
 ## Start
 
 ```bash
-python -m dhriti.cli init                  # makes ~/.dhriti (DHRITI_HOME overrides)
-python -m dhriti.native_host --install     # lets the extension start Dhriti by itself (Windows)
-python -m dhriti.app                       # daemon, local model and window
+python -m dhriti.cli init                  # creates ~/.dhriti (DHRITI_HOME overrides)
+python -m dhriti.native_host --install     # lets the extension start Dhriti (Windows)
+python -m dhriti.app                       # daemon (:7311), local model (:8765), window
 ```
 
-Load `extension/` unpacked in Brave, Chrome or Edge (`extension/INSTALL.md`). The switches are at `http://127.0.0.1:7311/tester`: every feature can be
-off, watching, or on. The core has no dependencies; the local model needs `pip install -e .[guard]`. On Windows also `pip install tzdata`.
+Load `extension/` unpacked in Brave, Chrome, or Edge (`extension/INSTALL.md`). Feature switches live at `http://127.0.0.1:7311/tester`.
 
-## Rules it keeps
+### Dependencies
+- **Core:** plain Python 3.11+ (stdlib).
+- **Local model & tests:** `pip install -e .[guard]` plus `pytest pillow` (and `tzdata` on Windows).
+- **Enhanced local NLP & mining** (all permissively licensed, with graceful fallbacks): `dateparser`, `tldextract`, `rapidfuzz`, `prefixspan`, `ruptures`, `rank-bm25`.
 
-- **A guess never blocks for good.** What a model blocked can be opened on the spot; only the person's own list and promises hold.
-- **It says how it knows:** clicked, clear, maybe, or corrected by the person. Something without a visible cause is simply new, and reasons are asked, never claimed.
-- **No praise, no shame, no invented numbers** (`docs/DESIGN_LAWS.md`, checked by `scripts/lint_surfaces.py`).
-- **Not tamper-proof.** Whoever owns the machine can switch anything off (`docs/FAILURE_MODES.md`).
-- **Nothing recorded does not mean nothing done.** A book, a lecture or a walk leaves no trace here.
+---
 
-## Tests
+## Rules It Keeps
+
+- **A guess never blocks for good.** Model blocks can be overridden on the spot; only your own list and tied promises hold.
+- **Earn the right to interrupt.** Silence is the default; unknown means "new, or I don't see the link," never an invented accusation.
+- **It says how it knows:** clicked, clear, maybe, or corrected by you.
+- **No praise, no shame, no invented numbers** (`docs/DESIGN_LAWS.md`, enforced by `scripts/lint_surfaces.py`).
+- **Not tamper-proof.** Whoever owns the machine can turn anything off (`docs/FAILURE_MODES.md`).
+- **Nothing recorded does not mean nothing done.** A book, lecture, or walk leaves no trace here.
+
+---
+
+## Verification
 
 ```bash
-python scripts/run_tests.py                # everything; needs: pip install pytest pillow
+python scripts/run_tests.py                # 1,007 unittest + 53 pytest tests (all green)
 python scripts/lint_surfaces.py
-python scripts/check_knowledge.py          # thirty links that need knowledge of the world
+python scripts/check_readings.py           # 17/39 with readings (FIT=0.58) vs 8/39 without
+python scripts/check_knowledge.py          # 30 links requiring world knowledge
 ```
 
-## Map
+---
+
+## Repository Map
 
 ```
-dhriti/        the core in plain Python, and classifier_sidecar/ (the local model)
-extension/     the browser part (Manifest V3)
-dashboard/     the pages
-integrations/  Windows part, adapters
-scripts/       tests, exams, tools
-docs/          plan, ideas, design, laws, decisions
-analysis/ formal/ experiments/ source-material/     from the first, research-like version
+dhriti/            core Python modules & classifier_sidecar/ (local embeddings)
+extension/         browser extension (Manifest V3)
+dashboard/         local web pages (:7311)
+integrations/      Windows guard & adapters
+scripts/           test runner, exams, linters, tools
+docs/              PLAN.md, WORK_LEFT.md, IDEAS.md, SWITCHES.md,
+                   FROM_ICE_AND_HARI.md, FALSE_POSITIVES.md,
+                   ENGINEERING_NOTES_2026_12_26.md
+sync_playlist.py   YouTube Liked / Watch Later / named playlist importer
 ```
 
-Version history: `CHANGELOG.md`.
+Version history: [CHANGELOG.md](CHANGELOG.md) · Engineering log & benchmarks: [docs/ENGINEERING_NOTES_2026_12_26.md](docs/ENGINEERING_NOTES_2026_12_26.md).
