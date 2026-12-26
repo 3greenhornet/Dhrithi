@@ -96,6 +96,10 @@ class Butler:
         "rest": "respectful and unobtrusive",  # free time stays free; at most one quiet word
         "holding": "decisive and explanatory", # a promise the person tied; the own words are shown, not a lecture
         "wander": "the carnival",              # the chain goes on; it will still be there this evening
+        "meta_avoidance": "dry and calm",      # repeated approval/audit/philosophy prompts instead of studying/building
+        "circling": "quietly observant",       # many comparisons, no decision
+        "late_night": "gentle and brief",      # awake past midnight
+        "passive_watching": "practical",       # long streak of watching others do it
     }
 
     def manner_of(self, kind: str) -> str:
@@ -156,6 +160,30 @@ class Butler:
             hops = facts.get("hops", 0)
             words = [f"The chain goes on — {hops} steps now without settling anywhere. It will still be there this evening; you do not have to be its audience all day.",
                      f"This one I can keep for you. The carnival does not close; the day does."]
+        elif kind == "meta_avoidance":
+            n = int(facts.get("count", 3))
+            words = [
+                f"{addr + ' ' if addr else ''}that is {n} prompts in a row asking for evaluation, audits, or approval rather than learning or building. Shall we ask it to teach one piece instead?".strip(),
+                f"Four rooms of philosophy, none of the work yet. Ask for the three weakest points, or pick one concrete step.",
+            ]
+        elif kind == "circling":
+            n = int(facts.get("count", 6))
+            words = [
+                f"{n} comparisons now, {addr[:-1] if addr else 'and'} the first option still leads. Is a fact missing, or a decision?".replace("  ", " ").strip(),
+                f"Both sides have been read more than once. Choose one, or park the comparison for tomorrow.",
+            ]
+        elif kind == "late_night":
+            when = str(facts.get("time", "late"))
+            words = [
+                f"It is {when}{', ' + addr[:-1] if addr else ''}. I only mention it.",
+                f"The day has ended; shall I keep this for the morning?",
+            ]
+        elif kind == "passive_watching":
+            mins = int(facts.get("minutes", 60))
+            words = [
+                f"{mins} minutes of others doing it. Shall we try ten minutes of our own?",
+                f"Long time watching tutorials without a line written. One small exercise now, or is this rest?",
+            ]
         elif kind == "unsure":
             words = [f"It looks like {facts.get('reading', 'a pattern')}. The evidence is thin; it may be chance.",
                      f"A possible thread, not a certainty: {facts.get('reading', 'something repeating')}. I write it down as a maybe."]
@@ -168,6 +196,14 @@ class Butler:
             out.append({"name": f"{kind}:{n}", "text": w, "kept": f"{kind}:{n}" in d["kept"],
                         "struck": f"{kind}:{n}" in d["struck"], "manner": self.manner_of(kind)})
         return out
+
+    def next_line(self, kind: str, facts: Optional[dict] = None) -> Optional[dict]:
+        """Return the first un-struck English line for a situation (prefers kept lines)."""
+        lines = [l for l in self.says(kind, facts) if not l["struck"]]
+        if not lines:
+            return None
+        kept = [l for l in lines if l["kept"]]
+        return kept[0] if kept else lines[0]
 
     def hedge(self, sure: Optional[float]) -> str:
         """How sure Dhriti is, said in plain words — the honest part of every reading."""

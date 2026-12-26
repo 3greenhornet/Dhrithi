@@ -155,7 +155,9 @@ def update_drift(session: DriftState, ev: StepEvent) -> DriftSnapshot:
     so normal fast browsing (observed Brave median dwell = 5.5s) never inflates
     shallow-hop counts or collapses useful_yield.
     """
-    if ev.dwell_s < TRANSIT_MAX_S and (ev.provenance or "direct").lower() not in ("autoplay", "offered", "recommendation"):
+    if ev.dwell_s < 2.5 or (
+        ev.dwell_s < TRANSIT_MAX_S and (ev.provenance or "direct").lower() not in ("autoplay", "offered", "recommendation")
+    ):
         elapsed = round(sum(max(0.0, s.dwell_s + s.switch_gap_s) for s in session.steps), 1)
         return DriftSnapshot(
             state="settled_rest" if session.log_odds <= LOWER_B else "unclear",
