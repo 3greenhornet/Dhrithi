@@ -261,7 +261,7 @@
   async function count() {
     if (!now || now.goal || now.played < 20 || !now.check || now.check === "off") return;
     const me = now, seconds = Math.round(me.played); me.played = 0;
-    const r = await api("/api/focus/judge", { text: me.v.title + (me.v.channel ? " — channel: " + me.v.channel : ""), title: me.v.title, kind: "youtube", surface: "youtube", seconds, source: "vidura" }).catch(() => null);
+    const r = await api("/api/focus/judge", { text: me.v.title + (me.v.channel ? " — channel: " + me.v.channel : ""), title: me.v.title, kind: "youtube", surface: "youtube", seconds, source: "vidura", in_vidura: true, origin: "vidura" }).catch(() => null);
     if (now !== me || !r || r.action !== "remind" || !["on", "always"].includes(me.check)) return;
     me.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*");
     const again = () => me.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*");

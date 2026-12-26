@@ -15,6 +15,9 @@ A video can belong to more than one collection at once (for example, *Liked vide
 ### Does Vidura automatically delete or hide videos I already watched?
 No. Opening a video saves your playback position locally so you can pick it back up, without wiping it from your saved list.
 
+### If I jump around tags or saved videos in Vidura (with zero YouTube recommendations), does Dhriti mistake it for springboarding?
+**No—and we just fixed a real bug that could have caused that.** Vidura now explicitly reports `in_vidura` / `origin: "vidura"` when judging a video, and the hypothesis engine treats that as **strong evidence *against* `recommendation_driven` (springboarding)** and **strong evidence *for* deliberate viewing**. Videos opened directly from one of today's goals on Vidura also skip off-focus reminders altogether. *(Note: off-goal Vidura watch time still counts toward your YouTube minute limit by design so Vidura can't become a loophole.)*
+
 ---
 
 ## Understanding Your Behaviour & Breaks

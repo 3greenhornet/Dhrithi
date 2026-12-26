@@ -1257,8 +1257,19 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     res = {"verdict": "on", "by": "your playlist", "why": "video is in a focus playlist", "score": None, "kind": "youtube",
                            "text_sha256": "", "goals": len(st.day()["goals"])}
                 else:
+                    extra = {}
+                    if payload.get("title"):
+                        extra["title"] = str(payload.get("title", ""))[:200]
+                    if payload.get("private"):
+                        extra["private"] = True
+                    for k in ("origin", "from_offered", "from_search", "in_vidura", "returned_to_goal", "same_branch", "topic_sim"):
+                        if k in payload and payload.get(k) is not None:
+                            extra[k] = payload.get(k)
+                    if payload.get("source") == "vidura":
+                        extra.setdefault("in_vidura", True)
+                        extra.setdefault("origin", "vidura")
                     res = judge.judge(text, str(payload.get("kind", surface or "text"))[:20], record=path.endswith("judge") and not payload.get("private"),
-                                      extra={"title": str(payload.get("title", ""))[:200]} if payload.get("title") else None)
+                                      extra=extra or None)
                 out = {"ok": True, "trail_goals": [g["text"] for g in st.day()["goals"]], **res}
                 if path.endswith("judge") and surface in ("chat", "search", "youtube"):
                     out.update(judge.track(surface, res, key=str(payload.get("key", ""))[:200], seconds=int(payload.get("seconds") or 0)))
