@@ -79,3 +79,4 @@ analysis/specimens/specimen_001*
 
 # Private local replay / sandbox exports (never commit)
 scratch/
+takeout-*/
