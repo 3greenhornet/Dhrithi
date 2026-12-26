@@ -42,6 +42,13 @@ Ready-made combinations of switches and buttons for everyday situations—so you
 
 ---
 
+## "Keep Dhriti working in the background, but hide the floating pill"
+- **Settings (`/tester`):**
+  - **Focus bar (`checklist_overlay`)** → **Off**
+- **Result:** The floating pill disappears from every tab while `observer`, `screen_time`, `chat_guard`, `page_check`, and your blocking rules keep working quietly in the background. *(Full-screen videos/slides already hide the pill automatically.)*
+
+---
+
 ## "I have an online exam / proctored test in 5 minutes"
 1. **Browser popup →** scroll to bottom → press **Before an exam** twice *(or double-click `Exam-Mode.bat` in the project folder)*.
 2. Open `brave://extensions` (or Chrome/Edge extensions) and toggle **Dhriti** **Off** if the exam rules forbid active extensions.

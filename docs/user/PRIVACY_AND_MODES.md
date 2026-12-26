@@ -100,3 +100,22 @@ Every switch in **Settings** (`/tester`) follows the same four rules:
 
 ### Private Teaching Record *(all Off by default on new installs)*
 - **`full_record`**, **`record_history`**, **`record_private`**, **`chat_record`:** Save raw text locally for teaching/calibration only. Use **Settings → Record → Finish the teaching** to delete everything saved and flip all four Off at once.
+
+---
+
+## 7. Deep Dives: Google AI, Chat Units, Page Reading & Hiding the Pill
+
+### Are my Google AI Mode searches & AI Overviews watched too?
+**Yes.** Google keeps the first question in the URL even when you ask follow-ups in AI Mode (`udm=50`), so Dhriti includes a dedicated watcher (`google_ai_watch.js`, tied to **`adult_intent`**) that reads follow-up messages in AI Mode and answers shown under **Google AI Overview**.
+
+### Are my prompt and the AI's response kept together as one unit?
+**Yes.** When recording is on, Dhriti groups each prompt together with the assistant's response as a single **unit** inside the conversation—even when a chat app temporarily switches URLs after your first message (like ChatGPT's temporary address before assigning the permanent chat URL).
+
+### Does Dhriti only look at what I type, or also normal webpages I land on?
+**Both.** Besides search queries and URLs, **`page_check`** reads what a webpage says about itself after you land on it (locally). You do **not** need a separate recipe—keeping **`page_check`** on **Only watch** or **On** covers normal webpages alongside your typed searches.
+
+### Can I hide the floating pill while Dhriti keeps working in the background?
+- **Yes:** Open **Settings (`/tester`)** and set **Focus bar (`checklist_overlay`)** to **Off**. The floating pill disappears on every page, while background tracking, rules, and chat/page checks keep running.
+- Full-screen windows (like a full-screen video or presentation) already hide the pill automatically.
+- *Not built yet:* A quick *"Hide pill on this tab / for 1 hour"* button directly on the pill itself—for now it's the **Focus bar** switch in Settings.
+
