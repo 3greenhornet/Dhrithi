@@ -27,7 +27,21 @@ REPORT_FILE = OUT_DIR / "takeout_report.md"
 UNIFIED_FILE = OUT_DIR / "takeout_unified.json"
 
 _TAG = re.compile(r"<[^>]+>")
-_PREFIXES = ("Prompted ", "Searched for ", "Watched ", "Visited ", "Used ", "Created ", "Asked ")
+_PREFIXES = (
+    "Prompted ", "Searched for ", "Watched ", "Visited ", "Used ",
+    "Created ", "Asked ", "Liked ", "Disliked ", "Dismissed ",
+    "Answered ", "Subscribed to ", "Removed ", "Saved ",
+)
+_NOISE_EXACT = frozenset({
+    "google", "google search", "youtube", "gemini", "search",
+    "1 notification", "notifications", "home", "new tab", "chatgpt", "claude",
+})
+_NOISE_WORDS = frozenset({
+    "liked", "disliked", "dismissed", "prompted", "watched", "searched",
+    "google", "youtube", "search", "watch", "video", "shorts", "https",
+    "http", "www", "com", "like", "have", "need", "more", "right", "things",
+    "best", "good", "just", "from", "with", "that", "this", "what", "when",
+})
 
 
 def _strip_html(s: str) -> str:
@@ -42,10 +56,14 @@ def _parse_iso(ts: str) -> Optional[float]:
 
 
 def _clean_title(title: str) -> str:
-    t = " ".join((title or "").split())
+    # Preserve paragraph breaks (\n\n) so partition_entry() can detect seams!
+    t = (title or "").replace("\r\n", "\n").strip()
+    t = re.sub(r"[ \t]+", " ", t)
+    t = re.sub(r"\n{3,}", "\n\n", t)
     for p in _PREFIXES:
         if t.startswith(p):
-            return t[len(p):].strip()
+            t = t[len(p):].strip()
+            break
     return t
 
 
@@ -65,18 +83,26 @@ def ingest_takeout(takeout_root: Path) -> List[dict]:
         ("search", my_act / "Search" / "MyActivity.json"),
     ]
     rows: List[dict] = []
+    skipped_ads = 0
+    skipped_noise = 0
     for stream, path in streams:
         if not path.exists():
             continue
         data = json.loads(path.read_text(encoding="utf-8"))
         for item in data:
+            # Skip pre-roll YouTube ads / promoted activity!
+            details = item.get("details") or []
+            if any(isinstance(d, dict) and "google ads" in str(d.get("name", "")).lower() for d in details):
+                skipped_ads += 1
+                continue
             ts_str = item.get("time", "")
             at_s = _parse_iso(ts_str)
             if at_s is None:
                 continue
             raw_title = item.get("title", "")
             text = _clean_title(raw_title)
-            if not text or text.lower() in ("google", "youtube", "gemini", "search"):
+            if not text or text.lower() in _NOISE_EXACT or text.startswith("http"):
+                skipped_noise += 1
                 continue
             resp_parts = []
             for si in (item.get("safeHtmlItem") or []):
@@ -87,7 +113,7 @@ def ingest_takeout(takeout_root: Path) -> List[dict]:
                 "stream": stream,
                 "at": ts_str[:16].replace("T", " "),
                 "at_s": at_s,
-                "text": text[:1200],
+                "text": text[:2000],
                 "text_len": len(text),
                 "has_resp": bool(resp_text),
                 "resp_len": len(resp_text),
@@ -99,6 +125,7 @@ def ingest_takeout(takeout_root: Path) -> List[dict]:
                 ),
             })
     rows.sort(key=lambda r: r["at_s"])
+    print(f"[clean] skipped_ads={skipped_ads}, skipped_noise={skipped_noise}, kept={len(rows)}", file=sys.stderr)
     return rows
 
 
@@ -122,7 +149,7 @@ def analyze_and_replay(rows: List[dict], days: int = 30) -> dict:
         if r["text_len"] >= 300:
             long_prompts += 1
         for tok in content_tokens(r["text"])[:12]:
-            if len(tok) >= 4:
+            if len(tok) >= 4 and tok not in _NOISE_WORDS:
                 topic_words[tok] += 1
 
     # Replay the most recent N days through IntelligencePipeline
