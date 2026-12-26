@@ -21,6 +21,7 @@ from .calibrate import CalibConfig, FIT_GRID, KnobState, SHIFT_PEN_GRID, cross_i
 from .drift_sprt import DriftSnapshot, DriftState, StepEvent, reset_drift, update_drift
 from .entry_focus import EntryPartition, ShortQueryResult, content_tokens, directional_overlap, expand_short_query, partition_entry
 from .lanes import LaneEvent, LaneRouter, RouteResult
+from .prompt_stance import MetaMirror, MetaStreakTracker, StanceResult
 from .trail_decay import CandidateNode, RankedDecision, rank_candidates
 
 
@@ -57,6 +58,8 @@ class PipelineOutput:
     link: RankedDecision
     drift: DriftSnapshot
     delivered_prompt: Optional[FrozenPrompt]
+    stance: Optional[StanceResult] = None
+    meta_mirror: Optional[MetaMirror] = None
 
 
 class IntelligencePipeline:
@@ -65,6 +68,7 @@ class IntelligencePipeline:
     def __init__(self, *, timer_break: bool = False):
         self.router = LaneRouter()
         self.gate = BreakpointGate()
+        self.stance_tracker = MetaStreakTracker()
         self.drifts: Dict[str, DriftState] = {}
         self.nodes: Dict[str, dict] = {}
         self.rejected_pairs: Set[Tuple[str, str]] = set()
@@ -90,6 +94,18 @@ class IntelligencePipeline:
         sq: Optional[ShortQueryResult] = None
         if part.mode == "short" and context_docs:
             sq = expand_short_query(part.live_ask, context_docs, rejected_docs=self.rejected_docs)
+
+        # 1b. Stateful AI-chat stance (participant_study vs building_concrete vs meta_validation)
+        # Inherits live stance across short replies ("next?", "ok", quiz answers).
+        st_thread = ev.tab_id or ev.domain or "default"
+        meta_m = self.stance_tracker.observe(part.live_ask or ev.text, ev.at, thread_id=st_thread)
+        st_res = self.stance_tracker.threads.threads.get(st_thread)
+        stance_obj = StanceResult(
+            st_res.active_stance if st_res else "neutral_lookup",
+            0.75 if (st_res and st_res.active_stance != "neutral_lookup") else 0.50,
+            f"{st_res.turns_in_stance} turn(s)" if st_res else "",
+            inherited=bool(st_res and st_res.turns_in_stance > 1),
+        )
 
         # 2. Route into 4-lane pool
         rt = self.router.route(LaneEvent(
@@ -190,7 +206,17 @@ class IntelligencePipeline:
             focus_timer_steady=ev.focus_timer_steady,
             rapid_form_submit=ev.rapid_form_submit,
         )
-        return PipelineOutput(ev.event_id, part, sq, rt, link, drift, delivered)
+        return PipelineOutput(ev.event_id, part, sq, rt, link, drift, delivered, stance_obj, meta_m)
+
+    def reject_link(self, event_id: str, parent_id: str) -> dict:
+        """One-click 'Unrelated — started fresh': zero future excitation & subtract from Rocchio."""
+        if not event_id or not parent_id:
+            return {"ok": False, "error": "event_id and parent_id required"}
+        self.rejected_pairs.add((event_id, parent_id))
+        info = self.nodes.get(parent_id)
+        if info and info.get("live_ask"):
+            self.rejected_docs.append(info["live_ask"])
+        return {"ok": True, "rejected": [event_id, parent_id], "rejected_count": len(self.rejected_pairs)}
 
     def record_user_feedback(
         self,

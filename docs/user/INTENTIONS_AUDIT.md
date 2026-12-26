@@ -33,7 +33,7 @@ A living checklist for you as the owner/developer, so you never have to wonder w
 | Replacing Trail with Observer in the live pill | **Partial / Hybrid** | Deliberately hybrid right now: Trail keeps instant controls, and the opened pill shows a read-only shadow line from Observer + Readings + Hypotheses. Full replacement waits on a messy week of real data. |
 | Rival explanations (learning vs. detour vs. break) | **Done (read-only)** | `hypotheses.py` live on **At work now (`/now`)**, with polarity check and strong provenance weighting. Does not block anything. |
 | Observer & topic-shift calibration on real history | **Waiting on real data** | `readings.py` (`FIT = 0.58`) and `ruptures` (`SHIFT_PEN = 1.0`) are wired and tested on samples; local DB still has limited days and 0 readings, so calibration waits for a week of real use. |
-| Commitments & deadlines wired into focus + UI | **Partial** | Wired into focus/observer and `/goals` UI with **Add / Done / Keep / Lift**. Missing: in-place **Edit** button. |
+| Commitments & deadlines wired into focus + UI | **Done** | Wired into focus/observer and `/goals` UI with **Add / Done / Keep / Edit / Lift**. |
 | Patterns / Strike (recurring leaving moments) | **Done** | Wired with BIDE sequence mining, domain parsing, discovery cards, and `/map` UI. |
 | Butler notifications | **Drafts only / Waiting on you** | Generates draft wordings shown as drafts. Does **not** send notifications anywhere yet—waiting on your `VOICE.md` wording pass. |
 | Automatic suggestions from noticed habits | **Held back on purpose** | Waits until understanding proves accurate on real days. |
@@ -47,7 +47,9 @@ A living checklist for you as the owner/developer, so you never have to wonder w
 | Strong-match gate & honest collection labels | **Done** | Fixed "hello" false positives, description leakage, and Watch Later relabelling; supports multiple collections per video. |
 | Hybrid meaning + structured BM25 search | **Done** | Wired in `vidura_semantic.py` with RRF + MMR. |
 | Named YouTube playlist sync | **Needs live check** | `sync_playlist.py` exists; still needs a real run with live YouTube cookies. |
-| Random / shuffled Vidura home feed order | **Done (off by default)** | **Shuffle** toggle + **Reload / Reshuffle** button in the filter bar on `/vidura`; starts Off every visit. |
+| Shadow pipeline (4-lane router, Hawkes decay, SPRT break/spiral, AI stance) | **Live (shadow mode)** | `pipeline.py` + `prompt_stance.py` (with stateful `ThreadStanceTracker` inheritance) live read-only on `/now` and `GET /api/pipeline/shadow`, with one-click **Unrelated — started fresh** (`POST /api/pipeline/shadow/reject`). |
+| One-click Recipes with Undo | **Done** | Live on `/guide#recipes` and `Ctrl K` Quick Recipes; never bypasses `LOCKED_OFF`. |
+| Vidura Shuffle / Reload & FSRS resurfacing helper | **Done** | **Shuffle** (off by default) + **Reload / Reshuffle** on `/vidura`, plus `resurface_order()` helper backed by `resurface.py`. |
 
 ---
 

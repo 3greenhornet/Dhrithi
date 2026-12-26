@@ -100,6 +100,34 @@ def last_saved(db_path: Path) -> str:
         return c.execute("SELECT max(saved_at) FROM content_item WHERE source LIKE 'youtube%'").fetchone()[0] or ""
 
 
+def resurface_order(videos: List[dict], *, now_days: Optional[float] = None, max_items: int = 4) -> List[dict]:
+    """Optional FSRS + Thompson + MMR resurfacing order for quiet 'Worth returning to' slots."""
+    if not videos:
+        return []
+    from .resurface import ResurfaceConfig, VideoMemory, pick_slots
+    now_d = (time.time() / 86400.0) if now_days is None else float(now_days)
+    mems: List[VideoMemory] = []
+    by_id: Dict[str, dict] = {}
+    for v in videos:
+        vid = str(v.get("id") or "")
+        if not vid:
+            continue
+        by_id[vid] = v
+        seen_s = float(v.get("seen_at") or 0.0)
+        # Fresh/unstarted items without seen_at default to 10 days ago so they sit inside Goldilocks R band
+        last_d = (seen_s / 86400.0) if seen_s > 0 else (now_d - 10.0)
+        mems.append(VideoMemory(
+            item_id=vid,
+            shelf=str(v.get("topic") or "unsorted"),
+            channel=str(v.get("channel") or vid),
+            last_seen_days=last_d,
+            stability_days=3.0 if "Watch Later" in (v.get("colls") or []) else 7.0,
+            context_score=0.5 if v.get("topic") else 0.1,
+        ))
+    picked = pick_slots(mems, now_d, cfg=ResurfaceConfig(context_slots=max(1, max_items - 1), gem_slots=1))
+    return [by_id[p.item_id] for p in picked if p.item_id in by_id]
+
+
 def save_progress(db_path: Path, item_id: str, seconds: int) -> None:
     with _conn(db_path) as c:
         if not c.execute("SELECT 1 FROM content_item WHERE id=?", (item_id,)).fetchone():

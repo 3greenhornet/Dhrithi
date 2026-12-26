@@ -99,6 +99,9 @@ def _shadow_observe(text: str, surface: str, payload: dict, res: dict) -> None:
             ))
             _SHADOW_LOG.append({
                 "at": now_s,
+                "event_id": ev_id,
+                "parent_id": out.link.parent_id or "",
+                "echo_id": out.link.also_id if out.link.is_echo else "",
                 "surface": surface,
                 "mode": out.partition.mode,
                 "lane": out.route.lane_id,
@@ -108,6 +111,9 @@ def _shadow_observe(text: str, surface: str, payload: dict, res: dict) -> None:
                 "pinball": out.route.pinball,
                 "drift": out.drift.state,
                 "log_odds": out.drift.log_odds,
+                "stance": out.stance.stance if out.stance else "neutral_lookup",
+                "stance_inherited": bool(out.stance and out.stance.inherited),
+                "meta_prompt": out.meta_mirror.message if (out.meta_mirror and out.meta_mirror.prompt_user) else "",
                 "prompt": out.delivered_prompt.message if out.delivered_prompt else "",
                 "text": clean[:60],
             })
@@ -1471,7 +1477,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path == "/api/pipeline/shadow" or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -1868,6 +1874,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         elif path == "/api/pipeline/shadow":
             self._send(200, _shadow_snapshot())
+            return
+        elif path == "/api/pipeline/shadow/reject":
+            if self.command != "POST":
+                self._send(405, {"ok": False, "error": "use POST"})
+                return
+            with _SHADOW_LOCK:
+                if _SHADOW_PIPE is None:
+                    self._send(400, {"ok": False, "error": "shadow pipeline has not seen any events yet"})
+                    return
+                res = _SHADOW_PIPE.reject_link(str(payload.get("event_id") or ""), str(payload.get("parent_id") or ""))
+            self._send(200 if res.get("ok") else 400, res)
             return
         elif path == "/api/guide":
             root = Path(__file__).resolve().parent.parent
@@ -2358,6 +2375,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
         elif path == "/api/pipeline/shadow":
             self._send(200, _shadow_snapshot())
+            return
+        elif path == "/api/pipeline/shadow/reject":
+            if self.command != "POST":
+                self._send(405, {"ok": False, "error": "use POST"})
+                return
+            with _SHADOW_LOCK:
+                if _SHADOW_PIPE is None:
+                    self._send(400, {"ok": False, "error": "shadow pipeline has not seen any events yet"})
+                    return
+                res = _SHADOW_PIPE.reject_link(str(payload.get("event_id") or ""), str(payload.get("parent_id") or ""))
+            self._send(200 if res.get("ok") else 400, res)
             return
         elif path == "/api/guide":
             root = Path(__file__).resolve().parent.parent

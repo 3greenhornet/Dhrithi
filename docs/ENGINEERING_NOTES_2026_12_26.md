@@ -47,3 +47,28 @@ A plain-facts record of the problems found, trade-offs made, bugs caught, and me
 - **`gliner[onnx]` check (2026-12-26):** `pip install --dry-run "gliner[onnx]"` confirmed it pulls `torch>=2.0.0` (2+ GB wheel) even with `[onnx]`; skipped installing silently until explicitly wanted.
 - Verify `sync_playlist.py` named-playlist auto-discovery with live YouTube cookies.
 - Complete the operator's `VOICE.md` wording pass before letting `butler.py` speak outside drafts.
+
+
+## 2026-12-26 (Evening): Real-Data Behavioral Synthesis & In-App Handbook
+
+- **In-app `/guide` handbook (`c5143a4`, `4a5af1e`, `a541606`, `f13a1d0`, `b4f7c22`, `4f0159c`):**
+  - 17 searchable markdown docs (User Guide, Glossary, Recipes, How to Use, Privacy & Modes, Troubleshooting, FAQ, What Works & Switch Effects, Switches, False Positives, Intentions → Reality Audit, plus surviving Project & Plans docs).
+  - **One-Click Recipes with Undo** (`GET /api/tester/recipes`, `POST /api/tester/recipe` saving `recipe_undo.json`, respecting `LOCKED_OFF`), plus `Ctrl K` Quick Recipes in `dashboard/nav.js`.
+- **Vidura & Live Bar Polish (`1a88da3`, `19147f4`, `a0bf161`, `7661fd5`):**
+  - Optional **Shuffle (off by default) + Reload / Reshuffle** on `/vidura` (`dashboard/vidura_home.js`), plus `resurface_order()` helper backed by `dhriti/resurface.py`.
+  - Fixed real live bug in `dhriti/bridge.py`: `/api/focus/judge` was dropping `in_vidura`, `origin`, and `private` when calling `FocusJudge.judge(...)`.
+  - Upgraded blank states across `map.js`, `now.js`, `goals.js`, `chats.js`, and `record.js` with reasons + direct fix/recipe links.
+  - Added `action: "edit"` on Commitments (`/goals`).
+  - Squarer live bar (`10px` corners, old `18px` kept commented), **`Hide tab` / `Hide 1 hr`** buttons for screen sharing, and clearer `"You may be branching away —"` phrasing.
+- **8 Pure-Stdlib Behavioral Modules + Unified Conductor (`ba11f73`, `2acb6a7`, `e023888`, `221887b`, `7c1ce37`, `3c37b43`, `db417a0`, `e58d6b9`, `874aee6`):**
+  - `trail_decay.py`: Multi-parent Hawkes normalization, `no`-table zeroing, `sure="you"` pinning, split click vs. idle-tab-reuse provenance, hub/tie-guarded TransPhylo echo bridge.
+  - `drift_sprt.py`: Asymmetric Wald SPRT (`settled_rest` / `unclear` / `spiral`) with creep curvature, OS warmup-adjusted yield, polymer tube-axis exemption, step floor (`>= 3` steps & `180 s`), and `< 5 s` transit-hop filter calibrated from 90-day Brave dwell data (`median = 5.5 s`).
+  - `lanes.py`: Bounded 4-lane interleaved router (`tracking` / `searching` / `closed`), soft `tab_id` prior, depth × recency eviction, frozen centroids (`confirmed` vs. `pending`), and pinball detection.
+  - `entry_focus.py`: Long-paste quote/live-ask splitter (with TextTiling-lite valley detection + brace/code fallback guard) and corpus-driven short-query Rocchio/RM3-lite expansion with abstention.
+  - `calibrate.py`: Configurable Learn-then-Test sparse threshold calibration (one-sided Wilson UCB, asymmetric `3×` FP loss, deadband, directional hysteresis, cross-inhibition).
+  - `resurface.py`: Configurable FSRS power-law retrievability (`R=0.90` at `t=S`), desert seed-bank batch stagger, shelf Beta-Bernoulli Thompson sampling + fallow cooldown + MMR.
+  - `breakpoint.py`: Token-bucket pacing (`1 / 25 min`), 1-slot pending tray (`10 min` TTL), sterile-cockpit veto, natural motor seams, and `FrozenPrompt` raw-score snapshots.
+  - `prompt_stance.py`: Separates `participant_study` (even with zero IDE open!), `building_concrete`, `meta_validation` (praise/auditing/multi-AI ping-pong), and `neutral_lookup`, with stateful `ThreadStanceTracker` inheritance (+403 real study turns recovered across 4,035 Gemini/AI Mode prompts!).
+  - `pipeline.py`: Single forward pass + feedback fan-out wired live in read-only **shadow mode** (`GET /api/pipeline/shadow`, `POST /api/pipeline/shadow/reject`, and the **Shadow pipeline** panel on `/now`).
+- **Private Real-Data Validation (gitignored `scratch/replay/` & `takeout-*/`):**
+  - 90-day Brave history (`22,226` visits) + 6-year Google Takeout (`14,186` cleaned events after dropping `342` pre-roll Google Ads and `889` boilerplate UI rows).

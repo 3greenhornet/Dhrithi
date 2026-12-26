@@ -13,9 +13,10 @@ An honest snapshot so you never assume a half-built feature is finished—or fli
 | **Start, Stop, Repair** | **Done** | `Dhriti.bat`, `Kill-Dhriti.bat`, popup **Repair** / **Check again**, and two-press **Stop Dhriti** in both the popup and Settings (`/tester`). |
 | **Testing mode (`Only watch`)** | **Done** | On by default right now. Marks what would be blocked with **Right / Wrong** buttons instead of blocking, blurring, or closing. |
 | **Guide & FAQ (`/guide`)** | **Done** | In-app plain-English guide, glossary, troubleshooting, FAQ, switches, and false-positive notes with search. |
-| **Commitments (`/goals`)** | **Mostly done** | You can **Add**, mark **Done**, **Keep**, and **Lift** commitments. *Not yet:* in-place **Edit** (use **Lift** + **Add**). |
-| **Rival explanations (`/now`)** | **Live (read-only)** | Shows tentative alternative interpretations of recent steps. Does **not** block anything by itself. |
-| **Live pill (Hybrid pill)** | **Live (hybrid)** | Instant **Trail** still drives the pill's controls. When opened, a read-only shadow line shows what the deeper reader thinks—it has **not** replaced Trail yet. |
+| **Commitments (`/goals`)** | **Done** | Full **Add / Done / Keep / Edit / Lift** UI wired into `FocusJudge` and `Observer`. |
+| **Shadow pipeline (`/now`)** | **Live (read-only)** | Shows live active lanes, Hawkes link decay, SPRT break/spiral state, AI-chat stance (`participant_study` / `building_concrete` / `meta_validation` with multi-turn inheritance), and **Unrelated — started fresh** button. |
+| **One-click Recipes (`/guide#recipes` & `Ctrl K`)** | **Done** | Apply presets together with automatic **Undo** snapshot (never bypasses `LOCKED_OFF`). |
+| **Live bar (Hybrid pill)** | **Done (hybrid)** | Squarer `10px` corners, **`Hide tab` / `Hide 1 hr`** for screen sharing, clearer *"You may be branching away —"* phrasing, instant Trail + Observer shadow line. |
 | **Vidura Videos & Library** | **Done** | Meaning search, length / Shorts filters, optional **Shuffle** (off by default) + **Reload / Reshuffle**, goal grouping, multi-collection support, and playback progress work. Live named-playlist sync still needs a real run with your YouTube cookies. |
 | **Butler notifications** | **Drafts only** | The butler can generate draft wordings for a situation (shown as drafts so you can keep, strike, or change them). It does **not** send notifications anywhere yet—waiting on your `VOICE.md` wording pass. |
 | **Observer calibration** | **Needs real data** | Thresholds have been tested on small local samples, not yet over a full messy week of real browsing. |

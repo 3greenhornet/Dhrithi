@@ -103,8 +103,36 @@
           mk("summary", { textContent: `All ${s.candidates.length} live stories` }),
           ...s.candidates.map((c) => mk("p", { className: "w", textContent: `${c.statement} — ${Math.round(c.confidence * 100)}% (score ${c.score}, +${c.supporting.length}/-${c.contradicting.length})` })))))));
   }
+  async function shadowPipe() {
+    let d; try { const r = await fetch("/api/pipeline/shadow", { cache: "no-store" }); d = await r.json(); if (!d.ok) return; } catch (_) { return; }
+    $("pipesec").hidden = false;
+    $("pipesum").textContent = `${d.active_lanes} active lane${d.active_lanes === 1 ? "" : "s"} · ${d.count} recent event${d.count === 1 ? "" : "s"}${d.pending_prompt ? " · 1 prompt waiting for a natural seam" : ""}`;
+    const rows = d.recent || [];
+    if (!rows.length) {
+      $("pipelist").replaceChildren(mk("p", { className: "w", textContent: "No non-private live events seen yet since the daemon started. Search or open a chat and it appears here automatically." }));
+      return;
+    }
+    const reject = async (evId, parentId, btn) => {
+      try {
+        const r = await fetch("/api/pipeline/shadow/reject", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event_id: evId, parent_id: parentId }) });
+        const j = await r.json();
+        if (j.ok) { btn.disabled = true; btn.textContent = "Marked unrelated"; }
+      } catch (_) {}
+    };
+    $("pipelist").replaceChildren(...rows.slice(0, 12).map((x) => {
+      const target = x.echo_id || x.parent_id;
+      return mk("div", { className: "jb" },
+        mk("div", {},
+          mk("p", {}, mk("b", { textContent: x.text || "(untitled)" }), " ",
+            mk("span", { className: "w", textContent: `· ${x.lane} (${x.route}) · link: ${x.link}${x.echo ? " [echo]" : ""} · drift: ${x.drift} (${x.log_odds}) · stance: ${x.stance}${x.stance_inherited ? " (inherited)" : ""}${x.pinball ? " · pinball" : ""}` })),
+          x.meta_prompt ? mk("p", { className: "w", textContent: `Meta mirror: ${x.meta_prompt}` }) : null,
+          x.prompt ? mk("p", { className: "w", textContent: `Breakpoint mirror: ${x.prompt}` }) : null,
+          target ? mk("button", { type: "button", className: "chip", textContent: "Unrelated — started fresh", onclick: (e) => reject(x.event_id, target, e.target) }) : null));
+    }));
+  }
   butler();
   hypotheses();
+  shadowPipe();
   (async function go() { if (!document.hidden) await load(); setTimeout(go, 3000); })();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 })();
