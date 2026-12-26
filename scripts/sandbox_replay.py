@@ -30,6 +30,13 @@ RELEVANT_DOMAINS = (
     "reddit.com", "stackoverflow.com", "archive.org",
 )
 
+# Bare site-shell / launcher titles that carry zero topic signal (caught by real 30-day replay!)
+SHELL_TITLES = frozenset({
+    "google", "youtube", "youtube music", "chatgpt", "claude", "new chat",
+    "new chat - claude", "gemini", "google gemini", "github", "reddit",
+    "new tab", "deepseek", "home", "search", "sign in", "google accounts",
+})
+
 
 def _surface(url: str, domain: str) -> str:
     if "google." in domain and "/search" in url:
@@ -86,7 +93,12 @@ def _load_events(limit_days: int = 14) -> List[dict]:
         text = _query_or_title(r)
         if not text:
             continue
-        # Collapse exact duplicate back-to-back reloads within 3 s
+        norm_t = " ".join(text.lower().split())
+        if norm_t in SHELL_TITLES:
+            continue
+        # Collapse exact duplicate back-to-back reloads OR Search -> AI Mode transitions within 90 s
+        if events and norm_t == " ".join(events[-1]["clean_text"].lower().split()) and (r["at_s"] - events[-1]["at_s"]) < 90.0:
+            continue
         key = (dom, text[:80])
         if key == seen_key and events and (r["at_s"] - events[-1]["at_s"]) < 3.0:
             continue
