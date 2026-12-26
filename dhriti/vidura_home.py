@@ -197,6 +197,9 @@ def ask_groups(env_file: str, goal: str, videos: List[dict], timeout: float = 25
     return None
 
 
+_sections_cache: Dict[tuple, List[dict]] = {}
+
+
 def interest_sections(db_path: Path, videos: List[dict], per_section: int = 6,
                      max_sections: int = 6) -> List[dict]:
     """'Picked from your interests': one section per shelf that has
@@ -208,9 +211,14 @@ def interest_sections(db_path: Path, videos: List[dict], per_section: int = 6,
     videos from the operator's own library."""
     from . import vidura_semantic as vs
 
+    today = time.strftime("%Y-%m-%d")
+    cache_key = (str(db_path), today, len(videos), per_section, max_sections)
+    if cache_key in _sections_cache:
+        return _sections_cache[cache_key]
+
     def daily(v: dict) -> float:
         h = 7
-        for ch_ in time.strftime("%Y-%m-%d") + v["yt"]:
+        for ch_ in today + v["yt"]:
             h = (h * 31 + ord(ch_)) & 0xFFFFFFFF
         return (h % 1000) / 1000.0
 
@@ -232,6 +240,8 @@ def interest_sections(db_path: Path, videos: List[dict], per_section: int = 6,
         except Exception:
             ids = [i for i, _ in sorted(rel.items(), key=lambda kv: -kv[1])][:per_section]
         out.append({"topic": t, "ids": ids})
+    _sections_cache.clear()
+    _sections_cache[cache_key] = out
     return out
 
 
