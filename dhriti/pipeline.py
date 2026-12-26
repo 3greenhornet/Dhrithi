@@ -1,0 +1,221 @@
+"""Unified forward pipeline & feedback loop connecting Dhriti's 7 new modules:
+
+  1. entry_focus.py   -> cleans raw text (live_ask / short-query Rocchio)
+  2. lanes.py         -> routes into 4-lane pool (within_lane_gap_s, split_ids, pinball)
+  3. trail_decay.py   -> multi-parent Hawkes scoring on the lane's own clock
+  4. drift_sprt.py    -> per-lane break vs. spiral detection (capped pinball nudge)
+  5. breakpoint.py    -> token bucket + 1-slot tray + sterile-cockpit delivery
+  6. calibrate.py     -> grades the FROZEN raw score snapshot on Right/Wrong
+  7. resurface.py     -> reads confirmed lane context (never pending detours)
+
+Pure stdlib, deterministic, zero LLM calls. One shared event envelope prevents
+double-counting, stale centroid drift, and out-of-sync timestamps.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Sequence, Set, Tuple
+
+from .breakpoint import BreakpointGate, FrozenPrompt
+from .calibrate import CalibConfig, FIT_GRID, KnobState, SHIFT_PEN_GRID, cross_inhibit, evaluate_knob, record_feedback
+from .drift_sprt import DriftSnapshot, DriftState, StepEvent, reset_drift, update_drift
+from .entry_focus import EntryPartition, ShortQueryResult, directional_overlap, expand_short_query, partition_entry
+from .lanes import LaneEvent, LaneRouter, RouteResult
+from .trail_decay import CandidateNode, RankedDecision, rank_candidates
+
+
+PINBALL_MAX_NUDGE = 0.25   # capped to one small nudge per multi-lane burst (no double count!)
+
+
+@dataclass(frozen=True)
+class IncomingEvent:
+    event_id: str
+    at: float
+    text: str
+    tab_id: str = ""
+    domain: str = ""
+    vec: Sequence[float] = ()
+    dwell_s: float = 0.0
+    provenance: str = "direct"        # "vidura" | "saved" | "search" | "direct" | "offered" | "autoplay"
+    fresh_search: bool = False
+    local_sim: float = 0.5
+    goal_sim: float = 0.5
+    seam: Optional[str] = None
+    pause_s: float = 0.0
+    typing_active: bool = False
+    focus_timer_steady: bool = False
+    rapid_form_submit: bool = False
+
+
+@dataclass(frozen=True)
+class PipelineOutput:
+    event_id: str
+    partition: EntryPartition
+    short_query: Optional[ShortQueryResult]
+    route: RouteResult
+    link: RankedDecision
+    drift: DriftSnapshot
+    delivered_prompt: Optional[FrozenPrompt]
+
+
+class IntelligencePipeline:
+    """Single conductor holding one clock, one event envelope, and frozen snapshots."""
+
+    def __init__(self, *, timer_break: bool = False):
+        self.router = LaneRouter()
+        self.gate = BreakpointGate()
+        self.drifts: Dict[str, DriftState] = {}
+        self.nodes: Dict[str, dict] = {}
+        self.rejected_pairs: Set[Tuple[str, str]] = set()
+        self.rejected_docs: List[str] = []
+        self.knobs: Dict[str, KnobState] = {
+            "drift_sprt": KnobState(CalibConfig(grid=(2.0, 2.4, 2.77, 3.1, 3.5), default_value=2.77)),
+            "readings": KnobState(CalibConfig(grid=FIT_GRID, default_value=0.58)),
+            "patterns": KnobState(CalibConfig(grid=SHIFT_PEN_GRID, default_value=1.00)),
+        }
+        self._timer_break = timer_break
+        self._last_pinball_at: float = -1e9
+        self._prompt_seq = 0
+        self._history_by_id: Dict[str, FrozenPrompt] = {}
+
+    def _drift_for(self, lane_id: str) -> DriftState:
+        if lane_id not in self.drifts:
+            self.drifts[lane_id] = DriftState(timer_break=self._timer_break)
+        return self.drifts[lane_id]
+
+    def process(self, ev: IncomingEvent, *, context_docs: Sequence[str] = (), prior_text: str = "") -> PipelineOutput:
+        # 1. Clean raw text first
+        part = partition_entry(ev.text, prior_text=prior_text)
+        sq: Optional[ShortQueryResult] = None
+        if part.mode == "short" and context_docs:
+            sq = expand_short_query(part.live_ask, context_docs, rejected_docs=self.rejected_docs)
+
+        # 2. Route into 4-lane pool
+        rt = self.router.route(LaneEvent(
+            event_id=ev.event_id,
+            at=ev.at,
+            tab_id=ev.tab_id,
+            domain=ev.domain,
+            vec=ev.vec,
+            fresh_search=ev.fresh_search,
+            dwell_s=ev.dwell_s,
+        ))
+
+        # Clean up any pending items retroactively split out of the previous lane
+        for sid in rt.split_ids:
+            self.nodes.pop(sid, None)
+
+        # 3. Multi-parent Hawkes scoring inside the lane's own clock
+        candidates: List[CandidateNode] = []
+        rejected_for_ev = {p for (e, p) in self.rejected_pairs if e == ev.event_id}
+        for nid, info in self.nodes.items():
+            dt = max(0.0, ev.at - info["at"])
+            if dt > 3 * 3600.0:
+                continue
+            # Prefer within_lane_gap_s when scoring nodes in the active lane
+            eff_dt = rt.within_lane_gap_s if info["lane_id"] == rt.lane_id else dt
+            sim = directional_overlap(part.live_ask.lower().split(), info["live_ask"].lower().split()) if part.live_ask else 0.0
+            candidates.append(CandidateNode(
+                node_id=nid,
+                dt_seconds=eff_dt,
+                similarity=sim,
+                provenance_kind="click" if (ev.tab_id and ev.tab_id == info["tab_id"] and not ev.fresh_search) else "none",
+                prior_secs=info["dwell_s"],
+                echo_count=info["echo_count"],
+            ))
+        link = rank_candidates(candidates, rejected_ids=rejected_for_ev, context_shift=ev.fresh_search)
+        if link.is_echo and link.also_id in self.nodes:
+            self.nodes[link.also_id]["echo_count"] += 1
+
+        self.nodes[ev.event_id] = {
+            "at": ev.at,
+            "lane_id": rt.lane_id,
+            "tab_id": ev.tab_id,
+            "live_ask": part.live_ask,
+            "dwell_s": ev.dwell_s,
+            "echo_count": 0,
+        }
+
+        # 4. Per-lane SPRT drift detection (capped pinball nudge prevents double-counting)
+        ds = self._drift_for(rt.lane_id)
+        if rt.pinball and (ev.at - self._last_pinball_at) > 60.0:
+            ds.log_odds = min(4.5, ds.log_odds + PINBALL_MAX_NUDGE)
+            self._last_pinball_at = ev.at
+        drift = update_drift(ds, StepEvent(
+            dwell_s=ev.dwell_s,
+            switch_gap_s=rt.within_lane_gap_s,
+            local_sim=ev.local_sim,
+            goal_sim=ev.goal_sim,
+            same_domain=(rt.action == "stay"),
+            provenance=ev.provenance,
+        ))
+
+        # 5. Breakpoint gate with FROZEN raw score snapshot
+        if drift.state == "spiral":
+            self._prompt_seq += 1
+            pid = f"p-{self._prompt_seq}"
+            fp = FrozenPrompt(
+                prompt_id=pid,
+                event_id=ev.event_id,
+                lane_id=rt.lane_id,
+                module="drift_sprt",
+                raw_score=drift.log_odds,   # frozen at decision time!
+                message=drift.mirror,
+                queued_at=ev.at,
+            )
+            self._history_by_id[pid] = fp
+            self.gate.queue(fp, ev.at)
+
+        delivered = self.gate.try_flush(
+            ev.at,
+            seam=ev.seam,
+            pause_s=ev.pause_s,
+            typing_active=ev.typing_active,
+            focus_timer_steady=ev.focus_timer_steady,
+            rapid_form_submit=ev.rapid_form_submit,
+        )
+        return PipelineOutput(ev.event_id, part, sq, rt, link, drift, delivered)
+
+    def record_user_feedback(
+        self,
+        prompt_id: str,
+        *,
+        is_right: bool,
+        at: float,
+        rejected_parent: Optional[str] = None,
+        dismissed: bool = False,
+        resting: bool = False,
+    ) -> dict:
+        """Fan one user click out cleanly using the frozen raw-score snapshot."""
+        fp = self._history_by_id.get(prompt_id)
+        if fp is None:
+            return {"ok": False, "error": "unknown prompt_id"}
+
+        now_days = at / 86400.0
+        knob = self.knobs.get(fp.module)
+        calib_res = None
+        if knob is not None:
+            record_feedback(knob, fp.raw_score, is_right, now_days, explicit=True)
+            calib_res = evaluate_knob(knob, now_days)
+            if not is_right and fp.rival_scores:
+                for rival_name, rival_score in fp.rival_scores.items():
+                    if rival_name in self.knobs:
+                        cross_inhibit(self.knobs[rival_name], rival_score, now_days)
+
+        if not is_right and rejected_parent:
+            self.rejected_pairs.add((fp.event_id, rejected_parent))
+            info = self.nodes.get(rejected_parent)
+            if info and info.get("live_ask"):
+                self.rejected_docs.append(info["live_ask"])
+
+        if dismissed:
+            self.gate.mark_dismissed(at)
+        if resting and fp.lane_id in self.drifts:
+            reset_drift(self.drifts[fp.lane_id], timer_break=True)
+
+        return {
+            "ok": True,
+            "frozen_score": fp.raw_score,
+            "module": fp.module,
+            "calibrated": calib_res.value if calib_res else None,
+        }
