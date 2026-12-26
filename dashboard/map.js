@@ -16,9 +16,10 @@
     ints = d.interests.filter((i) => i.stage !== "everyday"); const some = ints.length > 0;
     $("chips").replaceChildren(some ? el("button", { type: "button", className: "chip", textContent: "Show all of it", onclick: () => { pick(""); cy && cy.animate({ fit: { padding: 50 } }, { duration: 300 }); } }) : "", el("button", { type: "button", className: "link", textContent: priv ? "Show ordinary windows" : "Show private windows", onclick: () => { priv = !priv; at = ""; load(); } }));
     const again = ints.filter((i) => i.days >= 3).length, since = new Date(d.born * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+    const turnOnObserver = async () => { try { await fetch("/api/tester/feature", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: "observer", level: "on" }) }); load(); } catch (e) { fail(e); } };
     $("sum").replaceChildren(...(
       !d.on
-        ? ["The observer is switched off, so this map stays blank. ", el("a", { className: "link", href: "/tester#records", textContent: "Turn it on in Settings" }), " or see ", el("a", { className: "link", href: "/guide#recipes", textContent: "Recipes" }), "."]
+        ? ["The observer (\"Notice what comes back\") is switched off, so this map stays blank. ", el("button", { type: "button", className: "chip", textContent: "Turn on Observer", onclick: turnOnObserver }), " ", el("a", { className: "link", href: "/tester#feat-observer", textContent: "Open switch in Settings" }), " or see ", el("a", { className: "link", href: "/guide#recipes", textContent: "Recipes" }), "."]
         : some
           ? [`${many(ints.length, "thing")} you came to more than once since ${since}.` + (again ? ` ${again} of them on three days or more.` : " Nothing yet on three different days.")]
           : [`Nothing has come back yet. Dhriti has been watching since ${since}; this map needs a few days of repeated topics. `, el("a", { className: "link", href: "/guide#how-to", textContent: "How it works" })]

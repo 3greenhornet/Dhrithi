@@ -110,7 +110,7 @@
     llm_judge: ["A second opinion from outside", "Where this laptop is unsure whether something fits a goal, Groq is asked."],
     springboard: ["Follow my line of thought", "Notes where searches, questions and videos lead, with or without a goal."],
     trail_links: ["Find what led to what", "Sends your searches and AI questions to Groq to join them. Never private windows, video titles or AI answers."],
-    observer: ["Notice what comes back", "Builds the tree of a day and the map of weeks."],
+    observer: ["Notice what comes back (Observer)", "Builds the tree of a day (/thoughts), the map of weeks (/map), and Step by step (/noticed)."],
     screen_time: ["Screen time", "Which program or site was in front, for how long and about what."],
     evening_summary: ["The day in the evening", "Shows once where today's time went."],
     parked_return: ["Parked thoughts come back", "When you reach the same subject again."],
@@ -555,7 +555,7 @@
     $("lim-yt").value = d.limits.youtube_minutes; $("lim-grant").value = d.limits.grant_minutes;
     if (document.activeElement !== $("llm-env")) $("llm-env").value = d.llm.env_file || "";
     const ls = d.llm_status;
-    $("llm-out").textContent = !d.llm_enabled ? 'Switched off (the switch "LLM second opinion").' : ls.available ? `${ls.provider}, only where this laptop is not sure.` : "No key was found, so only this laptop decides.";
+    $("llm-out").textContent = !d.llm_enabled ? 'Switched off (the switch "A second opinion from outside").' : ls.available ? `${ls.provider}, only where this laptop is not sure.` : "No key was found, so only this laptop decides.";
     const y = (d.today && d.today.youtube) || {};
     $("focus-today").textContent = `Videos today: ${y.on_min || 0} minutes on your goals, ${y.off_min || 0} off them, ${y.unsure_min || 0} not clear.`;
   }

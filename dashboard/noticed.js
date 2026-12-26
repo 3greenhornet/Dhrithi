@@ -88,7 +88,12 @@
     const k = d.days.indexOf(d.day), go = (x) => { day = x; edit = ""; load(); };
     $("day").textContent = new Date(d.day + "T12:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
     $("prev").disabled = k <= 0; $("next").disabled = k < 0 || k >= d.days.length - 1; $("prev").onclick = () => go(d.days[k - 1]); $("next").onclick = () => go(d.days[k + 1]);
-    $("sum").textContent = d.on ? stage(d.knows) + (d.online && d.failed ? ` No new sentence about a line: ${d.failed}. It is asked again later.` : "") : "The observer is switched off.";
+    const turnOnObserver = async () => { try { await fetch("/api/tester/feature", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: "observer", level: "on" }) }); load(); } catch (e) { fail(e); } };
+    $("sum").replaceChildren(...(
+      d.on
+        ? [stage(d.knows) + (d.online && d.failed ? ` No new sentence about a line: ${d.failed}. It is asked again later.` : "")]
+        : ["The observer (\"Notice what comes back\") is switched off. ", mk("button", { type: "button", className: "chip", textContent: "Turn on Observer", onclick: turnOnObserver }), " ", mk("a", { className: "link", href: "/tester#feat-observer", textContent: "Open switch in Settings" })]
+    ));
     $("chips").replaceChildren(...[[false, "Ordinary windows"], [true, "Private windows"]].map(([v, t]) => mk("button", { type: "button", className: "chip", aria: { pressed: String(priv === v) }, textContent: t, onclick: () => { priv = v; edit = ""; load(); } })));
     const all = d.lines.flatMap((l) => l.steps).sort((a, b) => a.at - b.at), quietly = all.filter((s) => s.kind === "music"), seen = all.filter((s) => s.kind !== "music");
     $("shape").hidden = seen.length < 3; if (seen.length >= 3) map(seen);

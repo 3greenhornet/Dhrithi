@@ -162,7 +162,12 @@
     $("day").textContent = new Date(d.day + "T12:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long" }); $("prev").disabled = k <= 0; $("next").disabled = k < 0 || k >= d.days.length - 1; $("prev").onclick = () => go(d.days[k - 1]); $("next").onclick = () => go(d.days[k + 1]);
     lineOf = new Map(); by = new Map(); all = d.lines.flatMap((l) => l.steps.map((s) => { lineOf.set(s.id, l); return s; })).filter((s) => s.kind !== "music").sort((a, b) => a.at - b.at); for (const s of all) by.set(s.id, s);
     const some = all.length > 0, off = all.filter((s) => s.move === "jump").length, typed = all.filter(own).length;
-    $("sum").textContent = !d.on ? "The observer is switched off, so no tree grows." : !some ? "Nothing was noticed on this day." : `${many(all.length, "step")}, ${typed} of them typed by you.` + (off ? ` ${off === 1 ? "Once" : off === 2 ? "Twice" : off + " times"} you went off to something else.` : "") ;
+    const turnOnObserver = async () => { try { await post("/api/tester/feature", { id: "observer", level: "on" }); load(); } catch (e) { fail(e); } };
+    $("sum").replaceChildren(...(
+      !d.on
+        ? ["The observer (\"Notice what comes back\") is switched off, so no tree grows. ", el("button", { type: "button", className: "chip", textContent: "Turn on Observer", onclick: turnOnObserver }), " ", el("a", { className: "link", href: "/tester#feat-observer", textContent: "Open switch in Settings" })]
+        : [!some ? "Nothing was noticed on this day." : `${many(all.length, "step")}, ${typed} of them typed by you.` + (off ? ` ${off === 1 ? "Once" : off === 2 ? "Twice" : off + " times"} you went off to something else.` : "")]
+    ));
     $("helped").hidden = !(d.day === d.days[d.days.length - 1] || k < 0); $("helped").textContent = $("helped").hidden ? "" : helped(d.helped);
     $("asking").hidden = $("helped").hidden; $("asking").textContent = $("asking").hidden ? "" : asking(d.asking);
     $("chips").replaceChildren(some ? el("button", { type: "button", className: "chip", id: "grow", textContent: "Watch the day grow", onclick: grow }) : "", chip(priv ? "Show ordinary windows" : "Show private windows", () => { priv = !priv; at = ""; load(); }, "link"));
