@@ -86,8 +86,22 @@ def _tokens(text: str) -> set:
             if len(t) > 2 and t not in _STOP}
 
 
+_NEGATION_WORDS = frozenset({"not", "no", "never", "without", "non", "wasnt", "isnt", "didnt", "dont", "arent", "werent"})
+
+
 def _has_phrase(text: str, phrase: str) -> bool:
     return bool(re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", text))
+
+
+def _match_polarity(text: str, phrase: str) -> str:
+    """Return 'none', 'for', or 'negated' (adapted from ICE causal.py ACH polarity check)."""
+    m = re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", text)
+    if not m:
+        return "none"
+    prefix_tokens = _WORD.findall(text[max(0, m.start() - 32):m.start()].replace("'", ""))[-3:]
+    if any(tok in _NEGATION_WORDS for tok in prefix_tokens):
+        return "negated"
+    return "for"
 
 
 def _overlap(a: set, b: set) -> float:
@@ -246,41 +260,56 @@ class Hypotheses:
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         for tpl in _CANDIDATES:
             supporting, contradicting = [], []
+            strong_sup = strong_con = 0
             for o in observations:
                 text = (o.get("text") or "").lower()
                 m = o.get("meta") or {}
-                sup = any(_has_phrase(text, w) for w in tpl["support"])
-                con = any(_has_phrase(text, w) for w in tpl["contradict"])
-                # Structured provenance from Observer/extension overrides blind keyword guessing
+                sup = con = False
+                is_strong_sup = is_strong_con = False
+                if any(_has_phrase(text, w) for w in tpl["contradict"]):
+                    con = True
+                for w in tpl["support"]:
+                    pol = _match_polarity(text, w)
+                    if pol == "negated":
+                        con = True
+                    elif pol == "for":
+                        sup = True
+                # Structured provenance from Observer/extension is strong evidence (ACH 'S'/'C')
                 if tpl["key"] == "recommendation_driven":
                     if m.get("from_offered") or m.get("origin") in ("offered", "autoplay", "recommendation"):
-                        sup = True
+                        sup = is_strong_sup = True
                     elif m.get("from_search") or m.get("in_vidura") or m.get("origin") in ("search", "vidura"):
-                        con = True
+                        con = is_strong_con = True
                 elif tpl["key"] == "intentional_leisure":
                     if m.get("in_vidura") or m.get("origin") == "vidura":
-                        sup = True
+                        sup = is_strong_sup = True
                     elif m.get("from_offered") or m.get("origin") in ("offered", "autoplay", "recommendation"):
-                        con = True
+                        con = is_strong_con = True
                 elif tpl["key"] == "task_continuity":
                     if m.get("returned_to_goal") or (m.get("topic_sim") is not None and float(m["topic_sim"]) >= 0.55):
-                        sup = True
+                        sup = is_strong_sup = True
                 elif tpl["key"] == "related_exploration":
                     if m.get("from_search") and m.get("topic_sim") is not None and 0.35 <= float(m["topic_sim"]) < 0.55:
-                        sup = True
+                        sup = is_strong_sup = True
                 elif tpl["key"] == "context_interruption":
                     if m.get("returned_to_goal"):
-                        sup = True
+                        sup = is_strong_sup = True
                 if con:
                     contradicting.append((o.get("text") or "")[:160])
+                    if is_strong_con:
+                        strong_con += 1
                 elif sup:
                     supporting.append((o.get("text") or "")[:160])
+                    if is_strong_sup:
+                        strong_sup += 1
             cand = {
                 "key": tpl["key"],
                 "statement": tpl["statement"],
                 "mechanism": tpl["mechanism"],
                 "supporting": supporting,
                 "contradicting": contradicting,
+                "strong_support": strong_sup,
+                "strong_conflict": strong_con,
                 "predictions": [{"statement": p, "status": "open"} for p in tpl["predictions"]],
                 "discriminating_test": tpl["discriminating_test"],
                 "falsification": tpl["falsification"],
@@ -301,15 +330,21 @@ class Hypotheses:
         """Coverage - conflict + testability (ICE compute_score), with the
         breakdown kept on the candidate: silent scoring is forbidden."""
         support, conflict = len(cand["supporting"]), len(cand["contradicting"])
-        total = support + conflict
-        coverage = (support / total) if total else 0.5
+        # Strong provenance evidence ('S'/'C' from ACH) counts 2x weak text keyword hits ('s'/'c')
+        s_sup = cand.get("strong_support", 0)
+        s_con = cand.get("strong_conflict", 0)
+        w_support = support + s_sup
+        w_conflict = conflict + s_con
+        total = w_support + w_conflict
+        coverage = (w_support / total) if total else 0.5
         testability = ((0.4 if cand["predictions"] else 0.0)
                        + (0.3 if cand["discriminating_test"] else 0.0)
                        + (0.3 if cand["falsification"] else 0.0))
-        support_bonus = min(1.0, support / 5.0)
+        support_bonus = min(1.0, w_support / 5.0)
         raw = 0.5 * coverage + 0.3 * support_bonus + 0.2 * testability
         cand["score_factors"] = {"coverage": round(coverage, 3), "support_count": support,
-                                "conflict_count": conflict, "support_bonus": round(support_bonus, 3),
+                                "conflict_count": conflict, "strong_support": s_sup,
+                                "strong_conflict": s_con, "support_bonus": round(support_bonus, 3),
                                 "testability": round(testability, 3)}
         cand["score"] = round(max(0.0, min(1.0, raw)), 4)
         return cand["score"]

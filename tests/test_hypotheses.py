@@ -117,6 +117,20 @@ class TestHypothesisEngine(unittest.TestCase):
         self.assertEqual(by_key["observation_error"]["supporting"], [])
         self.assertEqual(by_key["intentional_leisure"]["confidence"], 0.3)
 
+    def test_negation_flips_support_to_conflict_and_provenance_weights_stronger(self):
+        sit = self.h.observe(
+            "sql prep",
+            "this is not a deliberate break",
+            witness="w1",
+            meta={"from_offered": True},
+        )
+        by_key = {c["key"]: c for c in sit["candidates"]}
+        self.assertEqual(by_key["intentional_leisure"]["supporting"], [])
+        self.assertEqual(len(by_key["intentional_leisure"]["contradicting"]), 1)
+        self.assertEqual(by_key["intentional_leisure"]["strong_conflict"], 1)
+        self.assertEqual(by_key["recommendation_driven"]["strong_support"], 1)
+        self.assertGreater(by_key["recommendation_driven"]["score"], by_key["intentional_leisure"]["score"])
+
 
 if __name__ == "__main__":
     unittest.main()
