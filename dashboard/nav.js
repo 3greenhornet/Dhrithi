@@ -110,6 +110,10 @@
 
   // -------------------------------------------------------------- Ctrl K
   const ACTS = [["Start the timer", () => { location.href = "/timer#go"; }], ["Read a poem", () => { location.href = "/poem"; }], ["Back to the painting", () => { location.href = "/dashboard"; }],
+    ["Recipe: Observe silently (zero blocking)", async () => { await post("/api/tester/recipe", { id: "silent" }); note("Applied: Observe silently. Undo in Guide → Recipes."); }],
+    ["Recipe: Hide floating pill (background keeps running)", async () => { await post("/api/tester/recipe", { id: "hide_pill" }); note("Floating pill hidden. Undo in Guide → Recipes."); }],
+    ["Recipe: Maximum privacy (local only)", async () => { await post("/api/tester/recipe", { id: "max_privacy" }); note("Applied: Maximum privacy. Undo in Guide → Recipes."); }],
+    ["Open One-Click Recipes", () => { location.href = "/guide#recipes"; }],
     ["Change the look: painting, night, paper", () => { const all = ["painting", "night", "paper"]; try { localStorage.setItem("dhriti_look", all[(all.indexOf(document.documentElement.dataset.look) + 1) % 3]); } catch (_) { /* no storage */ } window.DhritiLook(); }]];
   let box = null, inp, list, items = [], at = 0, turn = 0;
   function paint() { list.replaceChildren(...items.map((x, i) => el("li", { role: "option", id: "go" + i, aria: { selected: String(i === at) }, onclick: () => run(i) }, x.text, el("span", { className: "w", textContent: x.kind })))); inp.setAttribute("aria-activedescendant", items.length ? "go" + at : ""); list.children[at]?.scrollIntoView({ block: "nearest" }); }

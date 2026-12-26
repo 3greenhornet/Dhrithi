@@ -2340,6 +2340,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 elif act == "done":
                     cm.done(cid, str(payload.get("area_id") or "")[:40])
                     self._send(200, {"ok": True, "commitment": cm.report(cid)})
+                elif act == "edit":
+                    old = next((x for x in cm.open_() if x["id"] == cid), None)
+                    if not old:
+                        raise ValueError("commitment not found")
+                    new_title = str(payload.get("title") or old.get("title") or "").strip()
+                    new_day = str(payload.get("day") or old.get("day") or "").strip()
+                    if not new_title or not new_day:
+                        raise ValueError("title and date are required")
+                    reqs = [(r.get("label", ""), r.get("topics") or [], r.get("importance", "normal"))
+                            for r in (old.get("requirements") or []) if isinstance(r, dict)]
+                    auth = str(old.get("authority") or "promised")
+                    cm.lift(cid, "edited")
+                    c = cm.add(new_title, new_day, reqs, authority=auth)
+                    self._send(200, {"ok": True, "commitment": cm.report(c["id"])})
                 else:
                     self._send(200, {"ok": True, "commitments": [cm.report(c["id"]) for c in cm.open_()]})
             except ValueError as e:

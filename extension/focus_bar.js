@@ -56,9 +56,9 @@
       :host{all:initial}
       *{box-sizing:border-box}
       button{font:inherit;color:inherit;cursor:pointer}
-      :focus-visible{outline:2px solid #c5b8f8;outline-offset:2px}.head:focus-visible{outline-offset:-3px;border-radius:18px}
+      :focus-visible{outline:2px solid #c5b8f8;outline-offset:2px}.head:focus-visible{outline-offset:-3px;border-radius:10px /* was: 18px */}
       .pill{position:fixed;z-index:2147483000;display:flex;flex-direction:column;max-width:min(430px,calc(100vw - 16px));font:13px/1.45 system-ui,sans-serif;color:#fff;
-        background:#14151d;border:1px solid #56526f;border-radius:18px;box-shadow:0 8px 26px rgba(0,0,0,.38);overflow:hidden}
+        background:#14151d;border:1px solid #56526f;border-radius:10px /* was: 18px (capsule pill) */;box-shadow:0 8px 26px rgba(0,0,0,.38);overflow:hidden}
       .pill.down{flex-direction:column-reverse}
       .pill.up,.pill.open{width:430px}
       .head{display:flex;align-items:center;gap:9px;min-height:36px;padding:0 6px 0 13px;cursor:pointer;touch-action:none;user-select:none}
@@ -114,7 +114,7 @@
         <h4>Park a thought</h4><input class="park" placeholder="Write it down for later, then Enter" aria-label="Park a thought for later" maxlength="200">
         <div class="msg" role="status"></div>
         <div class="fix"></div>
-        <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Today</button></span></div>
+        <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Today</button> &nbsp; <button type="button" class="link hidetab" title="Hide bar on this tab until reload (for screen sharing)">Hide tab</button> &nbsp; <button type="button" class="link hidehr" title="Hide bar everywhere for 1 hour (for presentations)">Hide 1 hr</button></span></div>
       </div></div></div>
       <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="guess"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
       <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
@@ -162,6 +162,8 @@
       if (r.ok) send({ type: "TRAIL_GO", page: "chats", conv: r.conv }); else say("Not read: " + r.error);
     };
     $(".dayp").onclick = () => send({ type: "TRAIL_GO", page: "day" });
+    $(".hidetab").onclick = () => { try { sessionStorage.setItem("dhriti_pill_hide_tab", "1"); } catch (_) {} if (host) host.remove(); host = null; root = null; };
+    $(".hidehr").onclick = () => { try { chrome.storage.local.set({ dhriti_pill_hide_until: Date.now() + 3600 * 1000 }); } catch (_) {} if (host) host.remove(); host = null; root = null; };
     $(".watch").onclick = async () => {      // the one switch for all of it; blocking is not touched
       const to = watching ? "off" : "on", r = await send({ type: "TESTER_SET", id: "springboard", level: to });
       say(r.ok ? "" : "Not saved: Dhriti's background program is not running."); refresh();
@@ -487,7 +489,7 @@
     if (!fresh && t && t.id !== shownId) { shownId = t.id; track.classList.remove("slide"); void track.offsetWidth; track.classList.add("slide"); }
     const run = (trail && trail.run) || {}, ask = st.phase === "done" && !st.quiet && !st.error && run.ask;
     $(".say").textContent = st.error ? "Not checked: " + st.error + "." : st.hidden ? "Not kept in the trail." : fresh || !t ? ""
-      : ask ? `${run.topics} topics in ${run.minutes < 1 ? "under a minute" : run.minutes + " min"}, the subject changed ${run.jumps} times${goalList().length ? ", none on a goal" : ""}.`
+      : ask ? `You may be branching away — ${run.topics} topics in ${run.minutes < 1 ? "under a minute" : run.minutes + " min"}, the subject changed ${run.jumps} times${goalList().length ? ", none on a goal" : ""}.`
         + (run.regretted ? ` You marked ${run.regretted} earlier branches like this as not worth it.` : "")
         + (goalList().length ? " None of it goes away tonight." : "") : sentence(t);
     const acts = $(".live .acts"); acts.replaceChildren();
@@ -516,8 +518,11 @@
   }
 
   async function refresh() {
+    let hideTab = false, hideUntil = 0;
+    try { hideTab = sessionStorage.getItem("dhriti_pill_hide_tab") === "1"; } catch (_) {}
+    try { const st = await chrome.storage.local.get("dhriti_pill_hide_until"); hideUntil = Number((st && st.dhriti_pill_hide_until) || 0); } catch (_) {}
     const lv = self.__dhriti ? await self.__dhriti.level("checklist_overlay") : "on";
-    if (lv === "off" || !(chrome.runtime && chrome.runtime.id)) { if (host) host.remove(); host = null; root = null; return; }   // switched off, or orphaned after an extension reload
+    if (lv === "off" || hideTab || Date.now() < hideUntil || !(chrome.runtime && chrome.runtime.id)) { if (host) host.remove(); host = null; root = null; return; }   // switched off, hidden for presenting, or orphaned after an extension reload
     day = await call("/api/focus/get", {});
     if (!day || !day.ok) { await new Promise((r) => setTimeout(r, 2500)); day = await call("/api/focus/get", {}); }
     packing = !!self.__dhriti && await self.__dhriti.level("pack_curious") !== "off";

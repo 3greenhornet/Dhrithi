@@ -63,6 +63,13 @@
           el("span", { textContent: `${a.done ? "Done: " : ""}${a.label} — ${Math.round(a.minutes)} min across ${many(a.days_on, "day")}${a.later ? `, later ${a.later}x` : ""} ` }),
           !a.done && a.id ? quiet("Done", act({ action: "done", id: c.id, area_id: a.id }, `Marked done: ${a.label}`)) : ""))),
       c.authority !== "promised" ? chip("Keep", act({ action: "keep", id: c.id }, "Kept as promised.")) : "",
+      quiet("Edit", () => {
+        const nt = prompt("Edit commitment title:", c.title);
+        if (nt === null) return;
+        const nd = prompt("Edit date (YYYY-MM-DD):", c.day);
+        if (nd === null) return;
+        act({ action: "edit", id: c.id, title: nt.trim(), day: nd.trim() }, `Updated: ${nt.trim()}`)();
+      }),
       quiet("Lift", act({ action: "lift", id: c.id }, `Removed: ${c.title}`))))
       : [el("p", { className: "hint" }, "Nothing upcoming added yet. Add a deadline or promise above so Dhriti keeps it in mind when judging drift. ", el("a", { className: "link", href: "/guide#how-to", textContent: "How Commitments work" }))]));
   }
