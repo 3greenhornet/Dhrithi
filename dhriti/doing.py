@@ -41,12 +41,22 @@ EXAMPLES: Dict[str, List[str]] = {
            "how much does a pilot earn", "company layoffs 2026", "who invented the computer", "funny moments compilation", "weather tomorrow", "what is the meaning of life", "tech ceo talks about the future of ai"],
 }
 PROGRAMS = {
-    "VS Code": TRY, "IntelliJ IDEA": TRY, "PyCharm": TRY, "Android Studio": TRY,
-    "Antigravity": TRY, "Claude Code": TRY, "Cursor": TRY, "Windsurf": TRY,
-    "Terminal": TRY, "Windows Terminal": TRY, "PowerShell": TRY, "cmd": TRY,
+    "VS Code": TRY, "Visual Studio Code": TRY, "Code": TRY,
+    "IntelliJ IDEA": TRY, "PyCharm": TRY, "Android Studio": TRY,
+    "Antigravity": TRY, "Antigravity Ide": TRY, "Antigravity IDE": TRY,
+    "Claude Code": TRY, "Cursor": TRY, "Windsurf": TRY,
+    "Terminal": TRY, "Windows Terminal": TRY, "WindowsTerminal": TRY,
+    "PowerShell": TRY, "cmd": TRY,
     "DBeaver": TRY, "pgAdmin": TRY, "MySQL Workbench": TRY, "Postman": TRY,
     "Notepad++": TRY,
 }
+_TRY_APP_RE = re.compile(
+    r"^(antigravity|vs\s?code|visual studio|intellij|pycharm|android studio|"
+    r"claude code|cursor|windsurf|windows\s?terminal|powershell|cmd|dbeaver|"
+    r"pgadmin|mysql workbench|postman|notepad\+\+)\b",
+    re.I,
+)
+_SELF_SITES = re.compile(r"^(dhriti|127\.0\.0\.1|localhost)(:\d+)?$", re.I)
 PRACTICE = re.compile(
     r"(^|\.)(leetcode\.com|hackerrank\.com|codechef\.com|codeforces\.com|codewars\.com|"
     r"sqlzoo\.net|replit\.com|colab\.research\.google\.com|exercism\.org|atcoder\.jp|"
@@ -98,7 +108,12 @@ def by_place(app: str = "", site: str = "") -> str:
     """What some programs and sites are for, whatever the title says."""
     if site:
         return TRY if PRACTICE.search(site) else KNOW if FEEDS.search(site) else UNCLEAR
-    return PROGRAMS.get(app, UNCLEAR)
+    if app in PROGRAMS:
+        return PROGRAMS[app]
+    a = str(app or "").strip()
+    if a and _TRY_APP_RE.match(a):
+        return TRY
+    return UNCLEAR
 
 
 def kind_of(client, vec, text: str = "", topic: str = "", home=None) -> str:
@@ -139,6 +154,9 @@ def role(app: str, site: str, kind: str, sure: bool = False, stance: str = "") -
         return MAKE
     if by_place(app, site) == TRY or (site and MAKE_SITES.search(site)) or (not site and app in MAKES):
         return MAKE
+    # Dhriti's own dashboard is checking/configuring your tool, never passive "Audience"
+    if site and _SELF_SITES.match(site.strip()):
+        return JOIN
     if (site and JOIN_SITES.search(site)) or (not site and app in JOINS):
         if stance == "meta_validation":
             return JOIN
