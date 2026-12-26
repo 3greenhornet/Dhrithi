@@ -106,6 +106,12 @@
     `;
     document.head.appendChild(styleEl);
 
+    const esc = (s) => String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const safeTitle = esc(topItem.title && topItem.title.length > 40 ? topItem.title.substring(0, 40) + "..." : (topItem.title || ""));
+    const safeSrc = esc(src);
+    const safeUrl = esc(/^https?:\/\//i.test(topItem.url || "") ? topItem.url : "#");
+
     banner.innerHTML = `
       <div style="display: flex; align-items: center; gap: 8px;">
         <span style="background: rgba(139, 120, 246, 0.2); color: #8b78f6; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 4px; border: 1px solid rgba(139, 120, 246, 0.4);">
@@ -113,10 +119,10 @@
         </span>
         <span style="color: #cbd5e1;">
           You saved ${totalMatches} related ${totalMatches > 1 ? 'items' : 'item'}:
-          <em style="color: #ffffff;">"${topItem.title.length > 40 ? topItem.title.substring(0, 40) + '...' : topItem.title}"</em>${src ? ` <span style="color: #8b92b2;">(${src})</span>` : ''}
+          <em style="color: #ffffff;">"${safeTitle}"</em>${safeSrc ? ` <span style="color: #8b92b2;">(${safeSrc})</span>` : ''}
         </span>
       </div>
-      <a href="${topItem.url}" class="dhriti-escape-btn" target="_blank" rel="noopener noreferrer">
+      <a href="${safeUrl}" class="dhriti-escape-btn" target="_blank" rel="noopener noreferrer">
         Open Saved ${topItem.kind === 'video' ? 'Video' : 'Item'}
       </a>
       ${items.length > 1 ? `<button type="button" class="dhriti-close-escape" id="btn-more-vidura-escape" title="Show the other matches" style="color:#8b92b2;">+${items.length - 1} more</button>` : ''}

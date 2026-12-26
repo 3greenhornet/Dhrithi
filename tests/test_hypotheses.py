@@ -108,6 +108,15 @@ class TestHypothesisEngine(unittest.TestCase):
         goals = {s["goal"] for s in page["situations"]}
         self.assertEqual(len(goals), 2)
 
+    def test_word_boundaries_prevent_substring_support_and_single_word_confirm(self):
+        # "interest" must not match "rest", and a 1-word overlap must not confirm a prediction
+        self.h.observe("learn python", "reading an interesting shortcut", witness="w1")
+        p = self.h.page("learn python")["situations"][0]
+        by_key = {c["key"]: c for c in p["candidates"]}
+        self.assertEqual(by_key["intentional_leisure"]["supporting"], [])
+        self.assertEqual(by_key["observation_error"]["supporting"], [])
+        self.assertEqual(by_key["intentional_leisure"]["confidence"], 0.3)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -86,6 +86,10 @@ def _tokens(text: str) -> set:
             if len(t) > 2 and t not in _STOP}
 
 
+def _has_phrase(text: str, phrase: str) -> bool:
+    return bool(re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", text))
+
+
 def _overlap(a: set, b: set) -> float:
     if not a or not b:
         return 0.0
@@ -244,9 +248,9 @@ class Hypotheses:
             supporting, contradicting = [], []
             for o in observations:
                 text = (o.get("text") or "").lower()
-                if any(w in text for w in tpl["contradict"]):
+                if any(_has_phrase(text, w) for w in tpl["contradict"]):
                     contradicting.append((o.get("text") or "")[:160])
-                elif any(w in text for w in tpl["support"]):
+                elif any(_has_phrase(text, w) for w in tpl["support"]):
                     supporting.append((o.get("text") or "")[:160])
             cand = {
                 "key": tpl["key"],
@@ -374,7 +378,8 @@ class Hypotheses:
             o_toks = _tokens(text)
             for cand in fresh.values():
                 for p in cand["predictions"]:
-                    if p["status"] == "open" and _overlap(o_toks, _tokens(p["statement"])) >= 0.5:
+                    p_toks = _tokens(p["statement"])
+                    if p["status"] == "open" and len(o_toks & p_toks) >= 2 and _overlap(o_toks, p_toks) >= 0.5:
                         p["status"] = "confirmed"
                         cand["confidence"] = min(_CAP, cand.get("confidence", _BORN) + _CONFIRM)
                 if _overlap(o_toks, _tokens(cand["falsification"])) >= 0.5:
