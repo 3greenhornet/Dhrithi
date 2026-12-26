@@ -1,191 +1,290 @@
-# Project Dhriti: Complete Beginner's Field Manual & Operator Guide
+# Project Dhriti — the operator's manual
 
-> **Dhriti** *(Sanskrit: धृति)* — *The steadfast mental faculty that holds the line when an impulse tries to break it.*
+> **Dhriti** *(Sanskrit: धृति)* — *the steadfast faculty that holds the line when an impulse tries to break it.*
 
----
-
-## 1. Welcome! What is Dhriti?
-
-If you opened this document because a friend shared it with you, or because you looked at this codebase and thought **"What on earth is all of this?"**, take a deep breath. 
-
-**Dhriti is NOT:**
-* It is not a generic to-do list app.
-* It is not a moralizing habit tracker that shames you with red streaks or sad emojis.
-* It is not a subscription SaaS that sends your private web history to an external server.
-
-**Dhriti IS:**
-An **externalized will**. It is a local-first software harness designed for people who **already know what they need to do**, but whose brains get hijacked by digital drift, algorithmic feeds, rabbit-holes, endless browser tabs, and AI chat distraction loops.
-
-### The Problem It Solves
-Modern digital tools are engineered with billions of dollars of behavioral psychology designed to extract your attention. 
-* You sit down to code or write for 30 minutes.
-* You open a tab to check one syntax reference.
-* 45 minutes later, you find yourself watching a video essay on bronze age metallurgy or scrolling an AI chat thread about philosophical paradoxes.
-* You feel guilt and mental exhaustion, while your actual work remains untouched.
-
-Dhriti removes willpower from the equation. When you are calm and clear-headed (the "cold state"), you set your daily target. Once your day begins, Dhriti acts as an impartial, silent digital fortress: it holds the boundary, keeps your focus locked, and stores your wandering thoughts for later so you can create with total peace of mind.
+State of this manual: 2026-12-26, after the eleventh wave (false positives put right, and the
+library that keeps what each list meant). What is open and honest: `docs/WORK_LEFT.md`.
+Everything in here describes what the code does today, not what it may do someday.
 
 ---
 
-## 2. The Three Pillars of Dhriti
+## 1. What Dhriti is — and is not
 
-Dhriti is built around three core engines:
+**It is not** a to-do app, not a habit tracker that shames with streaks, not a subscription
+that sends your history to a server.
 
-```
-                      +-----------------------------+
-                      |       PROJECT DHRITI        |
-                      +-----------------------------+
-                                     |
-         +---------------------------+---------------------------+
-         |                           |                           |
-         v                           v                           v
-+-------------------+       +-------------------+       +-------------------+
-|    1. THE WALL    |       |   2. THE DESK     |       |   3. VIDURA       |
-| (Enforcement &    |       | (Tactile Focus    |       | (Personal Archive |
-|  Guard Kit)       |       |  Dashboard)       |       |  & Memory Mirror) |
-+-------------------+       +-------------------+       +-------------------+
-| - Blocks junk     |       | - Return Anchor   |       | - 2,900+ saved    |
-| - AI Chat limits  |       | - Solitaire view  |         videos/bookmarks  |
-| - Decompression   |       | - Real-time dials |       | - Recall prompt   |
-|   strike limits   |       | - Dynamic backlog |       | - Offline life    |
-+-------------------+       +-------------------+       +-------------------+
-```
+**It is** an externalised will for one person on one Windows laptop: a local program that
+watches what you do, keeps a plain record, holds the boundaries you asked for, and keeps
+what you saved so it can be found again. It runs on your machine (the address is
+`127.0.0.1:7311` — only your own browser talks to it), and it never blocks, hides or
+nags about anything you did not ask it to.
 
-### 1. The Wall (Silent Protection)
-* **Website Insulation:** During active hours, social media, infinite feeds, and entertainment sites are sealed shut.
-* **ChatGuard for AI:** If you use ChatGPT, Claude, or Gemini for work, ChatGuard prevents you from turning LLMs into amusement toys by throttling compulsive message bursts and long unstructured outputs.
-* **Search Escape:** When you search for a programming question or tutorial that you *already bookmarked or saved months ago*, a polite card pops up: *"Vidura Escape: You already saved this! Click here to open your note instead of starting from scratch."*
+Three things it is built around:
 
-### 2. The Desk (Your Sovereign Command Center)
-* **The Return Anchor:** Ever take a 5-minute coffee break, come back, and spend 15 minutes trying to remember what you were working on? The Return Anchor permanently displays your *Next Concrete Step* and *Active Blocker*.
-* **Art & Solitaire Mode:** If you just want a calm, beautiful workstation, the dashboard flips into a full-screen gallery with procedurally synthesized wind chimes and ambient physics.
-* **Stage Ratio:** Tracks your honest output. It doesn't guilt you with "screen time"; it measures whether your time was spent creating (Stage) vs passively consuming (Audience).
+- **The record** — what you were on, step by step; what repeats; where the time went. Facts, never judgement.
+- **The word of yours that holds** — goals, convictions, promises, and the thoughts you park for later.
+- **Vidura, the library** — everything you saved (liked, watch later, each named playlist), findable by what it is about.
 
-### 3. Vidura (Your Personal Memory Engine)
-* **Ending the "Watch Later" Graveyard:** Most of us have hundreds or thousands of videos saved in YouTube's *Watch Later* and *Liked Videos*, or hundreds of browser bookmarks that we never touch again.
-* **Recall-Before-Reveal:** Every evening, Vidura pulls up **one** old saved item you forgot about. But before giving you the link, it prompts you: *"You saved this 80 days ago. Before revealing the URL, what was your intention or context?"*
-  * If you remember, your memory is consolidated.
-  * If you forgot, you acknowledge it without shame, watch it mindfully, or delete it from your mental burden.
-* **Life Mirror:** It surfaces real-world, offline alternatives (e.g. practicing an instrument, going for a 15-minute walk, stretching, reading a physical book) through floating screensaver thought bubbles.
+## 2. What works today — and what is held back on purpose
+
+**Blocking is in testing mode since 2026-12-24, at your own request.** Dhriti marks a page
+with a frame and the reason, and blocks nothing. Marks carry Right / Wrong buttons so the
+marks can be judged before anything real blocks again. Everything that blocks, blurs, folds
+or closes is held by this one switch.
+
+**Turn blocking back on**, any one of these:
+
+1. The Dhriti icon in the browser → "Turn blocking on".
+2. Settings (`http://127.0.0.1:7311/tester`) → "Testing: mark, do not block" → Off.
+3. `python -m dhriti.cli tester set mark_only off`
+
+The browser follows at once or within a minute; the Windows part within about two minutes.
+This is your decision to make — no AI makes it for you.
+
+## 3. Start, stop, repair — the three you will need first
+
+### Start
+Double-click **`Dhriti.bat`** in the project folder. It starts the background program (the
+daemon) silently and opens the app window. `Launch-Dhriti-App.bat` does the same in a
+console window (useful when something must be seen while it starts). What runs: the daemon
+on port 7311, the local model on port 8765, and the dashboard. Tip: right-click
+`Dhriti.bat` → Send to → Desktop, so it is one click away.
+
+### Stop
+- **In the browser**: the Dhriti icon → at the very bottom of the popup,
+  **"Stop Dhriti"**. Press it twice (the first press only asks again, so a stray click
+  cannot stop it). The daemon and the local model shut down cleanly; the popup then says
+  *Stopped. Dhriti.bat starts it again.*
+- **Without a browser**: double-click **`Kill-Dhriti.bat`**. It force-stops every Dhriti
+  process and frees ports 7311 and 8765. Nothing of yours is deleted by stopping.
+
+### Repair
+The Dhriti icon → the popup's last line is the health line. When everything works it says
+so, with a **"Check again"** button — press it any time to reconnect and reload everything
+(this is the repair, and it is always findable, not only when something is broken). When
+something is down, the same place shows the fault and a **"Repair"** button: daemon not
+running, local model not running, private windows not covered, or the Windows lock stopped
+updating.
+
+Two rules of thumb: **after an update Dhriti needs about a minute** before it answers
+again — wait before repairing; and a page whose data stopped renewing says so itself
+("Dhriti does not answer… does not renew itself until it is back") — that is the daemon,
+so it is Repair or Stop and Dhriti.bat.
+
+## 4. The browser extension — your remote control
+
+### The pill (the small bar on pages)
+It follows your line of thought while you search, read AI chats or watch videos: the topic
+of the moment, how it stands to the one before (same, close, a jump), and where a jump
+came from. The arrows carry their evidence: **solid = a click or your own correction,
+dotted = a guess, none = not known** — a link Dhriti does not know is not drawn at all.
+"It came from …" lets you choose the right origin yourself, and the correction is saved
+the same way. After three jumps away from the goal it may ask once — once per stretch, and
+never again until something new happens. Its gear turns only while it is actually
+thinking; it never opens by itself.
+
+### The popup (the Dhriti icon)
+From top to bottom:
+
+| Part | What it does |
+|---|---|
+| **Pause / Turn on** | Pause lifts Dhriti's *guesses* for a while (blur, page checks, focus limits, focus reminders) — never your own locked list, and watching goes on. |
+| **Testing section** | While blocking is in testing mode: "Turn blocking on" (see section 2), and **Undo** puts every block back into testing mode — only right there, only now. |
+| **Goals** | Add a goal for today (Enter), mark one Done (with what it came to), or drop one (✕). |
+| **Park** | "Write it down for later, then Enter." A parked thought is kept, with a list of the open ones. |
+| **Sites that ask for time** | The timed sites: Release, Close now, or take a site off the list; add one by typing it. |
+| **More for this page** | "Block this site", "Mark a wrong picture", and the last search with **Should be allowed / Should be blocked** — this is how you teach it. The note box ("Something wrong here?") lands on the Settings page. |
+| **Footer** | The health line with **Check again / Repair** (section 3) and **Stop Dhriti**. |
+
+### The mark and the banner
+- In testing mode, a page that would have been blocked gets a frame with the reason
+  (What / Check / Why / Who / When / To change) and Right / Wrong buttons on the mark.
+- When you search for something you already saved, a small banner can appear:
+  **"You saved N related items"** with the collection in brackets (Liked, Watch later, your
+  named playlists) and a +N expander. It claims only what the title, channel, a learned
+  subject or your own label says — a word found only in a description is at most a weak
+  maybe, shown only when you ask. A greeting ("hello") is never treated as a subject to
+  judge; punctuation-only searches return nothing.
+
+## 5. The five places and every page
+
+The menu has five places; under each, its pages. Ctrl+K goes anywhere on any page.
+
+### Today
+| Page | What it is, what you do |
+|---|---|
+| **Today** (`/day`) | The day's page: today's plan and goals (write the plan, add goals), where your thoughts went, and **Waiting for you** — parked thoughts that stand open, one click to make one a goal. |
+| **Where the time went** (`/time`) | The honest hours: the week, patterns, programs and sites, subjects, one after another. Facts in plain words, no judgement in them. |
+| **Timer** (`/timer`) | A plain timer: how long, what happens when it is over, a sound meanwhile. |
+
+### Thoughts
+| Page | What it is, what you do |
+|---|---|
+| **What you were on** (`/thoughts`) | Your lines of thought: what you were on, how it went step by step; the strongest reading of each line with its sureness and the runner-up; the ledger of what helped; the day's requests. |
+| **Map of weeks** (`/map`) | Weeks side by side, the same as a list, the week in plain words (what grew, what came back, what was put off), and where the thread was lost, with its day. |
+| **Step by step** (`/noticed`) | The observer's steps: how the day went, lines of thought, what you come back to, what carries you onward. |
+| **AI chats** (`/chats`) | Which question belongs to which line, with every earlier reading; and each AI answer judged against its question — whether it merely agrees, is shown or only claimed, seems to have answered. Private included, laptop only. |
+| **Trail** (`/trail`) | The older tree of topics, with the marks and branches. |
+
+### Library
+| Page | What it is, what you do |
+|---|---|
+| **Videos** (`/vidura`) | The home of your library: **Picked from your interests** (a section per shelf — art, music, entertainment, craft, and the study shelves too — chosen differently each day) and **Worth returning to** (the oldest thing waiting in each of your lists, so the relaxation video buried under two hundred newer likes is found without scrolling). Every card shows its collections. Playing respects your focus: a "may I play" check and, when time was earned, "10 more minutes". |
+| **Everything saved** (`/library`) | The whole library: search (by words or by meaning), the From filter (by collection: Liked, Watch later, each named playlist), statuses (unopened / done / archived), "Do it today", and the facet corrections it learns from you. The **Sync** button imports your Liked, Watch Later and your named playlists. |
+| **Parked** (`/parked`) | The parked thoughts with their state and, when given, their window (section 6). |
+
+### Goals
+| Page | What it is, what you do |
+|---|---|
+| **Plan and goals** (`/goals`) | Today's plan and goals, what the days held week by week, finished ones — and what you say matters: each goal with the pieces near it in meaning, the hours each took, the stand the work reached. |
+| **Your word** (`/word`) | **What you stand for** (convictions — they block nothing by themselves, they are your word on record) and **The mast**: promises you tie for a named site and a named time. A promise holds even while paused; a conviction never blocks. |
+
+### Settings
+| Page | What it is, what you do |
+|---|---|
+| **Settings** (`/tester`) | The switches: testing mode, pause, every part's setting, the self-check, notes (what you noted from the popup lands here), how it looks, what it sees and keeps. `python -m dhriti.cli tester status` shows the same in a terminal. |
+| **At work now** (`/now`) | What Dhriti is doing this minute (every self-running job reports here in plain words, also when it fails), the pulse, and **the butler, drafted**: the week's situation in several wordings — keep one, strike one (a struck one is never said again); nothing is said anywhere until a wording is kept. |
+| **Record** (`/record`) | The full record, off unless switched on, for teaching only. **"Finish the teaching"** deletes everything raw at once, here and in the daily copies; nothing does this by itself. |
+
+### The quiet pages
+- `/dashboard` — **Pictures**, the opening page with the painting.
+- `/find` — one box that searches what you searched, asked, saved and parked.
+- `/poem` — a poem, for the moment between.
+- The extension's own pages: the mark on a page, and this popup.
+
+## 6. Parking, held for a goal, and windows
+
+A thought parked while a goal stands open is **held for that goal**: it comes back once,
+together with the goal's finish — not one by one, not as a stream. A parked thought can
+carry a **window** you name: "" (with the goal's finish), "evening" (only in the calm
+hour), or "HH:MM" (not before that hour of the day). A goal carried for days is asked
+about once — keep or off — and never nagged about.
+
+## 7. The library, and getting your playlists in
+
+One video keeps **many collections** at once: Liked, Watch Later, and each named playlist
+are memberships of one item, and the origin is never rewritten. (Until 2026-12-26 a liked
+video was mislabelled "Watch Later Queue" on the recall card — that is fixed, with a test
+holding it.)
+
+To import: the **Sync** button on Everything saved, or
+`python sync_playlist.py` in a terminal. Your named playlists (Music, Entertainment, …)
+arrive through your channel's playlists tab; the channel is learned from the Liked export
+where possible, or taught once with `--channel @yourhandle` (remembered). `--playlist`,
+`--playlists-only`, `--no-playlists` cover the rest. Search is hybrid: words, learned
+subjects and meaning fused together — "art" finds sculpture, sumi-e and oil painting;
+"hello" finds nothing.
+
+## 8. What it sees and keeps — privacy, plainly
+
+- Everything lives in **`~/.dhriti`** (unless `DHRITI_HOME` says otherwise): SQLite
+  databases, daily copies, the caches. Nothing goes to a server; the dashboard talks only
+  to `127.0.0.1`.
+- The local model (port 8765) does the watching. **Groq (online) is used only for the
+  parts you agreed to** — linking ordinary searches and AI questions (`trail_links`), and
+  sorting the public pages of saved videos (`library_sort`) — and never video titles, AI
+  answers, private windows or blocked text. Nothing goes online before somebody agrees; a
+  new installation starts with all of these off.
+- The full record (exact words typed and opened) is **off unless you switch it on**, for
+  teaching only; "Finish the teaching" deletes it all and switches it off.
+- The request diary counts what was asked and how much was answered without asking —
+  one line on `/thoughts`.
+
+## 9. Frequently asked questions
+
+**Q: How do I turn Dhriti off completely?**
+The popup's last line, "Stop Dhriti", twice — or `Kill-Dhriti.bat`. After Stop, the daemon
+and the local model are gone; the extension stays in the browser but nothing answers it
+until you start again with `Dhriti.bat`.
+
+**Q: Why does nothing get blocked?**
+Blocking is in testing mode (your request, 2026-12-24): pages are marked with the reason
+and Right / Wrong buttons instead. See section 2 for the three ways to turn it back on.
+
+**Q: Pause, Stop, testing mode — what is the difference?**
+Pause lifts Dhriti's guesses for a while (your own locked list stays). Stop shuts the
+whole program down. Testing mode turns every blocking, blurring, folding and closing off
+at one switch, with marks instead. None of the three deletes anything.
+
+**Q: The pill says "New, or I do not see the link." What does that mean?**
+It means exactly that: the step is new, and Dhriti will not guess an origin it does not
+know. Solid arrows are clicks or your corrections, dotted arrows are guesses, and nothing
+is drawn when the link is not known.
+
+**Q: A search showed "You saved N related items". Where are they?**
+On Videos and Everything saved, in the collections named in brackets. The banner claims
+only what a strong field says (title, channel, a learned subject, your own label);
+matches found only in a description are weak and shown only when you ask.
+
+**Q: My liked videos used to say "Watch Later Queue".**
+Fixed on 2026-12-26: one video keeps many collections and every card says where it lives.
+
+**Q: How do my named playlists get in?**
+Sync (section 7). If your channel is not learned from the Liked export, teach it once:
+`python sync_playlist.py --channel @yourhandle`.
+
+**Q: "Dhriti does not answer" on a page.**
+After an update it needs about a minute — wait first. Then the popup's Repair (Check
+again). If it is truly stuck: Stop (or Kill-Dhriti.bat) and `Dhriti.bat` again.
+
+**Q: Is it sending my data anywhere?**
+No, except the agreed Groq parts (section 8) — never video titles, never AI answers, never
+private windows, never blocked text. The record of exact words is off unless you switch it
+on, and "Finish the teaching" wipes it.
+
+**Q: How do I teach it a search was right or wrong?**
+The popup → More for this page → the last search, "Should be allowed" / "Should be
+blocked". On the mark itself: Right / Wrong.
+
+**Q: Something looks wrong on a page.**
+The popup → More for this page → the note box. It lands on the Settings page under notes.
+
+**Q: What is "the butler, drafted" on /now?**
+The week's situation in several wordings. Keep one, strike one (a struck one is never said
+again). Nothing is said anywhere until a wording is kept — that pass through VOICE.md is
+one of the decisions that stand open for you.
+
+**Q: Can I trust the numbers (the exams)?**
+The honest ones are printed with them: the readings' next-step exam is 16 of 39 on
+invented people (8 without), and the exam on held-back real days still waits — the eight
+skipped tests in the suite are those waits. Nothing that waits for real days is let loose
+on real days.
+
+**Q: Where is everything kept?**
+`~/.dhriti` — databases, daily copies, caches. Copy that folder and you have your data.
+
+**Q: Where do I read what is still open?**
+`docs/WORK_LEFT.md` — one list, kept honest. The next section is its short form.
+
+## 10. What is not there yet (the short, honest list)
+
+- The readings exam and the sentence judgement on **held-back real days** — then the pill
+  may read from them.
+- The **real sync run** on your machine (channel auto-learn, named playlists) — needs your
+  cookies to confirm.
+- The **interest sections on a real library**; the three-item minimum is a first guess.
+- The banner's relevance is word-level; a measured threshold on real days can replace it.
+- **Four decisions stand open for you**: the readings exam on real days, the VOICE.md pass,
+  the switchboard scope, ending testing mode.
+- The pill still reads the older of two minds (90 fixed subjects); the observer is not
+  wired into it yet. /trail and /thoughts are two pages still.
+- The hypothesis engine (`/api/hypotheses`, six rival stories about an off-focus moment)
+  reasons and never interrupts; nothing feeds from it into any word yet — deliberately.
+
+## 11. Words used in Dhriti
+
+**Cold state / hot state** — deciding while calm; Dhriti holds the line when the hot
+state argues. **The pill** — the bar that follows your line of thought. **A line of
+thought** — steps that belong together, with a reading and a stand. **The readings** —
+rival readings of a line, each new step for, against or for neither; one source is one
+witness. **Vidura** — the library of what you saved, named for the plain-speaking
+counsellor. **Collections** — Liked, Watch Later, each named playlist: many lists, one
+item. **Parked** — written down for later, held for its goal, given a window. **The mast**
+— a promise tied now, held until its end. **Testing mode** — marks instead of blocks, so
+the marks can be judged. **Dhriti's home** — `~/.dhriti`, where everything lives.
 
 ---
 
-## 3. Quick Start: How to Run It in 60 Seconds
-
-You don't need to be a programmer to run Dhriti on your Windows machine.
-
-### Prerequisites (Installed Once)
-1. **Python 3.10+** installed on Windows.
-2. A modern Chromium browser (Brave, Chrome, or Edge).
-
-### Step 1: Launch Dhriti
-In the main folder, simply **double-click** the file:
-```
-Dhriti.bat
-```
-*(You can right-click `Dhriti.bat` and click "Send to -> Desktop (create shortcut)" so you have a 1-click icon anytime).*
-
-What happens behind the scenes:
-1. Dhriti automatically starts the local security daemon in the background.
-2. It launches the tactile dashboard in its own clean, dedicated desktop application window.
-
-### Step 2: Enable the Browser Extension (One-time, 30 seconds)
-1. Open your browser (Brave or Chrome) and navigate to:
-   ```
-   brave://extensions   (or chrome://extensions)
-   ```
-2. Toggle the **Developer mode** switch in the top-right corner to **ON**.
-3. Click the **Load unpacked** button in the top-left.
-4. Select the `extension` folder located inside the Dhriti project directory:
-   ```
-   dhriti-repo/extension
-   ```
-5. That's it! You will see the Dhriti Wall shield icon in your browser toolbar.
-
----
-
-## 4. The Daily Flow: How to Actually Use It
-
-Here is what an ideal day with Dhriti looks like:
-
-```
-+-------------------------------------------------------------------------+
-|                               MORNING                                   |
-| Cold Contract: Open Dashboard -> Pick your 1 to 3 targets for the day.  |
-+-------------------------------------------------------------------------+
-                                    |
-                                    v
-+-------------------------------------------------------------------------+
-|                              DAYTIME                                    |
-| Deep Work: The Wall is armed. Social feeds & entertainment are sealed.  |
-| Distractions pop up? Use Quick-Park to deposit thoughts for later.      |
-+-------------------------------------------------------------------------+
-                                    |
-                                    v
-+-------------------------------------------------------------------------+
-|                              EVENING                                    |
-| Decompression Window: Targets met! Earned 90m release.                  |
-| Vidura Recall: One archived gem surfaced on The Desk for memory recall. |
-+-------------------------------------------------------------------------+
-```
-
-### 1. Morning: Declare Your Target
-Open the dashboard and check **The Desk**. Declare what you are shipping today. Keep it small and concrete (e.g., "Implement database schema" or "Write Section 2 of report").
-
-### 2. Daytime: Deep Work & Quick Parking
-As you work:
-* If an impulse strikes you ("I wonder what the specs of the new M4 Mac are?"):
-  * Do not open a new tab!
-  * Type it into the **Curiosity Parking Lot** box on The Desk and press Enter.
-  * Your thought is safely saved for your evening review, and your brain lets go of the urgency.
-* If you search Google for something you already saved in your 2,900+ archive, the extension catches it and offers your saved link.
-
-### 3. Evening: Decompression & Vidura Recall
-When your targets are finished:
-* Dhriti enters **Decompression Mode**: a bounded 90-minute release window where search and reading are allowed without guilt.
-* On The Desk, your **Vidura Memory Card** appears:
-  * It shows an archived video or article you saved months ago.
-  * Test your memory: *"Why did I save this?"*
-  * Click **[I Remember - Unlock]** to watch it as an earned leisure reward!
-
----
-
-## 5. Frequently Asked Questions (FAQ)
-
-### Q: Is this sending my passwords, browser history, or data to the internet?
-**NO.** Dhriti is 100% local-first. It communicates exclusively over your internal loopback address (`127.0.0.1:7311`). No telemetry, no external database, no cloud logins. Your data lives on your own hard drive in an encrypted SQLite database.
-
-### Q: What if I genuinely need to access a blocked site for an emergency?
-Dhriti understands that life happens. It features a **Break-Glass Friction Ladder**:
-You can break the block, but it is not a free 1-click toggle (which defeats willpower). It requires entering an intentional reason and waiting a short delay. Everything is recorded neutrally in an append-only audit ledger so you can review your patterns honestly.
-
-### Q: How do I sync my YouTube Watch Later and Liked Videos?
-1. Open the dashboard.
-2. In the top toolbar of **The Desk** (or in **Settings**), click the **Sync YouTube Queue** button.
-3. Dhriti will use your exported YouTube session cookies to fetch your latest videos and categorize them into the 4-facet taxonomy (Domain, Intent, Form, Effort).
-
-### Q: Why does my wallpaper look clean now?
-In earlier versions, a background blur was enabled by default. Now, Dhriti loads with **0px blur** (crisp, high-definition art) and 100% brightness. If you prefer a frosted glass look, open **Settings** and slide the blur or brightness sliders; your preference saves in real-time.
-
-### Q: What are the floating bubbles that appear on the screen?
-That is the **Life Mirror**. It surfaces non-screen, offline alternatives you have declared (e.g. stretching, guitar practice, reading a book). They float gently and dissolve on their own without demanding buttons or clicks.
-
-### Q: How do I change the art or music?
-In the top-left of the dashboard, click the **Settings Gear**:
-* **Theme:** Choose between Executive Dark (Midnight Navy) and Minimal Light.
-* **Audio:** Customize the synthesized physics chimes or mute them entirely.
-* **Gallery:** Upload your own background images or activate pre-built art collections.
-
----
-
-## 6. Glossary for Friends & New Users
-
-* **Cold State:** When you are calm, rested, and not under the immediate pull of dopamine (e.g. first thing in the morning). This is when decisions and rules are made.
-* **Hot State:** When you are tired, frustrated, or craving a distraction. Dhriti holds your cold-state commitments when your hot state tries to cheat.
-* **Vidura:** Named after the wise counselor in the Mahabharata known for unvarnished truth and foresight; Dhriti's memory archive engine.
-* **Return Anchor:** A simple 2-box capsule on The Desk that keeps track of your immediate next step so you never suffer cold-start paralysis.
-* **Honest Telemetry (L-2):** Dhriti never shames you, lectures you, or displays patronizing motivational quotes. It records exact facts and leaves the judgment to you.
-
----
-
-*Dhriti is your digital sovereign space. Run it, protect your attention, and ship what matters.*
+*The design laws behind all of it: `docs/DESIGN_LAWS.md`. The plan: `docs/PLAN.md`.
+The open work: `docs/WORK_LEFT.md`. This manual is kept with the code; when the code
+changes its wording, this file follows.*

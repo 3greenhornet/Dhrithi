@@ -1,6 +1,6 @@
 # Everything that is left
 
-State: 2026-12-26, night, after the false-positive hardening and the honest library (`docs/FALSE_POSITIVES.md`, `CHANGELOG.md` of that date; before it: what is coming, the pattern notebook, the manners of saying it). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
+State: 2026-12-26, later, after the off-switch in the open and the operator's manual (`USER_GUIDE.md`, rewritten; the popup's health line carries its button, Stop Dhriti in its footer); before it: the false-positive hardening and the honest library (`docs/FALSE_POSITIVES.md`). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
 `[ ]` open · `[~]` partly there · `[?]` the operator decides first.
 
 ## 1. Which file to read (also for an AI that only sees GitHub)
@@ -8,6 +8,7 @@ State: 2026-12-26, night, after the false-positive hardening and the honest libr
 | File | What it is |
 |---|---|
 | `PLAN.md` | where things stand, stages, rules, what is easily misread. **First** |
+| `USER_GUIDE.md` | the operator's manual: start, stop, repair; the pill and the popup; every page; parking; the library; what goes online; the FAQ |
 | `WORK_LEFT.md` | this list |
 | `FALSE_POSITIVES.md` | the hardening pass of 2026-12-26: every false positive the operator hit, its cause, its fix, its test; the collections model; the hybrid retrieval; the home feed |
 | `IDEAS.md` | every idea with its verdict. A memory, not a list of orders. Section 2: what the operator decided |

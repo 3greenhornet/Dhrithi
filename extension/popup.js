@@ -251,11 +251,28 @@
       if (c.tell.length) return health(c.tell.map((x) => `${x.name}: ${x.say}.`).join(" "), "Check again", async () => { const r = await ask({ type: "SELF_CHECK_ASK" }); health(r.ok ? "Checking, about a minute." : "Not started: " + r.error + "."); });
       if (c.on && c.at) {
         const d = new Date(c.at * 1000), n = c.results.filter((x) => x.state === "ok").length, first = c.results.some((x) => x.state === "bad");
-        return health(`${first ? "Something is being checked again" : "Everything is working"} (${n} things tested ${d.toDateString() === new Date().toDateString() ? "today" : "on " + d.toLocaleDateString()})`);
+        return health(`${first ? "Something is being checked again" : "Everything is working"} (${n} things tested ${d.toDateString() === new Date().toDateString() ? "today" : "on " + d.toLocaleDateString()})`, "Check again", () => check(true));
       }
     } catch (_) {}
-    health("Everything is working");
+    health("Everything is working", "Check again", () => check(true));
   }
+
+  // ------------------------------------------------------------- stop it all
+  // The operator asked where the off-switch lives: here, out in the open.
+  // Two presses, so a pocket catch cannot stop the day's guard; the route is
+  // the daemon's own clean stop (/api/daemon/stop), and Dhriti.bat starts it again.
+  let stopArmed = null;
+  $("stop-btn").addEventListener("click", async () => {
+    const b = $("stop-btn");
+    if (stopArmed) {
+      clearTimeout(stopArmed); stopArmed = null; b.textContent = "Stop Dhriti"; b.disabled = true;
+      try { await api("/api/daemon/stop"); } catch (_) {}
+      health("Stopped. Dhriti.bat starts it again.");
+      return;
+    }
+    b.textContent = "Press again to stop";
+    stopArmed = setTimeout(() => { stopArmed = null; b.textContent = "Stop Dhriti"; }, 4000);
+  });
 
   loadPower().then(watching); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); pictures(); check(false);
   setInterval(loadSites, 15000);

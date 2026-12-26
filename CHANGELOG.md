@@ -5,6 +5,35 @@ test suite, and each release line states the decision-register rows
 (`docs/DECISIONS_PROPOSED.md`) it implements. Formats follow the
 project's own rules — facts and dates, no spin.
 
+## Unreleased — 2026-12-26, later — the off-switch in the open, and the operator's manual
+
+> The operator asked where the repair button and the kill switch had gone, and said
+> plainly what a thing is worth that works where nobody can find it: a mechanism that
+> needs a terminal, a repo and an AI to reach is no mechanism at all. Two answers in
+> the popup, one manual in the open. 1041 tests unchanged and green.
+
+- **The health line always carries its button** (`extension/popup.js`): "Everything
+  is working" said nothing more, so the repair was findable only when something was
+  already broken. Now the healthy line carries **Check again** (reconnect, reload
+  everything — the repair, in the open), as the broken lines carry **Repair**.
+  Nothing else in the checks changed.
+- **Stop Dhriti, in the popup footer** (`extension/popup.js`, `extension/popup.html`):
+  two presses, so a pocket catch cannot stop the day's guard; the first press only
+  asks again for four seconds. The stop is the daemon's own clean route
+  (`/api/daemon/stop`, the bridge's `_handle_shutdown`, which ends the daemon and
+  the sidecar together) — no new way down is invented, and `Dhriti.bat` starts it
+  again. `Kill-Dhriti.bat` stays for when no browser is open.
+- **The operator's manual, rewritten** (`USER_GUIDE.md`): the old guide still
+  described the first version (a welcome letter, a sync button under a Settings
+  gear that is not there, a memory quiz that is not there, an "encrypted" database
+  that never was). It is now the whole manual of what exists today: start, stop
+  and repair first; the pill's arrows and origins; the popup piece by piece; every
+  page of the five places with what it is and what to do there; parking held for a
+  goal and its windows; the library and the named playlists; what goes online and
+  only after agreement; fifteen questions answered plainly; and the honest list of
+  what is not there yet. Every fact in it was checked against the code, not the old
+  guide.
+
 ## Unreleased — 2026-12-26, night — false positives put right, and the library that keeps what each list meant
 
 > The operator hit the interrupting disease in the field: a search for
