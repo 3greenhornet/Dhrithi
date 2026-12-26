@@ -22,8 +22,12 @@ AGREE = re.compile(r"^\W*(?:that'?s?\s+(?:a\s+)?(?:great|good|excellent|perfect|
                    r"you'?re?\s+(?:absolutely\s+)?(?:right|correct)|you\s+(?:are|have)\s+(?:absolutely\s+)?right|"
                    r"absolutely[!,.]|exactly[!,.]|i\s+(?:completely\s+)?agree|that\s+is\s+correct|well\s+noted)", re.I)
 SHOWN = re.compile(r"```|`[^`\n]{2,}`|^\s*(?:[-*\u2022]\s|\d+[.)]\s)|\b\d{2,}\b", re.M | re.I)
-STOP = ("what", "when", "where", "which", "with", "that", "this", "have", "does", "your", "about", "there", "would", "could",
-        "should", "explain", "tell", "give", "make", "help", "please", "thanks", "question", "answer")
+STOP = {"what", "when", "where", "which", "with", "that", "this", "have", "does", "your", "about", "there", "would", "could",
+        "should", "explain", "tell", "give", "make", "help", "please", "thanks", "question", "answer",
+        "the", "and", "for", "are", "but", "not", "you", "all", "can", "had", "her", "was", "one", "our", "out",
+        "has", "his", "how", "its", "may", "new", "now", "old", "see", "two", "way", "who", "did", "get", "let",
+        "put", "say", "she", "too", "use", "is", "it", "in", "to", "of", "on", "at", "by", "as", "or", "an", "be",
+        "do", "go", "if", "me", "my", "no", "so", "up", "we"}
 
 
 class Before:
@@ -65,8 +69,8 @@ def against(q: str, a: str) -> dict:
         return {}
     ago = bool(AGREE.search(a[:160]))
     shown = bool(SHOWN.search(a[:800]))
-    asked = {w for w in re.findall(r"[a-z]{4,}", (q or "").lower()) if w not in STOP}
-    answered = bool(shown and not ago and asked & set(re.findall(r"[a-z]{4,}", a[:800].lower())))
+    asked = {w for w in re.findall(r"[a-z0-9+.#]{2,}", (q or "").lower()) if w not in STOP}
+    answered = bool(shown and not ago and asked & set(re.findall(r"[a-z0-9+.#]{2,}", a[:800].lower())))
     if ago and not shown:
         word = "agrees more than it answers"
     elif ago:

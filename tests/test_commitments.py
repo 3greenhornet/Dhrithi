@@ -161,6 +161,11 @@ class CommitmentCase(DhritiTestCase):
         with self.assertRaises(ValueError):
             self.c.lift(cid)
 
+    def test_short_topic_words_do_not_match_inside_other_words(self):
+        cid = self.c.add("go backend", FRIDAY, [("go language", ["go"], "high")])
+        self.assertEqual(self.c.counted(cid, "going to the store", 30, TODAY), [])
+        self.assertEqual(self.c.counted(cid, "go goroutines", 30, TODAY), ["go language"])
+
 
 if __name__ == "__main__":
     unittest.main()

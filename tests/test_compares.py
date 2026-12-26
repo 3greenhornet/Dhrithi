@@ -92,6 +92,10 @@ class AgainstCase(unittest.TestCase):
     def test_empty_answer_says_nothing(self):
         self.assertEqual(against("anything", ""), {})
 
+    def test_short_technical_terms_count_as_answered(self):
+        v = against("How does sql work?", "1. An sql table stores rows.\n2. Use `SELECT` to query.")
+        self.assertTrue(v["answered"])
+
 
 if __name__ == "__main__":
     unittest.main()

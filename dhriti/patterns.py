@@ -39,6 +39,11 @@ SOON = 15
 _lock = threading.RLock()
 
 
+def _is_leaving(site: str) -> bool:
+    s = site.strip().lower()
+    return any(s == x or s.endswith("." + x) or s.startswith(x + ".") or ("." + x + ".") in s for x in LEAVING)
+
+
 class Patterns:
     def __init__(self, home, now=None):
         self.home, self.now_fn = Path(home), now or (lambda: time.strftime("%Y-%m-%d"))
@@ -169,16 +174,25 @@ class Patterns:
         more and it is a candidate — worded as what happened, never as why. Under three times it
         carries the chance line. Never a label; the person may strike the whole page."""
         lefts = [d for d in days or [] if d.get("begun") and d.get("left_for")
-                 and str(d.get("left_for", "")).lower() in LEAVING
+                 and _is_leaving(str(d.get("left_for", "")))
                  and float(d.get("minutes_before_leaving", 0)) <= SOON and not d.get("came_back")]
         if len(lefts) < 2:
             return None
         places = sorted({str(d["left_for"]).lower() for d in lefts})
+        what = f"begun, then left for {', '.join(places)} within {SOON} minutes"
+        have_days = {o["day"] for p in self.load()["patterns"]
+                     if p["kind"] == "sequence" and p["state"] == "open"
+                     for o in p["observations"] if o.get("what") == what}
         out = None
         for d in lefts:                       # each leaving is one observation of its own day
-            out = self.see("sequence", f"begun, then left for {', '.join(places)} within {SOON} minutes",
-                           "the day's record", day=d["day"],
+            if d["day"] in have_days:
+                continue
+            out = self.see("sequence", what, "the day's record", day=d["day"],
                            words=[w for w in (d.get("goal_words") or [])][:12] or places)
+        if out is None:
+            return next((self.plain(p) for p in self.load()["patterns"]
+                         if p["kind"] == "sequence" and p["state"] == "open"
+                         and any(o.get("what") == what for o in p["observations"])), None)
         if not out["reading"]:
             self.read(out["id"], f"begun, then left for {', '.join(places)} — {len(lefts)} times, said as counting, not as why")
             out = self.plain(next(x for x in self.load()["patterns"] if x["id"] == out["id"]))

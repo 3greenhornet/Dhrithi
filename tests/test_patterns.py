@@ -120,6 +120,13 @@ class LeavingSoonCase(PatternCase):
         out = self.p.avoidance(self.gone_days(3))
         self.assertFalse(out["may_be_chance"])
 
+    def test_leaving_matches_domains_and_deduplicates_days(self):
+        days = self.gone_days(2, left="www.youtube.com")
+        first = self.p.avoidance(days)
+        second = self.p.avoidance(days)
+        self.assertIsNotNone(first)
+        self.assertEqual(second["times"], first["times"])
+
 
 if __name__ == "__main__":
     unittest.main()

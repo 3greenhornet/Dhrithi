@@ -220,7 +220,7 @@ class Commitments:
         out = []
         for c in self.open_(today):
             for r in c["requirements"]:
-                met = [t for t in r["topics"] if t and t in s]
+                met = [t for t in r["topics"] if t and re.search(rf"(?<![a-z0-9]){re.escape(t)}(?![a-z0-9])", s)]
                 if met and (len(met) >= 2 or len(r["topics"]) == 1):
                     self.record(c["id"], r["id"], minutes, today)
                     out.append(r["label"])
