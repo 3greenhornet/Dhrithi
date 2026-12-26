@@ -201,8 +201,9 @@ def _lexical_ranking(db_path: Path, tokens: List[str]) -> List[str]:
 
 def _structured_ranking(db_path: Path, tokens: List[str]) -> List[str]:
     """Items whose shelf, subjects, second shelf or the operator's own
-    domain label carry a query word — the structured channel that finds
-    the sumi-e video for \"art\" even when the title never says art."""
+    domain label carry a query word — ranked by BM25Okapi (Apache-2.0)
+    so rare subjects outweigh ubiquitous shelves like 'study' or 'coding'.
+    Falls back to hit-count only if rank_bm25 is unavailable."""
     try:
         with _conn(db_path) as c:
             has_shelf = c.execute(
@@ -214,12 +215,32 @@ def _structured_ranking(db_path: Path, tokens: List[str]) -> List[str]:
             rows = c.execute(f"SELECT i.id{sel} FROM content_item i{join}").fetchall()
     except sqlite3.OperationalError:
         return []
-    scored = []
+    if not rows:
+        return []
+    import re as _re
+    docs: List[List[str]] = []
+    ids: List[str] = []
+    hays: List[str] = []
     for r in rows:
         hay = " ".join((r["shelf"] or "", r["subjects"] or "", r["second"] or "", r["facet_domain"] or "")).lower()
+        ids.append(r["id"])
+        hays.append(hay)
+        docs.append(_re.findall(r"[a-z0-9]+", hay))
+    try:
+        from rank_bm25 import BM25Okapi
+        bm = BM25Okapi(docs)
+        scores = bm.get_scores(tokens)
+        scored = [(ids[i], float(scores[i])) for i in range(len(ids)) if scores[i] > 0.0 and any(t in hays[i] for t in tokens)]
+        if scored:
+            scored.sort(key=lambda x: -x[1])
+            return [i for i, _ in scored[:200]]
+    except Exception:
+        pass
+    scored = []
+    for rid, hay in zip(ids, hays):
         hits = sum(1 for t in tokens if t in hay)
         if hits:
-            scored.append((r["id"], hits))
+            scored.append((rid, hits))
     scored.sort(key=lambda x: -x[1])
     return [i for i, _ in scored[:200]]
 
