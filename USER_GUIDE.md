@@ -46,31 +46,50 @@ This is your decision to make — no AI makes it for you.
 
 ### Start
 Double-click **`Dhriti.bat`** in the project folder. It starts the background program (the
-daemon) silently and opens the app window. `Launch-Dhriti-App.bat` does the same in a
-console window (useful when something must be seen while it starts). What runs: the daemon
-on port 7311, the local model on port 8765, and the dashboard. Tip: right-click
-`Dhriti.bat` → Send to → Desktop, so it is one click away.
+daemon) silently and opens the app window, and it registers — quietly, no admin — the
+launcher that lets the browser's Repair button start Dhriti by itself (see Repair below).
+`Launch-Dhriti-App.bat` does the same in a console window, because some things must be seen
+while it starts; **closing that black window stops Dhriti with it** — `Dhriti.bat` has no
+window and no such trap. What runs: the daemon on port 7311, the local model on port 8765,
+and the dashboard. Tip: right-click `Dhriti.bat` → Send to → Desktop, so it is one click away.
 
 ### Stop
 - **In the browser**: the Dhriti icon → at the very bottom of the popup,
   **"Stop Dhriti"**. Press it twice (the first press only asks again, so a stray click
   cannot stop it). The daemon and the local model shut down cleanly; the popup then says
   *Stopped. Dhriti.bat starts it again.*
+- **In the dashboard**: Settings (`/tester`) → Help → **"Stop Dhriti entirely"** — two
+  presses, the same clean stop. Honest note: this page goes with the program, so the
+  confirmation you are used to may not appear; that is what stopping means here.
 - **Without a browser**: double-click **`Kill-Dhriti.bat`**. It force-stops every Dhriti
   process and frees ports 7311 and 8765. Nothing of yours is deleted by stopping.
 
 ### Repair
-The Dhriti icon → the popup's last line is the health line. When everything works it says
-so, with a **"Check again"** button — press it any time to reconnect and reload everything
-(this is the repair, and it is always findable, not only when something is broken). When
-something is down, the same place shows the fault and a **"Repair"** button: daemon not
-running, local model not running, private windows not covered, or the Windows lock stopped
-updating.
+**Where the button is:** the Dhriti icon in the browser — top right, beside the address
+bar. In Brave, Chrome and Edge an extension that was not pinned sits behind the
+**puzzle-piece icon**; open that once and pin Dhriti, and the icon is always there
+afterwards. The button is the popup's last line — the health line — after the scroll.
+
+When everything works it says so, with a **"Check again"** button — press it any time to
+reconnect and reload everything. When something is down, the same place shows the fault
+and a **"Repair"** button: daemon not running, local model not running, private windows
+not covered, or the Windows lock stopped updating.
+
+**What Repair really does:** it reconnects — and when the background program itself is
+stopped, it starts it again, by itself, through the launcher that `Dhriti.bat` registers.
+The extension even tries this at browser start and once a minute, so a dead program
+usually comes back without a click. When Repair says the launcher is not registered:
+run `Dhriti.bat` once, or start Dhriti from the folder.
+
+**"Dhriti does not answer" on a page** means the background program was not running at
+that moment. The page stands on what it last heard — the time is written in the message —
+renews itself within seconds of the program's return, keeps asking meanwhile, and loses
+nothing. The popup's "Everything is working (14 things tested today)" is the day's
+self-check, a different thing from the right-now check; both speak to the same program.
 
 Two rules of thumb: **after an update Dhriti needs about a minute** before it answers
-again — wait before repairing; and a page whose data stopped renewing says so itself
-("Dhriti does not answer… does not renew itself until it is back") — that is the daemon,
-so it is Repair or Stop and Dhriti.bat.
+again — wait before repairing; and if a page stays silent after Repair and `Dhriti.bat`,
+report it in Settings → Notes (or the popup's note box) so a fix can be written.
 
 ### Before an online exam (assessment mode)
 An online assessment may demand a laptop with no popups, no extensions and nothing
@@ -248,6 +267,18 @@ the whole thing.
 The table in section 3 ("When something holds you") is the whole list: every hold,
 how long it holds, and its button. The strongest one is the sealed day, which opens
 for 30 minutes from Settings with a written reason.
+
+**Q: Where is the Dhriti icon? I cannot find any Repair button.**
+Top right of the browser, beside the address bar. When it is not pinned, it hides behind
+the puzzle-piece icon — open that once and pin Dhriti. The Repair / Check again button is
+the popup's last line, the health line, after the scroll.
+
+**Q: The dashboard said "Dhriti does not answer", but the popup said everything works.**
+Both speak to the same program on this laptop. A page stops renewing while the program is
+down — the message carries the time it last heard — and renews itself within seconds once
+the program is back; "Everything is working (14 things tested today)" is the day's
+self-check result, not a right-now claim. The usual story: the program was down for a
+while and came back (Repair starts it by itself — see section 3).
 
 **Q: Why does nothing get blocked?**
 Blocking is in testing mode (your request, 2026-12-24): pages are marked with the reason

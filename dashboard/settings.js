@@ -28,6 +28,16 @@
   // ---------------------------------------------------------------- help
   $("keys").onclick = () => window.Dhriti.keys();
   $("restart").onclick = safe(async () => { const r = await post("/api/tester/restart", { force: true }); note(r.restarting ? "Dhriti starts again. That takes about a minute." : "Not now: a work session is running."); });
+  // Two presses, like the popup's own Stop: the first only asks again. The stop is
+  // the daemon's own clean route, so this page goes with it — the note below may
+  // never be seen, and that is the honest way of it.
+  let stopArmed = null;
+  $("stop-all").onclick = safe(async () => {
+    const b = $("stop-all");
+    if (stopArmed) { clearTimeout(stopArmed); stopArmed = null; b.disabled = true; b.textContent = "Stopping…"; try { await post("/api/daemon/stop", {}); } catch (_) { /* it went, and took this page with it */ } return; }
+    b.textContent = "Press again to stop";
+    stopArmed = setTimeout(() => { stopArmed = null; b.textContent = "Stop Dhriti"; }, 4000);
+  });
   $("glass").onsubmit = safe(async (e) => { e.preventDefault(); await post("/break-glass/emergency", { reason: $("glasswhy").value }); $("glasswhy").value = ""; note("Open for 30 minutes."); });
   $("log").ontoggle = safe(async () => { if (!$("log").open) return; const d = await get("/ledger/recent?limit=50"); $("logtable").replaceChildren(...d.events.map((x) => el("tr", {}, el("td", { className: "w", textContent: new Date(x.occurred_at_utc).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }), el("td", { textContent: x.event_type.replace(/_/g, " ") }), el("td", { textContent: x.action_taken || "" })))); });
 })();

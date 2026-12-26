@@ -5,6 +5,42 @@ test suite, and each release line states the decision-register rows
 (`docs/DECISIONS_PROPOSED.md`) it implements. Formats follow the
 project's own rules — facts and dates, no spin.
 
+## Unreleased — 2026-12-26, latest — when Dhriti does not answer, the way out is written where the trouble is
+
+> The operator opened the dashboard to "Dhriti does not answer… from 02:19 PM" and could
+> not find the repair: the extension icon was never pinned, so it hid behind the
+> puzzle piece; the message never said where the icon is; and the launcher that lets
+> Repair start the program itself was a terminal command nobody runs. Behind it the
+> harder question: does everything have a button somewhere a person can find, or must
+> he discover each gap by hand, one broken day at a time?
+
+- **The banner says the exact steps** (`dashboard/nav.js`): the puzzle piece is named,
+  pinning is named, Repair's real power is named (it starts the program by itself),
+  `Dhriti.bat` is the no-browser way, and the page says it keeps asking and nothing
+  is lost.
+- **`Dhriti.bat` registers the launcher silently** (it now runs
+  `python -m dhriti.native_host --install` before starting): no admin, idempotent,
+  finds the extension id in every Brave/Chrome/Edge profile, refreshes its paths at
+  every start. From a clean install, the browser's Repair button is self-sufficient.
+- **The dashboard carries the controls in its own Help card** (`dashboard/tester.html`,
+  `dashboard/settings.js`): When Dhriti does not answer (the steps, in order), Start it
+  again, Stop Dhriti entirely (new, two presses like the popup's, with the honest note
+  that this page goes with the program), and before-an-exam plus the holds, pointing
+  at the manual. Nothing that matters is reachable only through the popup.
+- **The manual answers the questions he actually asked** (`USER_GUIDE.md`): where the
+  icon is (and the puzzle piece), what Repair really does, what the banner means, why
+  the popup can say "Everything is working (14 things tested today)" while a page says
+  it does not answer (the day's self-check against the right-now check — both true,
+  both about the same program), the warning that closing `Launch-Dhriti-App.bat`'s
+  console window stops Dhriti with it, and two new FAQ entries.
+- **The problems, told plainly — for interviews** (`docs/INTERVIEW_STORIES.md`, new):
+  thirteen real stories — what happened, the cause, the fix, the test that holds it,
+  the lesson — from the greeting that summoned a maths video to the four hundred and
+  eight files that were not changes. Each can be verified in the repository in under a
+  minute, which is the strongest line in an interview.
+- Tests: `tests/test_when_it_does_not_answer.py` pins the banner's steps, the Help
+  card, the launcher registration, the manual's answers, and the interview document.
+
 ## Unreleased — 2026-12-26, latest — assessment mode, and every hold with its button
 
 > The operator is a final-year student: an online assessment can demand a laptop

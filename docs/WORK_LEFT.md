@@ -1,6 +1,6 @@
 # Everything that is left
 
-State: 2026-12-26, latest, after assessment mode (the popup's "Before an exam", `Exam-Mode.bat` / `Exam-Over.bat`, and the table of every hold in the manual); before it: the off-switch in the open and the operator's manual (`USER_GUIDE.md`, rewritten; the popup's health line carries its button, Stop Dhriti in its footer); before that: the false-positive hardening and the honest library (`docs/FALSE_POSITIVES.md`). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
+State: 2026-12-26, latest, after the way-out-in-the-open wave (the banner's exact steps, the launcher registered by Dhriti.bat itself, the dashboard's Help card, and the interview document); before it: assessment mode (the popup's "Before an exam", `Exam-Mode.bat` / `Exam-Over.bat`, and the table of every hold in the manual); before that: the off-switch in the open and the operator's manual; before that: the false-positive hardening and the honest library (`docs/FALSE_POSITIVES.md`). One list, so that nobody has to collect it from ten files. The reasons and the order are in `PLAN.md`; when the two differ, `PLAN.md` wins.
 `[ ]` open · `[~]` partly there · `[?]` the operator decides first.
 
 ## 1. Which file to read (also for an AI that only sees GitHub)
@@ -9,6 +9,7 @@ State: 2026-12-26, latest, after assessment mode (the popup's "Before an exam", 
 |---|---|
 | `PLAN.md` | where things stand, stages, rules, what is easily misread. **First** |
 | `USER_GUIDE.md` | the operator's manual: start, stop, repair; the pill and the popup; every page; parking; the library; what goes online; the FAQ |
+| `INTERVIEW_STORIES.md` | the problems, told plainly for interviews: what happened, the cause, the fix, the test that holds it, the lesson — thirteen stories, each verifiable in the repository |
 | `WORK_LEFT.md` | this list |
 | `FALSE_POSITIVES.md` | the hardening pass of 2026-12-26: every false positive the operator hit, its cause, its fix, its test; the collections model; the hybrid retrieval; the home feed |
 | `IDEAS.md` | every idea with its verdict. A memory, not a list of orders. Section 2: what the operator decided |
