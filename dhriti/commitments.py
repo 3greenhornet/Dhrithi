@@ -376,7 +376,7 @@ class Commitments:
         u = self.urgency(c, today)
         return {"id": c["id"], "title": c["title"], "day": c["day"], "days": u["days"], "level": u["level"],
                 "authority": c["authority"], "source": c["source"],
-                "areas": [{"label": r["label"], "importance": r["importance"],
+                "areas": [{"id": r["id"], "label": r["label"], "importance": r["importance"],
                            "minutes": round(sum(r["minutes"].values()), 1),
                            "days_on": len(r["minutes"]), "done": r["done_on"], "later": len(r["later_on"]),
                            "chosen_today": bool(r["chosen"].get(today))} for r in c["requirements"]],

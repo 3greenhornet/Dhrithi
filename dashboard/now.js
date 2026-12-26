@@ -83,7 +83,22 @@
     sel.onchange = () => { name.hidden = sel.value !== "the name they gave"; };
     $("butform").replaceChildren(mk("label", { className: "w", textContent: "Addresses me as: " }), sel, " ", name, " ", mk("button", { type: "button", className: "chip", textContent: "Set", onclick: () => post({ form: sel.value, own: name.value }) }));
   }
+  async function hypotheses() {
+    let d; try { const r = await fetch("/api/hypotheses", { cache: "no-store" }); d = await r.json(); if (!d.ok) return; } catch (_) { return; }
+    const sits = d.situations || [];
+    $("hypsec").hidden = !sits.length;
+    if (!sits.length) return;
+    $("hyplist").replaceChildren(...sits.map((s) => mk("div", { className: "jb" },
+      mk("div", {},
+        mk("h3", { textContent: `${s.goal} (${s.observations} observation${s.observations === 1 ? "" : "s"})` }),
+        s.leading ? mk("p", {}, mk("b", { textContent: "Leading: " }), `${s.leading.statement} (${Math.round(s.leading.confidence * 100)}% sure, +${s.leading.supporting.length} / -${s.leading.contradicting.length})`) : null,
+        s.contrarian && (!s.leading || s.leading.key !== s.contrarian.key) ? mk("p", { className: "w", textContent: `Contrarian kept alive: ${s.contrarian.statement} (${Math.round(s.contrarian.confidence * 100)}%)` }) : null,
+        mk("details", {},
+          mk("summary", { textContent: `All ${s.candidates.length} live stories` }),
+          ...s.candidates.map((c) => mk("p", { className: "w", textContent: `${c.statement} — ${Math.round(c.confidence * 100)}% (score ${c.score}, +${c.supporting.length}/-${c.contradicting.length})` })))))));
+  }
   butler();
+  hypotheses();
   (async function go() { if (!document.hidden) await load(); setTimeout(go, 3000); })();
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 })();

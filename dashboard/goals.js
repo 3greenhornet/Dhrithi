@@ -54,17 +54,29 @@
   async function commitments() {               // upcoming matters & prep areas (dhriti/commitments.py)
     let r; try { r = await get("/api/commitments"); } catch (_) { return; }
     const list = (r && r.commitments) || [];
-    $("csec").hidden = !list.length;
-    if (!list.length) return;
-    const act = (b) => turn(async () => { await post("/api/commitments", b); await commitments(); });
-    $("commits").replaceChildren(...list.map((c) => el("div", { className: "g" },
+    const act = (b, msg) => turn(async () => { await post("/api/commitments", b); if (msg) note(msg); await commitments(); });
+    $("commits").replaceChildren(...(list.length ? list.map((c) => el("div", { className: "g" },
       el("div", {},
         el("h4", { textContent: `${c.title} · ${c.day} (${c.days} day${c.days === 1 ? "" : "s"} left, ${c.level})` }),
         el("p", { className: "w", textContent: `${c.authority}${c.source ? " — " + c.source : ""}` }),
-        ...(c.areas || []).map((a) => el("p", { className: "w", textContent: `${a.done ? "Done: " : ""}${a.label} — ${Math.round(a.minutes)} min across ${many(a.days_on, "day")}${a.later ? `, later ${a.later}x` : ""}` }))),
-      c.authority !== "promised" ? chip("Keep", act({ action: "keep", id: c.id })) : "",
-      quiet("Lift", act({ action: "lift", id: c.id })))));
+        ...(c.areas || []).map((a) => el("p", { className: "w" },
+          el("span", { textContent: `${a.done ? "Done: " : ""}${a.label} — ${Math.round(a.minutes)} min across ${many(a.days_on, "day")}${a.later ? `, later ${a.later}x` : ""} ` }),
+          !a.done && a.id ? quiet("Done", act({ action: "done", id: c.id, area_id: a.id }, `Marked done: ${a.label}`)) : ""))),
+      c.authority !== "promised" ? chip("Keep", act({ action: "keep", id: c.id }, "Kept as promised.")) : "",
+      quiet("Lift", act({ action: "lift", id: c.id }, `Removed: ${c.title}`))))
+      : [el("p", { className: "hint", textContent: "Nothing upcoming added yet." })]));
   }
+  $("cadd").onsubmit = turn(async (e) => {
+    e.preventDefault();
+    const title = $("ctitle").value.trim(), day = $("cday").value.trim();
+    if (!title || !day) { $("msg").textContent = "Enter both a title and a date."; return; }
+    const requirements = $("careas").value.split(",").map((x) => x.trim()).filter(Boolean)
+      .map((label) => ({ label, topics: label.toLowerCase().split(/\s+/).filter((w) => w.length >= 2), importance: "normal" }));
+    await post("/api/commitments", { action: "add", title, day, requirements, authority: "promised" });
+    $("ctitle").value = ""; $("cday").value = ""; $("careas").value = "";
+    note(`Added: ${title}`);
+    await commitments();
+  });
   function weeks(m) {                        // what the days held, week by week (dhriti/matters.py)
     const ws = m.weeks || [], gs = m.goals || [], box = $("weeks");
     $("wsec").hidden = !gs.length;
