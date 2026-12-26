@@ -37,8 +37,10 @@ COMING = re.compile(r"\b(interview|exam(ination)?|test|viva|submission|deadline|
 PAST_DONE = re.compile(r"\b(was|had|gave|took|attended|passed|wrote)\s+(my|the|an|his|her|their|our)?\s*"
                        r"(interview|exam(ination)?|test|viva|submission|appointment)\b"
                        r"|\b(interview|exam(ination)?|test|viva|submission|appointment)\s+"
-                       r"(was|were|had been|got (over|done|held)|is (over|done))\b", re.I)
+                       r"(was|were|had been|got (over|done|held|cancelled|canceled|rescheduled|postponed)|is (over|done|cancelled|canceled|rescheduled|postponed))\b", re.I)
 DAY_WORDS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
+ISO_DAY = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+IN_DAYS = re.compile(r"\bin\s+(\d{1,2})\s+(day|days|week|weeks)\b")
 NUM_DAY = re.compile(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b")
 DAY_MONTH = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.I)
 MONTH_DAY = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b", re.I)
@@ -58,6 +60,20 @@ def _day_from(text: str, today: str) -> Optional[str]:
         return _iso(t + _dt.timedelta(days=2))
     if re.search(r"\btomorrow\b", s):
         return _iso(t + _dt.timedelta(days=1))
+    if re.search(r"\btoday\b", s):
+        return _iso(t)
+    m = IN_DAYS.search(s)
+    if m:
+        n, unit = int(m.group(1)), m.group(2)
+        return _iso(t + _dt.timedelta(days=n * (7 if unit.startswith("week") else 1)))
+    if re.search(r"\bnext week\b", s):
+        return _iso(t + _dt.timedelta(days=7))
+    m = ISO_DAY.search(s)
+    if m:
+        try:
+            return _iso(_dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3))))
+        except ValueError:
+            return None
     m = NUM_DAY.search(s)
     if m:
         d, mo, y = int(m.group(1)), int(m.group(2)), m.group(3)

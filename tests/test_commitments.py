@@ -166,6 +166,14 @@ class CommitmentCase(DhritiTestCase):
         self.assertEqual(self.c.counted(cid, "going to the store", 30, TODAY), [])
         self.assertEqual(self.c.counted(cid, "go goroutines", 30, TODAY), ["go language"])
 
+    def test_iso_and_relative_days_and_cancelled_events(self):
+        got = self.c.found([
+            ("my interview is on 2026-12-29", "2026-12-21", "a chat"),
+            ("viva in 3 days", "2026-12-21", "a chat"),
+            ("my exam is cancelled tomorrow", "2026-12-21", "a chat"),
+        ], TODAY)
+        self.assertEqual([(g["what"], g["day"]) for g in got], [("interview", "2026-12-29"), ("viva", "2026-12-24")])
+
 
 if __name__ == "__main__":
     unittest.main()
