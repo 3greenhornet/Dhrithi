@@ -98,7 +98,10 @@
   // --------------------------------------------- away from the screen
   async function life() {
     const d = await get("/life/list"), on = (d.items || []).filter((x) => !x.retired_at);
-    $("life").replaceChildren(...on.map((x) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: x.label })), chip("Done today", turn(async (e) => { await post("/life/log", { id: x.id }); e.target.textContent = "Written down"; e.target.disabled = true; })))));
+    $("life").replaceChildren(...on.map((x) => el("div", { className: "g" },
+      el("div", {}, el("h4", { textContent: x.label })),
+      chip("Done today", turn(async (e) => { await post("/life/log", { id: x.id }); e.target.textContent = "Written down"; e.target.disabled = true; })),
+      quiet("Remove", turn(async () => { await post("/life/retire", { id: x.id }); note(`Removed: ${x.label}`); await life(); })))));
   }
   $("lifeadd").onsubmit = turn(async (e) => { e.preventDefault(); const t = $("lifenew").value.trim(); if (!t) return; await post("/life/declare", { label: t, kind: $("lifekind").value }); $("lifenew").value = ""; await life(); });
   // things the old dashboard kept only inside the browser are taken over once, and only removed there when they arrived

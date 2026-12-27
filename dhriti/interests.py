@@ -104,8 +104,15 @@ class Interests:
 
     def name(self, i: dict, n: int = 3) -> List[str]:
         """Its own words: those it keeps coming back to and others do not have."""
+        filler = {
+            "anything", "etc", "less", "worth", "just", "really", "good", "maybe", "things", "thing",
+            "something", "continuing", "reaching", "still", "also", "want", "need", "know", "tell",
+            "give", "make", "like", "much", "more", "well", "here", "there", "kind", "way", "ways",
+            "one", "use", "using", "look", "looking", "see", "get", "getting", "say", "said", "yes",
+        }
         got = sorted(i["words"].items(), key=lambda x: -(x[1] ** 0.7) * self.rare(x[0]))
-        return [w for w, c in got if c > 1 or i["n"] < 3][:n]
+        picked = [w for w, c in got if (c > 1 or i["n"] < 3) and w.lower() not in filler]
+        return (picked or [w for w, c in got if c > 1 or i["n"] < 3])[:n]
 
     def stage(self, i: dict, today: int) -> dict:
         ds, n = sorted(i["days"]), i["n"]

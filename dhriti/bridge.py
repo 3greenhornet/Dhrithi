@@ -1629,7 +1629,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
                             "/break-glass/emergency", "/parking/timeline", "/parking/delete", "/guard/park", "/guard/state",
-                            "/life/declare", "/life/list", "/life/log", "/decompression/status", "/decompression/action",
+                            "/life/declare", "/life/list", "/life/log", "/life/retire", "/decompression/status", "/decompression/action",
                             "/topic/day", "/history")):
             return True
         # A bad token means either a stale extension config or a local

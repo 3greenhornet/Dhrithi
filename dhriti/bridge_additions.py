@@ -491,6 +491,27 @@ def life_log(ctx, body):
     return 200, {"logged": True}
 
 
+@GuardRoutes.route("POST", "/life/retire")
+def life_retire(ctx, body):
+    db = _get_db(ctx)
+    lid = str((body or {}).get("id", "")).strip()
+    if not lid:
+        return 400, {"error": "missing id"}
+    if db:
+        try:
+            import datetime as _dt
+            from .life_mirror import LifeMirrorService
+            svc = LifeMirrorService(db, getattr(ctx, "config", {}), _get_clock(ctx), _get_ledger(ctx))
+            if hasattr(svc, "retire"):
+                return 200, svc.retire(lid)
+            now = _dt.datetime.now(_dt.timezone.utc).isoformat()
+            db.execute("UPDATE life_alternative SET retired_at=? WHERE id=?", (now, lid))
+            return 200, {"ok": True, "id": lid, "retired_at": now}
+        except Exception as e:
+            return 400, {"error": str(e)}
+    return 200, {"ok": True, "id": lid}
+
+
 @GuardRoutes.route("GET", "/decompression/status")
 def decompression_status(ctx, body):
     global _DECOMPRESSION_MGR
