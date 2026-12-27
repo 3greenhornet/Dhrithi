@@ -149,7 +149,10 @@
     fact(`The longest stretch is usually ${long(p.longest)}${p.longest_name ? ` — most often on ${p.longest_name}` : ""}.`, `The middle value of ${p.days} days.`);
     if (p.to.length) fact(`After ten minutes or more on ${p.left_from || "one stretch"}, you switched most to ${p.to.map((x) => `${x.name} (${times(x.times)})`).join(", ")}.`, p.to.map((x) => `${x.name}: back within half an hour ${x.back} of ${x.times}`).join(". ") + ".");
     if (p.wait) fact(`When you came back${p.left_from ? ` to ${p.left_from}` : ""}, it was after ${long(p.wait)}.`, `The middle value of ${p.returned} returns; you left ${p.left} times.`);
-    if (p.hour) fact(`Between ${p.hour.hour}:00 and ${p.hour.hour + 1}:00 the subject changes most: ${p.hour.rate} times an hour.`, `Over all hours: ${p.hour.usual}.`);
+    if (p.hour) {
+      const top = Array.isArray(p.hour.top) && p.hour.top.length ? ` — mostly ${p.hour.top.join(", ")}` : "";
+      fact(`Between ${p.hour.hour}:00 and ${p.hour.hour + 1}:00 you switched most: ${p.hour.rate} times an hour${top}.`, `Over all hours: ${p.hour.usual}.`);
+    }
     $("patterns").replaceChildren(...out);
   }
 
@@ -161,12 +164,18 @@
         ...[["", k.fixed ? "auto-detect" : (KIND[k.kind] || "not clear").toLowerCase() + " (auto)"], ["try", "always Performer"], ["hand", "always Delegated to AI"], ["read", "always Studying"], ["know", "always Audience / browsing"]].map(([v, t]) => mk("option", { value: v, textContent: t, selected: v === own })));
       const row = mk("div", { className: "item" }, mk("span", { textContent: r.name }), mk("span", { className: "w", textContent: long(r.secs) }), sel,
         what === "place" ? quiet("Do not record", () => act("/api/screen/skip", { what: r.name, on: true }, `Do not record ${r.name} any more, and delete what is stored about it?`)) : null);
+      const isContainer = /^(brave|chrome|edge|firefox|file explorer|windows settings|snippingtool|shellexperiencehost)$/i.test(r.name);
       if (what === "place" && !k.fixed && k.kind === "unclear" && r.secs >= 300) {
-        row.append(mk("div", { className: "ask-kind" },
-          mk("span", { textContent: `Not clear for ${long(r.secs)} — what is this?` }),
-          mk("button", { type: "button", className: "chip", textContent: "Performer", onclick: () => act("/api/screen/kind", { name: r.name, kind: "try" }) }),
-          mk("button", { type: "button", className: "chip", textContent: "Delegated to AI", onclick: () => act("/api/screen/kind", { name: r.name, kind: "hand" }) }),
-          mk("button", { type: "button", className: "chip", textContent: "Audience / browsing", onclick: () => act("/api/screen/kind", { name: r.name, kind: "know" }) })));
+        if (isContainer) {
+          row.append(mk("div", { className: "ask-kind", style: "color:var(--mut)" },
+            mk("span", { textContent: /^(file explorer|windows settings)/i.test(r.name) ? "System window — skipped from Performer/Audience nagging." : `Mixed browser time (${long(r.secs)}) where no tab site was reported (private window, new tab, or before extension ping). Do not classify the whole browser as one category.` })));
+        } else {
+          row.append(mk("div", { className: "ask-kind" },
+            mk("span", { textContent: `Not clear for ${long(r.secs)} — what is this?` }),
+            mk("button", { type: "button", className: "chip", textContent: "Performer", onclick: () => act("/api/screen/kind", { name: r.name, kind: "try" }) }),
+            mk("button", { type: "button", className: "chip", textContent: "Delegated to AI", onclick: () => act("/api/screen/kind", { name: r.name, kind: "hand" }) }),
+            mk("button", { type: "button", className: "chip", textContent: "Audience / browsing", onclick: () => act("/api/screen/kind", { name: r.name, kind: "know" }) })));
+        }
       }
       return row;
     }) : [mk("p", { className: "none", textContent: none })]));
