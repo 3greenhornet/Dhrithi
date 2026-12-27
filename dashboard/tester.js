@@ -607,6 +607,19 @@
     $("butler-form-save").addEventListener("click", () => save({ form: sel.value, own: own.value.trim() }, "Form of address saved."));
     qBtn.addEventListener("click", () => save({ manner: "quiet" }, "Manner set to Quiet."));
     fBtn.addEventListener("click", () => save({ manner: "familiar" }, "Manner set to Familiar."));
+    const pBtn = $("butler-preview-btn"), pBox = $("butler-preview");
+    if (pBtn && pBox) {
+      pBtn.addEventListener("click", async () => {
+        try {
+          const res = await api("/api/now/butler", { preview: true });
+          const list = (res && res.samples) || [];
+          pBox.hidden = !list.length;
+          pBox.replaceChildren(...list.map((s) => el("p", { style: "margin:6px 0;font-size:15.5px" },
+            el("span", { class: "w", textContent: `${s.kind}: ` }),
+            el("em", { textContent: s.text }))));
+        } catch (e) { flash.textContent = "Preview failed: " + e.message; }
+      });
+    }
     load();
   }
 

@@ -1062,6 +1062,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return self._send(200, {"ok": True, "was": b.choose(str(p.get("form") or "you")[:40], str(p.get("own") or "")[:40])})
                 if p.get("manner") is not None:
                     return self._send(200, {"ok": True, "was": b.choose_manner(str(p.get("manner") or "quiet"))})
+                if p.get("preview"):
+                    from .balance_target import MILESTONE_LINES
+                    addr = b.form_of()
+                    addr_comma = f", {addr}" if (addr and addr != "you") else ""
+                    samples = [
+                        {"kind": "aud_over (balance)", "text": MILESTONE_LINES["aud_over"][0].format(addr_comma=addr_comma, target=60, max_other_pct=40, perf_pct=18, other_pct=82, high_water=40, scope_lbl="today", recover_hint="About 95 min hands-on would restore your 60% mark.")},
+                        {"kind": "perf_half (balance)", "text": MILESTONE_LINES["perf_half"][0].format(addr_comma=addr_comma, target=60, perf_pct=32)},
+                        {"kind": "slip_back (balance)", "text": MILESTONE_LINES["slip_back"][0].format(addr_comma=addr_comma, high_water=62, perf_pct=40, recover_hint="About 50 min hands-on would restore your 60% mark.")},
+                        {"kind": "meta_avoidance", "text": (b.next_line("meta_avoidance", {"count": 4}) or {}).get("text", "")},
+                        {"kind": "circling", "text": (b.next_line("circling", {"count": 6}) or {}).get("text", "")},
+                        {"kind": "late_night", "text": (b.next_line("late_night", {"time": "01:45"}) or {}).get("text", "")},
+                        {"kind": "passive_watching", "text": (b.next_line("passive_watching", {"minutes": 75}) or {}).get("text", "")},
+                        {"kind": "postponed", "text": (b.next_line("postponed", {"later": 4}) or {}).get("text", "")},
+                    ]
+                    return self._send(200, {"ok": True, "form": addr, "manner": b._mind().get("manner", "quiet"), "samples": [s for s in samples if s["text"]]})
                 if p.get("wording") is not None:
                     raw = p.get("wording")
                     which = raw if isinstance(raw, str) and ":" in raw else int(raw)
