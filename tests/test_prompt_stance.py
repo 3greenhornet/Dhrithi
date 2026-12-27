@@ -122,6 +122,24 @@ class TestPromptStance(unittest.TestCase):
         self.assertFalse(needs_llm_referee("teach me SQL joins"))
         self.assertEqual(classify_stance_with_llm("teach me SQL joins", private=True).stance, "participant_study")
 
+        # Real 82-page self-analysis / meta-recursion / boundary-poking / grandiose-escapism avoidance arc
+        for avoid_txt in (
+            "i've always known this. the reason i am still having this conversation is making me feel like i am doing something... very meta.",
+            "do you still want to have this conversation? i want to see if you are capable of not responding.",
+            "no you analyse me and add something. to discussion no?",
+            "now instead of coding and doing the palindrome, want to make a software or extension or app that resolves this problem",
+            "how good am i (i think this is one other trick my mind wants to continue discussing and gain validation)",
+            "so i am an addict? how sure do you rate me as an addict",
+            "forget about coding. what shall we talk about.",
+            "why not talk about java? is it good for me?",
+            "so what kind of problem i have and patterns i am showing. write 10 points properly.",
+        ):
+            self.assertEqual(classify_stance(avoid_txt).stance, "meta_validation", avoid_txt)
+
+        # English "having" must NEVER falsely trigger SQL participant_study!
+        self.assertNotEqual(classify_stance("still having this conversation feels pointless").stance, "participant_study")
+        self.assertEqual(classify_stance("SELECT dept, COUNT(*) FROM emp GROUP BY dept HAVING COUNT(*) > 5").stance, "participant_study")
+
 
 if __name__ == "__main__":
     unittest.main()

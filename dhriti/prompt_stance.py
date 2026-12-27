@@ -46,6 +46,24 @@ _META_RX = re.compile(
     r"|\b(ambitious (or serious )?project|worth (continuing|a project)|maturing (or proceeding )?quite nicely|real portfolio|portfolio (project|piece)|new kind of project|for a fresher)\b"
     r"|\b(what do you think of it|skimmed through (the )?reade? ?me|just reade? ?me|read its code|check the github again|evaluate.{0,18}improve)\b"
     r"|\b(what is this project|what is missing|he is trying to solve|hope all (the )?work is not.{0,16}waste)\b"
+    # Self-analysis / meta-recursion / audience-loop awareness (real 82-page avoidance transcript)
+    r"|\b(meta[- ]?analysis|very meta|meta!\s*again|pattern again|another (trick|loop|curiosity)|"
+    r"still (sitting in|in the) audience|audience for \d+%|"
+    r"distract myself from (working|coding|studying)|avoid(ing)? (the )?(compiler|coding|work)|"
+    r"gives? me dopamine|dopamine (trap|hit)|"
+    r"did you figure it out|how good am i\b|rate me as an?\b|am i an? addict|"
+    r"what kind of man do you want me to become|why am i like this|"
+    r"satisfy this curiou?sity|what all patterns.{0,20}(showing|exhibit)|"
+    r"bringing this pdf.{0,25}analyse|analyse me and add|"
+    r"capable of not responding|designed to (respond|continue|help me prolong)|"
+    r"why are you not co[- ]?operating|do you still want to have this conversation|"
+    r"seriously\?\s*is that helpful|instead of coding|forget about coding|"
+    r"what shall we talk about|not for me[.,]?\s*but for the world|"
+    r"make a software or (extension|app)|end of line then|"
+    r"what kind of problem i have|patterns i am showing|why not talk about java)\b"
+    r"|\bis it good for me\?"
+    r"|\b(i (already know|'?ve always known) (this|the answer)|having this conversation.{0,40}feel like)\b"
+    r"|\b(what about (c|java|python)\s*\?\s*should i try it)\b"
     r")",
     re.I,
 )
@@ -61,7 +79,7 @@ _STUDY_RX = re.compile(
     r"|\b(core java|inheritance|polymorphism|encapsulation|abstraction|jvm|jre|jdk|acid properties|normalization)\b"
     r"|\b(write a (c|c\+\+|java|python|sql|js|javascript) (program|query|function|code))\b"
     r"|\b(given an? (integer )?(array|string|matrix|list)|find the output|what is the output)\b"
-    r"|\b(select|group by|having|inner join|left join|foreign key|primary key|varchar|decimal)\b"
+    r"|\b(select\s+(\*|\w+(?:\s*,\s*\w+)*\s+from\b)|group\s+by\s+\w+|having\s+(count|sum|avg|min|max|\w+\s*[=<>])|inner\s+join|left\s+join|right\s+join|foreign\s+key|primary\s+key|varchar|decimal)\b"
     r"|\ba\.\s+.{1,60}\bb\.\s+"
     r")",
     re.I,
