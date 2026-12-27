@@ -269,16 +269,59 @@
   }
 
   // ------------------------------------------------------------- stop it all
-  // The operator asked where the off-switch lives: here, out in the open.
-  // Two presses, so a pocket catch cannot stop the day's guard; the route is
-  // the daemon's own clean stop (/api/daemon/stop), and Dhriti.bat starts it again.
+  // True kill switch: removes ALL Chrome blocking rules (including locked word/site
+  // lists), stops observation/polling, and stops the Python daemon cleanly.
+  function showStoppedUI(extraMsg) {
+    $("power").textContent = "Dhriti is stopped";
+    $("power-note").textContent = "All browser blocking rules are lifted and the background program is stopped. Safe for exams and saving battery.";
+    $("power-note").hidden = false;
+    $("power-btn").textContent = "Turn on Dhriti";
+    $("power-btn").classList.add("go");
+    $("power-btn").hidden = false;
+    $("stop-btn").hidden = true;
+    const wRow = $("win-guard-row");
+    if (wRow) wRow.hidden = false;
+    health(extraMsg || "Stopped. All blocking rules lifted. Click 'Turn on Dhriti' (or run Dhriti.bat) to resume.");
+  }
+  chrome.storage.local.get("dhriti_stopped", (res) => {
+    if (res && res.dhriti_stopped === true) showStoppedUI();
+  });
+  const _origPowerBtn = $("power-btn");
+  _origPowerBtn.addEventListener("click", async (ev) => {
+    const st = await chrome.storage.local.get("dhriti_stopped");
+    if (st && st.dhriti_stopped === true) {
+      ev.stopImmediatePropagation();
+      _origPowerBtn.disabled = true;
+      await ask({ type: "RESUME_ALL" });
+      $("stop-btn").hidden = false;
+      $("stop-btn").disabled = false;
+      _origPowerBtn.disabled = false;
+      health("Dhriti is back on. If the daemon is stopped, run Dhriti.bat.");
+      window.location.reload();
+    }
+  }, true);
+
   let stopArmed = null;
+  const gOff = $("guard-off-btn"), gOn = $("guard-on-btn");
+  if (gOff) gOff.addEventListener("click", async () => {
+    try {
+      const r = await api("/api/guard/policy", { action: "off" });
+      health(r.message || "Click Yes on the Windows prompt to lift Brave's URLBlocklist.");
+    } catch (e) { health(why(e)); }
+  });
+  if (gOn) gOn.addEventListener("click", async () => {
+    try {
+      const r = await api("/api/guard/policy", { action: "on" });
+      health(r.message || "Click Yes on the Windows prompt to restore Brave's URLBlocklist.");
+    } catch (e) { health(why(e)); }
+  });
   $("stop-btn").addEventListener("click", async () => {
     const b = $("stop-btn");
     if (stopArmed) {
       clearTimeout(stopArmed); stopArmed = null; b.textContent = "Stop Dhriti"; b.disabled = true;
-      try { await api("/api/daemon/stop"); } catch (_) {}
-      health("Stopped. Dhriti.bat starts it again.");
+      const res = await ask({ type: "STOP_ALL" });
+      const n = (res && typeof res.cleared === "number") ? res.cleared : 0;
+      showStoppedUI(`Stopped. Lifted ${n} browser blocking rule${n === 1 ? "" : "s"} and stopped the daemon.`);
       return;
     }
     b.textContent = "Press again to stop";
@@ -286,14 +329,6 @@
   });
 
   // --------------------------------------------- before an exam (assessment mode)
-  // The operator is a final-year student: an online assessment may require a laptop
-  // with no popups, no extension, nothing running in the background. Three parts
-  // make that state, and one of them cannot be done from inside the browser: the
-  // extension itself (its rules hold even while Dhriti is stopped — that is their
-  // purpose, and only its own switch ends them). So this stops the background
-  // program the clean way, opens the browser's own page where that switch stands,
-  // and says the rest. Exam-Mode.bat and Exam-Over.bat, in the project folder, do
-  // all of it from outside, the Windows lock included.
   let examArmed = null;
   $("exam-btn").addEventListener("click", async () => {
     const b = $("exam-btn");
@@ -301,11 +336,11 @@
       clearTimeout(examArmed); examArmed = null; b.textContent = "Before an exam"; b.disabled = true;
       let lock = false;
       try { lock = ((await api("/api/tester/images_policy")).guard || {}).installed || false; } catch (_) {}
-      try { await api("/api/daemon/stop"); } catch (_) {}
+      await ask({ type: "STOP_ALL" });
       chrome.tabs.create({ url: "chrome://extensions/?id=" + chrome.runtime.id });
-      health(lock
-        ? "The background program is stopped. The Windows lock is on this laptop: run Exam-Mode.bat in the project folder as well. After the exam: Exam-Over.bat."
-        : "Assessment mode: the background program is stopped. Turn Dhriti off with the switch on the page that opened. After the exam: Exam-Over.bat, or Dhriti.bat.");
+      showStoppedUI(lock
+        ? "All browser rules lifted and daemon stopped. Windows lock is installed: run Exam-Mode.bat too. After the exam: Exam-Over.bat."
+        : "Assessment mode: all browser rules lifted and daemon stopped. You can also flip the switch off on the tab that opened. After the exam: Exam-Over.bat or click 'Turn on Dhriti'.");
       return;
     }
     b.textContent = "Press again for the exam";

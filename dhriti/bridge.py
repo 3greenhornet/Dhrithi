@@ -1629,7 +1629,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/butler/pulse", "/api/goals/rollover_action", "/api/timer/state", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/butler/pulse", "/api/goals/rollover_action", "/api/guard/policy", "/api/timer/state", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -2081,6 +2081,26 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except (OSError, ValueError):
                         st_t = {"end": 0, "left": 0, "phase": "focus", "lens": [50, 15]}
                     self._send(200, {"ok": True, "timer": st_t})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/guard/policy":
+            try:
+                import subprocess as _sp
+                action = str((payload or {}).get("action") or "").strip().lower()
+                if action not in ("off", "on"):
+                    return self._send(400, {"ok": False, "error": "action must be 'off' or 'on'"})
+                root = Path(__file__).resolve().parents[1]
+                script = root / "launcher" / ("guard_off.ps1" if action == "off" else "guard_on.ps1")
+                if not script.exists():
+                    return self._send(404, {"ok": False, "error": f"missing {script.name}"})
+                # Launches the script which prompts standard Windows UAC (-Verb RunAs).
+                _sp.Popen(
+                    ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+                    creationflags=getattr(_sp, "CREATE_NO_WINDOW", 0),
+                )
+                msg = "Click Yes on the Windows prompt to lift Brave's URLBlocklist, then restart Brave once." if action == "off" else "Click Yes on the Windows prompt to restore Brave's URLBlocklist, then restart Brave once."
+                self._send(200, {"ok": True, "action": action, "message": msg})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
@@ -2944,6 +2964,26 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except (OSError, ValueError):
                         st_t = {"end": 0, "left": 0, "phase": "focus", "lens": [50, 15]}
                     self._send(200, {"ok": True, "timer": st_t})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/guard/policy":
+            try:
+                import subprocess as _sp
+                action = str((payload or {}).get("action") or "").strip().lower()
+                if action not in ("off", "on"):
+                    return self._send(400, {"ok": False, "error": "action must be 'off' or 'on'"})
+                root = Path(__file__).resolve().parents[1]
+                script = root / "launcher" / ("guard_off.ps1" if action == "off" else "guard_on.ps1")
+                if not script.exists():
+                    return self._send(404, {"ok": False, "error": f"missing {script.name}"})
+                # Launches the script which prompts standard Windows UAC (-Verb RunAs).
+                _sp.Popen(
+                    ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+                    creationflags=getattr(_sp, "CREATE_NO_WINDOW", 0),
+                )
+                msg = "Click Yes on the Windows prompt to lift Brave's URLBlocklist, then restart Brave once." if action == "off" else "Click Yes on the Windows prompt to restore Brave's URLBlocklist, then restart Brave once."
+                self._send(200, {"ok": True, "action": action, "message": msg})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return

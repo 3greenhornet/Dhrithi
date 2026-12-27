@@ -39,7 +39,7 @@
     <label class="sw"><input type="checkbox" id="sw-springboard"><span><b>Follow my line of thought</b><span class="sub">where searches, AI chats and videos lead</span></span></label>
     <label class="sw"><input type="checkbox" id="sw-screen_time"><span><b>Screen time</b><span class="sub" id="screen-now">what you made, what you watched</span></span></label>
     <label class="sw"><input type="checkbox" id="sw-butler"><span><b>Butler messages</b><span class="sub" id="butler-now">on-duty nudges &amp; balance checks</span></span></label>
-    <p style="margin:2px 0 8px 40px"><button type="button" class="link" id="btn-butler-now" style="font-size:12.5px">Speak now (demo)</button></p>
+    <p style="margin:2px 0 8px 40px;display:flex;gap:12px;flex-wrap:wrap"><button type="button" class="link" id="btn-butler-now" style="font-size:12.5px">Speak now (demo)</button></p>
     <label class="sw"><input type="checkbox" id="sw-antispring"><span><b>Anti-springboarding</b><span class="sub">nudges on hard jumps (chat, sites &amp; YouTube)</span></span></label>
     <p class="msg" id="sw-msg" role="status"></p>
   </section>
@@ -80,6 +80,10 @@
     <p class="sub" id="pics"></p>
     <button type="button" class="link" id="exam-btn">Before an exam</button>
     <button type="button" class="link" id="stop-btn">Stop Dhriti</button>
+    <span id="win-guard-row" style="display:inline-flex;gap:10px;margin-left:8px">
+      <button type="button" class="link" id="guard-off-btn" title="Prompts Windows UAC to back up and lift Brave's HKLM URLBlocklist">Lift Windows guard</button>
+      <button type="button" class="link" id="guard-on-btn" title="Prompts Windows UAC to restore Brave's HKLM URLBlocklist from backup">Restore Windows guard</button>
+    </span>
   </footer>
   <script src="popup.js"></script>
 </body>
