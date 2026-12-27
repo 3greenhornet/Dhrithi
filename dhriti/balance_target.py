@@ -166,11 +166,29 @@ class BalanceTarget:
         msg = ""
         if below:
             scope_lbl = {"day": "today", "week": "this week", "default": "your daily target"}[eff["source"]]
-            msg = (
-                f"You aimed for at least {eff['min_performer_pct']}% performer ({scope_lbl}). "
-                f"So far: {perf_pct}% performer, {other_pct}% non-performer "
-                f"(delegated/asking/audience). Perhaps it is time to switch back to doing it yourself."
-            )
+            try:
+                from .butler import Butler
+                addr = Butler(self.home).form_of()
+            except Exception:
+                addr = "you"
+            if addr == "Mr Bharath":
+                msg = (
+                    f"Mr Bharath, you aimed for at least {eff['min_performer_pct']}% performer ({scope_lbl}). "
+                    f"So far: {perf_pct}% performer, {other_pct}% non-performer "
+                    f"(delegated/asking/audience). Perhaps it is time to switch back to doing it yourself."
+                )
+            elif addr and addr != "you":
+                msg = (
+                    f"You aimed for at least {eff['min_performer_pct']}% performer ({scope_lbl}). "
+                    f"So far: {perf_pct}% performer, {other_pct}% non-performer "
+                    f"(delegated/asking/audience). Perhaps it is time to switch back to doing it yourself, {addr}."
+                )
+            else:
+                msg = (
+                    f"You aimed for at least {eff['min_performer_pct']}% performer ({scope_lbl}). "
+                    f"So far: {perf_pct}% performer, {other_pct}% non-performer "
+                    f"(delegated/asking/audience). Perhaps it is time to switch back to doing it yourself."
+                )
         return {
             **eff,
             "total_min": total_min,
