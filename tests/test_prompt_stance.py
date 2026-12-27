@@ -100,6 +100,12 @@ class TestPromptStance(unittest.TestCase):
         self.assertEqual(by_place(site="geeksforgeeks.org", title="What is Dynamic Programming?"), "")
         # Movie recap / #shorts entertainment never falsely triggers participant_study
         self.assertEqual(classify_stance("Spider-Man Suddenly Lost His All Powers! | Movie Explain | #shorts#usa#viral").stance, "neutral_lookup")
+        # Real Dec 14-16 Java/Pragma Edge interview prep turns trigger participant_study on Turn 1
+        self.assertEqual(classify_stance("Forget about java8 . Lets start revision one at a time").stance, "participant_study")
+        self.assertEqual(classify_stance("Why oops in java?").stance, "participant_study")
+        self.assertEqual(classify_stance("need help understanding and answering interview tomorrow").stance, "participant_study")
+        self.assertEqual(classify_stance("give me a mock interview for backend java").stance, "participant_study")
+        self.assertEqual(classify_stance("Tell me about one of your projects").stance, "participant_study")
 
 
 if __name__ == "__main__":
