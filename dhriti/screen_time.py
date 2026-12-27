@@ -324,11 +324,13 @@ class ScreenTime(Store):
     def patterns(self) -> dict:
         """What the last two weeks show, each with the numbers it rests on; nothing below three days."""
         today = _dt.date.fromtimestamp(self.now())
-        days = []
+        days, day_dates = [], []
         for i in range(DAYS):
-            rows = self.rows(*_bounds((today - _dt.timedelta(days=i)).isoformat()))
+            d_iso = (today - _dt.timedelta(days=i)).isoformat()
+            rows = self.rows(*_bounds(d_iso))
             if sum(r["end"] - r["start"] for r in rows) >= 1800:
                 days.append(rows)
+                day_dates.append(d_iso)
         if len(days) < ENOUGH:
             return {"days": len(days), "need": ENOUGH}
         shell_noise = {"snippingtool", "shellexperiencehost", "pickerhost", "credentialuibroker", "searchhost", "applicationframehost", "windows app"}
@@ -384,7 +386,8 @@ class ScreenTime(Store):
                 "top": top_in_hr,
             }
 
-        return {"days": len(days), "need": ENOUGH, "longest": round(statistics.median(longest)), "longest_name": top_long, "left": n_left, "left_from": top_from,
+        return {"days": len(days), "need": ENOUGH, "first_day": min(day_dates), "last_day": max(day_dates),
+                "longest": round(statistics.median(longest)), "longest_name": top_long, "left": n_left, "left_from": top_from,
                 "to": sorted((x for x in left.values() if x["times"] >= 2), key=lambda x: -x["times"])[:4],
                 "returned": len(n_back), "wait": round(statistics.median(n_back)) if len(n_back) >= 3 else None,
                 "hour": _hour_info(max(busy)) if len(busy) >= 3 else None}

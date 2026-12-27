@@ -138,17 +138,24 @@
     $("wk").hidden = !d.week.some(sum);
     $("week").replaceChildren(...d.week.map((x) => {
       const col = mk("span", { className: "col" }, ...["unclear", "watch", "join", "hand", "make"].filter((k) => x.parts[k] >= 30).map((k) => { const i = mk("i", { className: "k-" + SHADE[k] }); i.style.height = (100 * x.parts[k]) / top + "%"; return i; }));
-      const say = `${date(x.day)}: ${sum(x) < 60 ? "nothing recorded" : ["make", "hand", "join", "watch"].map((k) => `${PART[k].toLowerCase()} ${x.parts[k] >= 60 ? long(x.parts[k]) : "0 min"}`).join(", ")}`;
-      return mk("button", { type: "button", className: "wd", title: say, aria: { label: say, current: String(x.day === day) }, onclick: () => go(x.day) }, col, mk("b", { textContent: sum(x) < 60 ? "–" : x.parts.make >= 60 ? long(x.parts.make) : "0 min" }), date(x.day, { weekday: "short" }));
+      const tot = sum(x), makeTxt = x.parts.make >= 60 ? `${long(x.parts.make)} doing` : "0 min doing";
+      const say = `${date(x.day)}: ${tot < 60 ? "nothing recorded" : long(tot) + " total — " + ["make", "hand", "join", "watch"].map((k) => `${PART[k].toLowerCase()} ${x.parts[k] >= 60 ? long(x.parts[k]) : "0 min"}`).join(", ")}`;
+      return mk("button", { type: "button", className: "wd", title: say, aria: { label: say, current: String(x.day === day) }, onclick: () => go(x.day) }, col, mk("b", { textContent: tot < 60 ? "–" : long(tot) }), date(x.day, { weekday: "short" }), tot >= 60 ? mk("span", { className: "w", style: "display:block;font-size:11.5px;color:var(--mut)", textContent: makeTxt }) : null);
     }));
-    $("fin").textContent = "The time under a day is the time in an editor, an exercise or a document. What came out of it is not seen." + (fin.length ? " Finished: " + fin.map((x) => `${x.finished.join(", ")} (${date(x.day, { weekday: "short" })})`).join(", ") + "." : "");
+    $("fin").textContent = "Each bar shows total recorded time; the colours split it into doing & studying, delegated to AI, asking & talking, audience and not clear." + (fin.length ? " Finished: " + fin.map((x) => `${x.finished.join(", ")} (${date(x.day, { weekday: "short" })})`).join(", ") + "." : "");
   }
   function patterns() {
     const p = d.patterns, out = [], fact = (t, s) => out.push(mk("p", { className: "fact" }, t, s ? mk("small", { textContent: s }) : null));
+    const rangeEl = $("pat-range");
+    if (rangeEl) {
+      rangeEl.textContent = p.first_day && p.last_day
+        ? `Across the last ${p.days} recorded days (${date(p.first_day, { weekday: "short", day: "numeric", month: "short" })} – ${date(p.last_day, { weekday: "short", day: "numeric", month: "short" })}), not just today.`
+        : "";
+    }
     if (p.days < p.need) return $("patterns").replaceChildren(mk("p", { className: "w", textContent: `Shown once ${p.need} days with half an hour or more are recorded. So far: ${p.days}.` }));
-    fact(`The longest stretch is usually ${long(p.longest)}${p.longest_name ? ` — most often on ${p.longest_name}` : ""}.`, `The middle value of ${p.days} days.`);
-    if (p.to.length) fact(`After ten minutes or more on ${p.left_from || "one stretch"}, you switched most to ${p.to.map((x) => `${x.name} (${times(x.times)})`).join(", ")}.`, p.to.map((x) => `${x.name}: back within half an hour ${x.back} of ${x.times}`).join(". ") + ".");
-    if (p.wait) fact(`When you came back${p.left_from ? ` to ${p.left_from}` : ""}, it was after ${long(p.wait)}.`, `The middle value of ${p.returned} returns; you left ${p.left} times.`);
+    fact(`The longest stretch is usually ${long(p.longest)}${p.longest_name ? ` — most often on ${p.longest_name}` : ""}.`, `The middle value of ${p.days} recorded days.`);
+    if (p.to.length) fact(`After ten minutes or more on one stretch${p.left_from ? ` (most often leaving ${p.left_from})` : ""}, you switched most to ${p.to.map((x) => `${x.name} (${times(x.times)})`).join(", ")}.`, p.to.map((x) => `${x.name}: back within half an hour ${x.back} of ${x.times}`).join(". ") + ".");
+    if (p.wait) fact(`When you came back to what you were doing, it was after ${long(p.wait)}.`, `The middle value of ${p.returned} returns across ${p.left} switches.`);
     if (p.hour) {
       const top = Array.isArray(p.hour.top) && p.hour.top.length ? ` — mostly ${p.hour.top.join(", ")}` : "";
       fact(`Between ${p.hour.hour}:00 and ${p.hour.hour + 1}:00 you switched most: ${p.hour.rate} times an hour${top}.`, `Over all hours: ${p.hour.usual}.`);
