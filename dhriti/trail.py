@@ -726,8 +726,21 @@ class Trail:
                     secs += (x["secs"] or 0) if x["mark"] != "on" else 0
             if secs >= 120 and (not away or secs > away["secs"]):
                 away = {"id": r["id"], "from": name(left), "to": name(r), "at": r["at"], "secs": round(secs)}
+        def _branch_label(b):
+            if b.get("title"):
+                return b["title"]
+            # Never blame a 0-second root entry (e.g. a quick compiler lookup) for 50 min spent on child chats.
+            best = b["top"]
+            todo = [b["top"]]
+            while todo:
+                n = todo.pop()
+                if (n.get("secs") or 0) > (best.get("secs") or 0):
+                    best = n
+                todo += n.get("children") or []
+            return name(best) if (b["top"].get("secs") or 0) < 15 and (best.get("secs") or 0) >= 60 else b["name"]
+
         return {"secs": round(total), "on": round(sum(r["secs"] or 0 for r in rows if r["mark"] == "on")), "goals": any(r["mark"] in ("on", "off") for r in rows),
-                "top": [{"id": b["id"], "name": b["name"], "secs": b["secs"]} for b in top[:3]], "more": len(top[3:]), "away": away}
+                "top": [{"id": b["id"], "name": _branch_label(b), "secs": b["secs"]} for b in top[:3]], "more": len(top[3:]), "away": away}
 
     def day(self, day: str = "") -> dict:
         day = day or _dt.date.fromtimestamp(self.now()).isoformat()
