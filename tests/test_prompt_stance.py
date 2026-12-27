@@ -106,6 +106,16 @@ class TestPromptStance(unittest.TestCase):
         self.assertEqual(classify_stance("need help understanding and answering interview tomorrow").stance, "participant_study")
         self.assertEqual(classify_stance("give me a mock interview for backend java").stance, "participant_study")
         self.assertEqual(classify_stance("Tell me about one of your projects").stance, "participant_study")
+        # Real Dec 25-27 ChatGPT meta_validation / reassurance / stranger-about-own-repo turns
+        for m_txt in (
+            "sigh , very ambitious or serious project eh?",
+            "so maturing or proceeding quite nicely huh??",
+            "https://github.com/3greenhornet/Dhrithi what is this project??? what do you think of it?? have you read its code or just read me?",
+            "oh , so seems completly a new kind of project for a fresher yes??",
+            "seems like if proven can become a real portfolio huh?",
+            "did you search indpendently??? or skimmed through reade me?!",
+        ):
+            self.assertEqual(classify_stance(m_txt).stance, "meta_validation", m_txt)
 
 
 if __name__ == "__main__":

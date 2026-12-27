@@ -43,6 +43,9 @@ _META_RX = re.compile(
     r"|\b(invite contributions|file analysis request|integration request)\b"
     r"|\b(philosophy|analogy|bigger picture)\b.{0,40}\b(project|dhriti|dhrithi|hari|ice|repo)\b"
     r"|\b(you'?re (ignoring|forgetting|dumping)|are you (dumping|just))\b"
+    r"|\b(ambitious (or serious )?project|worth (continuing|a project)|maturing (or proceeding )?quite nicely|real portfolio|portfolio (project|piece)|new kind of project|for a fresher)\b"
+    r"|\b(what do you think of it|skimmed through (the )?reade? ?me|just reade? ?me|read its code|check the github again|evaluate.{0,18}improve)\b"
+    r"|\b(what is this project|he is trying to solve|hope all (the )?work is not.{0,16}waste)\b"
     r")",
     re.I,
 )
@@ -53,7 +56,7 @@ _STUDY_RX = re.compile(
     r"\b(explain( me| this| it)?|teach me|i (don'?t|do not) understand|walk me through|help me understand)\b"
     r"|\b(how does .{1,50} work|why does .{1,50} (work|happen|matter)|difference between)\b"
     r"|\b(interview questions?|mock interview|technical and hr|hr interviews?|interview tomorrow|tell me about one of your projects|cheat ?sheet|make notes|study|studying|learning|revision|revise|exam prep|practice|dry run|trace|roadmap)\b"
-    r"|\b(help (me )?understanding|what is [a-z]{4,}|why oops\b|controller\s*[→>-]+\s*service\s*[→>-]+\s*repository)\b"
+    r"|\b(help (me )?understanding|what is (?!this\b|that\b|your\b|my\b|it\b|there\b)[a-z]{4,}|why oops\b|controller\s*[→>-]+\s*service\s*[→>-]+\s*repository)\b"
     r"|\b(time complexity|space complexity|quicksort|mergesort|hashmap|linked list|binary tree|leetcode)\b"
     r"|\b(core java|inheritance|polymorphism|encapsulation|abstraction|jvm|jre|jdk|acid properties|normalization)\b"
     r"|\b(write a (c|c\+\+|java|python|sql|js|javascript) (program|query|function|code))\b"
@@ -141,11 +144,11 @@ def classify_stance(text: str) -> StanceResult:
     m_build = _BUILD_RX.search(clean)
     m_meta = _META_RX.search(clean)
 
-    # Studying explicitly overrides vague meta words ("explain how to audit...")
-    if m_study and not (m_meta and ("lazy" in m_meta.group(0).lower() or "shortcut" in m_meta.group(0).lower())):
+    # Explicit meta/validation about own project overrides loose study matches
+    if m_meta and not (m_study and re.search(r"\b(teach me|i (don'?t|do not) understand|walk me through|mock interview|revision)\b", clean, re.I)):
+        return StanceResult("meta_validation", 0.85, m_meta.group(0)[:48])
+    if m_study:
         return StanceResult("participant_study", 0.85, m_study.group(0)[:48])
-    if m_meta:
-        return StanceResult("meta_validation", 0.80, m_meta.group(0)[:48])
     if m_build:
         return StanceResult("building_concrete", 0.80, m_build.group(0)[:48])
     return StanceResult("neutral_lookup", 0.50, "")
