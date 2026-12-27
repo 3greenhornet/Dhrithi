@@ -20,7 +20,7 @@ OPENED = ("link", "form", "inside the site", "new tab from a link", "redirect", 
 AGAIN = ("back or forward", "switched to this tab", "came back to the browser", "reload")
 # Share/tracking/UI query params that sites or browsers routinely strip or rewrite in Referer headers.
 _NOISE_PARAM = re.compile(
-    r"^(usp|utm_\w+|fbclid|gclid|si|feature|ref|ref_src|mc_cid|mc_eid|igshid|hl|authuser|pli|source|ved|ei|oq|gs_lcrp|sclient|sca_esv|sa|rct|ust|usg)$",
+    r"^(usp|utm_\w+|fbclid|gclid|si|feature|ref|ref_src|mc_cid|mc_eid|igshid|hl|authuser|pli|source|ved|ei|oq|gs_lcrp|sclient|sca_esv|sa|rct|ust|usg|uact)$",
     re.I,
 )
 
@@ -116,7 +116,7 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
                 s["again"].append(row["at"])
             s["last"] = max(s["last"], row["at"])
         else:
-            led = find_url(row["private"], came) if came and kind in ("video", "music", "page", "chat", "ask") else None
+            led = find_url(row["private"], came) if came and kind in ("video", "music", "page", "chat", "ask", "search") else None
             s = seen[k] = {"id": row["id"], "at": row["at"], "last": row["at"], "private": bool(row["private"]), "kind": kind, "surface": surface, "text": text[:600], "says": "", "again": [], "url": row["url"],
                            "led": led["id"] if led and led is not s and led["id"] != row["id"] and not by.startswith("typed") else "", "saw": [], "self": False, **more}
             out.append(s)
@@ -137,7 +137,10 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
                 got = ("search", got[1] if got else "Google", text)
             else:
                 got = ("search", "YouTube" if h.endswith("youtube.com") else h, text)
-            put(x, got)
+            s = put(x, got)
+            u = urlsplit(x["url"])
+            if len(u.path) > 6 or u.query:          # keep chat/search URLs (incl. local-chatgpt: temp IDs), never bare homepages
+                remember_url(x["private"], x["url"], s)
             continue
         if x["how"] in AGAIN:
             s = find_url(x["private"], x["url"], allow_prior=False)
