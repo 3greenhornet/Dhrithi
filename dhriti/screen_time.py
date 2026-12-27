@@ -170,11 +170,14 @@ class Sampler:
         app, site, entry, sound = BROWSERS.get(exe) or APPS.get(exe) or re.sub(r"[._-]+", " ", exe).strip().title()[:40], "", "", exe in PLAYERS
         if exe in BROWSERS:
             t = dict(_tab)
-            fresh = t and not t["private"] and t["browser"] in ("", exe) and _plain(t["title"])[:25] and _plain(title).startswith(_plain(t["title"])[:25])
+            pt, pw = _plain(t["title"])[:25] if t else "", _plain(title)
+            title_ok = bool(pt) and (pw.startswith(pt) or pt in pw)
+            recent_ok = bool(t and t.get("site") and self.now() - t.get("at", 0) < 15)
+            fresh = t and not t["private"] and t["browser"] in ("", exe) and (title_ok or recent_ok)
             # the window's own title must agree: a private window, or a page not told about yet, is only "Brave"
             private = re.search(r"\((private|incognito)\b|inprivate|\bincognito\)?$|private (browsing|window|tab)", title, re.I)
             if fresh and not private:
-                site, entry, title, sound = t["site"], t["entry"], t["title"], t["sound"]
+                site, entry, title, sound = t["site"], t["entry"], t["title"] or title, t["sound"]
             else:
                 title, sound = "", bool(t and t["sound"])
         if any(x.lower() == (site or app).lower() for x in self.store.settings()["skip"]):

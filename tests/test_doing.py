@@ -53,7 +53,7 @@ class TestKinds(DayCase):
     def test_the_story_is_two_piles(self):
         self.story()
         v = self.d.view()
-        self.assertEqual(v["kinds"], {"try": 1300, "read": 500, "know": 1000, "unclear": 120})        # a video without a kind of its own has its entry's
+        self.assertEqual(v["kinds"], {"try": 1300, "read": 500, "hand": 0, "join": 0, "know": 1000, "unclear": 120})        # a video without a kind of its own has its entry's
         t = {x["id"]: x for x in v["threads"]}
         self.assertEqual((t["shanghai"]["kind"], t["shanghai"]["count"], t["shanghai"]["secs"], t["shanghai"]["tally"]), ("know", 3, 1000, {"videos": 2, "searches": 1}))
         self.assertIn(t["joins"]["kind"], ("try", "read"))
