@@ -111,9 +111,10 @@
     const b = r && r.balance; if (!b) return;
     const scopeName = { day: "today's override", week: "this week's override", default: "everyday default" }[b.source] || b.source;
     const parts = [];
-    parts.push(b.enabled ? `Active: at least ${b.min_performer_pct}% performer / at most ${b.max_other_pct}% other (${scopeName}).` : "Not enabled yet — pick a percentage and press Save.");
-    if (b.total_min >= 1) parts.push(`So far today: ${b.performer_pct}% performer (${b.performer_min} min), ${b.other_pct}% other (${b.other_min} min).`);
-    if (b.below_target && b.intervene_message) parts.push(b.intervene_message);
+    parts.push(b.enabled ? `Active: at least ${b.min_performer_pct}% Performer / at most ${b.max_other_pct}% Audience & AI (${scopeName}).` : "Not enabled yet — pick a percentage and press Save.");
+    if (b.total_min >= 1) parts.push(`So far today: ${b.performer_pct}% Performer (${b.performer_min} min), ${b.other_pct}% Audience & AI (${b.other_min} min: ${b.delegated_min || 0} delegated, ${b.asking_min || 0} asking, ${b.audience_min || 0} watching).`);
+    if (b.status === "warming_up") parts.push(`Quiet warmup: first remark after ${b.min_minutes} min tracked.`);
+    else if (b.intervene_message) parts.push(b.intervene_message);
     $("bal-status").textContent = parts.join(" ");
     const curScope = $("bal-scope").value;
     const canClear = (curScope === "day" && b.has_day_override) || (curScope === "week" && b.has_week_override) || (curScope === "default" && b.default && b.default.enabled);
@@ -122,7 +123,7 @@
   }
   $("bal-pct").addEventListener("input", () => {
     const v = Math.max(10, Math.min(95, Math.round(Number($("bal-pct").value) || 60)));
-    $("bal-other-hint").textContent = `max ${100 - v}% other`;
+    $("bal-other-hint").textContent = `max ${100 - v}% Audience & AI`;
   });
   $("bal-scope").addEventListener("change", balance);
   $("bal-form").onsubmit = turn(async (e) => {

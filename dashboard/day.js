@@ -196,11 +196,12 @@
       const r = await fetch("/api/day/briefing", { cache: "no-store" }), b = await r.json();
       if (!b || !b.ok) return;
       const kids = [];
-      if (b.butler && b.butler.text) kids.push(mk("p", { className: "butler-line", textContent: (b.balance && b.balance.below_target && b.balance.intervene_message) ? b.balance.intervene_message : b.butler.text }));
+      if (b.butler && b.butler.text) kids.push(mk("p", { className: "butler-line", textContent: (b.balance && b.balance.enabled && b.balance.status !== "warming_up" && b.balance.intervene_message) ? b.balance.intervene_message : b.butler.text }));
       const meta = [];
       if (b.balance && b.balance.enabled && b.balance.total_min >= 1) {
         const lbl = { day: "today", week: "this week", default: "daily" }[b.balance.source] || "daily";
-        meta.push(mk("span", { textContent: `Performer: ${b.balance.performer_pct}% (target ${b.balance.min_performer_pct}%, ${lbl})` }));
+        const rec = b.balance.below_target && b.balance.recovery_min > 0 ? ` · ~${b.balance.recovery_min}m to recover` : "";
+        meta.push(mk("span", { textContent: `Performer: ${b.balance.performer_pct}% / ${b.balance.min_performer_pct}% (${lbl})${rec}` }));
       }
       if (b.gem) {
         const dt = b.gem.saved_at ? ` (${b.gem.saved_at.slice(0, 10)})` : "";

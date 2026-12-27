@@ -23,7 +23,7 @@
       <p><button class="chip main" id="seal">Seal the plan</button></p></form></section>
   <section><h2>Goals</h2><p class="hint">Searches, chats and videos are measured against these. They need no plan.</p><div id="goals"></div><form id="add" class="row"><input id="new" maxlength="200" placeholder="Add a goal" aria-label="Add a goal" autocomplete="off"><button class="chip">Add</button></form></section>
   <section id="bal-sec"><h2>Performer target</h2>
-    <p class="hint">How much of your tracked time you want hands-on (<code>Doing &amp; studying</code>) vs everything else (<code>Delegated to AI</code>, <code>Asking &amp; talking</code>, and <code>Audience</code>). <strong>Today</strong> overrides <strong>This week</strong>, which overrides your <strong>Everyday default</strong>.</p>
+    <p class="hint">How much of your tracked time you want as <strong>Performer</strong> (<code>Doing &amp; studying</code> — active coding, compilers, SQL/Java/project study) vs <strong>Audience &amp; AI</strong> (<code>Delegated to AI</code>, <code>Asking &amp; talking</code>, and <code>Audience</code>). <strong>Today</strong> overrides <strong>This week</strong>, which overrides your <strong>Everyday default</strong>. Quiet for the first 60 min each day.</p>
     <p id="bal-status" class="w" role="status"></p>
     <form id="bal-form" class="row">
       <select id="bal-scope" aria-label="Which period this applies to">
@@ -33,7 +33,7 @@
       </select>
       <label class="w" for="bal-pct">Min performer %</label>
       <input id="bal-pct" type="number" min="10" max="95" value="60" aria-label="Minimum performer percentage" style="max-width:90px">
-      <span id="bal-other-hint" class="w">max 40% other</span>
+      <span id="bal-other-hint" class="w">max 40% Audience &amp; AI</span>
       <button type="submit" class="chip main">Save</button>
       <button type="button" class="link" id="bal-clear" hidden>Clear override</button>
     </form>
