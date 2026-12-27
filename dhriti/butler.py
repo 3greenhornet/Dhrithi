@@ -234,10 +234,7 @@ class Butler:
         if not allow_llm or self.lang_of() != "en":
             return fallback
         try:
-            import urllib.request
-            from .focus import PROVIDERS, _env_keys, open_online
-            keys = _env_keys(env_file) if env_file else {}
-            if not keys:
+            if not env_file:
                 return fallback
             addr = self.form_of()
             addr_rule = (
@@ -258,37 +255,29 @@ class Butler:
                 + f"{addr_rule}\n"
                 + f"Verified facts for SO FAR TODAY — never say 'yesterday' (use ONLY these, invent nothing): {fact_line}\n"
                 + (f"Example of desired voice: {draft_hint}\n" if draft_hint else "")
-                + "Write ONE crisp, natural 1-2 sentence remark (max 30 words). Plain text only, no quotes, no emojis."
+                + 'Return STRICT JSON: {"text": "ONE crisp, natural 1-2 sentence remark (max 30 words). Plain text only, no quotes, no emojis."}'
             )
-            candidates = list(PROVIDERS)
-            if keys.get("LITELLM_BASE_URL"):
-                ll_url = keys["LITELLM_BASE_URL"].rstrip("/") + "/chat/completions"
-                ll_model = keys.get("LITELLM_MODEL") or "gpt-4o-mini"
-                candidates.insert(0, ("LITELLM_API_KEY", ll_url, ll_model))
-            for k, url, model in candidates:
-                api_key = keys.get(k) or ("local" if k == "LITELLM_API_KEY" and keys.get("LITELLM_BASE_URL") else "")
-                if not api_key:
-                    continue
-                payload = {"model": model, "temperature": 0.45, "max_tokens": 140,
-                           "messages": [{"role": "user", "content": prompt}]}
-                req = urllib.request.Request(
-                    url, data=json.dumps(payload).encode("utf-8"), method="POST",
-                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}", "User-Agent": "dhriti/0.7"},
-                )
-                try:
-                    with open_online(req, timeout) as r:
-                        txt = json.loads(r.read())["choices"][0]["message"]["content"].strip().strip('"')
-                    if txt and len(txt) <= 280:
-                        return {
-                            "name": f"{kind}:llm",
-                            "text": txt,
-                            "kept": False,
-                            "struck": False,
-                            "manner": manner,
-                            "by": k.split("_")[0].lower(),
-                        }
-                except Exception:
-                    continue
+            # Route through the unified multi-provider switchboard (Groq -> Gemini -> OpenRouter)
+            # with shared 429 cooldowns and Requests quota tracking.
+            from .llm import call_multi_json
+            parsed, tag, _chars, _ms, _cached = call_multi_json(
+                env_file=env_file,
+                prompt=prompt,
+                part=f"butler:{kind}",
+                home=self.home,
+                max_tokens=160,
+                timeout=timeout,
+            )
+            txt = str((parsed or {}).get("text") or "").strip().strip('"')
+            if txt and len(txt) <= 280:
+                return {
+                    "name": f"{kind}:llm",
+                    "text": txt,
+                    "kept": False,
+                    "struck": False,
+                    "manner": manner,
+                    "by": tag,
+                }
         except Exception:
             pass
         return fallback
