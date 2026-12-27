@@ -25,7 +25,7 @@ class Butler:
             d = json.loads(self.file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             d = {}
-        return {"form": "you", "own": "", "struck": [], "kept": [], **(d if isinstance(d, dict) else {})}
+        return {"form": "you", "own": "", "struck": [], "kept": [], "enabled": True, **(d if isinstance(d, dict) else {})}
 
     def _write(self, d: dict) -> None:
         self.home.mkdir(parents=True, exist_ok=True)
@@ -56,12 +56,19 @@ class Butler:
     def drafts(self, note: dict) -> dict:
         d, s = self._mind(), self.situation(note)
         words = [{"n": n, "text": w, "kept": n in d["kept"], "struck": n in d["struck"]} for n, w in enumerate(self._wordings(s))]
-        return {"form": self.form_of(d), "own": d["own"], "wordings": words, "forms": FORMS, "sure": s["sure"]}
+        return {"form": self.form_of(d), "own": d["own"], "enabled": bool(d.get("enabled", True)), "wordings": words, "forms": FORMS, "sure": s["sure"]}
 
     # ------------------------------------------------------------ the person's word
     def form_of(self, d: Optional[dict] = None) -> str:
         d = d or self._mind()
         return d["own"] if d["form"] == "the name they gave" else d["form"]
+
+    def set_enabled(self, on: bool) -> bool:
+        d = self._mind()
+        was = bool(d.get("enabled", True))
+        d["enabled"] = bool(on)
+        self._write(d)
+        return was
 
     def choose(self, form: str, own: str = "") -> str:
         """The form of address, the person's own words or one of the offered ones. Says what it was."""

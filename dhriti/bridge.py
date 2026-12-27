@@ -1075,6 +1075,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     tail = "I am on duty now — expect a candid word if we drift." if manner == "familiar" else "I am on duty now and will speak only when the balance or drift genuinely warrants it."
                     return f"{head} — {tail}"
 
+                if p.get("enabled") is not None:
+                    on = bool(p.get("enabled"))
+                    was = b.set_enabled(on)
+                    msg = _on_shift_greeting(b) if on else "Very well — I will stay quiet until you call me back on duty."
+                    return self._send(200, {"ok": True, "enabled": on, "was": was, "greeting": msg})
                 if p.get("form") is not None:
                     was = b.choose(str(p.get("form") or "you")[:40], str(p.get("own") or "")[:40])
                     return self._send(200, {"ok": True, "was": was, "greeting": _on_shift_greeting(b)})

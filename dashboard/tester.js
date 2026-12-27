@@ -582,9 +582,15 @@
   async function wireButler() {
     const sel = $("butler-form"), own = $("butler-own"), flash = $("butler-flash");
     const qBtn = $("butler-quiet"), fBtn = $("butler-familiar"), mHint = $("butler-manner-hint");
+    const onBtn = $("butler-on"), offBtn = $("butler-off"), sbBtn = $("butler-springboard-btn");
     if (!sel) return;
     const render = (d) => {
       if (!d || !d.ok) return;
+      const isOn = d.enabled !== false;
+      if (onBtn && offBtn) {
+        onBtn.setAttribute("aria-checked", String(isOn));
+        offBtn.setAttribute("aria-checked", String(!isOn));
+      }
       const isCustom = !!(d.own && d.form === d.own);
       sel.value = isCustom ? "the name they gave" : (["you", "sir", "madam", "Mr Bharath"].includes(d.form) ? d.form : "you");
       own.hidden = sel.value !== "the name they gave";
@@ -613,6 +619,17 @@
         await load();
       } catch (e) { flash.textContent = "Failed: " + e.message; }
     };
+    if (onBtn) onBtn.addEventListener("click", () => save({ enabled: true }, "Butler is on duty."));
+    if (offBtn) offBtn.addEventListener("click", () => save({ enabled: false }, "Butler is paused."));
+    if (sbBtn) sbBtn.addEventListener("click", async () => {
+      try {
+        await api("/api/tester/recipe", { id: "springboard_only" });
+        flash.textContent = "Anti-springboarding enabled (same chat + across sites & YouTube).";
+        if (window.Dhriti && window.Dhriti.note) window.Dhriti.note("Anti-springboarding enabled (no hard blocking).");
+        setTimeout(() => { flash.textContent = ""; }, 4000);
+        init();
+      } catch (e) { flash.textContent = "Failed: " + e.message; }
+    });
     sel.addEventListener("change", () => { own.hidden = sel.value !== "the name they gave"; if (!own.hidden) own.focus(); });
     $("butler-form-save").addEventListener("click", () => save({ form: sel.value, own: own.value.trim() }, "Form of address saved."));
     qBtn.addEventListener("click", () => save({ manner: "quiet" }, "Manner set to Quiet."));
