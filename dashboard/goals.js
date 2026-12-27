@@ -105,5 +105,40 @@
   async function takeOver() {
     for (const x of store("dhriti_life_alts") || []) if (x && (x.label || x.text)) await post("/life/declare", { label: x.label || x.text, kind: x.kind || x.category || "other" }).catch((e) => { if (e.status !== 400) throw e; /* it is there already */ }); if (store("dhriti_life_alts")) store("dhriti_life_alts", null);
   }
-  turn(plan)(); turn(goals)(); takeOver().catch(() => {}).then(turn(life));
+  // ------------------------------------------------ performer balance target
+  async function balance() {
+    let r; try { r = await get("/api/goals/balance"); } catch (_) { return; }
+    const b = r && r.balance; if (!b) return;
+    const scopeName = { day: "today's override", week: "this week's override", default: "everyday default" }[b.source] || b.source;
+    const parts = [];
+    parts.push(b.enabled ? `Active: at least ${b.min_performer_pct}% performer / at most ${b.max_other_pct}% other (${scopeName}).` : "Not enabled yet — pick a percentage and press Save.");
+    if (b.total_min >= 1) parts.push(`So far today: ${b.performer_pct}% performer (${b.performer_min} min), ${b.other_pct}% other (${b.other_min} min).`);
+    if (b.below_target && b.intervene_message) parts.push(b.intervene_message);
+    $("bal-status").textContent = parts.join(" ");
+    const curScope = $("bal-scope").value;
+    const canClear = (curScope === "day" && b.has_day_override) || (curScope === "week" && b.has_week_override) || (curScope === "default" && b.default && b.default.enabled);
+    $("bal-clear").hidden = !canClear;
+    $("bal-clear").textContent = curScope === "default" ? "Turn off default" : `Clear ${curScope} override`;
+  }
+  $("bal-pct").addEventListener("input", () => {
+    const v = Math.max(10, Math.min(95, Math.round(Number($("bal-pct").value) || 60)));
+    $("bal-other-hint").textContent = `max ${100 - v}% other`;
+  });
+  $("bal-scope").addEventListener("change", balance);
+  $("bal-form").onsubmit = turn(async (e) => {
+    e.preventDefault();
+    const scope = $("bal-scope").value;
+    const pct = Math.max(10, Math.min(95, Math.round(Number($("bal-pct").value) || 60)));
+    await post("/api/goals/balance", { action: "set", scope, min_performer_pct: pct, enabled: true });
+    note(`Saved ${pct}% performer target (${scope}).`);
+    await balance();
+  });
+  $("bal-clear").onclick = turn(async () => {
+    const scope = $("bal-scope").value;
+    await post("/api/goals/balance", { action: "clear", scope });
+    note(scope === "default" ? "Performer target turned off." : `Cleared ${scope} override.`);
+    await balance();
+  });
+
+  turn(plan)(); turn(goals)(); balance(); takeOver().catch(() => {}).then(turn(life));
 })();

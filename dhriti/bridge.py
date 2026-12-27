@@ -1577,7 +1577,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -2090,14 +2090,50 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
                     remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
 
+                # Performer vs. non-performer target (day > week > everyday default)
+                bal = None
+                try:
+                    from .balance_target import BalanceTarget
+                    bal = BalanceTarget(home).evaluate(parts, day=today_str)
+                except Exception:
+                    bal = None
+
                 self._send(200, {
                     "ok": True,
                     "parts_min": {"make": make_m, "hand": hand_m, "join": join_m, "watch": watch_m, "unclear": unclear_m},
                     "total_min": round(secs / 60),
                     "gem": gem,
                     "butler": remark,
+                    "balance": bal,
                     "trust": TrustLedger(home).summary(),
                 })
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/goals/balance":
+            try:
+                import datetime as _dt
+                from .balance_target import BalanceTarget
+                from .my_day import MyDay
+                home = self.home or Path.home() / ".dhriti"
+                bt = BalanceTarget(home)
+                today_str = _dt.date.today().isoformat()
+                if self.command == "POST":
+                    act = str(payload.get("action") or "set")
+                    scope = str(payload.get("scope") or "default")
+                    if act == "clear":
+                        bt.clear_override(scope, day=payload.get("day") or today_str)
+                    else:
+                        bt.set_target(
+                            scope,
+                            payload.get("min_performer_pct", 60),
+                            enabled=payload.get("enabled", True) is not False,
+                            day=payload.get("day") or today_str,
+                        )
+                parts = MyDay(home).view(today_str).get("parts") or {}
+                self._send(200, {"ok": True, "balance": bt.evaluate(parts, day=today_str)})
+            except ValueError as e:
+                self._send(400, {"ok": False, "error": str(e)})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
@@ -2717,14 +2753,50 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
                     remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
 
+                # Performer vs. non-performer target (day > week > everyday default)
+                bal = None
+                try:
+                    from .balance_target import BalanceTarget
+                    bal = BalanceTarget(home).evaluate(parts, day=today_str)
+                except Exception:
+                    bal = None
+
                 self._send(200, {
                     "ok": True,
                     "parts_min": {"make": make_m, "hand": hand_m, "join": join_m, "watch": watch_m, "unclear": unclear_m},
                     "total_min": round(secs / 60),
                     "gem": gem,
                     "butler": remark,
+                    "balance": bal,
                     "trust": TrustLedger(home).summary(),
                 })
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/goals/balance":
+            try:
+                import datetime as _dt
+                from .balance_target import BalanceTarget
+                from .my_day import MyDay
+                home = self.home or Path.home() / ".dhriti"
+                bt = BalanceTarget(home)
+                today_str = _dt.date.today().isoformat()
+                if self.command == "POST":
+                    act = str(payload.get("action") or "set")
+                    scope = str(payload.get("scope") or "default")
+                    if act == "clear":
+                        bt.clear_override(scope, day=payload.get("day") or today_str)
+                    else:
+                        bt.set_target(
+                            scope,
+                            payload.get("min_performer_pct", 60),
+                            enabled=payload.get("enabled", True) is not False,
+                            day=payload.get("day") or today_str,
+                        )
+                parts = MyDay(home).view(today_str).get("parts") or {}
+                self._send(200, {"ok": True, "balance": bt.evaluate(parts, day=today_str)})
+            except ValueError as e:
+                self._send(400, {"ok": False, "error": str(e)})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return

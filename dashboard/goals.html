@@ -22,6 +22,22 @@
       <details id="deep"><summary>If something gets in the way</summary><p class="hint">All three or none.</p><label>What could stop you<input id="p-expected_obstacle" maxlength="300"></label><label>Then you will<input id="p-if_then_response" maxlength="300"></label><label>And you go back to work when<input id="p-return_condition" maxlength="300"></label></details>
       <p><button class="chip main" id="seal">Seal the plan</button></p></form></section>
   <section><h2>Goals</h2><p class="hint">Searches, chats and videos are measured against these. They need no plan.</p><div id="goals"></div><form id="add" class="row"><input id="new" maxlength="200" placeholder="Add a goal" aria-label="Add a goal" autocomplete="off"><button class="chip">Add</button></form></section>
+  <section id="bal-sec"><h2>Performer target</h2>
+    <p class="hint">How much of your tracked time you want hands-on (<code>Doing &amp; studying</code>) vs everything else (<code>Delegated to AI</code>, <code>Asking &amp; talking</code>, and <code>Audience</code>). <strong>Today</strong> overrides <strong>This week</strong>, which overrides your <strong>Everyday default</strong>.</p>
+    <p id="bal-status" class="w" role="status"></p>
+    <form id="bal-form" class="row">
+      <select id="bal-scope" aria-label="Which period this applies to">
+        <option value="default">Everyday default</option>
+        <option value="week">This week only</option>
+        <option value="day">Today only</option>
+      </select>
+      <label class="w" for="bal-pct">Min performer %</label>
+      <input id="bal-pct" type="number" min="10" max="95" value="60" aria-label="Minimum performer percentage" style="max-width:90px">
+      <span id="bal-other-hint" class="w">max 40% other</span>
+      <button type="submit" class="chip main">Save</button>
+      <button type="button" class="link" id="bal-clear" hidden>Clear override</button>
+    </form>
+  </section>
   <section id="csec"><h2>What is coming</h2><p class="hint">Larger matters with a day and the areas under them. Minutes accumulate automatically from your work; done is only your word.</p><div id="commits"></div><form id="cadd" class="row"><input id="ctitle" maxlength="120" placeholder="Upcoming matter (e.g. Technical interview)" aria-label="Upcoming matter" autocomplete="off"><input id="cday" type="date" aria-label="Date"><input id="careas" maxlength="240" placeholder="Prep areas, comma-separated (e.g. SQL, Java)" aria-label="Prep areas" autocomplete="off"><button class="chip">Add</button></form></section>
   <section id="wsec" hidden><h2>What the days held, week by week</h2><p class="hint">Each goal with the pieces near it and the time they took, the last four weeks. Nothing near a goal is said as that.</p><div id="weeks"></div></section>
   <section id="finsec" hidden><h2>Finished</h2><p class="hint">What each one took, and what it covered.</p><div id="fin"></div></section>
