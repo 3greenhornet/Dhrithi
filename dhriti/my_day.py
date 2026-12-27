@@ -114,13 +114,21 @@ class MyDay:
         return {TRY: t[TRY], READ: t[READ] + t[KNOW] + t["unclear"], "steps": len({e["id"] for e in es if e["link"] != "again"}), "covered": covered[:12]}
 
     # ------------------------------------------------------------ threads
-    def threads(self, day: str, rows: Optional[List[dict]] = None) -> List[dict]:
+    def threads(self, day: str, rows: Optional[List[dict]] = None, allow_llm: bool = True) -> List[dict]:
         a, b = _bounds(day)
         rows = self.rows(a, b) if rows is None else rows
         by: Dict[str, float] = {}
         for r in rows:
             if r["entry"]:
                 by[r["entry"]] = by.get(r["entry"], 0) + r["secs"]
+        active_goals = [g["text"] for g in (self.focus.day().get("goals") or []) if g.get("text")]
+        classifier = None
+        llm_budget = 8 if allow_llm else 0
+        try:
+            from .classifier import ActivityClassifier
+            classifier = ActivityClassifier(self.home)
+        except Exception:
+            classifier = None
         out = []
         for t in self.trail.day(day)["branches"]:
             nodes, todo = [], [t["top"]]
@@ -141,24 +149,52 @@ class MyDay:
                 kind = READ
             path = [n["name"] for i, n in enumerate(nodes) if n["name"] != OTHER and n["name"] not in [x["name"] for x in nodes[:i]]]
             blob = " ".join([t.get("title") or "", t.get("name") or "", *path])
-            if not kind and not hand and not t["goal"] and _AUDIENCE_RE.search(blob):
-                kind = KNOW
-            meta_hits = sum(1 for p in path if _META_RE.search(p)) + (1 if _META_RE.search(t.get("title") or "") else 0)
-            study_hits = sum(1 for p in path if _STUDY_RE.search(p) and not _META_RE.search(p))
+            secs = round(max(t["secs"], sum(by.get(n["id"], 0) for n in nodes)))
+
+            ai_reason, ai_topic, ai_source = "", "", "fallback"
+            bucket = ""
             if hand == READ or hand == TRY:
-                bucket = "competency"
+                bucket, ai_source = "competency", "override"
             elif hand == KNOW:
-                bucket = "curiosity"
+                bucket, ai_source = "curiosity", "override"
             elif t["goal"]:
-                bucket = "competency"
-            elif meta_hits and meta_hits >= study_hits:
-                bucket = "meta"
-            elif kind in (TRY, READ) and study_hits:
-                bucket = "competency"
-            else:
-                bucket = "curiosity"
-            out.append({**{k: t[k] for k in ("id", "name", "title", "guess", "flag", "worth", "count", "start", "end", "goal")}, "kind": kind, "bucket": bucket, "fixed": bool(hand),
-                        "secs": round(max(t["secs"], sum(by.get(n["id"], 0) for n in nodes))), "tally": tally, "path": path, "goals": sorted({n["goal"] for n in nodes if n["goal"]}), "guessed": bool(t["title"]) and not self.trail._get(self.trail.path_to(self.trail._get(t["id"], False))[0]["id"], False)["title"], "open": nodes[-1]["id"], "from": t["top"]["from"]})
+                bucket, ai_source = "competency", "goal"
+            elif classifier is not None:
+                res = classifier.classify_thread(
+                    entry_ids=[n["id"] for n in nodes],
+                    title=t.get("title") or t.get("name") or "",
+                    path=path,
+                    secs=secs,
+                    goals=active_goals,
+                    allow_online=llm_budget > 0,
+                )
+                if res and res.get("source") != "cache":
+                    llm_budget -= 1
+                if res and res.get("confidence", 0) >= 0.6:
+                    bucket = res["bucket"]
+                    kind = res["kind"]
+                    ai_topic = res.get("topic") or ""
+                    ai_reason = res.get("reason") or ""
+                    ai_source = res.get("source") or "llm"
+
+            # Deterministic fallback ONLY when offline or LLM unavailable
+            if not bucket:
+                if not kind and not hand and not t["goal"] and _AUDIENCE_RE.search(blob):
+                    kind = KNOW
+                meta_hits = sum(1 for p in path if _META_RE.search(p)) + (1 if _META_RE.search(t.get("title") or "") else 0)
+                study_hits = sum(1 for p in path if _STUDY_RE.search(p) and not _META_RE.search(p))
+                if meta_hits and meta_hits >= study_hits:
+                    bucket = "meta"
+                elif kind in (TRY, READ) and study_hits:
+                    bucket = "competency"
+                else:
+                    bucket = "curiosity"
+            out.append({**{k: t[k] for k in ("id", "name", "title", "guess", "flag", "worth", "count", "start", "end", "goal")},
+                        "kind": kind, "bucket": bucket, "fixed": bool(hand),
+                        "ai_reason": ai_reason, "ai_topic": ai_topic, "ai_source": ai_source,
+                        "secs": secs, "tally": tally, "path": path, "goals": sorted({n["goal"] for n in nodes if n["goal"]}),
+                        "guessed": bool(t["title"]) and not self.trail._get(self.trail.path_to(self.trail._get(t["id"], False))[0]["id"], False)["title"],
+                        "open": nodes[-1]["id"], "from": t["top"]["from"]})
         return out
 
     def loose(self, day: str, threads: Optional[List[dict]] = None) -> List[dict]:

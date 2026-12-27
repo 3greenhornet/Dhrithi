@@ -222,3 +222,166 @@ def call_json(
     if last_wait > 0:
         raise Busy(last_wait)
     return None, "none", 0, 0, False
+
+
+# Multi-provider OpenAI/REST endpoints for unified classification & reasoning tasks
+# (separate from the Groq-only call_json() contract above).
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+DEFAULT_MULTI_CHAIN: Tuple[Tuple[str, str], ...] = (
+    ("groq", "openai/gpt-oss-20b"),
+    ("groq", "openai/gpt-oss-120b"),
+    ("gemini", "gemini-2.5-flash"),
+    ("openrouter", "google/gemini-2.0-flash-001"),
+)
+
+
+def call_multi_json(
+    *,
+    env_file: str,
+    prompt: str,
+    part: str,
+    home: Optional[Path] = None,
+    chain: Sequence[Tuple[str, str]] = DEFAULT_MULTI_CHAIN,
+    max_tokens: int = 350,
+    timeout: float = 12.0,
+    cache_version: str = "",
+    cache_key: str = "",
+    opener: Optional[Callable] = None,
+) -> Tuple[Optional[dict], str, int, int, bool]:
+    """Send a JSON prompt through Groq -> Gemini -> OpenRouter with unified AnswerCache.
+
+    Returns (parsed_dict | None, provider_tag, prompt_chars, elapsed_ms, from_cache).
+    Only intended for non-private, non-blocked inputs (caller must enforce privacy).
+    """
+    from .focus import _env_keys, open_online
+
+    ac = None
+    diary = None
+    if home is not None:
+        try:
+            from .caching import AnswerCache, Requests
+            ac = AnswerCache(home) if cache_key and cache_version else None
+            diary = Requests(home)
+        except Exception:
+            ac = None
+            diary = None
+
+    if ac is not None:
+        cached = ac.get(part, cache_version, "multi", cache_key)
+        if cached is not None:
+            if diary is not None:
+                diary.sent(part, "cache", 0, 0, cached=True)
+            return cached, "cache", 0, 0, True
+
+    keys = _env_keys(env_file) if env_file else {}
+    if not keys:
+        return None, "none", 0, 0, False
+    if opener is None:
+        opener = open_online
+
+    now = time.time()
+    for provider, model in chain:
+        tag = f"{provider}:{model}"
+        if now < _cooldown.get(tag, 0.0):
+            continue
+
+        if provider == "groq":
+            key = keys.get("GROQ_API_KEY")
+            if not key:
+                continue
+            url = GROQ_URL
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {key}",
+                "User-Agent": "dhriti/0.7",
+            }
+            payload: dict = {
+                "model": model,
+                "temperature": 0,
+                "max_tokens": max_tokens,
+                "response_format": {"type": "json_object"},
+                "messages": [{"role": "user", "content": prompt}],
+            }
+            if "gpt-oss" in model:
+                payload["reasoning_effort"] = "low"
+        elif provider == "gemini":
+            key = keys.get("GEMINI_API_KEY") or keys.get("GOOGLE_API_KEY")
+            if not key:
+                continue
+            url = f"{GEMINI_URL.format(model=model)}?key={key}"
+            headers = {"Content-Type": "application/json", "User-Agent": "dhriti/0.7"}
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": 0,
+                    "maxOutputTokens": max_tokens,
+                    "responseMimeType": "application/json",
+                },
+            }
+        elif provider == "openrouter":
+            key = keys.get("OPENROUTER_API_KEY")
+            if not key:
+                continue
+            url = OPENROUTER_URL
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {key}",
+                "User-Agent": "dhriti/0.7",
+            }
+            payload = {
+                "model": model,
+                "temperature": 0,
+                "max_tokens": max_tokens,
+                "response_format": {"type": "json_object"},
+                "messages": [{"role": "user", "content": prompt}],
+            }
+        else:
+            continue
+
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers=headers,
+        )
+        began = time.time()
+        try:
+            with opener(req, timeout) as r:
+                if provider == "groq":
+                    _record_headers(home, model, getattr(r, "headers", None))
+                body = json.loads(r.read())
+            if provider == "gemini":
+                cands = body.get("candidates") or []
+                parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+                raw = parts[0].get("text", "") if parts else ""
+            else:
+                raw = body["choices"][0]["message"]["content"]
+            ms = int(1000 * (time.time() - began))
+            parsed = parse_json(raw)
+            if not parsed:
+                if diary is not None:
+                    diary.sent(part, tag, len(prompt), ms, ok=False)
+                continue
+            if diary is not None:
+                diary.sent(part, tag, len(prompt), ms, ok=True, cached=False)
+            if ac is not None:
+                ac.put(part, cache_version, "multi", cache_key, parsed)
+            return parsed, tag, len(prompt), ms, False
+        except urllib.error.HTTPError as e:
+            ms = int(1000 * (time.time() - began))
+            if e.code == 429:
+                wait = _retry_after(getattr(e, "headers", None))
+                with _lock:
+                    _cooldown[tag] = time.time() + wait
+            if diary is not None:
+                diary.sent(part, tag, len(prompt), ms, ok=False)
+            continue
+        except Exception:
+            ms = int(1000 * (time.time() - began))
+            if diary is not None:
+                diary.sent(part, tag, len(prompt), ms, ok=False)
+            continue
+
+    return None, "none", 0, 0, False

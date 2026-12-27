@@ -102,7 +102,8 @@
     const facts = [tally(t.tally), t.secs >= 60 ? long(t.secs) : "", `${clock(t.start)}${clock(t.end) !== clock(t.start) ? " to " + clock(t.end) : ""}`].filter(Boolean).join(" · ");
     const bucket = t.bucket || ((t.kind === "try" || t.kind === "read") ? "competency" : "curiosity");
     const unclearNote = !t.kind && bucket === "curiosity" ? "Unclassified topic — defaulted to Audience" : !t.kind ? "Not clear if this was Performer or Audience" : "";
-    const box = mk("div", { className: "goal" }, mk("p", { className: "state", textContent: [FLAG[t.flag], unclearNote].filter(Boolean).join(" · ") }), h, mk("p", { className: "w", textContent: facts }),
+    const reasonLine = t.ai_reason ? mk("p", { className: "w", style: "font-size:13px;color:var(--mut);margin-top:2px", textContent: `${t.ai_topic ? t.ai_topic + " · " : ""}${t.ai_reason}` }) : null;
+    const box = mk("div", { className: "goal" }, mk("p", { className: "state", textContent: [FLAG[t.flag], unclearNote].filter(Boolean).join(" · ") }), h, reasonLine, mk("p", { className: "w", textContent: facts }),
       t.path.length > 1 ? mk("ol", { className: "way" }, ...(t.path.length > 9 ? [...t.path.slice(0, 4), `${t.path.length - 8} more`, ...t.path.slice(-4)] : t.path).map((x) => mk("li", { textContent: x }))) : null);
     const acts = mk("div", { className: "acts2" });
     if (day === today) acts.append(mk("button", { type: "button", className: "chip", textContent: "Go back there", data: { dhritiGo: t.open } }));
