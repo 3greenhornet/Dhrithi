@@ -60,6 +60,7 @@ class Observer:
                 c.execute("CREATE TABLE IF NOT EXISTS kept (id TEXT PRIMARY KEY, what TEXT, vec BLOB)")
                 c.execute("CREATE TABLE IF NOT EXISTS thought (line TEXT, at REAL, seems TEXT, sure TEXT, steps TEXT, others TEXT, by TEXT, typed INTEGER)")
                 c.execute("CREATE TABLE IF NOT EXISTS mark (name TEXT PRIMARY KEY, at REAL)")
+                c.execute("CREATE TABLE IF NOT EXISTS llm_checked (step TEXT PRIMARY KEY, at REAL, decision TEXT)")
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
                 c.commit()
                 return rows
@@ -112,6 +113,7 @@ class Observer:
             self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
+            self.run("DELETE FROM llm_checked WHERE step NOT IN (SELECT id FROM step)")
             self._pieces()
             _mind.pop(str(self.path), None)
 
@@ -250,6 +252,7 @@ class Observer:
             if sid:                                 # a sentence made with a step that is gone goes too
                 self.run("DELETE FROM thought WHERE steps LIKE ?", (f'%"{sid}"%',))
             self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
+            self.run("DELETE FROM llm_checked WHERE step NOT IN (SELECT id FROM step)")
             if all_:
                 self.run("DELETE FROM kept")
             self._pieces()
@@ -318,6 +321,83 @@ class Observer:
         got = Counter(r["bridge"] for r in self.run("SELECT bridge FROM step WHERE parent<>'' AND sure<>'maybe' AND private=? AND kind<>'music'", (int(private),)))
         new = self.run("SELECT COUNT(*) AS n FROM step WHERE parent='' AND private=? AND kind<>'music'", (int(private),))[0]["n"]
         return {"ways": dict(got.most_common()), "new": new, "all": sum(got.values()) + new}
+
+    def tiebreak(self, model, hidden, limit: int = 8, lookback_s: int = 24 * 3600, min_conf: float = 0.72) -> int:
+        """Ask an LLM to resolve genuinely ambiguous/orphaned non-private steps against recent candidates.
+        Never overrides manual (`hand`) corrections, never sends private or blocklisted text, and always marks
+        accepted links as `sure='maybe'` (never masquerading as a deterministic browser `fact`)."""
+        since = self.now() - 48 * 3600
+        rows = self.run(
+            f"SELECT id, at, kind, surface, text, parent, sure, bridge, line FROM step "
+            f"WHERE private=0 AND hand IS NULL AND kind<>'music' AND at>=? "
+            f"AND (parent='' OR sure='maybe') "
+            f"AND id NOT IN (SELECT step FROM llm_checked) "
+            f"ORDER BY at DESC LIMIT ?",
+            (since, limit),
+        )
+        linked = 0
+        for r in rows:
+            if hidden(r["text"]):
+                self.run("INSERT OR REPLACE INTO llm_checked VALUES (?,?,'hidden')", (r["id"], self.now()))
+                continue
+            cands = [
+                c for c in self.run(
+                    "SELECT id, at, kind, surface, text, line FROM step "
+                    "WHERE private=0 AND kind<>'music' AND at<? AND at>=? ORDER BY at DESC LIMIT 8",
+                    (r["at"], r["at"] - lookback_s),
+                )
+                if not hidden(c["text"])
+            ]
+            if not cands:
+                self.run("INSERT OR REPLACE INTO llm_checked VALUES (?,?,'no_cands')", (r["id"], self.now()))
+                continue
+            valid = {c["id"]: c for c in cands}
+            cand_lines = "\n".join(
+                f"- id={c['id']} | {int(max(0, (r['at'] - c['at']) / 60))}m ago | {c['kind']}/{c['surface']} | {c['text'][:140]}"
+                for c in cands
+            )
+            prompt = (
+                "Decide whether the NEW browsing/search step continues or branches from one of the RECENT steps "
+                "(including aliases, abbreviations, domain pairs like pgvector/PostgreSQL or character/franchise names, "
+                "or sub-tasks like checking a photo spec/PIN code while filling a form). "
+                "If it is genuinely unrelated or a brand-new topic, return empty parent_id.\n"
+                "Return ONLY JSON: {\"parent_id\": \"<id or empty>\", \"bridge\": \"alias|task|domain|continuation|none\", "
+                "\"confidence\": 0.0-1.0, \"why\": \"<short reason>\"}\n\n"
+                f"NEW STEP: {r['kind']}/{r['surface']} | {r['text'][:200]}\n\n"
+                f"RECENT STEPS:\n{cand_lines}\n"
+            )
+            raw = model(prompt)
+            if not isinstance(raw, dict):
+                try:
+                    text = str(raw).strip()
+                    if text.startswith("```"):
+                        text = text.strip("`").split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+                    parsed = json.loads(text)
+                except (TypeError, ValueError):
+                    self.run("INSERT OR REPLACE INTO llm_checked VALUES (?,?,'bad_json')", (r["id"], self.now()))
+                    continue
+            else:
+                parsed = raw
+            pid = str(parsed.get("parent_id") or "").strip()
+            try:
+                conf = float(parsed.get("confidence", 0.0))
+            except (TypeError, ValueError):
+                conf = 0.0
+            bridge = str(parsed.get("bridge") or "alias").strip().lower()[:24] or "alias"
+            if pid and pid in valid and conf >= min_conf and pid != r["parent"]:
+                with _lock:
+                    parent = valid[pid]
+                    self.run("INSERT INTO was VALUES (?,?,?,?,?,'llm')", (r["id"], self.now(), r["parent"], r["sure"], r["bridge"]))
+                    self.run(
+                        "UPDATE step SET parent=?, sure='maybe', bridge=?, line=?, share=?, move='on' WHERE id=? AND hand IS NULL",
+                        (pid, bridge, parent["line"], round(min(0.95, conf), 3), r["id"]),
+                    )
+                    self.run("INSERT OR REPLACE INTO llm_checked VALUES (?,?,?)", (r["id"], self.now(), f"linked:{pid}:{conf:.2f}"))
+                    _mind.pop(str(self.path), None)
+                    linked += 1
+            else:
+                self.run("INSERT OR REPLACE INTO llm_checked VALUES (?,?,?)", (r["id"], self.now(), f"kept:{pid or 'none'}:{conf:.2f}"))
+        return linked
 
 
 def _think(home, lv: dict, db) -> None:
@@ -409,6 +489,37 @@ def _chats(home, lv: dict, db) -> str:
     return f"{n} chat{'s' if n != 1 else ''} brought up to date" if n else ""
 
 
+def _tiebreak(home, lv: dict, db) -> None:
+    """Resolve ambiguous/orphaned non-private steps using Groq when `trail_links` is enabled."""
+    if db is None or lv.get("trail_links", "off") != "on":
+        return
+    from .focus import FocusStore
+    from .intent import IntentService, reads_explicit
+    from .trail import _wait
+    from .trail_links import Busy, ask_whole
+    from .works import did
+    if time.time() < _wait["until"]:
+        return
+    client = SidecarClient(home, timeout=20)
+    svc, env = IntentService(db, client, home=home), FocusStore(home).day()["llm"]["env_file"]
+    if not env:
+        return
+    hidden = lambda t: svc.listed(t)["verdict"] == "block" or reads_explicit(svc, normalize(client.embed([t[:1500]], kind="plain")[0]), True)
+    sent, why, n = [], "", 0
+    try:
+        n = Observer(home).tiebreak(lambda p: sent.append(1) or ask_whole(env, p, 25, part="tiebreak"), hidden)
+    except Busy as b:
+        _wait["until"], why = time.time() + min(b.wait, 300), "Groq's limit is reached"
+    except SidecarUnavailable:
+        why = "the local model did not answer"
+    except LookupError:
+        why = "there is no Groq key"
+    except (OSError, ValueError) as e:
+        why = f"Groq did not answer properly ({getattr(e, 'code', '') or type(e).__name__})"
+    if sent or why:
+        did(home, "tiebreak", f"{n} ambiguous link{'s' if n != 1 else ''} resolved" if n else "", n, failed=why)
+
+
 def start(home, db=None) -> None:
     def go():
         from .record import wanted
@@ -425,6 +536,7 @@ def start(home, db=None) -> None:
                         j.said, j.n = f"{n} step{'s' if n != 1 else ''} read and linked" if n else "", n
                     _think(home, lv, db)
                     _sort(home, lv, db)
+                    _tiebreak(home, lv, db)
                 if wanted(lv, False) and lv.get("chat_record", "off") == "on":
                     with job(home, "chats") as j:
                         j.said = _chats(home, lv, db)

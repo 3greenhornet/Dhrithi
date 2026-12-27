@@ -56,6 +56,15 @@ def alike(a: str, b: str) -> float:
     return r if r >= 0.8 else 0.0
 
 
+# Universal title/platform boilerplate that falsely joins unrelated videos or pages (e.g. two movie "Official Teaser" trailers).
+_TITLE_NOISE = {
+    "official", "trailer", "teaser", "netflix", "prime", "video", "india",
+    "github", "recap", "breakdown", "clip", "scene", "full", "fight",
+    "explained", "edit", "shorts", "version", "part", "episode", "season",
+    "hd", "4k", "hindi", "telugu", "tamil", "english",
+}
+
+
 class Links:
     def __init__(self, weights: Optional[dict] = None, know=None):
         self.w = {**WEIGHTS, **(weights or {})}
@@ -143,8 +152,14 @@ class Links:
     # -------------------------------------------------------- reading a step
     def prepare(self, s: dict) -> dict:
         ws, sign = words(s["text"]), self.site.get(s.get("surface", ""), {})
-        if s["kind"] in ("page", "video", "music") and sign.get("", 0) >= 5:
-            ws = [w for w in ws if sign.get(w, 0) < 0.4 * sign[""]]         # its name and its menu say nothing about the page
+        if s["kind"] in ("page", "video", "music"):
+            cleaned = [w for w in ws if w not in _TITLE_NOISE]
+            if cleaned:
+                ws = cleaned
+            if sign.get("", 0) >= 5:
+                site_clean = [w for w in ws if sign.get(w, 0) < 0.4 * sign[""]]         # its name and its menu say nothing about the page
+                if site_clean:
+                    ws = site_clean
         return {"private": False, "surface": "", "saw": (), "vec": None, **s, "last": s.get("last") or s["at"], "words": ws}
 
     def read(self, step: dict) -> dict:

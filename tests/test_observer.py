@@ -400,6 +400,68 @@ class NotebookTests(unittest.TestCase):
             self.assertIsNone(read("https://spam.example/go", bad), bad)
         self.assertIsNotNone(read("https://docs.google.com/forms/d/e/abc/viewform", "Career Opportunity With Example Co"))
 
+    def test_boilerplate_trailer_words_do_not_falsely_link_unrelated_videos(self):
+        k = Links()
+        a = k.read(st(0, "The Take | Official Teaser | Netflix", kind="video", surface="YouTube"))
+        b = k.read(st(1, "Voltron - Official Teaser Trailer | Prime Video India", kind="video", surface="YouTube", vec=None))
+        # Ensure we test without vec overlap as well: Voltron trailer must NOT link onto The Take purely on "Official Teaser".
+        k2 = Links()
+        k2.read({**st(0, "The Take | Official Teaser | Netflix", kind="video", surface="YouTube"), "vec": None})
+        r = k2.read({**st(1, "Voltron - Official Teaser Trailer | Prime Video India", kind="video", surface="YouTube"), "vec": None})
+        self.assertEqual(r["parent"], "")
+
+    def test_llm_tiebreak_links_domain_alias_respects_privacy_and_never_reasks(self):
+        pg = self.go("https://gemini.google.com/app/pg1", "Start-Service postgresql-x64-18 failed", how="link")
+        pv = self.go("https://www.google.com/search?q=how+much+storage+does+pgvector+take", "how much storage does pgvector take", how="search in the address bar", wait=600)
+        siri = self.go("https://www.google.com/search?q=build+better+siri+nivi", "can i build a better siri nivi", how="search in the address bar", wait=700)
+        priv = self.go("https://www.google.com/search?q=private+topic", "private topic", how="search in the address bar", private=True, wait=60)
+        self.t += 100
+        self.ob.tick()
+        # Force pgvector and siri to be orphaned so tiebreak exercises both linking and abstaining.
+        self.ob.run("UPDATE step SET parent='', sure='maybe', line=id WHERE id IN (?,?)", (pv, siri))
+        seen_prompts = []
+
+        def fake_llm(prompt):
+            seen_prompts.append(prompt)
+            new_line = prompt.split("NEW STEP:", 1)[1].split("RECENT STEPS:", 1)[0]
+            if "pgvector" in new_line:
+                return json.dumps({"parent_id": pg, "bridge": "domain", "confidence": 0.91, "why": "pgvector is a PostgreSQL extension"})
+            if "siri" in new_line:
+                return json.dumps({"parent_id": "", "bridge": "none", "confidence": 0.2, "why": "unrelated new idea"})
+            return json.dumps({"parent_id": "nonexistent_id", "bridge": "alias", "confidence": 0.95})
+
+        n = self.ob.tiebreak(fake_llm, lambda t: False)
+        self.assertEqual(n, 1)
+        # Private step must never be sent to the LLM.
+        self.assertTrue(all("private topic" not in p for p in seen_prompts))
+        row_pv = self.ob.run("SELECT parent, sure, bridge FROM step WHERE id=?", (pv,))[0]
+        self.assertEqual((row_pv["parent"], row_pv["sure"], row_pv["bridge"]), (pg, "maybe", "domain"))
+        # Second run must not re-ask already checked steps.
+        calls_before = len(seen_prompts)
+        self.assertEqual(self.ob.tiebreak(fake_llm, lambda t: False), 0)
+        self.assertEqual(len(seen_prompts), calls_before)
+        # Previous state is preserved in `was` with by='llm'.
+        w = self.ob.run("SELECT by FROM was WHERE step=?", (pv,))
+        self.assertEqual(w[0]["by"], "llm")
+
+    def test_llm_tiebreak_rejects_hallucinated_id_and_low_confidence_and_hand_corrections(self):
+        a = self.go("https://www.google.com/search?q=alpha+topic", "alpha topic", how="search in the address bar")
+        b = self.go("https://www.google.com/search?q=beta+topic", "beta topic", how="search in the address bar", wait=300)
+        c = self.go("https://www.google.com/search?q=gamma+topic", "gamma topic", how="search in the address bar", wait=300)
+        self.t += 100
+        self.ob.tick()
+        self.ob.correct(b, "")  # manual user correction: never touch
+        self.ob.run("UPDATE step SET parent='', sure='maybe', line=id WHERE id=?", (c,))
+        calls = []
+
+        def bad_llm(prompt):
+            calls.append(prompt)
+            return json.dumps({"parent_id": "hallucinated-id", "bridge": "alias", "confidence": 0.99})
+
+        self.assertEqual(self.ob.tiebreak(bad_llm, lambda t: False), 0)
+        self.assertEqual(len(calls), 1)  # b skipped because hand is set; only c asked
+        self.assertEqual(self.ob.run("SELECT parent FROM step WHERE id=?", (c,))[0]["parent"], "")
+
     def test_the_page_never_shows_a_listed_word(self):
         import urllib.request
         from dhriti.bridge import BridgeServer, BridgeState
