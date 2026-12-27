@@ -2071,7 +2071,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 b = Butler(home)
                 env_file = ""
                 try:
-                    env_file = (FocusStore(home)._load().get("llm") or {}).get("env_file") or ""
+                    env_file = FocusStore(home).day()["llm"]["env_file"]
                 except Exception:
                     pass
                 facts = {
@@ -2139,8 +2139,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 home = self.home or Path.home() / ".dhriti"
                 bt = BalanceTarget(home)
                 today_str = _dt.date.today().isoformat()
-                if self.command == "POST":
-                    act = str(payload.get("action") or "set")
+                if self.command == "POST" and payload.get("action"):
+                    act = str(payload.get("action"))
                     scope = str(payload.get("scope") or "default")
                     d_arg = payload.get("day") or today_str
                     if act == "clear":
@@ -2754,7 +2754,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 b = Butler(home)
                 env_file = ""
                 try:
-                    env_file = (FocusStore(home)._load().get("llm") or {}).get("env_file") or ""
+                    env_file = FocusStore(home).day()["llm"]["env_file"]
                 except Exception:
                     pass
                 facts = {
@@ -2822,8 +2822,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 home = self.home or Path.home() / ".dhriti"
                 bt = BalanceTarget(home)
                 today_str = _dt.date.today().isoformat()
-                if self.command == "POST":
-                    act = str(payload.get("action") or "set")
+                if self.command == "POST" and payload.get("action"):
+                    act = str(payload.get("action"))
                     scope = str(payload.get("scope") or "default")
                     d_arg = payload.get("day") or today_str
                     if act == "clear":

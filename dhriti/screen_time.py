@@ -325,13 +325,14 @@ class ScreenTime(Store):
                 days.append(rows)
         if len(days) < ENOUGH:
             return {"days": len(days), "need": ENOUGH}
+        shell_noise = {"snippingtool", "shellexperiencehost", "pickerhost", "credentialuibroker", "searchhost", "applicationframehost", "windows app"}
         left: Dict[str, dict] = {}
         left_from: Dict[str, int] = {}
         longest_names: Dict[str, int] = {}
         hours = {h: [0, 0.0] for h in range(24)}
         longest, n_left, n_back = [], 0, []
         for rows in days:
-            blocks = joined(rows, 60)
+            blocks = [b for b in joined(rows, 60) if b["subject"].lower() not in shell_noise]
             best_b = max(blocks, key=lambda b: b["secs"], default=None)
             longest.append(best_b["secs"] if best_b else 0)
             if best_b and best_b["subject"]:
@@ -345,6 +346,9 @@ class ScreenTime(Store):
                 nxt = blocks[i + 1]
                 if nxt["secs"] < LEFT or nxt["start"] - b["end"] > AWAY:
                     continue
+                w = max(nxt["places"], key=nxt["places"].get)
+                if w.lower() in shell_noise or w == b["subject"]:
+                    continue
                 n_left += 1
                 if b["subject"]:
                     left_from[b["subject"]] = left_from.get(b["subject"], 0) + 1
@@ -352,7 +356,6 @@ class ScreenTime(Store):
                 wait = back["start"] - b["end"] if back else None
                 if wait is not None and wait <= 7200:
                     n_back.append(wait)
-                w = max(nxt["places"], key=nxt["places"].get)
                 x = left.setdefault(w, {"name": w, "times": 0, "back": 0})
                 x["times"] += 1
                 x["back"] += wait is not None and wait <= 1800

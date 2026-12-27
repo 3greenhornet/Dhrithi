@@ -431,9 +431,13 @@ class BalanceTarget:
                     ds["fired"] = sorted(fired)
                     scope_lbl = {"day": "today", "week": "this week", "default": "your daily target"}[eff["source"]]
                     recover_hint = (
-                        f"About {rec_min} min hands-on would restore your {target}% mark."
-                        if rec_min > 0
-                        else "A calm stretch now keeps the balance steady."
+                        "That mark is out of reach for today — a clean start tomorrow works better."
+                        if rec_min > 360
+                        else (
+                            f"About {rec_min} min hands-on would restore your {target}% mark."
+                            if rec_min > 0
+                            else "A calm stretch now keeps the balance steady."
+                        )
                     )
                     fmt = {
                         "addr_comma": self._addr_string(),
