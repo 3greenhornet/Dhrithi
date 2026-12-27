@@ -175,14 +175,17 @@ class Sampler:
             recent_ok = bool(t and t.get("site") and self.now() - t.get("at", 0) < 15)
             fresh = t and not t["private"] and t["browser"] in ("", exe) and (title_ok or recent_ok)
             # the window's own title must agree: a private window, or a page not told about yet, is only "Brave"
-            private = re.search(r"\((private|incognito)\b|inprivate|\bincognito\)?$|private (browsing|window|tab)", title, re.I)
-            if fresh and not private:
+            private = bool(re.search(r"\((private|incognito)\b|inprivate|\bincognito\)?$|private (browsing|window|tab)", title, re.I)) or bool(t and t.get("private") and t.get("browser") in ("", exe))
+            if private:
+                # Privacy preserved: zero site/title/URL stored, just an honest gap marker so /time does not fold it into bare Brave.
+                return {"app": app, "site": "", "entry": "", "title": "", "topic": "Private window", "sound": bool(t and t.get("sound"))}
+            if fresh:
                 site, entry, title, sound = t["site"], t["entry"], t["title"] or title, t["sound"]
             else:
                 title, sound = "", bool(t and t["sound"])
         if any(x.lower() == (site or app).lower() for x in self.store.settings()["skip"]):
             return None
-        return {"app": app, "site": site, "entry": entry, "title": title, "sound": sound}
+        return {"app": app, "site": site, "entry": entry, "title": title, "topic": "", "sound": sound}
 
     def tick(self) -> None:
         now, seen = self.now(), self.look() if self.on() else None
@@ -202,12 +205,13 @@ class Sampler:
                 return
         self.last = now
         key = hashlib.sha256(f"{seen['site']}|{_plain(seen['title'])}".encode()).hexdigest() if seen["title"] or seen["site"] else ""
-        same = self.cur and all(self.cur[k] == v for k, v in (("app", seen["app"]), ("site", seen["site"]), ("entry", seen["entry"]), ("key", key)))
+        fixed_topic = seen.get("topic") or ""
+        same = self.cur and all(self.cur[k] == v for k, v in (("app", seen["app"]), ("site", seen["site"]), ("entry", seen["entry"]), ("key", key), ("topic", fixed_topic)))
         if self.cur:
             self.cur["end"] = now                             # the last look belongs to what was there before
         if not same:
             self._write()
-            self.cur = {"id": uuid.uuid4().hex[:12], "start": now, "end": now, "app": seen["app"], "site": seen["site"], "entry": seen["entry"], "key": key}
+            self.cur = {"id": uuid.uuid4().hex[:12], "start": now, "end": now, "app": seen["app"], "site": seen["site"], "entry": seen["entry"], "key": key, "topic": fixed_topic}
         if self.cur["end"] - self.cur["start"] >= 2 * STEP and key and key not in self.names:       # flicked past: no need for a name
             self.names[key] = None
             self.todo.append((key, seen["title"], seen["site"]))
@@ -220,6 +224,8 @@ class Sampler:
             return
         c["saved"] = self.now()
         topic, shown, kind = (tuple((self.names.get(c["key"]) if c["key"] else None) or ("", None)) + ("",))[:3]
+        if c.get("topic"):
+            topic, shown, kind = c["topic"], True, ""
         # not judged yet: the site waits too, so an explicit one is never on disk
         site = c["site"] if shown or not c["key"] else ""
         self.store.run("INSERT OR REPLACE INTO span VALUES (?,?,?,?,?,?,?,?)", (c["id"], c["start"], c["end"], c["app"], site, topic if shown else "", c["entry"] if shown else "", kind if shown else ""))

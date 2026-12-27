@@ -1629,7 +1629,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -2056,6 +2056,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, "trust": res})
             except ValueError as e:
                 self._send(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/spine/day":
+            try:
+                from .spine import UnifiedDay
+                home = self.home or Path.home() / ".dhriti"
+                d_arg = str((payload or {}).get("day") or "")
+                self._send(200, UnifiedDay(home).snapshot(d_arg))
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
@@ -2739,6 +2748,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(200, {"ok": True, "trust": res})
             except ValueError as e:
                 self._send(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/spine/day":
+            try:
+                from .spine import UnifiedDay
+                home = self.home or Path.home() / ".dhriti"
+                d_arg = str((payload or {}).get("day") or "")
+                self._send(200, UnifiedDay(home).snapshot(d_arg))
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
