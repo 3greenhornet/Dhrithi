@@ -109,7 +109,7 @@
         thought(l), l.about.length && !(l.thought[0] || {}).seems ? mk("p", { className: "hint", textContent: "Runs through it: " + l.about.join(", ") }) : null,
         ...l.steps.map((s) => step(s, all.filter((b) => b.at < s.at))));
     }), ...(alone.length ? [mk("details", { className: "line", open: !long.length }, mk("summary", { textContent: many(alone.length, "single step") }), ...alone.map((l) => step(l.steps[0], all.filter((b) => b.at < l.steps[0].at))))] : []),
-      quietly.length ? mk("p", { className: "hint", textContent: `${many(quietly.length, "song")} beside all this.` }) : "", real.length ? "" : mk("p", { className: "empty", textContent: "Nothing noticed on this day." }));
+      quietly.length ? mk("p", { className: "hint", textContent: `${many(quietly.length, "song")} beside all this.` }) : "", real.length ? "" : (priv ? mk("p", { className: "empty" }, "Nothing noticed in private windows on this day. To record private windows (kept strictly apart from ordinary browsing, never sent online), turn on ", mk("a", { className: "link", href: "/tester#feat-record_private", textContent: "Record private windows" }), " in Settings.") : mk("p", { className: "empty", textContent: "Nothing noticed on this day." })));
     const ints = d.interests.filter((i) => i.stage !== "everyday"), tools = d.interests.length - ints.length, now = Math.floor(new Date().setHours(12) / 864e5);
     $("intsec").hidden = !ints.length;
     $("ints").replaceChildren(...ints.slice(0, 40).map((i) => mk("div", { className: "int" }, mk("div", {}, mk("b", { textContent: i.hidden ? "(not shown)" : i.name.join(", ") }), mk("p", { textContent: `${STAGE[i.stage]}. ${many(i.steps, "step")} on ${many(i.days, "day")}` + (i.quiet > 1 ? `, last ${i.quiet} days ago` : "") })),
