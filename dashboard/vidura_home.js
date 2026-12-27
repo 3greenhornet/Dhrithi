@@ -213,18 +213,47 @@
     catch (_) { note = " (exact words only: the local model is not running)"; }
     return listView(`Results for “${q}”${note}`, [...new Set([...words, ...near])]);
   }
+  // Pure YouTube-style mixed home feed (#all): one clean 4-column grid mixing every video
+  // across Liked, Watch Later, and all named playlists — zero sections, zero recommendations.
+  function allFeedView() {
+    const n = new Map();
+    for (const v of videos) if (live(v) && fits(v)) n.set(topicOf(v), (n.get(topicOf(v)) || 0) + 1);
+    const names = [...n.keys()].sort((a, b) => n.get(b) - n.get(a));
+    const chip = (label, href, on) => mk("a", { className: "chip", href, "aria-pressed": String(!!on), textContent: label });
+    const bar = mk("div", { className: "chips subs", role: "navigation", "aria-label": "Filter your saved feed" },
+      chip("All", "#all", true),
+      ...names.map((t) => chip(shelfName(t), "#topic=" + encodeURIComponent(t), false)),
+      chip("Shelves view", "#", false),
+    );
+    const pool = videos.filter((v) => live(v) && fits(v));
+    // Always shuffle inside the #all Mix feed so it feels like a fresh real home feed
+    const out = pool.slice();
+    let s = (shuffleSeed || Math.floor(Date.now() / 60000) || 1) >>> 0;
+    const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    return [mk("section", { className: "sec" }, bar,
+      head("Your saved feed", `${out.length} videos mixed across Liked, Watch Later & playlists · press Reshuffle for a new mix`),
+      out.length ? grid(out, "", 24) : mk("div", { className: "empty" }, mk("p", { textContent: "Nothing of this length." })))];
+  }
   async function render(keepScroll) {
     const mine = ++turn, y = scrollY;
     $("lengths").replaceChildren(...LENGTHS.map(([t, a, b]) => mk("button", { type: "button", className: "chip", "aria-pressed": String(len[0] === a && len[1] === b), textContent: t, onclick: () => { $("mins").value = ""; setLen([a, b]); } })));
     $("shorts").checked = shorts;
     $("shuffle").setAttribute("aria-pressed", String(shuffleOn));
-    $("reload").textContent = shuffleOn ? "Reshuffle" : "Reload";
+    const [k, raw] = location.hash.slice(1).split(/=(.*)/s); let v = ""; try { v = decodeURIComponent(raw || ""); } catch (_) {}
+    const onAll = k === "all";
+    $("reload").textContent = (shuffleOn || onAll) ? "Reshuffle" : "Reload";
+    if ($("mixfeed")) {
+      $("mixfeed").setAttribute("aria-pressed", String(onAll));
+      $("mixfeed").href = onAll ? "#" : "#all";
+      $("mixfeed").textContent = onAll ? "Back to shelves" : "All feed";
+    }
     if (!LENGTHS.some(([, a, b]) => len[0] === a && len[1] === b)) $("mins").value = len[1];
     $("goals").replaceChildren(...goals.map((g) => mk("span", { className: "goal" }, mk("button", { type: "button", textContent: g.text, title: "Go to this goal", onclick: () => { if (location.hash) goHash(); setTimeout(() => [...document.querySelectorAll(".sec h2")].find((h) => h.textContent === g.text)?.scrollIntoView({ block: "center" }), 50); } }),
       g.id ? mk("button", { type: "button", textContent: "✕", "aria-label": "Remove goal " + g.text, onclick: async () => { try { await api("/api/focus/remove", { id: g.id, source: "vidura" }); await loadGoals(); } catch (e) { failed(e); } } }) : null)));
-    const [k, raw] = location.hash.slice(1).split(/=(.*)/s); let v = ""; try { v = decodeURIComponent(raw || ""); } catch (_) {}
     if (k !== "q") $("q").value = "";
-    const view = k === "topic" ? shelfView(...v.split("|"))
+    const view = onAll ? allFeedView()
+      : k === "topic" ? shelfView(...v.split("|"))
       : k === "channel" ? listView(v, videos.filter((x) => live(x) && x.channel === v))
       : k === "q" && v ? ($("q").value = v, await searchView(v)) : home();
     if (mine !== turn) return;
@@ -307,7 +336,7 @@
     toast(shuffleOn ? "Shuffle on. Press Reshuffle for a new order." : "Shuffle off. Back to the usual order.");
   });
   $("reload").addEventListener("click", async () => {
-    if (shuffleOn) shuffleSeed = Math.floor(Math.random() * 0xffffffff) || 1;
+    if (shuffleOn || location.hash === "#all") shuffleSeed = Math.floor(Math.random() * 0xffffffff) || 1;
     groupsOf.clear();
     try {
       const d = await api("/api/vidura/home");
