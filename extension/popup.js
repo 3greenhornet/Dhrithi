@@ -312,6 +312,37 @@
     examArmed = setTimeout(() => { examArmed = null; b.textContent = "Before an exam"; }, 4000);
   });
 
-  loadPower().then(watching); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); pictures(); check(false);
+  async function quickControls() {
+    const bSw = $("sw-butler"), bSub = $("butler-now"), sbSw = $("sw-antispring");
+    if (bSw) {
+      try {
+        const d = await api("/api/now/butler", {});
+        bSw.checked = d.enabled !== false;
+        if (bSub) bSub.textContent = d.enabled !== false ? `on duty (${d.form || "sir"})` : "paused — quiet mode";
+      } catch (_) {}
+      bSw.onchange = async () => {
+        try {
+          const r = await api("/api/now/butler", { enabled: bSw.checked });
+          if (bSub) bSub.textContent = r.enabled ? "on duty" : "paused — quiet mode";
+          say("sw-msg", r.greeting || (r.enabled ? "Butler is on duty." : "Butler paused."), true);
+        } catch (e) { bSw.checked = !bSw.checked; say("sw-msg", why(e)); }
+      };
+    }
+    if (sbSw) {
+      try {
+        const st = await api("/api/tester/state");
+        const f = (st && st.features) || {};
+        sbSw.checked = f.springboard === "on" && f.chat_guard !== "off" && f.checklist_overlay !== "off";
+      } catch (_) {}
+      sbSw.onchange = async () => {
+        try {
+          await api("/api/tester/recipe", { id: sbSw.checked ? "springboard_only" : "silent" });
+          say("sw-msg", sbSw.checked ? "Anti-springboarding ON (no hard site blocking)." : "Switched back to quiet observation.", true);
+        } catch (e) { sbSw.checked = !sbSw.checked; say("sw-msg", why(e)); }
+      };
+    }
+  }
+
+  loadPower().then(watching); quickControls(); trail(); parked().catch((e) => say("park-msg", why(e))); goals(); loadSites(); more().catch(() => {}); pictures(); check(false);
   setInterval(loadSites, 15000);
 })();
