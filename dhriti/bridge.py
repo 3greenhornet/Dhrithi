@@ -2121,17 +2121,29 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if self.command == "POST":
                     act = str(payload.get("action") or "set")
                     scope = str(payload.get("scope") or "default")
+                    d_arg = payload.get("day") or today_str
                     if act == "clear":
-                        bt.clear_override(scope, day=payload.get("day") or today_str)
+                        bt.clear_override(scope, day=d_arg)
+                    elif act == "offline_start":
+                        bt.start_offline(str(payload.get("subject") or "Offline study"), day=d_arg)
+                    elif act == "offline_stop":
+                        bt.stop_offline(day=d_arg)
+                    elif act == "profile":
+                        bt.set_profile(str(payload.get("profile") or "foundation"), day=d_arg)
+                    elif act == "rest":
+                        bt.set_rest(bool(payload.get("resting", True)), day=d_arg)
                     else:
                         bt.set_target(
                             scope,
                             payload.get("min_performer_pct", 60),
                             enabled=payload.get("enabled", True) is not False,
-                            day=payload.get("day") or today_str,
+                            day=d_arg,
                         )
-                parts = MyDay(home).view(today_str).get("parts") or {}
-                self._send(200, {"ok": True, "balance": bt.evaluate(parts, day=today_str)})
+                md = MyDay(home)
+                dv = md.view(today_str)
+                parts = dv.get("parts") or {}
+                week_days = dv.get("week") or []
+                self._send(200, {"ok": True, "balance": bt.evaluate(parts, day=today_str, week_days=week_days)})
             except ValueError as e:
                 self._send(400, {"ok": False, "error": str(e)})
             except Exception as e:
@@ -2784,17 +2796,29 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if self.command == "POST":
                     act = str(payload.get("action") or "set")
                     scope = str(payload.get("scope") or "default")
+                    d_arg = payload.get("day") or today_str
                     if act == "clear":
-                        bt.clear_override(scope, day=payload.get("day") or today_str)
+                        bt.clear_override(scope, day=d_arg)
+                    elif act == "offline_start":
+                        bt.start_offline(str(payload.get("subject") or "Offline study"), day=d_arg)
+                    elif act == "offline_stop":
+                        bt.stop_offline(day=d_arg)
+                    elif act == "profile":
+                        bt.set_profile(str(payload.get("profile") or "foundation"), day=d_arg)
+                    elif act == "rest":
+                        bt.set_rest(bool(payload.get("resting", True)), day=d_arg)
                     else:
                         bt.set_target(
                             scope,
                             payload.get("min_performer_pct", 60),
                             enabled=payload.get("enabled", True) is not False,
-                            day=payload.get("day") or today_str,
+                            day=d_arg,
                         )
-                parts = MyDay(home).view(today_str).get("parts") or {}
-                self._send(200, {"ok": True, "balance": bt.evaluate(parts, day=today_str)})
+                md = MyDay(home)
+                dv = md.view(today_str)
+                parts = dv.get("parts") or {}
+                week_days = dv.get("week") or []
+                self._send(200, {"ok": True, "balance": bt.evaluate(parts, day=today_str, week_days=week_days)})
             except ValueError as e:
                 self._send(400, {"ok": False, "error": str(e)})
             except Exception as e:

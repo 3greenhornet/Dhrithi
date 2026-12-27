@@ -113,14 +113,52 @@
     const parts = [];
     parts.push(b.enabled ? `Active: at least ${b.min_performer_pct}% Performer / at most ${b.max_other_pct}% Audience & AI (${scopeName}).` : "Not enabled yet — pick a percentage and press Save.");
     if (b.total_min >= 1) parts.push(`So far today: ${b.performer_pct}% Performer (${b.performer_min} min), ${b.other_pct}% Audience & AI (${b.other_min} min: ${b.delegated_min || 0} delegated, ${b.asking_min || 0} asking, ${b.audience_min || 0} watching).`);
-    if (b.status === "warming_up") parts.push(`Quiet warmup: first remark after ${b.min_minutes} min tracked.`);
+    if (b.status === "resting") parts.push("Intentional rest mode is ON — balance nudges are quiet while tracking continues.");
+    else if (b.status === "warming_up") parts.push(`Quiet warmup: first remark after ${b.min_minutes} min tracked.`);
     else if (b.intervene_message) parts.push(b.intervene_message);
+    if (b.offline_min > 0) parts.push(`Includes ${b.offline_min} min offline study.`);
     $("bal-status").textContent = parts.join(" ");
     const curScope = $("bal-scope").value;
     const canClear = (curScope === "day" && b.has_day_override) || (curScope === "week" && b.has_week_override) || (curScope === "default" && b.default && b.default.enabled);
     $("bal-clear").hidden = !canClear;
     $("bal-clear").textContent = curScope === "default" ? "Turn off default" : `Clear ${curScope} override`;
+    const offBtn = $("bal-offline-btn");
+    if (offBtn) {
+      offBtn.textContent = b.offline_active ? `Stop offline (${b.offline_active.subject})` : "I am studying offline";
+      offBtn.setAttribute("aria-pressed", String(!!b.offline_active));
+      offBtn.dataset.active = b.offline_active ? "1" : "";
+    }
+    const restBtn = $("bal-rest-btn");
+    if (restBtn) {
+      restBtn.setAttribute("aria-pressed", String(!!b.rest_mode));
+      restBtn.textContent = b.rest_mode ? "End intentional rest" : "Intentional rest";
+      restBtn.dataset.resting = b.rest_mode ? "1" : "";
+    }
+    const prof = $("bal-profile");
+    if (prof && b.profile) prof.value = b.profile;
+    const wk = $("bal-weekly");
+    if (wk && b.weekly && b.weekly.total_min >= 1) {
+      wk.textContent = `Weighted 7-day balance: ${b.weekly.performer_pct}% Performer (${b.weekly.performer_min} min) / ${b.weekly.other_pct}% Audience & AI (${b.weekly.other_min} min) across ${many(b.weekly.days_with_data, "day")}.`;
+    } else if (wk) wk.textContent = "";
   }
+  $("bal-offline-btn").onclick = turn(async () => {
+    const active = $("bal-offline-btn").dataset.active === "1";
+    await post("/api/goals/balance", active ? { action: "offline_stop" } : { action: "offline_start", subject: $("bal-offline-sub").value.trim() || "Offline study" });
+    note(active ? "Offline study saved to Performer." : "Offline study timer started.");
+    if (!active) $("bal-offline-sub").value = "";
+    await balance();
+  });
+  $("bal-rest-btn").onclick = turn(async () => {
+    const resting = $("bal-rest-btn").dataset.resting === "1";
+    await post("/api/goals/balance", { action: "rest", resting: !resting });
+    note(!resting ? "Intentional rest on — nudges paused." : "Rest mode ended.");
+    await balance();
+  });
+  $("bal-profile").onchange = turn(async (e) => {
+    await post("/api/goals/balance", { action: "profile", profile: e.target.value });
+    note(`Stage profile set to ${e.target.value} (past days unchanged).`);
+    await balance();
+  });
   $("bal-pct").addEventListener("input", () => {
     const v = Math.max(10, Math.min(95, Math.round(Number($("bal-pct").value) || 60)));
     $("bal-other-hint").textContent = `max ${100 - v}% Audience & AI`;

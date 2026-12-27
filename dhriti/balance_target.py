@@ -232,17 +232,103 @@ class BalanceTarget:
             self._save(store)
         return self.effective(d_str)
 
+    def start_offline(self, subject: str = "Offline study", *, day: Optional[str] = None) -> Dict[str, Any]:
+        """Start a manual offline study session (e.g. notebook DSA/SQL/aptitude)."""
+        import time as _t
+        d_str = _iso_day(day)
+        clean_sub = " ".join(str(subject or "Offline study").split())[:80] or "Offline study"
+        with self._lock:
+            all_st = self._load_state()
+            ds = all_st.setdefault(d_str, {"high_water": 0, "fired": [], "last_idx": {}, "last_msg": "", "last_event": ""})
+            ds["offline_active"] = {"subject": clean_sub, "started_at": _t.time()}
+            self._save_state(all_st)
+        return ds["offline_active"]
+
+    def stop_offline(self, *, day: Optional[str] = None) -> int:
+        """Stop an active offline study session and credit elapsed seconds to Performer."""
+        import time as _t
+        d_str = _iso_day(day)
+        with self._lock:
+            all_st = self._load_state()
+            ds = all_st.setdefault(d_str, {"high_water": 0, "fired": [], "last_idx": {}, "last_msg": "", "last_event": ""})
+            act = ds.pop("offline_active", None)
+            added = 0
+            if isinstance(act, dict) and act.get("started_at"):
+                added = max(0, min(8 * 3600, int(_t.time() - float(act["started_at"]))))
+                ds["offline_secs"] = int(ds.get("offline_secs") or 0) + added
+                ds.setdefault("offline_log", []).append({"subject": act.get("subject", "Offline study"), "secs": added})
+                self._save_state(all_st)
+        return added
+
+    def set_profile(self, profile: str, *, day: Optional[str] = None) -> str:
+        """Switch current stage profile ('foundation' or 'engineering').
+        Historical days keep their own saved profile so past ratios never rewrite."""
+        p = "engineering" if str(profile or "").lower() == "engineering" else "foundation"
+        d_str = _iso_day(day)
+        with self._lock:
+            store = self._load()
+            store["profile"] = p
+            self._save(store)
+            all_st = self._load_state()
+            ds = all_st.setdefault(d_str, {"high_water": 0, "fired": [], "last_idx": {}, "last_msg": "", "last_event": ""})
+            ds["profile"] = p
+            self._save_state(all_st)
+        return p
+
+    def set_rest(self, resting: bool, *, day: Optional[str] = None) -> bool:
+        """Mark intentional rest/leisure so balance nudges stay quiet while tracking continues."""
+        d_str = _iso_day(day)
+        with self._lock:
+            all_st = self._load_state()
+            ds = all_st.setdefault(d_str, {"high_water": 0, "fired": [], "last_idx": {}, "last_msg": "", "last_event": ""})
+            ds["rest_mode"] = bool(resting)
+            self._save_state(all_st)
+        return bool(resting)
+
+    @staticmethod
+    def weekly_weighted(week_days: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Weighted 7-day Performer ratio: sum(make) / sum(make + other).
+        A 20-min day never weighs the same as an 8-hour day."""
+        make_s = other_s = 0
+        for row in week_days or []:
+            parts = row.get("parts") or {}
+            make_s += int(parts.get("make") or 0)
+            other_s += int(parts.get("hand") or 0) + int(parts.get("join") or 0) + int(parts.get("watch") or 0)
+        total_s = make_s + other_s
+        perf_pct = round(100 * make_s / total_s) if total_s > 0 else 0
+        return {
+            "total_min": round(total_s / 60),
+            "performer_min": round(make_s / 60),
+            "other_min": round(other_s / 60),
+            "performer_pct": perf_pct,
+            "other_pct": (100 - perf_pct) if total_s > 0 else 0,
+            "days_with_data": sum(1 for r in (week_days or []) if sum(int((r.get("parts") or {}).get(k) or 0) for k in ("make", "hand", "join", "watch")) >= 60),
+        }
+
     def evaluate(
         self,
         parts: Dict[str, Any],
         *,
         day: Optional[str] = None,
         min_minutes: Optional[int] = None,
+        week_days: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
+        import time as _t
         eff = self.effective(day)
         d_str = eff["day"]
         warmup = eff["min_minutes"] if min_minutes is None else max(1, int(min_minutes))
-        make_s = int(parts.get("make") or 0)
+        with self._lock:
+            store_cfg = self._load()
+            all_st = self._load_state()
+            ds = all_st.setdefault(d_str, {"high_water": 0, "fired": [], "last_idx": {}, "last_msg": "", "last_event": ""})
+            offline_saved = int(ds.get("offline_secs") or 0)
+            offline_act = ds.get("offline_active") if isinstance(ds.get("offline_active"), dict) else None
+            offline_live = max(0, int(_t.time() - float(offline_act["started_at"]))) if (offline_act and offline_act.get("started_at")) else 0
+            offline_s = offline_saved + offline_live
+            rest_mode = bool(ds.get("rest_mode", False))
+            profile = str(ds.get("profile") or store_cfg.get("profile") or "foundation")
+
+        make_s = int(parts.get("make") or 0) + offline_s
         hand_s = int(parts.get("hand") or 0)
         join_s = int(parts.get("join") or 0)
         watch_s = int(parts.get("watch") or 0)
@@ -257,9 +343,11 @@ class BalanceTarget:
         target = eff["min_performer_pct"]
         max_other = eff["max_other_pct"]
         rec_min = recovery_minutes(make_m, other_m, target)
-        below = bool(eff["enabled"] and total_min >= warmup and perf_pct < target)
-        status = "warming_up" if (eff["enabled"] and total_min < warmup) else (
-            "off" if not eff["enabled"] else ("on_course" if perf_pct >= target else "at_risk")
+        below = bool(eff["enabled"] and not rest_mode and total_min >= warmup and perf_pct < target)
+        status = "resting" if rest_mode else (
+            "warming_up" if (eff["enabled"] and total_min < warmup) else (
+                "off" if not eff["enabled"] else ("on_course" if perf_pct >= target else "at_risk")
+            )
         )
 
         event = ""
@@ -271,7 +359,7 @@ class BalanceTarget:
             fired = set(ds.get("fired") or [])
             high_water = int(ds.get("high_water") or 0)
 
-            if eff["enabled"] and total_min >= warmup:
+            if eff["enabled"] and not rest_mode and total_min >= warmup:
                 if perf_pct > high_water:
                     high_water = perf_pct
                     ds["high_water"] = high_water
@@ -330,6 +418,11 @@ class BalanceTarget:
         return {
             **eff,
             "status": status,
+            "profile": profile,
+            "rest_mode": rest_mode,
+            "offline_min": round(offline_s / 60.0),
+            "offline_active": offline_act,
+            "weekly": self.weekly_weighted(week_days or []) if week_days is not None else None,
             "total_min": total_min,
             "performer_min": round(make_m),
             "other_min": round(other_m),

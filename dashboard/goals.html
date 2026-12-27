@@ -37,6 +37,16 @@
       <button type="submit" class="chip main">Save</button>
       <button type="button" class="link" id="bal-clear" hidden>Clear override</button>
     </form>
+    <div class="row" style="margin-top:12px">
+      <input id="bal-offline-sub" maxlength="80" placeholder="Offline study subject (e.g. DSA on paper)" aria-label="Offline study subject" style="max-width:280px">
+      <button type="button" class="chip" id="bal-offline-btn">I am studying offline</button>
+      <button type="button" class="chip" id="bal-rest-btn" aria-pressed="false">Intentional rest</button>
+      <select id="bal-profile" aria-label="Stage profile">
+        <option value="foundation">Foundation stage (study = Performer)</option>
+        <option value="engineering">Engineering stage (build vs study)</option>
+      </select>
+    </div>
+    <p id="bal-weekly" class="w" style="margin-top:8px"></p>
   </section>
   <section id="csec"><h2>What is coming</h2><p class="hint">Larger matters with a day and the areas under them. Minutes accumulate automatically from your work; done is only your word.</p><div id="commits"></div><form id="cadd" class="row"><input id="ctitle" maxlength="120" placeholder="Upcoming matter (e.g. Technical interview)" aria-label="Upcoming matter" autocomplete="off"><input id="cday" type="date" aria-label="Date"><input id="careas" maxlength="240" placeholder="Prep areas, comma-separated (e.g. SQL, Java)" aria-label="Prep areas" autocomplete="off"><button class="chip">Add</button></form></section>
   <section id="wsec" hidden><h2>What the days held, week by week</h2><p class="hint">Each goal with the pieces near it and the time they took, the last four weeks. Nothing near a goal is said as that.</p><div id="weeks"></div></section>
