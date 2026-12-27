@@ -18,8 +18,11 @@ AI = re.compile(r"chatgpt\.com|claude\.ai|gemini\.google|chat\.deepseek|chat\.z\
 EMPTY = {"chatgpt", "claude", "google gemini", "deepseek", "new chat", "new tab", "qwen", "youtube", "youtube music", "google", "blocked by cold turkey", "google keep", "google docs", "dhriti"}
 OPENED = ("link", "form", "inside the site", "new tab from a link", "redirect", "search in the address bar", "bookmark", "address bar", "other")
 AGAIN = ("back or forward", "switched to this tab", "came back to the browser", "reload")
-# Share/tracking query params that sites or browsers routinely strip from Referer headers (e.g. Google Forms ?usp=send_form).
-_NOISE_PARAM = re.compile(r"^(usp|utm_\w+|fbclid|gclid|si|feature|ref|ref_src|mc_cid|mc_eid|igshid)$", re.I)
+# Share/tracking/UI query params that sites or browsers routinely strip or rewrite in Referer headers.
+_NOISE_PARAM = re.compile(
+    r"^(usp|utm_\w+|fbclid|gclid|si|feature|ref|ref_src|mc_cid|mc_eid|igshid|hl|authuser|pli|source|ved|ei|oq|gs_lcrp|sclient|sca_esv|sa|rct|ust|usg)$",
+    re.I,
+)
 
 
 def _clean_url(url: str) -> str:
@@ -58,7 +61,11 @@ def read(url: str, title: str) -> Optional[tuple]:
         return None
     if re.match(r"google\.", h) and u.path == "/search":
         m = (q.get("udm") or q.get("tbm") or [""])[0]
-        return ("ask" if m == "50" else "search", "Google AI" if m == "50" else "Google Images" if m in ("2", "isch") else "Google", said("q")) if said("q") else None
+        if said("q"):
+            return ("ask" if m == "50" else "search", "Google AI" if m == "50" else "Google Images" if m in ("2", "isch") else "Google", said("q"))
+        if (q.get("lns_surface") or [""])[0] or (q.get("source") or [""])[0].startswith("lns."):
+            return ("search", "Google Lens", t or "Google Lens search")
+        return None
     if h in ("bing.com", "duckduckgo.com", "search.brave.com") and said("q"):
         return "search", h, said("q")
     if AI.search(h):
@@ -68,7 +75,7 @@ def read(url: str, title: str) -> Optional[tuple]:
     return ("page", h, t) if t and len(u.path) > 1 else None
 
 
-def steps(rec: Record, day: str = "") -> List[dict]:
+def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = None) -> List[dict]:
     """The steps of a day from the raw log, oldest first, each with the times it was looked at again."""
     out: List[dict] = []
     seen: Dict[tuple, dict] = {}
@@ -82,7 +89,15 @@ def steps(rec: Record, day: str = "") -> List[dict]:
         if hit is not None:
             return hit
         c = _clean_url(url)
-        return at_url.get((private, c)) if c else None
+        if c:
+            hit = at_url.get((private, c))
+            if hit is not None:
+                return hit
+        if prior_urls:
+            pid = prior_urls.get((bool(private), url)) or (prior_urls.get((bool(private), c)) if c else None)
+            if pid:
+                return {"id": pid}
+        return None
 
     def remember_url(private, url: str, s: dict) -> None:
         if not url:
@@ -101,9 +116,9 @@ def steps(rec: Record, day: str = "") -> List[dict]:
                 s["again"].append(row["at"])
             s["last"] = max(s["last"], row["at"])
         else:
-            led = find_url(row["private"], came) if came and kind in ("video", "music", "page") else None
+            led = find_url(row["private"], came) if came and kind in ("video", "music", "page", "chat", "ask") else None
             s = seen[k] = {"id": row["id"], "at": row["at"], "last": row["at"], "private": bool(row["private"]), "kind": kind, "surface": surface, "text": text[:600], "says": "", "again": [], "url": row["url"],
-                           "led": led["id"] if led and led is not s and not by.startswith("typed") else "", "saw": [], "self": False, **more}
+                           "led": led["id"] if led and led is not s and led["id"] != row["id"] and not by.startswith("typed") else "", "saw": [], "self": False, **more}
             out.append(s)
         of_row[row["id"]] = s
         return s

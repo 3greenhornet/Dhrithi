@@ -367,6 +367,32 @@ class NotebookTests(unittest.TestCase):
         ss = steps(self.rec)
         self.assertEqual(ss[2]["led"], ss[1]["id"])
 
+    def test_cross_day_tab_referrer_stays_connected(self):
+        profile = "https://github.com/3greenhornet"
+        repo = "https://github.com/3greenhornet/Dhrithi"
+        p = self.go(profile, "3greenhornet (Bharath Kumar Nersu)", how="link")
+        self.t += 100
+        self.ob.tick()
+        self.t += 26 * 3600
+        r = self.go(repo, "3greenhornet/Dhrithi", how="new tab from a link", came=profile)
+        self.t += 100
+        self.ob.tick()
+        row = self.ob.run("SELECT led, parent, sure FROM step WHERE id=?", (r,))[0]
+        self.assertEqual((row["led"], row["parent"], row["sure"]), (p, p, "fact"))
+
+    def test_hl_param_and_google_lens_and_chat_led_link(self):
+        lens = "https://www.google.com/search?source=lns.web.gsbubu&lns_surface=26&vsdim=310%2C475"
+        font = "https://fonts.google.com/specimen/Lora"
+        l_id = self.go(lens, "Google Lens", how="link")
+        self.go(font, "Lora - Google Fonts", how="new tab from a link", came=lens)
+        gem_full = "https://gemini.google.com/app/674bf96a01e60521?hl=en-IN"
+        gem_ref = "https://gemini.google.com/app/674bf96a01e60521"
+        g_id = self.go(gem_full, "SQL Placement Preparation - Google Gemini", how="link")
+        self.go("https://chatgpt.com/c/abc123456", "Repository review", how="link", came=gem_ref)
+        ss = {s["url"]: s for s in steps(self.rec)}
+        self.assertEqual(ss[font]["led"], l_id)
+        self.assertEqual(ss["https://chatgpt.com/c/abc123456"]["led"], g_id)
+
     def test_the_page_never_shows_a_listed_word(self):
         import urllib.request
         from dhriti.bridge import BridgeServer, BridgeState

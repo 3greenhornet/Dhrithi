@@ -26,7 +26,7 @@ from .links import Links, words
 from .readings import Readings
 from .record import KEEP_DAYS, Record
 from .semantic import SidecarClient, SidecarUnavailable, from_blob, normalize, to_blob
-from .steps import steps
+from .steps import _clean_url, steps
 
 EVERY, SETTLE, PATIENCE = 120, 50, 900          # a step is read when its page has settled; without the model after 15 min
 COLS = "id, at, last, private, kind, surface, text, says, url, led, saw, self, vec, parent, share, sure, line, bridge, words, move, interest, hand, other, chat"
@@ -161,7 +161,13 @@ class Observer:
         a = _dt.datetime.combine(_dt.date.fromtimestamp(max(last, old)), _dt.time()).timestamp()
         got = rec.run("SELECT at FROM moves WHERE at>=? UNION SELECT at FROM typed WHERE at>=?", (a, a))
         for day in sorted({_dt.date.fromtimestamp(r["at"]).isoformat() for r in got}):      # empty days cost nothing
-            n += self._day_in([s for s in steps(rec, day) if s["at"] >= max(born, old)])
+            prior_urls = {}
+            for r in self.run("SELECT id, private, url FROM step WHERE at>=? AND url<>'' ORDER BY at", (self.now() - 7 * 86400,)):
+                prior_urls[(bool(r["private"]), r["url"])] = r["id"]
+                cu = _clean_url(r["url"])
+                if cu:
+                    prior_urls[(bool(r["private"]), cu)] = r["id"]
+            n += self._day_in([s for s in steps(rec, day, prior_urls=prior_urls) if s["at"] >= max(born, old)])
         return n
 
     def _day_in(self, ss: List[dict]) -> int:
