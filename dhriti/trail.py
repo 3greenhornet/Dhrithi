@@ -753,12 +753,72 @@ class Trail:
         return {"secs": round(total), "on": round(sum(r["secs"] or 0 for r in rows if r["mark"] == "on")), "goals": any(r["mark"] in ("on", "off") for r in rows),
                 "top": [{"id": b["id"], "name": _branch_label(b), "secs": b["secs"]} for b in top[:3]], "more": len(top[3:]), "away": away}
 
+    def _provenance(self, ids: List[str]) -> Dict[str, dict]:
+        """Privacy-safe read-only provenance lookup for trail entry IDs.
+
+        Pulls the operator's actual prompt/search/title snippet and safe http(s)
+        URL from record.sqlite3 (falling back to chats.sqlite3) without ever
+        storing raw text in trail.sqlite3. Strictly skips private/hidden rows.
+        """
+        ids = [i for i in ids if i]
+        if not ids:
+            return {}
+        out: Dict[str, dict] = {}
+        marks = ",".join("?" * len(ids))
+        rec_db = self.home / "record.sqlite3"
+        if rec_db.exists():
+            try:
+                c = sqlite3.connect(rec_db, timeout=5)
+                try:
+                    c.row_factory = sqlite3.Row
+                    for r in c.execute(
+                        f"SELECT entry, text, title, url FROM item "
+                        f"WHERE entry IN ({marks}) AND COALESCE(private,0)=0 AND COALESCE(hidden,0)=0",
+                        ids,
+                    ):
+                        txt = " ".join(str(r["text"] or "").split())[:260]
+                        title = " ".join(str(r["title"] or "").split())[:160]
+                        url = str(r["url"] or "").strip()
+                        if not url.startswith(("http://", "https://")):
+                            url = ""
+                        if txt or title or url:
+                            out[r["entry"]] = {"detail": txt or title, "url": url}
+                finally:
+                    c.close()
+            except Exception:
+                pass
+        missing = [i for i in ids if i not in out]
+        chats_db = self.home / "chats.sqlite3"
+        if missing and chats_db.exists():
+            try:
+                c = sqlite3.connect(chats_db, timeout=5)
+                try:
+                    c.row_factory = sqlite3.Row
+                    m2 = ",".join("?" * len(missing))
+                    for r in c.execute(
+                        f"SELECT id, q FROM unit WHERE id IN ({m2}) AND COALESCE(hidden,0)=0",
+                        missing,
+                    ):
+                        txt = " ".join(str(r["q"] or "").split())[:260]
+                        if txt:
+                            out[r["id"]] = {"detail": txt, "url": ""}
+                finally:
+                    c.close()
+            except Exception:
+                pass
+        return out
+
     def day(self, day: str = "") -> dict:
         day = day or _dt.date.fromtimestamp(self.now()).isoformat()
         a, b = _bounds(day)
         rows = self._run(f"SELECT {FIELDS} FROM trail WHERE at>=? AND at<? ORDER BY at", (a, b))
         days = [r["d"] for r in self._run("SELECT DISTINCT date(at,'unixepoch','localtime') AS d FROM trail ORDER BY d DESC LIMIT 400")]
         rows = [{**r, "points": json.loads(r["points"] or "[]")} for r in rows]
+        prov = self._provenance([r["id"] for r in rows])
+        for r in rows:
+            p = prov.get(r["id"]) or {}
+            r["detail"] = p.get("detail", "")
+            r["url"] = p.get("url", "")
         tree = self._tree(rows)
         return {"day": day, "days": days, "entries": rows, "branches": tree, "short": self._short(rows, tree), "hour": self.evening_set()["hour"],
                 "parked": [self._about(self.branch(r["id"])) for r in self.parked()]}
@@ -784,7 +844,8 @@ class Trail:
                 n["secs"], n["times"], n["end"] = n["secs"] + (r["secs"] or 0), n["times"] + 1, r["at"]
                 continue
             nodes[r["id"]] = {**{k: r[k] for k in ("id", "at", "surface", "place", "topic", "mark", "goal", "points", "h", "link", "sure", "move", "secs", "kind")},
-                              "name": name(r), "end": r["at"], "times": 1, "steps": 0, "children": [], "also": "", "from": ""}
+                              "name": name(r), "detail": r.get("detail", ""), "url": r.get("url", ""),
+                              "end": r["at"], "times": 1, "steps": 0, "children": [], "also": "", "from": ""}
         tops = []
         for i, n in nodes.items():
             r = by[i]

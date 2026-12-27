@@ -24,6 +24,8 @@
 .leg.away::after { border-color:var(--amb); } .leg.maybe::after { border-top-style:dashed; }
 .leg.root { margin-left:0; padding-left:26px; } .leg.root::before, .leg.root::after { display:none; }
 .node { padding:4px 0 8px; } .node p { margin:0; color:var(--mut); font-size:15px; overflow-wrap:anywhere; }
+.prov { margin:2px 0 2px; color:var(--soft); font-size:13.5px; line-height:1.4; opacity:.9; overflow-wrap:anywhere; }
+.prov-url { color:var(--acc); text-decoration:none; } .prov-url:hover { text-decoration:underline; }
 .nm { display:flex; flex-wrap:wrap; gap:0 9px; align-items:baseline; } .nm b { font-size:17px; overflow-wrap:anywhere; } .nm .on { color:var(--on); } .nm .off { color:var(--off); }
 .node .acts { display:none; } .node.edit .acts { display:flex; flex-wrap:wrap; opacity:1; margin:0; padding:6px 0 4px; align-items:center; }
 .ed { opacity:0; } .node:hover .ed, .ed:focus-visible, .node.edit .ed { opacity:1; }

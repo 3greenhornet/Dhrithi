@@ -202,11 +202,62 @@
       : `${k.make >= 60 ? long(k.make) : "No time"} doing & studying, ${k.hand >= 60 ? long(k.hand) + " delegated to AI, " : ""}${k.join >= 60 ? long(k.join) : "no time"} asking & talking, ${k.watch >= 60 ? long(k.watch) : "no time"} as audience.`, ...(!some && !d.on ? [quiet("Switch it on", () => act("/api/tester/feature", { id: "screen_time", level: "on" }))] : []), ...(some ? [mk("small", { textContent: `${long(d.secs)} at the laptop${k.unclear >= 60 ? `, ${long(k.unclear)} of it not clear` : ""}. ${long1 || ""}` })] : []));
     ribbon();
     if (TODAY) { $("title").textContent = day === today ? "Today" : date(day, { weekday: "long" }); $("totree").href = "/thoughts" + (day === today ? "" : "#" + day); columns(); plan(); waiting(); if (day === today) briefing(); else if ($("briefing")) $("briefing").hidden = true; return; }
-    week(); patterns(); details();
+    dayStory(); week(); patterns(); details();
     $("skipped").replaceChildren(...(d.skip.length ? ["Not recorded at your wish: ", ...d.skip.flatMap((x, n) => [n ? ", " : "", x + " ", quiet("record again", () => act("/api/screen/skip", { what: x, on: false }))])] : []));
     $("power").textContent = d.on ? "Switch screen time off" : "Switch screen time on";
     $("power").onclick = () => act("/api/tester/feature", { id: "screen_time", level: d.on ? "off" : "on" });
     $("clear").hidden = !d.days.includes(day); $("clear").onclick = () => act("/api/screen/clear", {}, "Delete the screen time of this day? The daily copy of your data keeps it for up to 7 days.");
+  }
+  async function dayStory() {
+    const box = $("daystory"); if (!box) return;
+    try {
+      const sp = await api("/api/spine/day", { day });
+      if (!sp || !sp.ok) { box.hidden = true; return; }
+      const p = (sp.time && sp.time.parts) || {};
+      const total = (p.make || 0) + (p.hand || 0) + (p.join || 0) + (p.watch || 0) + (p.unclear || 0);
+      const threads = Array.isArray(sp.threads) ? sp.threads : [];
+      const obs = sp.observer || {}, pieces = Array.isArray(obs.pieces) ? obs.pieces : [];
+      if (total < 60 && !threads.length && !obs.step_count) { box.hidden = true; return; }
+
+      const head = mk("div", { className: "ds-head" },
+        mk("h2", { textContent: day === today ? "Today in detail" : `${date(day, { weekday: "long" })} in detail` }),
+        mk("div", { className: "ds-links" },
+          mk("a", { className: "link", href: "/trail" + (day === today ? "" : "#" + day), textContent: "Full trail" }),
+          mk("a", { className: "link", href: "/thoughts" + (day === today ? "" : "#" + day), textContent: "What you were on" })));
+
+      const roleGrid = total >= 60 ? mk("div", { className: "ds-roles" },
+        ...Object.keys(PART).map((k) => {
+          const secs = p[k] || 0, pct = Math.round((100 * secs) / total);
+          return mk("div", { className: `ds-role k-top-${SHADE[k]}` },
+            mk("span", { className: "ds-role-lbl", textContent: PART[k] }),
+            mk("b", { textContent: secs >= 60 ? long(secs) : "0 min" }),
+            mk("span", { className: "w", textContent: `${pct}% of recorded time` }));
+        })) : null;
+
+      const gaps = Array.isArray(sp.divergence) ? sp.divergence : [];
+      const gapBox = gaps.length ? mk("p", { className: "ds-gap" }, mk("b", { textContent: "Gaps noticed: " }), gaps.join(" · ")) : null;
+
+      const bucketLbl = { competency: "Building competency", meta: "Project meta & design", curiosity: "Curiosity & Audience" };
+      const topThreads = [...threads].sort((a, b) => (b.secs || 0) - (a.secs || 0) || (b.count || 0) - (a.count || 0)).slice(0, 6);
+      const threadCol = mk("div", { className: "ds-col" },
+        mk("h3", { textContent: "Top threads" }),
+        ...(topThreads.length ? topThreads.map((t) => mk("div", { className: "ds-row" },
+          mk("div", {},
+            mk("b", { textContent: t.title || nm(t.name) }),
+            mk("span", { className: "ds-tag", textContent: bucketLbl[t.bucket] || "Curiosity & Audience" })),
+          mk("span", { className: "w", textContent: [t.secs >= 60 ? long(t.secs) : "", t.count ? `${t.count} ${t.count === 1 ? "step" : "steps"}` : ""].filter(Boolean).join(" · ") })))
+          : [mk("p", { className: "none", textContent: "No threads recorded for this day." })]));
+
+      const obsCol = mk("div", { className: "ds-col" },
+        mk("h3", { textContent: "Cross-site clusters" }),
+        mk("p", { className: "w", textContent: obs.step_count ? `${obs.line_count || 0} lines · ${obs.step_count} steps · ${obs.fact_links || 0} fact-linked` : "No observer steps for this day." }),
+        pieces.length ? mk("div", { className: "ds-pieces" }, ...pieces.slice(0, 8).map((pc) => mk("span", { className: "ds-piece", textContent: `${pc.name} (${pc.steps})` }))) : null);
+
+      box.hidden = false;
+      box.replaceChildren(...[head, roleGrid, gapBox, mk("div", { className: "ds-split" }, threadCol, obsCol)].filter(Boolean));
+    } catch (_) {
+      box.hidden = true;
+    }
   }
   async function briefing() {
     const box = $("briefing"); if (!box) return;

@@ -49,11 +49,20 @@
     sel.onchange = async () => { if (sel.value === "?") return; try { await api("trail_relink", { id: n.id, parent: sel.value }); sel.blur(); await load(); } catch (e) { fail(e); } };
     return sel;
   }
+  function prov(n) {
+    const txt = (n.detail || "").trim(), url = /^https?:\/\//.test(n.url || "") ? n.url : "";
+    if (!txt && !url) return null;
+    const shown = txt.length > 140 ? txt.slice(0, 140).trimEnd() + "…" : txt;
+    return mk("p", { className: "prov", title: txt || url },
+      shown ? mk("span", { textContent: "“" + shown + "”" }) : null,
+      shown && url ? " · " : "",
+      url ? mk("a", { className: "prov-url", href: url, target: "_blank", rel: "noopener noreferrer", textContent: "Open ↗" }) : null);
+  }
   const mark = (n) => (n.mark === "on" ? mk("span", { className: "on", textContent: "✓", title: `fits "${n.goal || "a goal"}"` }) : n.mark === "off" ? mk("span", { className: "off", textContent: "✕", title: "not on a goal" }) : null);
   function node(n) {
     const line = mk("div", { className: "node" + (editing === n.id ? " edit" : "") }, mk("div", { className: "nm" }, mk("b", { textContent: n.name }), mark(n), mk("span", { className: "w", textContent: facts(clock(n.at), n.place || n.surface, took(n.secs)) }),
         mk("button", { type: "button", className: "link ed", textContent: "Edit", title: "Change what led here, or delete", onclick: () => { editing = editing === n.id ? "" : n.id; draw(); } })),
-      how(n) ? mk("p", { textContent: how(n) }) : null, n.points.length ? mk("p", { textContent: "The answer covers: " + n.points.join(", ") }) : null,
+      prov(n), how(n) ? mk("p", { textContent: how(n) }) : null, n.points.length ? mk("p", { textContent: "The answer covers: " + n.points.join(", ") }) : null,
       mk("div", { className: "acts" }, mover(n), act("Delete", () => api("trail_drop", { id: n.id }))));
     const box = mk("div", { id: "n-" + n.id, className: "leg " + (n.sure === "maybe" ? "maybe" : n.move === "away" ? "away" : "") }, line);
     n.children.forEach((c) => box.append(node(c)));
@@ -148,7 +157,7 @@
       const fits = e.mark === "on" ? mk("span", { className: "on", textContent: `✓ fits "${e.goal || "a goal"}"` }) : e.mark === "off" ? mk("span", { className: "off", textContent: "✕ not on a goal" })
         : e.mark === "unsure" ? "? not clear if it fits a goal" : goalDay ? "not checked against goals" : "";
       row.append(mk("div", { className: "at", textContent: d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) }), mk("div", { className: "rail" }),
-        mk("div", { className: "what" }, mk("b", { textContent: e.label || nm(e.topic) }), mk("p", {}, e.place || e.surface, fits ? " · " : "", fits), e.points.length ? mk("p", { textContent: "The answer covers: " + e.points.join(", ") }) : null),
+        mk("div", { className: "what" }, mk("b", { textContent: e.label || nm(e.topic) }), prov(e), mk("p", {}, e.place || e.surface, fits ? " · " : "", fits), e.points.length ? mk("p", { textContent: "The answer covers: " + e.points.join(", ") }) : null),
         mk("div", { className: "acts" }, e.h && /^(on|off|unsure)$/.test(e.mark) ? act(e.mark === "on" ? "Not on a goal" : "It fits", () => api("correct", { text_sha256: e.h, on_focus: e.mark !== "on", trail_id: e.id, source: "trail" })) : null,
           act("Delete", () => api("trail_drop", { id: e.id }))));
       out.push(row);
