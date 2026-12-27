@@ -337,7 +337,7 @@
               say("sw-msg", r.text, true);
               try {
                 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-                if (tab && tab.id) await chrome.tabs.sendMessage(tab.id, { type: "BUTLER_NOW", text: r.text, by: r.by || "" });
+                if (tab && tab.id) await chrome.tabs.sendMessage(tab.id, { type: "BUTLER_NOW", text: r.text, by: r.by || "", goal_id: r.goal_id || "", actions: r.actions || [] });
               } catch (_) {}
             } else {
               say("sw-msg", "Butler had nothing to say right now.");

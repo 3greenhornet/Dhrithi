@@ -607,18 +607,19 @@
 
   window.__dhritiFocus = { prompt, refresh, call, live, get day() { return day; } };
   if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) addEventListener("dhriti-promises", () => send({ type: "PROMISE_SYNC" }));     // tied on /word: hold it now, not in a minute
-  function showButlerToast(text, by) {
+  function showButlerToast(text, by, meta) {
     if (!text || !document.body) return;
+    meta = meta || {};
     let host = document.getElementById("dhriti-butler-toast");
     if (host) host.remove();
     host = document.createElement("div");
     host.id = "dhriti-butler-toast";
     host.setAttribute("role", "status");
-    host.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:2147483647;max-width:360px;background:rgba(20,21,30,.96);color:#f3f2f7;border:1px solid rgba(255,255,255,.14);border-left:3px solid #e6b873;border-radius:12px;padding:13px 15px;box-shadow:0 12px 32px rgba(0,0,0,.42);font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;backdrop-filter:blur(8px);";
+    host.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:2147483647;max-width:380px;background:rgba(20,21,30,.96);color:#f3f2f7;border:1px solid rgba(255,255,255,.14);border-left:3px solid #e6b873;border-radius:12px;padding:13px 15px;box-shadow:0 12px 32px rgba(0,0,0,.42);font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;backdrop-filter:blur(8px);";
     const hdr = document.createElement("div");
     hdr.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#e6b873;font-weight:600;";
     const lbl = document.createElement("span");
-    lbl.textContent = "Butler" + (by && by !== "local" ? " · " + by.split(":")[0] : "");
+    lbl.textContent = "Butler" + (by && by !== "local" && by !== "butler" ? " · " + by.split(":")[0] : "");
     const x = document.createElement("button");
     x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Dismiss Butler message");
     x.style.cssText = "background:none;border:0;color:#b8b7c7;font-size:17px;line-height:1;cursor:pointer;padding:0 2px;";
@@ -628,21 +629,47 @@
     body.style.cssText = "color:#f3f2f7;font-size:14px;line-height:1.45;";
     body.textContent = text;
     host.append(hdr, body);
+    const acts = Array.isArray(meta.actions) ? meta.actions : [];
+    if (acts.length && meta.goal_id) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;";
+      acts.forEach((a, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = a.label;
+        btn.style.cssText = idx === 0
+          ? "background:#e6b873;color:#14151e;border:0;border-radius:7px;padding:5px 11px;font:600 12.5px/1.2 inherit;cursor:pointer;"
+          : "background:rgba(255,255,255,.08);color:#f3f2f7;border:1px solid rgba(255,255,255,.18);border-radius:7px;padding:5px 11px;font:500 12.5px/1.2 inherit;cursor:pointer;";
+        btn.onclick = async () => {
+          btn.disabled = true;
+          try {
+            const res = await new Promise((r) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path: "/api/goals/rollover_action", body: { goal_id: meta.goal_id, action: a.id } }, (v) => r(v || {})));
+            body.textContent = res.message || "Saved.";
+            row.remove();
+            setTimeout(() => { if (host.isConnected) host.remove(); }, 2500);
+          } catch (_) {
+            btn.disabled = false;
+          }
+        };
+        row.append(btn);
+      });
+      host.append(row);
+    }
     document.body.append(host);
-    setTimeout(() => { if (host.isConnected) host.remove(); }, 16000);
+    if (!acts.length) setTimeout(() => { if (host.isConnected) host.remove(); }, 16000);
   }
   async function checkButler() {
     if (document.hidden || !chrome.runtime || !chrome.runtime.id) return;
     try {
       const r = await new Promise((res) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path: "/api/butler/pulse", body: {} }, (x) => res(x || {})));
-      if (r && r.show && r.text) showButlerToast(r.text, r.by || "");
+      if (r && r.show && r.text) showButlerToast(r.text, r.by || "", r);
     } catch (_) {}
   }
 
   chrome.runtime.onMessage.addListener((msg, sender, reply) => { if (msg && msg.type === "NUDGE") { ensure(); reply({ ok: nudge(msg.nudge) }); } return false; });
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === "TRAIL") live(msg.st);
-    if (msg && msg.type === "BUTLER_NOW") showButlerToast(msg.text, msg.by || "");
+    if (msg && msg.type === "BUTLER_NOW") showButlerToast(msg.text, msg.by || "", msg);
     if (msg && msg.type === "FOCUS_PROMPT") {
       const o = msg.opts || {};
       if (o.backLabel === "Back") o.onClose = (why) => { if (why === "back") history.back(); };

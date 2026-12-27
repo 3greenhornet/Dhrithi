@@ -1629,7 +1629,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/butler/pulse", "/api/timer/state", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/butler/pulse", "/api/goals/rollover_action", "/api/timer/state", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -2084,8 +2084,42 @@ class BridgeHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
+        elif path == "/api/goals/rollover_action":
+            try:
+                from .focus import FocusStore
+                from .my_day import MyDay
+                home = self.home or Path.home() / ".dhriti"
+                p = payload or {}
+                gid = str(p.get("goal_id") or "").strip()
+                action = str(p.get("action") or "").strip().lower()
+                if not gid or action not in ("keep", "done", "drop"):
+                    return self._send(400, {"ok": False, "error": "goal_id and action (keep|done|drop) required"})
+                state_f = home / "butler_pulse.json"
+                st_b = {"last_at": 0.0, "interval_sec": 900, "confirmed_goals": []}
+                try:
+                    st_b.update(json.loads(state_f.read_text(encoding="utf-8")))
+                except (OSError, ValueError, TypeError):
+                    pass
+                conf = list(st_b.get("confirmed_goals") or [])
+                if gid not in conf:
+                    conf.append(gid)
+                st_b["confirmed_goals"] = conf[-100:]
+                state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                if action == "done":
+                    MyDay(home).finish(gid, pack=False)
+                    msg = "Marked done — well played, sir."
+                elif action == "drop":
+                    FocusStore(home).remove_goal(gid)
+                    msg = "Dropped from today's list, sir."
+                else:
+                    msg = "Carried forward into today, sir."
+                self._send(200, {"ok": True, "action": action, "goal_id": gid, "message": msg})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
         elif path == "/api/butler/pulse":
             try:
+                import datetime as _dt
                 import time as _t
                 from .butler import Butler
                 from .focus import FocusStore
@@ -2097,12 +2131,65 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if not bool(b._mind().get("enabled", True)) and not force:
                     return self._send(200, {"ok": True, "show": False, "reason": "paused"})
                 state_f = home / "butler_pulse.json"
-                st_b = {"last_at": 0.0, "interval_sec": 900}
+                st_b = {"last_at": 0.0, "interval_sec": 900, "confirmed_goals": [], "rollover_asked_at": {}}
                 try:
                     st_b.update(json.loads(state_f.read_text(encoding="utf-8")))
                 except (OSError, ValueError, TypeError):
                     pass
                 now = _t.time()
+                fs_day = FocusStore(home).day()
+                today_goals = fs_day.get("goals") or []
+                confirmed = set(st_b.get("confirmed_goals") or [])
+                asked_map = dict(st_b.get("rollover_asked_at") or {})
+                # 1. Start-of-day / new-session probe for any carried-over unfinished goal from yesterday
+                carried = [g for g in today_goals if g.get("source") == "carried" and g.get("id") not in confirmed]
+                if carried:
+                    g0 = carried[0]
+                    last_q = float(asked_map.get(g0["id"], 0.0))
+                    if force or (now - last_q >= 3600):
+                        asked_map[g0["id"]] = now
+                        st_b["rollover_asked_at"] = asked_map
+                        st_b["last_at"] = now
+                        state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                        return self._send(200, {
+                            "ok": True,
+                            "show": True,
+                            "kind": "goal_rollover",
+                            "goal_id": g0["id"],
+                            "goal_text": g0["text"],
+                            "text": f"Welcome to the new day, sir. Yesterday's goal \"{g0['text']}\" is still open — carry it forward to today, mark it done, or drop it?",
+                            "by": "butler",
+                            "at": now,
+                            "actions": [
+                                {"id": "keep", "label": "Carry forward"},
+                                {"id": "done", "label": "Done"},
+                                {"id": "drop", "label": "Drop"},
+                            ],
+                        })
+                # 2. Late-evening goal wrap-up probe (after 23:10) for open goals not yet confirmed today
+                hhmm = _dt.datetime.fromtimestamp(now).strftime("%H:%M")
+                if today_goals and hhmm >= "23:10":
+                    g_end = next((g for g in today_goals if g.get("id") not in confirmed), None)
+                    if g_end and (force or now - float(asked_map.get(f"eod:{g_end['id']}", 0.0)) >= 3600):
+                        asked_map[f"eod:{g_end['id']}"] = now
+                        st_b["rollover_asked_at"] = asked_map
+                        st_b["last_at"] = now
+                        state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                        return self._send(200, {
+                            "ok": True,
+                            "show": True,
+                            "kind": "goal_rollover",
+                            "goal_id": g_end["id"],
+                            "goal_text": g_end["text"],
+                            "text": f"Evening check-in, sir. Did you finish \"{g_end['text']}\", or shall I forward it to tomorrow?",
+                            "by": "butler",
+                            "at": now,
+                            "actions": [
+                                {"id": "keep", "label": "Forward to tomorrow"},
+                                {"id": "done", "label": "Done"},
+                                {"id": "drop", "label": "Drop"},
+                            ],
+                        })
                 interval = max(60, int(st_b.get("interval_sec", 900)))
                 if not force and (now - float(st_b.get("last_at", 0.0)) < interval):
                     return self._send(200, {"ok": True, "show": False, "next_in_sec": round(interval - (now - float(st_b.get("last_at", 0.0))))})
@@ -2860,8 +2947,42 @@ class BridgeHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
+        elif path == "/api/goals/rollover_action":
+            try:
+                from .focus import FocusStore
+                from .my_day import MyDay
+                home = self.home or Path.home() / ".dhriti"
+                p = payload or {}
+                gid = str(p.get("goal_id") or "").strip()
+                action = str(p.get("action") or "").strip().lower()
+                if not gid or action not in ("keep", "done", "drop"):
+                    return self._send(400, {"ok": False, "error": "goal_id and action (keep|done|drop) required"})
+                state_f = home / "butler_pulse.json"
+                st_b = {"last_at": 0.0, "interval_sec": 900, "confirmed_goals": []}
+                try:
+                    st_b.update(json.loads(state_f.read_text(encoding="utf-8")))
+                except (OSError, ValueError, TypeError):
+                    pass
+                conf = list(st_b.get("confirmed_goals") or [])
+                if gid not in conf:
+                    conf.append(gid)
+                st_b["confirmed_goals"] = conf[-100:]
+                state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                if action == "done":
+                    MyDay(home).finish(gid, pack=False)
+                    msg = "Marked done — well played, sir."
+                elif action == "drop":
+                    FocusStore(home).remove_goal(gid)
+                    msg = "Dropped from today's list, sir."
+                else:
+                    msg = "Carried forward into today, sir."
+                self._send(200, {"ok": True, "action": action, "goal_id": gid, "message": msg})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
         elif path == "/api/butler/pulse":
             try:
+                import datetime as _dt
                 import time as _t
                 from .butler import Butler
                 from .focus import FocusStore
@@ -2873,12 +2994,65 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 if not bool(b._mind().get("enabled", True)) and not force:
                     return self._send(200, {"ok": True, "show": False, "reason": "paused"})
                 state_f = home / "butler_pulse.json"
-                st_b = {"last_at": 0.0, "interval_sec": 900}
+                st_b = {"last_at": 0.0, "interval_sec": 900, "confirmed_goals": [], "rollover_asked_at": {}}
                 try:
                     st_b.update(json.loads(state_f.read_text(encoding="utf-8")))
                 except (OSError, ValueError, TypeError):
                     pass
                 now = _t.time()
+                fs_day = FocusStore(home).day()
+                today_goals = fs_day.get("goals") or []
+                confirmed = set(st_b.get("confirmed_goals") or [])
+                asked_map = dict(st_b.get("rollover_asked_at") or {})
+                # 1. Start-of-day / new-session probe for any carried-over unfinished goal from yesterday
+                carried = [g for g in today_goals if g.get("source") == "carried" and g.get("id") not in confirmed]
+                if carried:
+                    g0 = carried[0]
+                    last_q = float(asked_map.get(g0["id"], 0.0))
+                    if force or (now - last_q >= 3600):
+                        asked_map[g0["id"]] = now
+                        st_b["rollover_asked_at"] = asked_map
+                        st_b["last_at"] = now
+                        state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                        return self._send(200, {
+                            "ok": True,
+                            "show": True,
+                            "kind": "goal_rollover",
+                            "goal_id": g0["id"],
+                            "goal_text": g0["text"],
+                            "text": f"Welcome to the new day, sir. Yesterday's goal \"{g0['text']}\" is still open — carry it forward to today, mark it done, or drop it?",
+                            "by": "butler",
+                            "at": now,
+                            "actions": [
+                                {"id": "keep", "label": "Carry forward"},
+                                {"id": "done", "label": "Done"},
+                                {"id": "drop", "label": "Drop"},
+                            ],
+                        })
+                # 2. Late-evening goal wrap-up probe (after 23:10) for open goals not yet confirmed today
+                hhmm = _dt.datetime.fromtimestamp(now).strftime("%H:%M")
+                if today_goals and hhmm >= "23:10":
+                    g_end = next((g for g in today_goals if g.get("id") not in confirmed), None)
+                    if g_end and (force or now - float(asked_map.get(f"eod:{g_end['id']}", 0.0)) >= 3600):
+                        asked_map[f"eod:{g_end['id']}"] = now
+                        st_b["rollover_asked_at"] = asked_map
+                        st_b["last_at"] = now
+                        state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                        return self._send(200, {
+                            "ok": True,
+                            "show": True,
+                            "kind": "goal_rollover",
+                            "goal_id": g_end["id"],
+                            "goal_text": g_end["text"],
+                            "text": f"Evening check-in, sir. Did you finish \"{g_end['text']}\", or shall I forward it to tomorrow?",
+                            "by": "butler",
+                            "at": now,
+                            "actions": [
+                                {"id": "keep", "label": "Forward to tomorrow"},
+                                {"id": "done", "label": "Done"},
+                                {"id": "drop", "label": "Drop"},
+                            ],
+                        })
                 interval = max(60, int(st_b.get("interval_sec", 900)))
                 if not force and (now - float(st_b.get("last_at", 0.0)) < interval):
                     return self._send(200, {"ok": True, "show": False, "next_in_sec": round(interval - (now - float(st_b.get("last_at", 0.0))))})
