@@ -265,6 +265,30 @@
 
       box.hidden = false;
       box.replaceChildren(...[head, roleGrid, gapBox, mk("div", { className: "ds-split" }, threadCol, obsCol)].filter(Boolean));
+      try {
+        const ps = await api("/api/projects/stories", { day });
+        if (ps && ps.ok && Array.isArray(ps.stories) && ps.stories.length) {
+          const sBox = mk("div", { style: "border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px" },
+            mk("h3", { style: "margin:0;font-size:16px", textContent: "Project stories detected" }));
+          for (const st of ps.stories.slice(0, 3)) {
+            const chs = Array.isArray(st.chapters) && st.chapters.length
+              ? mk("div", { className: "ds-pieces" }, ...st.chapters.map((c) => mk("span", { className: "ds-piece", title: c.why || "", textContent: c.title })))
+              : null;
+            const apps = Array.isArray(st.linked_apps) && st.linked_apps.length
+              ? mk("p", { className: "w", style: "margin:2px 0 0;font-size:13px", textContent: "Connected tools: " + st.linked_apps.map((a) => `${a.app} (${a.confidence})`).join(" · ") })
+              : null;
+            sBox.append(mk("div", { style: "background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:4px" },
+              mk("b", { style: "font-size:16px;font-weight:500", textContent: st.project || "Project" }),
+              mk("p", { style: "margin:0;font-size:14.5px;color:var(--soft);line-height:1.45", textContent: st.summary || "" }),
+              st.role_note ? mk("p", { className: "w", style: "margin:0;font-size:13px", textContent: st.role_note }) : null,
+              chs, apps));
+          }
+          if (Array.isArray(ps.ruled_out) && ps.ruled_out.length) {
+            sBox.append(mk("p", { className: "w", style: "margin:0;font-size:12.5px", textContent: "Ruled out: " + ps.ruled_out.slice(0, 6).map((r) => `${r.label} (${r.why})`).join(" · ") }));
+          }
+          box.append(sBox);
+        }
+      } catch (_) { /* optional detective card */ }
     } catch (_) {
       box.hidden = true;
     }
