@@ -103,3 +103,19 @@ Ready-made combinations of switches and buttons for everyday situations—so you
 2. **Browser popup →** scroll to bottom → press **Repair**.
 3. Still not back? Double-click **`Dhriti.bat`**.
 4. Extension looks outdated after an update? Open `brave://extensions` → click **Reload** on Dhriti → refresh dashboard tab.
+
+---
+
+## "I want Performer vs Audience & AI balance messages starting today"
+**Prerequisites:**
+- **Settings (`/tester`):**
+  - **Screen time (`screen_time`)** → **On** *(required so Dhriti knows how long you spent in each role).*
+  - **Butler & notifications (`/tester#butler-settings`):** choose your form of address (**`sir`**, **`Mr Bharath`**, or your own name) and manner (**`Quiet`** or **`Familiar`**). Click **`Preview Butler remarks`** to inspect how lines read.
+  - **Optional (dynamic LLM remarks):** paste your `.env` path (with `GROQ_API_KEY` or `LITELLM_BASE_URL`) under **Settings → When it speaks up → Where the keys are**. Without it, Dhriti uses its built-in rotating English butler lines automatically.
+- **Plan and goals (`/goals` → Performer target):**
+  1. Pick scope (**`Everyday default`**, **`This week only`**, or **`Today only`** — `Today` overrides `Week`, which overrides `Default`).
+  2. Set **`Min performer %`** (e.g. `60%`) and press **`Save`**.
+  3. Studying on paper? Press **`I am studying offline`** (adds directly to Performer).
+  4. Taking a planned break? Press **`Intentional rest`** (keeps nudges quiet while tracking continues).
+- **Where messages appear:** Inside the **Daily Briefing** card on **`/day`** and under **Performer target** on **`/goals`**, starting after the **60-minute quiet warmup** each day (never nags in the first 10 minutes).
+- **Important distinction:** **`Observer`** (`/thoughts`, `/map`, `/noticed`) additionally requires **The full record (`full_record`) → On**. Click the underlined switch name on those pages to jump straight to it with the spotlight highlight.
