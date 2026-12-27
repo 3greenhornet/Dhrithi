@@ -282,6 +282,12 @@
         meta.push(mk("span", { textContent: `Trust precision: ${Math.round(b.trust.precision * 100)}% (${b.trust.total} checks)` }));
       }
       if (meta.length) kids.push(mk("div", { className: "brief-meta" }, ...meta));
+      try {
+        const sp = await fetch("/api/spine/day", { cache: "no-store" }).then((x) => x.json());
+        if (sp && Array.isArray(sp.divergence) && sp.divergence.length) {
+          kids.push(mk("p", { className: "w", style: "margin:0;font-size:13.5px;color:var(--mut)", textContent: "Gaps noticed: " + sp.divergence.join(" · ") }));
+        }
+      } catch (_) { /* optional spine check */ }
       box.hidden = !kids.length;
       box.replaceChildren(...kids);
     } catch (_) { /* quiet fallback */ }

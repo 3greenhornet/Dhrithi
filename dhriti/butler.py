@@ -256,7 +256,7 @@ class Butler:
                 + (f"Operator's goal: {goal}\n" if goal else "")
                 + f"Tone / manner: {manner}\n"
                 + f"{addr_rule}\n"
-                + f"Verified facts (use ONLY these, invent nothing): {fact_line}\n"
+                + f"Verified facts for SO FAR TODAY — never say 'yesterday' (use ONLY these, invent nothing): {fact_line}\n"
                 + (f"Example of desired voice: {draft_hint}\n" if draft_hint else "")
                 + "Write ONE crisp, natural 1-2 sentence remark (max 30 words). Plain text only, no quotes, no emojis."
             )
