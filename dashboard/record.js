@@ -12,7 +12,7 @@
   const fail = (e) => { $("msg").textContent = e.name === "TypeError" ? "Dhriti's background program is not running." : e.message; };
   const time = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   const took = (s) => (s >= 60 ? `${Math.round(s / 60)} min in front` : s >= 1 ? `${Math.round(s)} s in front` : "");
-  const WHAT = { subject: "Subject", kind: "Doing or knowing", "led here": "What led here", goal: "Goal", sentence: "In a sentence", block: "Block check" };
+  const WHAT = { subject: "Subject", kind: "Performer or Audience", "led here": "What led here", goal: "Goal", sentence: "In a sentence", block: "Block check" };
   const WHO = { laptop: "this laptop", groq: "Groq", browser: "the browser saw the click", list: "your block list", you: "you" };
   const KIND = { raw: "Everything you typed", moves: "Where you went", all: "What Dhriti read", said: "Searches and AI questions", page: "Pages and videos", private: "Private windows", wrong: "Marked wrong" };
   const typed = (i) => /^(search|chat|site search)$/.test(i.surface);
