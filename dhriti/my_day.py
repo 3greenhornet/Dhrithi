@@ -137,15 +137,17 @@ class MyDay:
                 kind = READ
             path = [n["name"] for i, n in enumerate(nodes) if n["name"] != OTHER and n["name"] not in [x["name"] for x in nodes[:i]]]
             blob = " ".join([t.get("title") or "", t.get("name") or "", *path])
+            meta_hits = sum(1 for p in path if _META_RE.search(p)) + (1 if _META_RE.search(t.get("title") or "") else 0)
+            study_hits = sum(1 for p in path if _STUDY_RE.search(p) and not _META_RE.search(p))
             if hand == READ or hand == TRY:
                 bucket = "competency"
             elif hand == KNOW:
                 bucket = "curiosity"
             elif t["goal"]:
                 bucket = "competency"
-            elif _META_RE.search(blob) and not any(_STUDY_RE.search(p) for p in path if not _META_RE.search(p)):
+            elif meta_hits and meta_hits >= study_hits:
                 bucket = "meta"
-            elif kind in (TRY, READ) and _STUDY_RE.search(blob):
+            elif kind in (TRY, READ) and study_hits:
                 bucket = "competency"
             else:
                 bucket = "curiosity"
