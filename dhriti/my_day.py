@@ -36,6 +36,10 @@ _META_RE = re.compile(
     r"performer vs|audience ratio|goal[- ]?setting|ai delegation|competency (vs|importance)|missing benefits|reading mode|build next|check github)\b",
     re.I,
 )
+_AUDIENCE_RE = re.compile(
+    r"\b(pinterest|reddit|instagram|tiktok|twitter|facebook|tumblr|memes?|trailers?|shorts?|reels?|netflix|hotstar|prime video|gossip|celebrity)\b",
+    re.I,
+)
 
 
 def _empty() -> dict:
@@ -137,6 +141,8 @@ class MyDay:
                 kind = READ
             path = [n["name"] for i, n in enumerate(nodes) if n["name"] != OTHER and n["name"] not in [x["name"] for x in nodes[:i]]]
             blob = " ".join([t.get("title") or "", t.get("name") or "", *path])
+            if not kind and not hand and not t["goal"] and _AUDIENCE_RE.search(blob):
+                kind = KNOW
             meta_hits = sum(1 for p in path if _META_RE.search(p)) + (1 if _META_RE.search(t.get("title") or "") else 0)
             study_hits = sum(1 for p in path if _STUDY_RE.search(p) and not _META_RE.search(p))
             if hand == READ or hand == TRY:
