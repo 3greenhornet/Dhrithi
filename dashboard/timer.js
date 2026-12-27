@@ -3,7 +3,8 @@
   "use strict";
   const $ = (id) => document.getElementById(id), { el, store } = window.Dhriti, A = () => window.DhritiAudio;
   const LENS = [[25, 5], [50, 15], [100, 30]], BELLS = { singing_bowl: "Singing bowl", wind_chimes: "Wind chimes", temple_bell: "Temple bell", bicycle_bell: "Bicycle bell", digital_beep: "Beep", drum_crash: "Drum", silent: "No sound" }, NOISE = { "": "None", brown: "Deep", pink: "Soft", white: "Bright" };
-  const get = () => ({ lens: [50, 15], phase: "focus", end: 0, left: 0, ...(store("dhriti_timer") || {}) }), put = (x) => { store("dhriti_timer", { ...get(), ...x }); draw(); };
+  const sync = (t) => { fetch("/api/timer/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ set: true, end: t.end || 0, left: t.left || 0, phase: t.phase || "focus", lens: t.lens || [50, 15] }) }).catch(() => {}); };
+  const get = () => ({ lens: [50, 15], phase: "focus", end: 0, left: 0, ...(store("dhriti_timer") || {}) }), put = (x) => { const next = { ...get(), ...x }; store("dhriti_timer", next); sync(next); draw(); };
   const whole = (t) => t.lens[t.phase === "break" ? 1 : 0] * 60;
   let noise = store("dhriti_noise") || "";
   function draw() {

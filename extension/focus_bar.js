@@ -217,14 +217,33 @@
   const latest = () => { const r = (trail && trail.recent) || []; return r[r.length - 1]; };
   const goalList = () => ((day && day.goals) || []).map((g) => g.text).concat((day && day.anchors) || []).filter((g, i, a) => g && a.indexOf(g) === i);
 
+  let timerState = null;
+  const fmtTimer = (t) => {
+    if (!t || !t.end) return "";
+    const left = Math.ceil((t.end - Date.now()) / 1000);
+    if (left <= 0) return "";
+    const mm = Math.floor(left / 60), ss = String(left % 60).padStart(2, "0");
+    return t.phase === "break" ? `Break · ${mm}:${ss}` : `${mm}:${ss}`;
+  };
+  async function pullTimer() {
+    try {
+      const r = await call("/api/timer/state");
+      if (r && r.ok && r.timer) { timerState = r.timer; render(); }
+    } catch (_) { /* quiet */ }
+  }
+  pullTimer();
+  setInterval(pullTimer, 10000);
+  setInterval(() => { if (timerState && timerState.end > Date.now()) render(); }, 1000);
+
   function render() {
     ensure();
-    const goals = (day && day.goals) || [], all = goalList(), t = latest();
+    const goals = (day && day.goals) || [], all = goalList(), t = latest(), tTxt = fmtTimer(timerState);
     $(".watch").textContent = "Springboard watch: " + (watching ? "on" : "off"); $(".watch").setAttribute("aria-checked", String(watching));
     $(".swt").textContent = watching ? "" : "Searches, chats and videos are not followed.";
     $(".pill").classList.toggle("ok", !!(day && day.ok && all.length && !(day.check || []).length));
     $(".pill").classList.toggle("busy", busy());
-    $(".lbl").textContent = !day ? "Focus" : !day.ok ? "Dhriti is not answering" : all.length ? "Focus: " + all[0] + (all.length > 1 ? `  +${all.length - 1}` : "") : "No goal today";
+    const baseLbl = !day ? "Focus" : !day.ok ? "Dhriti is not answering" : all.length ? "Focus: " + all[0] + (all.length > 1 ? `  +${all.length - 1}` : "") : "No goal today";
+    $(".lbl").textContent = tTxt ? (timerState && timerState.phase === "break" ? tTxt : `${baseLbl} · ${tTxt}`) : baseLbl;
     $(".cur").replaceChildren(...(t && Date.now() / 1000 - t.at < 1800 ? [el("span", "", t.name || t.topic), mark(t.mark)] : []));
     if (!open) return;
     $("ul").replaceChildren(...(goals.length ? goals.map((g) => {
