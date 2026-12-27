@@ -30,7 +30,7 @@ class TestSwitchesAreWrittenDown(unittest.TestCase):
         """docs/SWITCHES.md names real switches, and the popup has the button it promises."""
         from dhriti.tester import FEATURE_IDS
         root = Path(__file__).resolve().parents[1]
-        doc = (root / "docs" / "SWITCHES.md").read_text(encoding="utf-8")
+        doc = (root / "docs" / "reference" / "SWITCHES.md").read_text(encoding="utf-8")
         for f in ("mark_only", "full_record", "record_private", "record_history", "chat_record", "trail_links"):
             self.assertIn(f, FEATURE_IDS)
             self.assertIn(f"`{f}`", doc)

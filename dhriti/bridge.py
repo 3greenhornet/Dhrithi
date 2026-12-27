@@ -220,15 +220,15 @@ GUIDE_DOCS = (
     ("troubleshooting", "Using Dhriti", "Common Problems & Fixes", "docs/user/TROUBLESHOOTING.md"),
     ("faq", "Questions & Limits", "FAQ: Can Dhriti Do This?", "docs/user/FAQ.md"),
     ("status-effects", "Questions & Limits", "What Works & Switch Effects", "docs/user/WHAT_WORKS_AND_EFFECTS.md"),
-    ("switches", "Questions & Limits", "What Is Off & Why", "docs/SWITCHES.md"),
-    ("false-positives", "Questions & Limits", "When It Gets It Wrong", "docs/FALSE_POSITIVES.md"),
+    ("switches", "Questions & Limits", "What Is Off & Why", "docs/reference/SWITCHES.md"),
+    ("false-positives", "Questions & Limits", "When It Gets It Wrong", "docs/evidence/FALSE_POSITIVES.md"),
     ("intentions", "Project & Plans", "Intentions → Reality Audit", "docs/user/INTENTIONS_AUDIT.md"),
-    ("plan", "Project & Plans", "Plan & Stages", "docs/PLAN.md"),
-    ("work-left", "Project & Plans", "What Is Left", "docs/WORK_LEFT.md"),
-    ("design-laws", "Project & Plans", "Design Laws", "docs/DESIGN_LAWS.md"),
-    ("from-ice-hari", "Project & Plans", "Notes from ICE & Hari", "docs/FROM_ICE_AND_HARI.md"),
-    ("interviews", "Project & Plans", "Interview Stories", "docs/INTERVIEW_STORIES.md"),
-    ("notes", "Project & Plans", "Engineering Notes (Dec 26)", "docs/ENGINEERING_NOTES_2026_12_26.md"),
+    ("plan", "Project & Plans", "Plan & Stages", "docs/plans/PLAN.md"),
+    ("work-left", "Project & Plans", "What Is Left", "docs/plans/WORK_LEFT.md"),
+    ("design-laws", "Project & Plans", "Design Laws", "docs/design/DESIGN_LAWS.md"),
+    ("from-ice-hari", "Project & Plans", "Notes from ICE & Hari", "docs/design/FROM_ICE_AND_HARI.md"),
+    ("interviews", "Project & Plans", "Interview Stories", "docs/design/INTERVIEW_STORIES.md"),
+    ("notes", "Project & Plans", "Engineering Notes (Dec 26)", "docs/archive/ENGINEERING_NOTES_2026_12_26.md"),
 )
 
 RECIPES = (

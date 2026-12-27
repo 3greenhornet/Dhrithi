@@ -192,7 +192,7 @@ class TestShameSafetyReports(DhritiTestCase):
             .read_text(encoding="utf-8")
         for code in ("P-01", "P-05", "P-10"):
             self.assertIn(code, patterns)
-        laws = (ROOT / "docs/DESIGN_LAWS.md").read_text(encoding="utf-8")
+        laws = (ROOT / "docs/design/DESIGN_LAWS.md").read_text(encoding="utf-8")
         self.assertIn("Shame-safety", laws)
         self.assertIn("Configuration immutability", laws)
 
