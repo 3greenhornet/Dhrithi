@@ -15,7 +15,11 @@ from .talks import WAIT, chat_of
 SAME = 43200            # the same thing within half a day is one step
 SKIP = re.compile(r"(^|\.)(accounts|mail|myaccount|myactivity|payments|pay)\.|(^|\.)localhost$|^127\.", re.I)
 AI = re.compile(r"chatgpt\.com|claude\.ai|gemini\.google|chat\.deepseek|chat\.z\.ai|chat\.qwen|perplexity\.ai|copilot\.microsoft", re.I)
-EMPTY = {"chatgpt", "claude", "google gemini", "deepseek", "new chat", "new tab", "qwen", "youtube", "youtube music", "google", "blocked by cold turkey", "google keep", "google docs", "dhriti"}
+EMPTY = {"chatgpt", "claude", "google gemini", "deepseek", "new chat", "new tab", "qwen", "youtube", "youtube music", "google", "blocked by cold turkey", "google keep", "google docs", "dhriti", "redirect", "redirecting", "loading", "just a moment", "please wait", "loading your content"}
+_JUNK_TITLE = re.compile(
+    r"^(redirect(ing)?\.{0,3}|loading( your content)?\.{0,3}|please wait\.{0,3}|just a moment\.{0,3}|\d+\s+notifications?|https?://\S+)$",
+    re.I,
+)
 OPENED = ("link", "form", "inside the site", "new tab from a link", "redirect", "search in the address bar", "bookmark", "address bar", "other")
 AGAIN = ("back or forward", "switched to this tab", "came back to the browser", "reload")
 # Share/tracking/UI query params that sites or browsers routinely strip or rewrite in Referer headers.
@@ -70,7 +74,7 @@ def read(url: str, title: str) -> Optional[tuple]:
         return "search", h, said("q")
     if AI.search(h):
         return ("chat", h, t) if len(u.path) > 6 and t.lower() not in EMPTY else None
-    if re.match(r"google\.", h) or t.lower() in EMPTY:
+    if re.match(r"google\.", h) or t.lower() in EMPTY or _JUNK_TITLE.match(t):
         return None
     return ("page", h, t) if t and len(u.path) > 1 else None
 

@@ -395,6 +395,11 @@ class NotebookTests(unittest.TestCase):
         self.assertEqual(ss[font]["led"], l_id)
         self.assertEqual(ss["https://chatgpt.com/c/abc123456"]["led"], g_id)
 
+    def test_junk_redirect_and_notification_titles_are_dropped(self):
+        for bad in ("Redirect", "Redirecting...", "Loading your content.", "Just a moment...", "1 notification", "https://example.com/click?key=abc"):
+            self.assertIsNone(read("https://spam.example/go", bad), bad)
+        self.assertIsNotNone(read("https://docs.google.com/forms/d/e/abc/viewform", "Career Opportunity With Example Co"))
+
     def test_the_page_never_shows_a_listed_word(self):
         import urllib.request
         from dhriti.bridge import BridgeServer, BridgeState

@@ -55,3 +55,16 @@ Recorded **2026-12-27** against a 3-day live desktop capture (`895` navigation r
 | `+7 days` per step | 31 / 63 | — |
 
 **Known limit:** Once a `fact` click (`led`) is missing, time decay creates a sharp cliff: even `+15 min` per step more than doubles orphans (`11 → 26`). Deterministic referrer capture in `steps.py` is therefore the highest-leverage defense; LLM assistance should be reserved for genuinely referrer-less transitions (typed/direct/root-homepage jumps).
+
+## 4. Multi-Month Cross-Service Takeout Findings (`Sep / Nov / early Dec 2026`)
+
+Tested offline (no embeddings, no browser `came` IDs) on three distinct 3-day windows spanning different months (`868` events total). Qualitative patterns exposed:
+
+- **What works cleanly without an LLM:** exact query follow-ups, typo-correction chains across Search → AI Mode, and same-franchise video sequences when titles share a core word.
+- **Junk/redirect noise fixed in `steps.py`:** `_JUNK_TITLE` + expanded `EMPTY` now drop `Redirect`, `Redirecting...`, `Loading your content.`, `Just a moment...`, `1 notification`, and bare URL titles so a single bad ad-redirect loop cannot pollute a sitting. Real pages (forms, articles, videos) remain untouched.
+- **Open limits that genuinely need embeddings or an LLM pass:**
+  - **Entity/alias & domain jumps:** e.g. `SpreadPy` ↔ *spreading activation*, character/evolution names, extension ↔ database names (`pgvector` ↔ *PostgreSQL*), and `LLMs` ↔ *AI*.
+  - **Generic title collisions:** unrelated movie teasers or theater formats linking on boilerplate words like `"Official Teaser"` or format tags.
+  - **Long-gap cross-surface echoes:** e.g. watching soundtracks late at night and searching for similar vibes `15+` hours later.
+  - **Mid-task form sub-lookups:** e.g. checking photo dimensions or a college PIN code while completing an exam application, with no shared keyword.
+
