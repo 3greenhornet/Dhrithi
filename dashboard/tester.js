@@ -597,9 +597,19 @@
     const load = async () => render(await api("/api/now/butler", {}).catch(() => null));
     const save = async (body, msg) => {
       try {
-        await api("/api/now/butler", body);
+        const res = await api("/api/now/butler", body);
         flash.textContent = msg || "Saved.";
         setTimeout(() => { flash.textContent = ""; }, 3500);
+        if (res && res.greeting) {
+          if (window.Dhriti && window.Dhriti.note) window.Dhriti.note(res.greeting);
+          const pBox = $("butler-preview");
+          if (pBox) {
+            pBox.hidden = false;
+            pBox.replaceChildren(el("p", { style: "margin:6px 0;font-size:15.5px" },
+              el("span", { class: "w", text: "on_shift: " }),
+              el("em", { text: res.greeting })));
+          }
+        }
         await load();
       } catch (e) { flash.textContent = "Failed: " + e.message; }
     };
