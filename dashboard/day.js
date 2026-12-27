@@ -17,7 +17,7 @@
   const clock = (at) => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   const date = (x, o) => new Date(x + "T12:00").toLocaleDateString(undefined, o || { weekday: "long", day: "numeric", month: "long" });
   const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : n + " times");
-  const KIND = { try: "Performer", read: "Studying", hand: "Delegated to AI", know: "Audience", unclear: "Not clear" };
+  const KIND = { try: "Performer", read: "Studying", hand: "Delegated to AI", join: "Asking & talking", know: "Audience", unclear: "Not clear" };
   const PART = { make: "Doing & studying", hand: "Delegated to AI", join: "Asking & talking", watch: "Audience", unclear: "Not clear" }, SHADE = { make: "try", hand: "hand", join: "read", watch: "know", unclear: "unclear" };
   const today = iso(new Date());
   let day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : today, d = null, last = "", lit = "", all = false, wide = false;

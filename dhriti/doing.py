@@ -91,7 +91,7 @@ ROLE_LABELS = {
     "watch": "Audience",
     "": "Not clear",
 }
-FEEDS = re.compile(r"(^|\.)(instagram|facebook|x|twitter|reddit|netflix|primevideo|hotstar|cricbuzz|espncricinfo)\.com$")
+FEEDS = re.compile(r"(^|\.)(instagram|facebook|x|twitter|reddit|netflix|primevideo|hotstar|cricbuzz|espncricinfo|pinterest)\.com$|(^|\.)pinterest\.[a-z.]{2,6}$", re.I)
 # An order to make something, at the start of the message or after "can you". "Make sense of", "write down for me what it means" are questions.
 ORDER = re.compile(r"^\W*(?:(?:ok(?:ay)?|yes|yeah|now|then|so|and|also|please|pls|hey|hi|first|next|just|can you|could you|will you|would you|i want you to|i need you to|help me(?: to)?|go ahead and|let'?s)\W+){0,5}"
                    r"(?:(?:write|build|create|generate|implement|develop|rewrite|refactor|add|fix|convert|translate|make|(?:code|design|draft|program)(?= (?:a|an|the|me|this|that|it|my|our|some|one)\b))\b(?!\s+(?:sense|sure|it (?:clear|simple|short)|me understand|down|up my mind))"
@@ -132,7 +132,9 @@ def by_place(app: str = "", site: str = "", title: str = "") -> str:
     if site:
         if HAND_SITES.search(site):
             return HAND
-        if PRACTICE.search(site):
+        if _SELF_SITES.match(site.strip()):
+            return JOIN
+        if PRACTICE.search(site) or MAKE_SITES.search(site):
             return TRY
         if title and _PRACTICE_TITLE_RE.search(title):
             return TRY

@@ -26,7 +26,7 @@ SURFACE = {"youtube": "videos", "search": "searches", "chat": "chats"}
 
 
 def _empty() -> dict:
-    return {TRY: 0, READ: 0, KNOW: 0, "unclear": 0}
+    return {TRY: 0, READ: 0, HAND: 0, JOIN: 0, KNOW: 0, "unclear": 0}
 
 
 class MyDay:
@@ -63,8 +63,8 @@ class MyDay:
         rows = self.screen.rows(a, b)
         by = self._entries(r["entry"] for r in rows)
         out = [{**r, "secs": r["end"] - r["start"], "k": self.kind(r, by.get(r["entry"])), "e": by.get(r["entry"])} for r in rows]
-        # what an AI was told to make is read afterwards: in the two piles it counts as reading, never as trying
-        return [{**r, "r": role(r["app"], r["site"], r["k"], self._fixed(r, r["e"])), "k": READ if r["k"] == HAND else r["k"]} for r in out]
+        # Preserve HAND ("Delegated to AI") so the dropdown agrees 100% with the top bar
+        return [{**r, "r": role(r["app"], r["site"], r["k"], self._fixed(r, r["e"]))} for r in out]
 
     @staticmethod
     def parts(rows) -> dict:
@@ -185,13 +185,16 @@ class MyDay:
                 p["end"] = r["end"]
             else:
                 strip.append({"at": r["start"], "end": r["end"], "kind": r["k"] or "unclear", "part": r["r"] or "unclear"})
+        # Derive kind_of directly from the computed role r["r"] so top bar and dropdowns ALWAYS agree
+        _ROLE_TO_KIND = {MAKE: TRY, HAND: HAND, JOIN: JOIN, WATCH: KNOW, "": "unclear"}
         where: Dict[str, dict] = {}
         for r in rows:
+            shown_k = _ROLE_TO_KIND.get(r["r"], "unclear")
             for what, key in (("place", r["site"] or r["app"]), ("topic", r["topic"])):
                 if key:
                     x = where.setdefault(what + key, {"name": key, "what": what, "secs": 0, "by": _empty()})
                     x["secs"] += r["secs"]
-                    x["by"][r["k"] or "unclear"] += r["secs"]
+                    x["by"][shown_k] += r["secs"]
         kinds = {w: {x["name"]: {"kind": max(x["by"], key=x["by"].get), "fixed": x["name"].lower() in self.fixed} for x in where.values() if x["what"] == w} for w in ("place", "topic")}
         done = [r for r in self.focus.finished() if a <= r["at"] < b]
         return {"kinds": self.add(rows), "parts": self.parts(rows), "strip": strip, "kind_of": kinds, "threads": threads,
