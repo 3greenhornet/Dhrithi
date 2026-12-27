@@ -342,6 +342,31 @@ class NotebookTests(unittest.TestCase):
         self.assertEqual(len(steps(self.rec)), 1)
         self.assertEqual(len(steps(self.rec)[0]["again"]), 2)
 
+    def test_referrer_with_stripped_share_params_keeps_the_chain(self):
+        portal = "https://ct3.gitam.edu/placement/preview/abc"
+        form_full = "https://docs.google.com/forms/d/e/1FAIpQLSdTest/viewform?usp=send_form"
+        form_ref = "https://docs.google.com/forms/d/e/1FAIpQLSdTest/viewform"
+        jd_full = "https://drive.google.com/file/d/1pYtq2Test/view?usp=sharing"
+        self.go(portal, "Asraya |Career Details")
+        f = self.go(form_full, "Career Opportunity With Gayatri Aero Systems", how="new tab from a link", came=portal)
+        self.go(form_full, "Career Opportunity With Gayatri Aero Systems", how="came back to the browser", wait=71 * 60)
+        self.go(jd_full, "JD_Software_Development_Engineer.pdf - Google Drive", how="new tab from a link", came=form_ref, wait=4)
+        self.t += 100
+        self.ob.tick()
+        by_url = {s["url"]: s for x in self.ob.lines() for s in x["steps"]}
+        self.assertEqual(by_url[jd_full]["led"], f)
+        self.assertEqual(by_url[jd_full]["parent"], f)
+        self.assertEqual(by_url[jd_full]["sure"], "fact")
+
+    def test_search_queries_with_different_q_do_not_collide(self):
+        qa = "https://www.google.com/search?q=bees&utm_source=test"
+        qb = "https://www.google.com/search?q=trains&utm_source=test"
+        self.go(qa, "bees", how="search in the address bar")
+        self.go(qb, "trains", how="search in the address bar")
+        self.go("https://rail.example/steam", "Steam locomotive", came="https://www.google.com/search?q=trains")
+        ss = steps(self.rec)
+        self.assertEqual(ss[2]["led"], ss[1]["id"])
+
     def test_the_page_never_shows_a_listed_word(self):
         import urllib.request
         from dhriti.bridge import BridgeServer, BridgeState

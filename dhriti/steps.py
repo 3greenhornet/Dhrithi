@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from typing import Dict, List, Optional
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .record import PERSONAL, Record
 from .talks import WAIT, chat_of
@@ -18,6 +18,22 @@ AI = re.compile(r"chatgpt\.com|claude\.ai|gemini\.google|chat\.deepseek|chat\.z\
 EMPTY = {"chatgpt", "claude", "google gemini", "deepseek", "new chat", "new tab", "qwen", "youtube", "youtube music", "google", "blocked by cold turkey", "google keep", "google docs", "dhriti"}
 OPENED = ("link", "form", "inside the site", "new tab from a link", "redirect", "search in the address bar", "bookmark", "address bar", "other")
 AGAIN = ("back or forward", "switched to this tab", "came back to the browser", "reload")
+# Share/tracking query params that sites or browsers routinely strip from Referer headers (e.g. Google Forms ?usp=send_form).
+_NOISE_PARAM = re.compile(r"^(usp|utm_\w+|fbclid|gclid|si|feature|ref|ref_src|mc_cid|mc_eid|igshid)$", re.I)
+
+
+def _clean_url(url: str) -> str:
+    """URL with fragment, trailing slash, and share/tracking params removed so Referer headers still match."""
+    if not url:
+        return ""
+    try:
+        u = urlsplit(url)
+    except ValueError:
+        return ""
+    if not u.scheme.startswith("http") or not u.hostname:
+        return ""
+    keep = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=False) if not _NOISE_PARAM.match(k)]
+    return urlunsplit((u.scheme.lower(), u.netloc.lower(), u.path.rstrip("/") or "/", urlencode(sorted(keep)), ""))
 
 
 def read(url: str, title: str) -> Optional[tuple]:
@@ -56,8 +72,25 @@ def steps(rec: Record, day: str = "") -> List[dict]:
     """The steps of a day from the raw log, oldest first, each with the times it was looked at again."""
     out: List[dict] = []
     seen: Dict[tuple, dict] = {}
-    at_url: Dict[tuple, dict] = {}          # the step an address belongs to
+    at_url: Dict[tuple, dict] = {}          # the step an address belongs to (exact and cleaned)
     of_row: Dict[str, dict] = {}            # the step a raw row belongs to
+
+    def find_url(private, url: str) -> Optional[dict]:
+        if not url:
+            return None
+        hit = at_url.get((private, url))
+        if hit is not None:
+            return hit
+        c = _clean_url(url)
+        return at_url.get((private, c)) if c else None
+
+    def remember_url(private, url: str, s: dict) -> None:
+        if not url:
+            return
+        at_url[(private, url)] = s
+        c = _clean_url(url)
+        if c:
+            at_url[(private, c)] = s
 
     def put(row, got, by="", came="", **more):
         kind, surface, text = got
@@ -68,7 +101,7 @@ def steps(rec: Record, day: str = "") -> List[dict]:
                 s["again"].append(row["at"])
             s["last"] = max(s["last"], row["at"])
         else:
-            led = at_url.get((row["private"], came)) if came and kind in ("video", "music", "page") else None
+            led = find_url(row["private"], came) if came and kind in ("video", "music", "page") else None
             s = seen[k] = {"id": row["id"], "at": row["at"], "last": row["at"], "private": bool(row["private"]), "kind": kind, "surface": surface, "text": text[:600], "says": "", "again": [], "url": row["url"],
                            "led": led["id"] if led and led is not s and not by.startswith("typed") else "", "saw": [], "self": False, **more}
             out.append(s)
@@ -92,7 +125,7 @@ def steps(rec: Record, day: str = "") -> List[dict]:
             put(x, got)
             continue
         if x["how"] in AGAIN:
-            s = at_url.get((x["private"], x["url"]))
+            s = find_url(x["private"], x["url"])
             if s and x["at"] - s["last"] > 20:
                 s["again"].append(x["at"])
                 s["last"] = x["at"]
@@ -103,9 +136,9 @@ def steps(rec: Record, day: str = "") -> List[dict]:
             s = put(x, got, by, x["came"], self=x["how"] == "inside the site" and got[0] in ("video", "music") and by.startswith("no click"))
             d = x["detail"]
             s["says"] = s["says"] or " , ".join([str(d.get("description", ""))[:300], *[str(t) for t in (d.get("tags") or [])[:30]]]).strip(" ,")
-            at_url[(x["private"], x["url"])] = s
+            remember_url(x["private"], x["url"], s)
         elif x["how"] == "clicked" and x["id"] not in of_row:
-            of_row[x["id"]] = at_url.get((x["private"], x["came"] or x["url"]))
+            of_row[x["id"]] = find_url(x["private"], x["came"] or x["url"])
     for s in out:                           # what was said in one chat belongs to one chat; a new one gets its address a little later
         if s["kind"] in ("ask", "chat"):
             k = chat_of(s["url"])
