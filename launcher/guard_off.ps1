@@ -11,26 +11,45 @@ if (-not $isAdmin) {
 }
 
 $keyPath = "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave\URLBlocklist"
+$regKey = "HKLM\SOFTWARE\Policies\BraveSoftware\Brave\URLBlocklist"
 $backupDir = Join-Path $env:USERPROFILE ".dhriti"
 $backupFile = Join-Path $backupDir "urlblocklist_backup.json"
-
-if (-not (Test-Path $keyPath)) {
-    Write-Host "URLBlocklist key is not present (already lifted)." -ForegroundColor Yellow
-    Start-Sleep -Seconds 2
-    exit 0
-}
+$logFile = Join-Path $backupDir "guard_last.log"
 
 New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
-$props = Get-ItemProperty -Path $keyPath
-$entries = @{}
-foreach ($p in $props.PSObject.Properties) {
-    if ($p.Name -match '^\d+$') {
-        $entries[$p.Name] = [string]$p.Value
+try {
+    if (-not (Test-Path $keyPath)) {
+        "$(Get-Date -Format o) already absent" | Set-Content -Path $logFile -Encoding UTF8
+        Write-Host "URLBlocklist key is not present (already lifted)." -ForegroundColor Yellow
+        Start-Sleep -Seconds 2
+        exit 0
     }
-}
 
-$entries | ConvertTo-Json -Depth 2 | Set-Content -Path $backupFile -Encoding UTF8
-Remove-Item -Path $keyPath -Recurse -Force
-Write-Host "Backed up $($entries.Count) entries to $backupFile and lifted URLBlocklist." -ForegroundColor Green
-Write-Host "Restart Brave (or open brave://policy and click Reload policies) for changes to take effect." -ForegroundColor Cyan
-Start-Sleep -Seconds 3
+    $props = Get-ItemProperty -Path $keyPath
+    $entries = @{}
+    foreach ($p in $props.PSObject.Properties) {
+        if ($p.Name -match '^\d+$') {
+            $entries[$p.Name] = [string]$p.Value
+        }
+    }
+    $entries | ConvertTo-Json -Depth 2 | Set-Content -Path $backupFile -Encoding UTF8
+
+    & reg.exe delete $regKey /f 2>&1 | Tee-Object -Variable regOut | Out-Null
+    $rc = $LASTEXITCODE
+    if ($rc -ne 0 -or (Test-Path $keyPath)) {
+        "$(Get-Date -Format o) FAILED rc=$rc out=$($regOut -join ' ')" | Set-Content -Path $logFile -Encoding UTF8
+        Write-Host "Failed to remove $regKey (rc=$rc): $($regOut -join ' ')" -ForegroundColor Red
+        Start-Sleep -Seconds 5
+        exit 1
+    }
+
+    "$(Get-Date -Format o) OK removed $($entries.Count) entries" | Set-Content -Path $logFile -Encoding UTF8
+    Write-Host "Backed up $($entries.Count) entries to $backupFile and lifted URLBlocklist." -ForegroundColor Green
+    Write-Host "Open brave://policy and click Reload policies (or restart Brave once)." -ForegroundColor Cyan
+    Start-Sleep -Seconds 3
+} catch {
+    "$(Get-Date -Format o) EXCEPTION $($_.Exception.Message)" | Set-Content -Path $logFile -Encoding UTF8
+    Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    Start-Sleep -Seconds 5
+    exit 1
+}
