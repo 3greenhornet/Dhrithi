@@ -197,6 +197,18 @@
       if (!b || !b.ok) return;
       const kids = [];
       if (b.butler && b.butler.text) kids.push(mk("p", { className: "butler-line", textContent: (b.balance && b.balance.enabled && b.balance.status !== "warming_up" && b.balance.intervene_message) ? b.balance.intervene_message : b.butler.text }));
+      if (!d.goals || !d.goals.length) {
+        const inp = mk("input", { type: "text", maxLength: 200, placeholder: "Add a goal for today, then Enter", aria: { label: "Add a goal for today" }, style: "flex:1;min-width:200px;min-height:36px;padding:6px 12px" });
+        const form = mk("form", {
+          style: "display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center",
+          onsubmit: async (ev) => {
+            ev.preventDefault();
+            const v = inp.value.trim(); if (!v) return;
+            await act("/api/focus/add", { text: v, source: "briefing" });
+          },
+        }, inp, mk("button", { type: "submit", className: "chip", textContent: "Set goal" }), mk("a", { className: "link", href: "/goals", textContent: "Open Plan & goals" }));
+        kids.push(form);
+      }
       const meta = [];
       if (b.balance && b.balance.enabled && b.balance.total_min >= 1) {
         const lbl = { day: "today", week: "this week", default: "daily" }[b.balance.source] || "daily";
