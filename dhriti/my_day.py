@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 import time
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -23,6 +24,18 @@ from .trail import OTHER, Trail, _bounds, name
 
 STEPS, LONG = 3, 300        # a thread worth keeping: three entries, or five minutes
 SURFACE = {"youtube": "videos", "search": "searches", "chat": "chats"}
+# Threads discussing the user's own projects, audits, feature ideas, or portfolio viability are
+# honest "meta" work (design/direction), NEVER counted as hands-on competency study.
+# Explicit hands-on practice/study cues that count as competency even before a user enters today's goal.
+_STUDY_RE = re.compile(
+    r"\b(sql|java|dsa|leetcode|hackerrank|interview|python|algorithm|compiler|dbms|os|cn|oops|system design|aptitude|gate|pgecet|mcq|coding|debug|postgres|pgvector|spring|react|fastapi|sqlite)\b",
+    re.I,
+)
+_META_RE = re.compile(
+    r"\b(dhrithi|dhriti|hari|repo[- ]?intel|butler|portfolio|git[- ]?hub|ambition|project (description|progress|scope|potential|depth|usefulness|aspect|review|audit|check|feature)|"
+    r"performer vs|audience ratio|goal[- ]?setting|ai delegation|competency (vs|importance)|missing benefits|reading mode|build next|check github)\b",
+    re.I,
+)
 
 
 def _empty() -> dict:
@@ -123,7 +136,20 @@ class MyDay:
             if t["goal"] and kind in (KNOW, UNCLEAR) and not hand:
                 kind = READ
             path = [n["name"] for i, n in enumerate(nodes) if n["name"] != OTHER and n["name"] not in [x["name"] for x in nodes[:i]]]
-            out.append({**{k: t[k] for k in ("id", "name", "title", "guess", "flag", "worth", "count", "start", "end", "goal")}, "kind": kind, "fixed": bool(hand),
+            blob = " ".join([t.get("title") or "", t.get("name") or "", *path])
+            if hand == READ or hand == TRY:
+                bucket = "competency"
+            elif hand == KNOW:
+                bucket = "curiosity"
+            elif t["goal"]:
+                bucket = "competency"
+            elif _META_RE.search(blob) and not any(_STUDY_RE.search(p) for p in path if not _META_RE.search(p)):
+                bucket = "meta"
+            elif kind in (TRY, READ) and _STUDY_RE.search(blob):
+                bucket = "competency"
+            else:
+                bucket = "curiosity"
+            out.append({**{k: t[k] for k in ("id", "name", "title", "guess", "flag", "worth", "count", "start", "end", "goal")}, "kind": kind, "bucket": bucket, "fixed": bool(hand),
                         "secs": round(max(t["secs"], sum(by.get(n["id"], 0) for n in nodes))), "tally": tally, "path": path, "goals": sorted({n["goal"] for n in nodes if n["goal"]}), "guessed": bool(t["title"]) and not self.trail._get(self.trail.path_to(self.trail._get(t["id"], False))[0]["id"], False)["title"], "open": nodes[-1]["id"], "from": t["top"]["from"]})
         return out
 

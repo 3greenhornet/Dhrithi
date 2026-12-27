@@ -326,11 +326,16 @@ class ScreenTime(Store):
         if len(days) < ENOUGH:
             return {"days": len(days), "need": ENOUGH}
         left: Dict[str, dict] = {}
+        left_from: Dict[str, int] = {}
+        longest_names: Dict[str, int] = {}
         hours = {h: [0, 0.0] for h in range(24)}
         longest, n_left, n_back = [], 0, []
         for rows in days:
             blocks = joined(rows, 60)
-            longest.append(max((b["secs"] for b in blocks), default=0))
+            best_b = max(blocks, key=lambda b: b["secs"], default=None)
+            longest.append(best_b["secs"] if best_b else 0)
+            if best_b and best_b["subject"]:
+                longest_names[best_b["subject"]] = longest_names.get(best_b["subject"], 0) + 1
             for i, b in enumerate(blocks):
                 h = _dt.datetime.fromtimestamp(b["start"]).hour
                 hours[h][0] += i > 0
@@ -341,6 +346,8 @@ class ScreenTime(Store):
                 if nxt["secs"] < LEFT or nxt["start"] - b["end"] > AWAY:
                     continue
                 n_left += 1
+                if b["subject"]:
+                    left_from[b["subject"]] = left_from.get(b["subject"], 0) + 1
                 back = next((x for x in blocks[i + 2:] if x["subject"] == b["subject"]), None)
                 wait = back["start"] - b["end"] if back else None
                 if wait is not None and wait <= 7200:
@@ -350,7 +357,9 @@ class ScreenTime(Store):
                 x["times"] += 1
                 x["back"] += wait is not None and wait <= 1800
         busy = [(c / (s / 3600), h, c) for h, (c, s) in hours.items() if s >= 3600 and c >= 5]
-        return {"days": len(days), "need": ENOUGH, "longest": round(statistics.median(longest)), "left": n_left,
+        top_long = max(longest_names, key=longest_names.get) if longest_names else ""
+        top_from = max(left_from, key=left_from.get) if left_from else ""
+        return {"days": len(days), "need": ENOUGH, "longest": round(statistics.median(longest)), "longest_name": top_long, "left": n_left, "left_from": top_from,
                 "to": sorted((x for x in left.values() if x["times"] >= 2), key=lambda x: -x["times"])[:4],
                 "returned": len(n_back), "wait": round(statistics.median(n_back)) if len(n_back) >= 3 else None,
                 "hour": (lambda m: {"hour": m[1], "rate": round(m[0]), "usual": round(sum(c for c, _ in hours.values()) / max(0.1, sum(s for _, s in hours.values()) / 3600))})(max(busy)) if len(busy) >= 3 else None}

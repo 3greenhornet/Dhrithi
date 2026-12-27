@@ -105,18 +105,27 @@
     const acts = mk("div", { className: "acts2" });
     if (day === today) acts.append(mk("button", { type: "button", className: "chip", textContent: "Go back there", data: { dhritiGo: t.open } }));
     if (know) acts.append(t.flag === "parked" ? chip("Unpark", set({ flag: "" })) : chip("Keep for later", set({ flag: "parked" })), t.flag === "gone" ? null : chip("Let it go", set({ flag: "gone" })));
-    acts.append(quiet(know ? "This was learning" : "This was not learning", set({ kind: know ? "read" : "know" })), quiet("rename", () => { const i = edit(t.title, "What was it about?", (v) => set({ title: v })()); h.replaceWith(i); i.focus(); }));
+    acts.append(quiet(know ? "Built skill (Performer)" : "Curiosity (Audience)", set({ kind: know ? "read" : "know" })), quiet("rename", () => { const i = edit(t.title, "What was it about?", (v) => set({ title: v })()); h.replaceWith(i); i.focus(); }));
     box.prepend(acts); return box;
   }
   function columns() {
     const now = day === today;
     $("goals").replaceChildren(...d.goals.map(goalCard), ...[...d.finished].reverse().map(doneCard));
-    if (!d.goals.length && !d.finished.length) $("goals").append(mk("p", { className: "none", textContent: now ? "No goal yet. Without one, nothing is measured." : "No goal was finished on this day." }));
+    if (!d.goals.length && !d.finished.length) $("goals").append(mk("p", { className: "none", textContent: now ? "No goal yet. Add a goal or belief so Dhriti can tell real competency (like SQL or DSA) apart from curiosity and project discussion." : "No goal was finished on this day." }));
     $("add").hidden = !now;
     const big = (t) => t.count >= 2 || t.secs >= 120, small = d.threads.filter((t) => !big(t)), T = d.threads.filter(big);
-    const own = d.goals.concat(d.finished).map((g) => g.text), study = T.filter((t) => t.kind === "try" || t.kind === "read"), doing = study.filter((t) => !t.goals.some((g) => own.includes(g))), know = T.filter((t) => !study.includes(t));
+    const own = d.goals.concat(d.finished).map((g) => g.text);
+    const bucketOf = (t) => t.bucket || ((t.kind === "try" || t.kind === "read") ? "competency" : "curiosity");
+    const doing = T.filter((t) => bucketOf(t) === "competency" && !t.goals.some((g) => own.includes(g)));
+    const meta = T.filter((t) => bucketOf(t) === "meta");
+    const know = T.filter((t) => bucketOf(t) === "curiosity");
     know.sort((a, b) => (a.flag === "gone") - (b.flag === "gone") || b.end - a.end);
-    $("learned").replaceChildren(...(doing.length ? [mk("h3", { textContent: "Learning" }), ...doing.map(thread), know.length ? mk("h3", { textContent: "Curiosity" }) : ""] : []));
+    const head = (title, sub) => [mk("h3", { textContent: title }), sub ? mk("p", { className: "w", textContent: sub }) : null].filter(Boolean);
+    $("learned").replaceChildren(
+      ...(doing.length ? [...head("Building competency", "Aligned with your goals or hands-on practice."), ...doing.map(thread)] : []),
+      ...(meta.length ? [...head("Project meta & design", "Audits, feature discussions, and direction — visible, never counted as studying."), ...meta.map(thread)] : []),
+      ...((doing.length || meta.length) && know.length ? head("Curiosity & Audience", "Interesting browsing and news — still Audience, not competency.") : [])
+    );
     const shown = wide ? know : know.slice(0, 4);
     $("curious").replaceChildren(...(know.length ? shown.map(thread) : [mk("p", { className: "none", textContent: "No line of two or more searches, chats or videos." })]),
       ...(know.length > shown.length ? [quiet(`Show ${know.length - shown.length} more`, () => { wide = true; columns(); })] : []),
@@ -137,9 +146,9 @@
   function patterns() {
     const p = d.patterns, out = [], fact = (t, s) => out.push(mk("p", { className: "fact" }, t, s ? mk("small", { textContent: s }) : null));
     if (p.days < p.need) return $("patterns").replaceChildren(mk("p", { className: "w", textContent: `Shown once ${p.need} days with half an hour or more are recorded. So far: ${p.days}.` }));
-    fact(`The longest time on one subject is usually ${long(p.longest)}.`, `The middle value of ${p.days} days.`);
-    if (p.to.length) fact(`After ten minutes or more on a subject, you left it most for ${p.to.map((x) => `${x.name} (${times(x.times)})`).join(", ")}.`, p.to.map((x) => `${x.name}: back within half an hour ${x.back} of ${x.times}`).join(". ") + ".");
-    if (p.wait) fact(`When you came back to the subject, it was after ${long(p.wait)}.`, `The middle value of ${p.returned} returns; you left ${p.left} times.`);
+    fact(`The longest stretch is usually ${long(p.longest)}${p.longest_name ? ` — most often on ${p.longest_name}` : ""}.`, `The middle value of ${p.days} days.`);
+    if (p.to.length) fact(`After ten minutes or more on ${p.left_from || "one stretch"}, you switched most to ${p.to.map((x) => `${x.name} (${times(x.times)})`).join(", ")}.`, p.to.map((x) => `${x.name}: back within half an hour ${x.back} of ${x.times}`).join(". ") + ".");
+    if (p.wait) fact(`When you came back${p.left_from ? ` to ${p.left_from}` : ""}, it was after ${long(p.wait)}.`, `The middle value of ${p.returned} returns; you left ${p.left} times.`);
     if (p.hour) fact(`Between ${p.hour.hour}:00 and ${p.hour.hour + 1}:00 the subject changes most: ${p.hour.rate} times an hour.`, `Over all hours: ${p.hour.usual}.`);
     $("patterns").replaceChildren(...out);
   }
