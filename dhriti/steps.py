@@ -82,7 +82,7 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
     at_url: Dict[tuple, dict] = {}          # the step an address belongs to (exact and cleaned)
     of_row: Dict[str, dict] = {}            # the step a raw row belongs to
 
-    def find_url(private, url: str) -> Optional[dict]:
+    def find_url(private, url: str, allow_prior: bool = True) -> Optional[dict]:
         if not url:
             return None
         hit = at_url.get((private, url))
@@ -93,7 +93,7 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
             hit = at_url.get((private, c))
             if hit is not None:
                 return hit
-        if prior_urls:
+        if allow_prior and prior_urls:
             pid = prior_urls.get((bool(private), url)) or (prior_urls.get((bool(private), c)) if c else None)
             if pid:
                 return {"id": pid}
@@ -140,7 +140,7 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
             put(x, got)
             continue
         if x["how"] in AGAIN:
-            s = find_url(x["private"], x["url"])
+            s = find_url(x["private"], x["url"], allow_prior=False)
             if s and x["at"] - s["last"] > 20:
                 s["again"].append(x["at"])
                 s["last"] = x["at"]
@@ -153,7 +153,7 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
             s["says"] = s["says"] or " , ".join([str(d.get("description", ""))[:300], *[str(t) for t in (d.get("tags") or [])[:30]]]).strip(" ,")
             remember_url(x["private"], x["url"], s)
         elif x["how"] == "clicked" and x["id"] not in of_row:
-            of_row[x["id"]] = find_url(x["private"], x["came"] or x["url"])
+            of_row[x["id"]] = find_url(x["private"], x["came"] or x["url"], allow_prior=False)
     for s in out:                           # what was said in one chat belongs to one chat; a new one gets its address a little later
         if s["kind"] in ("ask", "chat"):
             k = chat_of(s["url"])

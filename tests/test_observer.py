@@ -374,6 +374,8 @@ class NotebookTests(unittest.TestCase):
         self.t += 100
         self.ob.tick()
         self.t += 26 * 3600
+        # Switching back to an overnight tab (AGAIN) must not crash with KeyError: 'last'.
+        self.go(profile, "3greenhornet (Bharath Kumar Nersu)", how="came back to the browser")
         r = self.go(repo, "3greenhornet/Dhrithi", how="new tab from a link", came=profile)
         self.t += 100
         self.ob.tick()
