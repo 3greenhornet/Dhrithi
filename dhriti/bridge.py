@@ -2105,13 +2105,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
                     remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
 
-                # Performer vs. non-performer target (day > week > everyday default)
+                # Performer vs. non-performer target (day > week > everyday default) + 3h no-goal nudge
                 bal = None
+                gn = None
                 try:
                     from .balance_target import BalanceTarget
-                    bal = BalanceTarget(home).evaluate(parts, day=today_str)
+                    bt = BalanceTarget(home)
+                    bal = bt.evaluate(parts, day=today_str)
+                    open_goals = len(day_data.get("goals") or [])
+                    gn = bt.goal_nudge(open_goals, round(secs / 60), day=today_str)
                 except Exception:
                     bal = None
+                    gn = None
 
                 self._send(200, {
                     "ok": True,
@@ -2120,6 +2125,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "gem": gem,
                     "butler": remark,
                     "balance": bal,
+                    "goal_nudge": gn,
                     "trust": TrustLedger(home).summary(),
                 })
             except Exception as e:
@@ -2147,6 +2153,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         bt.set_profile(str(payload.get("profile") or "foundation"), day=d_arg)
                     elif act == "rest":
                         bt.set_rest(bool(payload.get("resting", True)), day=d_arg)
+                    elif act == "no_goal":
+                        bt.set_no_goal_today(bool(payload.get("no_goal", True)), day=d_arg)
                     else:
                         bt.set_target(
                             scope,
@@ -2780,13 +2788,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
                     remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
 
-                # Performer vs. non-performer target (day > week > everyday default)
+                # Performer vs. non-performer target (day > week > everyday default) + 3h no-goal nudge
                 bal = None
+                gn = None
                 try:
                     from .balance_target import BalanceTarget
-                    bal = BalanceTarget(home).evaluate(parts, day=today_str)
+                    bt = BalanceTarget(home)
+                    bal = bt.evaluate(parts, day=today_str)
+                    open_goals = len(day_data.get("goals") or [])
+                    gn = bt.goal_nudge(open_goals, round(secs / 60), day=today_str)
                 except Exception:
                     bal = None
+                    gn = None
 
                 self._send(200, {
                     "ok": True,
@@ -2795,6 +2808,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "gem": gem,
                     "butler": remark,
                     "balance": bal,
+                    "goal_nudge": gn,
                     "trust": TrustLedger(home).summary(),
                 })
             except Exception as e:
@@ -2822,6 +2836,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         bt.set_profile(str(payload.get("profile") or "foundation"), day=d_arg)
                     elif act == "rest":
                         bt.set_rest(bool(payload.get("resting", True)), day=d_arg)
+                    elif act == "no_goal":
+                        bt.set_no_goal_today(bool(payload.get("no_goal", True)), day=d_arg)
                     else:
                         bt.set_target(
                             scope,

@@ -260,6 +260,47 @@ class BalanceTarget:
                 self._save_state(all_st)
         return added
 
+    def set_no_goal_today(self, no_goal: bool, *, day: Optional[str] = None) -> Dict[str, Any]:
+        """Confirm there is intentionally no goal today (silences the 3-hour goal nudge
+        and surfaces a gentle offer to enable anti-springboarding)."""
+        d_str = _iso_day(day)
+        with self._lock:
+            all_st = self._load_state()
+            ds = all_st.setdefault(d_str, {"high_water": 0, "fired": [], "last_idx": {}, "last_msg": "", "last_event": ""})
+            ds["no_goal_today"] = bool(no_goal)
+            self._save_state(all_st)
+        return {"no_goal_today": bool(no_goal), "day": d_str}
+
+    def goal_nudge(self, open_goals: int, total_min: int, *, day: Optional[str] = None) -> Dict[str, Any]:
+        """3-hour no-goal nudge: fires after >= 180 min tracked with 0 open goals, unless
+        the operator confirmed 'No goal today' (which then offers anti-springboarding)."""
+        d_str = _iso_day(day)
+        with self._lock:
+            all_st = self._load_state()
+            ds = all_st.get(d_str) or {}
+            no_goal = bool(ds.get("no_goal_today", False))
+        addr = self._addr_string()
+        if open_goals > 0:
+            return {"show": False, "no_goal_today": False, "offer_springboard": False, "message": ""}
+        if no_goal:
+            return {
+                "show": True,
+                "no_goal_today": True,
+                "offer_springboard": True,
+                "message": f"Understood{addr}: no goal today. Would you like to turn on anti-springboarding to keep browsing steady?",
+            }
+        if total_min >= 180:
+            hrs = total_min // 60
+            mins = total_min % 60
+            dur = f"{hrs} h {mins} min" if mins else f"{hrs} h"
+            return {
+                "show": True,
+                "no_goal_today": False,
+                "offer_springboard": False,
+                "message": f"You have been at the laptop for {dur} today with no goal set{addr}. Would you like to set one, or confirm there is no goal today?",
+            }
+        return {"show": False, "no_goal_today": False, "offer_springboard": False, "message": ""}
+
     def set_profile(self, profile: str, *, day: Optional[str] = None) -> str:
         """Switch current stage profile ('foundation' or 'engineering').
         Historical days keep their own saved profile so past ratios never rewrite."""

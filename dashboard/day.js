@@ -17,7 +17,7 @@
   const clock = (at) => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   const date = (x, o) => new Date(x + "T12:00").toLocaleDateString(undefined, o || { weekday: "long", day: "numeric", month: "long" });
   const times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : n + " times");
-  const KIND = { try: "Trying", read: "Reading", know: "Knowing", unclear: "Not clear" };
+  const KIND = { try: "Performer", read: "Studying", hand: "Delegated to AI", know: "Audience", unclear: "Not clear" };
   const PART = { make: "Doing & studying", hand: "Delegated to AI", join: "Asking & talking", watch: "Audience", unclear: "Not clear" }, SHADE = { make: "try", hand: "hand", join: "read", watch: "know", unclear: "unclear" };
   const today = iso(new Date());
   let day = /^\d{4}-\d\d-\d\d$/.test(location.hash.slice(1)) ? location.hash.slice(1) : today, d = null, last = "", lit = "", all = false, wide = false;
@@ -149,15 +149,15 @@
     $(id).replaceChildren(...(rows.length ? rows.map((r) => {
       const k = d.kind_of[what][r.name] || { kind: "unclear" }, own = k.fixed ? k.kind : "";
       const sel = mk("select", { aria: { label: `${r.name} counts as` }, onchange: (e) => act("/api/screen/kind", { name: r.name, kind: e.target.value }) },
-        ...[["", k.fixed ? "decide by itself" : (KIND[k.kind] || "").toLowerCase() + ", by itself"], ["try", "always trying"], ["read", "always reading"], ["know", "always knowing"]].map(([v, t]) => mk("option", { value: v, textContent: t, selected: v === own })));
+        ...[["", k.fixed ? "auto-detect" : (KIND[k.kind] || "not clear").toLowerCase() + " (auto)"], ["try", "always Performer"], ["hand", "always Delegated to AI"], ["read", "always Studying"], ["know", "always Audience / browsing"]].map(([v, t]) => mk("option", { value: v, textContent: t, selected: v === own })));
       const row = mk("div", { className: "item" }, mk("span", { textContent: r.name }), mk("span", { className: "w", textContent: long(r.secs) }), sel,
         what === "place" ? quiet("Do not record", () => act("/api/screen/skip", { what: r.name, on: true }, `Do not record ${r.name} any more, and delete what is stored about it?`)) : null);
       if (what === "place" && !k.fixed && k.kind === "unclear" && r.secs >= 300) {
         row.append(mk("div", { className: "ask-kind" },
           mk("span", { textContent: `Not clear for ${long(r.secs)} — what is this?` }),
-          mk("button", { type: "button", className: "chip", textContent: "Trying", onclick: () => act("/api/screen/kind", { name: r.name, kind: "try" }) }),
-          mk("button", { type: "button", className: "chip", textContent: "Reading", onclick: () => act("/api/screen/kind", { name: r.name, kind: "read" }) }),
-          mk("button", { type: "button", className: "chip", textContent: "Knowing", onclick: () => act("/api/screen/kind", { name: r.name, kind: "know" }) })));
+          mk("button", { type: "button", className: "chip", textContent: "Performer", onclick: () => act("/api/screen/kind", { name: r.name, kind: "try" }) }),
+          mk("button", { type: "button", className: "chip", textContent: "Delegated to AI", onclick: () => act("/api/screen/kind", { name: r.name, kind: "hand" }) }),
+          mk("button", { type: "button", className: "chip", textContent: "Audience / browsing", onclick: () => act("/api/screen/kind", { name: r.name, kind: "know" }) })));
       }
       return row;
     }) : [mk("p", { className: "none", textContent: none })]));
@@ -196,7 +196,22 @@
       const r = await fetch("/api/day/briefing", { cache: "no-store" }), b = await r.json();
       if (!b || !b.ok) return;
       const kids = [];
-      if (b.butler && b.butler.text) kids.push(mk("p", { className: "butler-line", textContent: (b.balance && b.balance.enabled && b.balance.status !== "warming_up" && b.balance.intervene_message) ? b.balance.intervene_message : b.butler.text }));
+      if (b.goal_nudge && b.goal_nudge.show) {
+        kids.push(mk("p", { className: "butler-line", textContent: b.goal_nudge.message }));
+        if (b.goal_nudge.offer_springboard) {
+          kids.push(mk("div", { style: "display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center" },
+            mk("button", { type: "button", className: "chip main", textContent: "Turn on anti-springboarding", onclick: async () => {
+              await api("/api/tester/recipe", { id: "springboard_only" });
+              window.Dhriti.note("Anti-springboarding enabled (no hard blocking).");
+            } }),
+            mk("button", { type: "button", className: "link", textContent: "Undo 'No goal today'", onclick: async () => {
+              await api("/api/goals/balance", { action: "no_goal", no_goal: false });
+              briefing();
+            } })));
+        }
+      } else if (b.butler && b.butler.text) {
+        kids.push(mk("p", { className: "butler-line", textContent: (b.balance && b.balance.enabled && b.balance.status !== "warming_up" && b.balance.intervene_message) ? b.balance.intervene_message : b.butler.text }));
+      }
       if (!d.goals || !d.goals.length) {
         const inp = mk("input", { type: "text", maxLength: 200, placeholder: "Add a goal for today, then Enter", aria: { label: "Add a goal for today" }, style: "flex:1;min-width:200px;min-height:36px;padding:6px 12px" });
         const form = mk("form", {
@@ -206,7 +221,12 @@
             const v = inp.value.trim(); if (!v) return;
             await act("/api/focus/add", { text: v, source: "briefing" });
           },
-        }, inp, mk("button", { type: "submit", className: "chip", textContent: "Set goal" }), mk("a", { className: "link", href: "/goals", textContent: "Open Plan & goals" }));
+        }, inp, mk("button", { type: "submit", className: "chip", textContent: "Set goal" }),
+          !(b.goal_nudge && b.goal_nudge.no_goal_today) ? mk("button", { type: "button", className: "chip", textContent: "No goal today", onclick: async () => {
+            await api("/api/goals/balance", { action: "no_goal", no_goal: true });
+            briefing();
+          } }) : null,
+          mk("a", { className: "link", href: "/goals", textContent: "Open Plan & goals" }));
         kids.push(form);
       }
       const meta = [];

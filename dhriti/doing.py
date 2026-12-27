@@ -22,8 +22,8 @@ from typing import Dict, List
 from .semantic import SidecarClient, dot, normalize
 
 TRY, READ, KNOW, UNCLEAR = "try", "read", "know", ""
-KINDS = (TRY, READ, KNOW)       # what the operator can choose; HAND is only ever noticed
 HAND = "hand"
+KINDS = (TRY, READ, KNOW, HAND)   # operator can override any app/site as performer, study, audience, or delegated to AI
 MARGIN = 0.02           # closer than this between doing and knowing: not clear
 EXAMPLES: Dict[str, List[str]] = {
     TRY: ["my query returns duplicate rows, what am i doing wrong", "why is my code giving a null pointer exception", "TypeError list object is not callable", "check my solution to this problem",
