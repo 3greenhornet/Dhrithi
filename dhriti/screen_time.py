@@ -416,6 +416,9 @@ def start(home, db, stop: threading.Event, quiet: Callable[[], bool] = lambda: F
         topic = Trail(home, client)._name([vec])[0][0]
         topic = "" if topic in (OTHER, "Small talk") else topic
         k = by_place(site=site, title=title) or kind_of(client, vec, text, topic, home)
+        if not k and site and "youtube." in site.lower():
+            if re.search(r"\b(news|roundup|explained|reaction|trailer|teaser|vlog|podcast|review|controversy|highlights|recap|essay|documentary|debate)\b", title, re.I):
+                k = "know"
         return topic, True, k
 
     s = Sampler(home, Windows(), subject, on)

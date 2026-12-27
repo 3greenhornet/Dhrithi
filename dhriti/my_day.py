@@ -213,12 +213,16 @@ class MyDay:
                 p["end"] = r["end"]
             else:
                 strip.append({"at": r["start"], "end": r["end"], "kind": r["k"] or "unclear", "part": r["r"] or "unclear"})
-        # Derive kind_of directly from the computed role r["r"] so top bar and dropdowns ALWAYS agree
+        # Derive kind_of.place from the computed role r["r"] so top bar and dropdowns ALWAYS agree.
+        # Derive kind_of.topic from content/entry evidence r["k"] (never blindly inheriting an app's `hand` role).
         _ROLE_TO_KIND = {MAKE: TRY, HAND: HAND, JOIN: JOIN, WATCH: KNOW, "": "unclear"}
         where: Dict[str, dict] = {}
         for r in rows:
-            shown_k = _ROLE_TO_KIND.get(r["r"], "unclear")
-            for what, key in (("place", r["site"] or r["app"]), ("topic", r["topic"])):
+            place_k = _ROLE_TO_KIND.get(r["r"], "unclear")
+            topic_k = r["k"] or "unclear"
+            if topic_k == HAND and r["topic"].lower() not in self.fixed:
+                topic_k = "unclear"
+            for what, key, shown_k in (("place", r["site"] or r["app"], place_k), ("topic", r["topic"], topic_k)):
                 if key:
                     x = where.setdefault(what + key, {"name": key, "what": what, "secs": 0, "by": _empty()})
                     x["secs"] += r["secs"]
