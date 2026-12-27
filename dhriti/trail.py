@@ -320,7 +320,18 @@ class Trail:
             me = (_live.get(e["id"]) or {}).get("vec")
             near = sorted(near, key=lambda x: dot(me, (_live.get(x["id"]) or {}).get("vec") or [0.0] * len(me))) if me else near
         newest = max(near, key=lambda x: x["at"])["id"] if near else ""
+        comp_rx = re.compile(r"\b(java|sql|python|c\+\+|c|js|javascript)\s+(compiler|editor|ide|playground)\b", re.I)
         for x in reversed(near):
+            # Never weld an unrelated AI chat onto a quick compiler search unless the chat actually mentions coding/that language.
+            if {e["surface"], x["surface"]} == {"search", "chat"}:
+                srch = e if e["surface"] == "search" else x
+                chat = x if e["surface"] == "search" else e
+                m_comp = comp_rx.search(f"{srch.get('text', '')} {srch.get('label', '')}")
+                if m_comp:
+                    lang = re.escape(m_comp.group(1).lower())
+                    chat_txt = f"{chat.get('text', '')} {chat.get('label', '')}".lower()
+                    if not re.search(rf"\b({lang}|code|coding|compile|compiler|program|query|syntax|error|array|loop|select|join)\b", chat_txt):
+                        continue
             if self._near(e, x):
                 e.update(parent=x["id"], link="same subject", sure="maybe", move="deeper")
                 if x["id"] != newest and e["step"] in ("jump", "unclear"):

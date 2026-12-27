@@ -1,10 +1,11 @@
 /* The trail. A solid line = the link is clear, dashed = a guess, amber = the subject changed there. */
 .row { display:grid; grid-template-columns:52px 20px minmax(0,1fr) auto; gap:0 14px; position:relative; }
 .at { color:var(--mut); font-size:14.5px; padding-top:3px; font-variant-numeric:tabular-nums; text-align:right; }
-.rail { position:relative; } .rail::before { content:""; position:absolute; left:9px; top:0; bottom:0; width:2px; background:var(--rail); }
-.rail::after { content:""; position:absolute; left:4px; top:8px; width:12px; height:12px; border-radius:50%; background:var(--bg); border:2px solid var(--rail); }
+.rail { position:relative; }
+.rail::before { content:""; position:absolute; left:50%; transform:translateX(-50%); top:-16px; bottom:-16px; width:2px; background:var(--rail); z-index:1; }
+.rail::after { content:""; position:absolute; left:50%; transform:translateX(-50%); top:7px; width:12px; height:12px; box-sizing:border-box; border-radius:50%; background:var(--bg); border:2px solid var(--rail); z-index:2; }
 .row.on .rail::after { background:var(--on); border-color:var(--on); } .row.off .rail::after { border-color:var(--off); }
-.row.first .rail::before { top:14px; } .row.last .rail::before { bottom:calc(100% - 14px); }
+.row.first .rail::before { top:13px; } .row.last .rail::before { bottom:calc(100% - 13px); }
 .row.first.last .rail::before { display:none; }
 .what { padding:0 0 20px; min-width:0; } .what b { font-size:18px; } .what p { margin:1px 0 0; color:var(--mut); font-size:15px; overflow-wrap:anywhere; }
 .what .on { color:var(--on); } .what .off { color:var(--off); }
