@@ -6,6 +6,17 @@
   const BASE = "http://127.0.0.1:7311";
   const $ = (id) => document.getElementById(id);
   if (!(self.chrome && chrome.runtime && chrome.runtime.id)) { $("health").textContent = "This works from the Dhriti icon in the browser."; return; }
+  // Sync popup brand mark with the chosen logo & color
+  try {
+    chrome.storage.local.get("dhriti_icon", (res) => {
+      const c = res && res.dhriti_icon;
+      const logos = ["bird-d", "wing-d", "monogram-d", "ribbon-d"];
+      const colors = ["lavender", "ivory", "mint"];
+      if (c && logos.includes(c.logo) && colors.includes(c.color) && $("brand-icon")) {
+        $("brand-icon").src = `icons/${c.logo}-${c.color}-mark.png`;
+      }
+    });
+  } catch (_) { /* ignore */ }
   const mk = (tag, props, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) if (k in e) e[k] = v; else e.setAttribute(k, v);
@@ -65,7 +76,7 @@
     ["Thoughts", [["/thoughts", "What you were on"], ["/map", "Map of weeks"], ["/noticed", "Step by step"], ["/chats", "AI chats"], ["/trail", "Trail"]]],
     ["Library", [["/vidura", "Videos"], ["/library", "Everything saved"], ["/parked", "Parked"]]],
     ["Goals", [["/goals", "Plan and goals"], ["/word", "Your word"]]],
-    ["Settings", [["/tester", "Settings"], ["/now", "At work now"], ["/record", "Record"]]],
+    ["Settings", [["/tester", "Settings"], ["/now", "At work now"], ["/record", "Record"], ["/guide", "Guide & FAQ"]]],
   ];
   const door = (path, name, cls) => mk("button", { type: "button", className: cls || "", textContent: name, onclick: () => show(BASE + path) });
   $("places").replaceChildren(...PLACES.map(([name, pages]) => door(pages[0][0], name)));

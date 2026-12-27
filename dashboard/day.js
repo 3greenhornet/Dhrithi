@@ -238,6 +238,26 @@
           mk("a", { className: "link", href: "/goals", textContent: "Open Plan & goals" }));
         kids.push(form);
       }
+      const pm = b.parts_min || {}, knownTot = (pm.make || 0) + (pm.hand || 0) + (pm.join || 0) + (pm.watch || 0);
+      if (knownTot >= 1) {
+        const pct = (v) => Math.round((100 * (v || 0)) / knownTot);
+        const seg = (cls, v, label) => { if (!v) return null; const i = mk("i", { className: cls, title: `${label}: ${v} min (${pct(v)}%)` }); i.style.width = ((100 * v) / knownTot) + "%"; return i; };
+        const bar = mk("div", { className: "scale-bar", aria: { label: "Performer vs Audience balance" } },
+          seg("k-try", pm.make, "Performer"),
+          seg("k-hand", pm.hand, "Delegated to AI"),
+          seg("k-read", pm.join, "Asking & talking"),
+          seg("k-know", pm.watch, "Audience"));
+        if (b.balance && b.balance.enabled && b.balance.min_performer_pct > 0) {
+          const mark = mk("span", { className: "target-mark", title: `Target: ${b.balance.min_performer_pct}% Performer` });
+          mark.style.left = Math.min(99, Math.max(1, b.balance.min_performer_pct)) + "%";
+          bar.append(mark);
+        }
+        const otherPct = 100 - pct(pm.make);
+        const row = mk("div", { className: "scale-row" },
+          mk("span", {}, mk("b", { textContent: `Performer ${pct(pm.make)}%` }), ` (${pm.make || 0} min)`),
+          mk("span", {}, mk("b", { textContent: `AI & Audience ${otherPct}%` }), ` (${(pm.hand || 0) + (pm.join || 0) + (pm.watch || 0)} min)`));
+        kids.push(mk("div", { className: "scale" }, bar, row));
+      }
       const meta = [];
       if (b.balance && b.balance.enabled && b.balance.total_min >= 1) {
         const lbl = { day: "today", week: "this week", default: "daily" }[b.balance.source] || "daily";

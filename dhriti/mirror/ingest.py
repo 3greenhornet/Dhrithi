@@ -329,8 +329,8 @@ def import_csv(store, source: dict, path: Path) -> dict:
     path = Path(path)
     if not path.is_file():
         raise ValueError(f"no such file: {path}")
-    rows = list(csv.DictReader(
-        path.open(encoding="utf-8-sig", newline="")))
+    with path.open(encoding="utf-8-sig", newline="") as fh:
+        rows = list(csv.DictReader(fh))
     ingested, malformed = 0, 0
     for row in rows:
         title = (row.get("Title") or row.get("title") or "").strip()
