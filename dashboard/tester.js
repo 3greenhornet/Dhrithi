@@ -615,8 +615,8 @@
           const list = (res && res.samples) || [];
           pBox.hidden = !list.length;
           pBox.replaceChildren(...list.map((s) => el("p", { style: "margin:6px 0;font-size:15.5px" },
-            el("span", { class: "w", textContent: `${s.kind}: ` }),
-            el("em", { textContent: s.text }))));
+            el("span", { class: "w", text: `${s.kind}: ` }),
+            el("em", { text: s.text }))));
         } catch (e) { flash.textContent = "Preview failed: " + e.message; }
       });
     }

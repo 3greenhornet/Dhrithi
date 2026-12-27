@@ -163,7 +163,7 @@ class Butler:
         elif kind == "meta_avoidance":
             n = int(facts.get("count", 3))
             words = [
-                f"{addr + ' ' if addr else ''}that is {n} prompts in a row asking for evaluation, audits, or approval rather than learning or building. Shall we ask it to teach one piece instead?".strip(),
+                f"{addr + ' that' if addr else 'That'} is {n} prompts in a row asking for evaluation, audits, or approval rather than learning or building. Shall we ask it to teach one piece instead?".strip(),
                 f"Four rooms of philosophy, none of the work yet. Ask for the three weakest points, or pick one concrete step.",
             ]
         elif kind == "circling":
