@@ -2056,7 +2056,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 b = Butler(home)
                 env_file = ""
                 try:
-                    env_file = (FocusStore(home).load().get("llm") or {}).get("env_file") or ""
+                    env_file = (FocusStore(home)._load().get("llm") or {}).get("env_file") or ""
                 except Exception:
                     pass
                 facts = {
@@ -2719,7 +2719,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 b = Butler(home)
                 env_file = ""
                 try:
-                    env_file = (FocusStore(home).load().get("llm") or {}).get("env_file") or ""
+                    env_file = (FocusStore(home)._load().get("llm") or {}).get("env_file") or ""
                 except Exception:
                     pass
                 facts = {

@@ -259,3 +259,122 @@ class MetaStreakTracker:
                 ),
             )
         return MetaMirror(streak=n, prompt_user=False, message="")
+
+
+_VALID_STANCES = frozenset({"participant_study", "building_concrete", "meta_validation", "neutral_lookup"})
+
+
+def needs_llm_referee(text: str, direct: Optional[StanceResult] = None) -> bool:
+    """True when a non-private prompt is subtle/pasted/ambiguous enough to benefit
+    from a Tier-2 LLM referee instead of relying on keyword regexes alone."""
+    clean = " ".join((text or "").split())
+    if not clean or _ENTERTAINMENT_NOISE_RX.search(clean):
+        return False
+    res = direct or classify_stance(clean)
+    words = len(clean.split())
+    has_quotes = '"""' in (text or "") or ": \"\"\"" in clean or ": \"\"\"\"" in clean or '""""' in (text or "")
+    if has_quotes or words >= 35:
+        return True
+    if res.stance == "neutral_lookup" and words >= 6:
+        return True
+    return False
+
+
+def classify_stance_with_llm(
+    text: str,
+    *,
+    home=None,
+    env_file: str = "",
+    private: bool = False,
+    force: bool = False,
+    timeout: float = 10.0,
+) -> StanceResult:
+    """Two-tier stance classifier:
+      Tier 1: fast local rules (`classify_stance`, 0 ms, private).
+      Tier 2: optional Groq / configured provider / LiteLLM referee ONLY for
+              non-private ambiguous, long, or pasted turns (cached by SHA-256).
+    """
+    direct = classify_stance(text)
+    if private:
+        return direct
+    if not force and not needs_llm_referee(text, direct):
+        return direct
+
+    import hashlib
+    import json
+    import urllib.request
+    from pathlib import Path
+
+    clean = " ".join((text or "").split())
+    cache_key = hashlib.sha256(clean.encode("utf-8", errors="ignore")).hexdigest()[:24]
+    cache_file = (Path(home) if home else Path.home() / ".dhriti") / "stance_cache.json"
+    cache: Dict[str, dict] = {}
+    try:
+        loaded = json.loads(cache_file.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            cache = loaded
+    except (OSError, ValueError):
+        cache = {}
+
+    hit = cache.get(cache_key)
+    if isinstance(hit, dict) and hit.get("stance") in _VALID_STANCES:
+        return StanceResult(hit["stance"], float(hit.get("confidence", 0.85)), f"llm_cache:{hit.get('reason','')[:36]}")
+
+    try:
+        from .focus import PROVIDERS, _env_keys, open_online
+        keys = _env_keys(env_file) if env_file else {}
+        if not keys:
+            return direct
+        prompt = (
+            "Classify the user's OWN intent in this AI prompt (ignore pasted quotes/essays inside it).\n"
+            "Choices (pick exactly one):\n"
+            "- participant_study: genuinely studying/revising DSA, SQL, Java, aptitude, mock interview, or asking to understand how code works.\n"
+            "- building_concrete: debugging a specific error, writing/fixing concrete code.\n"
+            "- meta_validation: asking for project audits, feature ideas, opinions/praise on their own project, philosophy about learning/productivity, or evaluating/reviewing a repo.\n"
+            "- neutral_lookup: everyday factual lookup or unrelated chat.\n"
+            f"Prompt: {clean[:700]}\n"
+            'Reply JSON only: {"stance":"...","confidence":0.0-1.0,"reason":"max 8 words"}'
+        )
+        candidates = list(PROVIDERS)
+        if keys.get("LITELLM_BASE_URL"):
+            ll_url = keys["LITELLM_BASE_URL"].rstrip("/") + "/chat/completions"
+            ll_model = keys.get("LITELLM_MODEL") or "gpt-4o-mini"
+            candidates.insert(0, ("LITELLM_API_KEY", ll_url, ll_model))
+        for k, url, model in candidates:
+            api_key = keys.get(k) or ("local" if k == "LITELLM_API_KEY" and keys.get("LITELLM_BASE_URL") else "")
+            if not api_key:
+                continue
+            payload = {
+                "model": model,
+                "temperature": 0,
+                "max_tokens": 120,
+                "messages": [{"role": "user", "content": prompt}],
+            }
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                method="POST",
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}", "User-Agent": "dhriti/0.7"},
+            )
+            try:
+                with open_online(req, timeout) as r:
+                    raw = json.loads(r.read())["choices"][0]["message"]["content"]
+                obj = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
+                st = str(obj.get("stance") or "")
+                if st in _VALID_STANCES:
+                    conf = max(0.0, min(1.0, float(obj.get("confidence", 0.85))))
+                    reason = str(obj.get("reason") or "")[:48]
+                    cache[cache_key] = {"stance": st, "confidence": conf, "reason": reason}
+                    try:
+                        cache_file.parent.mkdir(parents=True, exist_ok=True)
+                        tmp = cache_file.with_suffix(".tmp")
+                        tmp.write_text(json.dumps(cache, indent=1), encoding="utf-8")
+                        tmp.replace(cache_file)
+                    except OSError:
+                        pass
+                    return StanceResult(st, conf, f"llm:{reason[:36]}")
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return direct

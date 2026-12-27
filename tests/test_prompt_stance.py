@@ -116,6 +116,11 @@ class TestPromptStance(unittest.TestCase):
             "did you search indpendently??? or skimmed through reade me?!",
         ):
             self.assertEqual(classify_stance(m_txt).stance, "meta_validation", m_txt)
+        # Tier-2 LLM referee triggers on long/pasted/ambiguous turns and respects private=True
+        from dhriti.prompt_stance import classify_stance_with_llm, needs_llm_referee
+        self.assertTrue(needs_llm_referee('"""" pasted essay about learning """" what do you think?'))
+        self.assertFalse(needs_llm_referee("teach me SQL joins"))
+        self.assertEqual(classify_stance_with_llm("teach me SQL joins", private=True).stance, "participant_study")
 
 
 if __name__ == "__main__":
