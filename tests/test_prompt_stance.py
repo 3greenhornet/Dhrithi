@@ -140,6 +140,27 @@ class TestPromptStance(unittest.TestCase):
         self.assertNotEqual(classify_stance("still having this conversation feels pointless").stance, "participant_study")
         self.assertEqual(classify_stance("SELECT dept, COUNT(*) FROM emp GROUP BY dept HAVING COUNT(*) > 5").stance, "participant_study")
 
+        # Diverse connected springboard arc (Ex Machina -> tropes -> nice guy -> meta-loop):
+        # inside one chat thread, Links keeps 0 orphans while still flagging topic jumps.
+        from dhriti.links import Links
+        arc = [
+            "about ex machina and the Born Sexy Yesterday trope",
+            "most animes follow this trope too no?",
+            "even characters with trauma or different species",
+            "stoic characters warming up to an accepting man",
+            "yandere tropes warming up to an accepting man",
+            "tropes feeding insecure men with no competency",
+            "building competency reduces insecurity",
+            "sigh i too am an audience 90% of the time. did you figure it out?",
+            "still having this conversation... very meta.",
+            "now instead of coding want to make a software or app",
+        ]
+        k = Links()
+        for i, txt in enumerate(arc):
+            out = k.read({"id": f"a{i}", "at": 1000.0 + i * 180, "last": 1000.0 + i * 180, "private": False, "kind": "ask", "surface": "Gemini", "text": txt, "vec": None, "led": "", "saw": [], "chat": "arc1"})
+            if i > 0:
+                self.assertTrue(out["parent"], f"orphan at {i}: {txt}")
+
 
 if __name__ == "__main__":
     unittest.main()

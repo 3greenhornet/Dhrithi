@@ -193,7 +193,13 @@
     const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: lv === "off" ? "trail" : "chat", key: tkey, trail_id: id, reply: id ? reply.slice(0, 6000) : "" });
     if (id) live(j.ok ? { phase: "done", trail: j.trail, quiet: j.action === "remind" || j.granted }
       : { phase: "done", error: j.error, trail: await daemon("/api/focus/trail_none", { id }) });
-    if (lv === "off" || !j || !j.ok || j.action !== "remind") return;
+    if (lv === "off" || !j || !j.ok) return;
+    if (j.meta_prompt && F) {
+      F.prompt({ mode: "banner", surface: "chat", title: "Butler noticed a self-analysis / meta loop",
+        why: j.meta_prompt, onFocusHash: j.text_sha256, grantMinutes: 20, backLabel: "Keep going" });
+      return;
+    }
+    if (j.action !== "remind") return;
     if (lv === "on" && node) fold(node, j);
     if (F) F.prompt({ mode: "banner", surface: "chat", title: `${j.tracker.off_in_a_row} answers in a row, not about your goals`,
       why: "The chat is not blocked.", onFocusHash: j.text_sha256, grantMinutes: 20, backLabel: "Dismiss" });

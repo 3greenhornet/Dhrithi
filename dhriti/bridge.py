@@ -1549,6 +1549,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
                                  "no goal set" if res["verdict"] == "no_focus" else f"{res['verdict']}: {res.get('why', '')}", f"closest goal: {res['closest_goal']}" if res.get("closest_goal") else "", res.get("score"))
                 if not payload.get("private") and path.endswith("judge"):
                     _shadow_observe(text, surface, payload, res, home=self.home)
+                    if surface == "chat" and _SHADOW_LOG:
+                        last_ev = _SHADOW_LOG[-1]
+                        out["stance"] = last_ev.get("stance") or "neutral_lookup"
+                        mp = str(last_ev.get("meta_prompt") or "")
+                        if mp:
+                            try:
+                                from .butler import Butler
+                                addr = Butler(home).form_of()
+                                prefix = "Mr Bharath — " if addr == "Mr Bharath" else ("Sir — " if addr == "sir" else "")
+                            except Exception:
+                                prefix = ""
+                            out["meta_prompt"] = prefix + mp
                 return self._send(200, out)
         except SidecarUnavailable as e:
             return self._send(503, {"error": "the local model is busy, it did not answer in time" if "timed out" in str(e) else "the local model is not running"})
