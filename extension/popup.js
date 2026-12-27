@@ -327,6 +327,25 @@
           say("sw-msg", r.greeting || (r.enabled ? "Butler is on duty." : "Butler paused."), true);
         } catch (e) { bSw.checked = !bSw.checked; say("sw-msg", why(e)); }
       };
+      const bNow = $("btn-butler-now");
+      if (bNow) {
+        bNow.onclick = async () => {
+          bNow.disabled = true;
+          try {
+            const r = await api("/api/butler/pulse", { force: true });
+            if (r && r.show && r.text) {
+              say("sw-msg", r.text, true);
+              try {
+                const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+                if (tab && tab.id) await chrome.tabs.sendMessage(tab.id, { type: "BUTLER_NOW", text: r.text, by: r.by || "" });
+              } catch (_) {}
+            } else {
+              say("sw-msg", "Butler had nothing to say right now.");
+            }
+          } catch (e) { say("sw-msg", why(e)); }
+          bNow.disabled = false;
+        };
+      }
     }
     if (sbSw) {
       try {

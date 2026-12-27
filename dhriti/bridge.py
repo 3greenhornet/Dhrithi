@@ -1629,7 +1629,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/timer/state", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/butler/pulse", "/api/timer/state", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -2081,6 +2081,55 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except (OSError, ValueError):
                         st_t = {"end": 0, "left": 0, "phase": "focus", "lens": [50, 15]}
                     self._send(200, {"ok": True, "timer": st_t})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/butler/pulse":
+            try:
+                import time as _t
+                from .butler import Butler
+                from .focus import FocusStore
+                from .my_day import MyDay
+                home = self.home or Path.home() / ".dhriti"
+                b = Butler(home)
+                p = payload or {}
+                force = bool(p.get("force"))
+                if not bool(b._mind().get("enabled", True)) and not force:
+                    return self._send(200, {"ok": True, "show": False, "reason": "paused"})
+                state_f = home / "butler_pulse.json"
+                st_b = {"last_at": 0.0, "interval_sec": 900}
+                try:
+                    st_b.update(json.loads(state_f.read_text(encoding="utf-8")))
+                except (OSError, ValueError, TypeError):
+                    pass
+                now = _t.time()
+                interval = max(60, int(st_b.get("interval_sec", 900)))
+                if not force and (now - float(st_b.get("last_at", 0.0)) < interval):
+                    return self._send(200, {"ok": True, "show": False, "next_in_sec": round(interval - (now - float(st_b.get("last_at", 0.0))))})
+                dv = MyDay(home).view()
+                parts = dv.get("parts") or {}
+                goals = [g.get("text", "") for g in (dv.get("goals") or []) if g.get("text")]
+                facts = {
+                    "performer_min": round((parts.get("make") or 0) / 60),
+                    "delegated_min": round((parts.get("hand") or 0) / 60),
+                    "asking_min": round((parts.get("join") or 0) / 60),
+                    "audience_min": round((parts.get("watch") or 0) / 60),
+                    "goal": goals[0] if goals else "no goal set yet",
+                }
+                env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
+                line = b.speak(
+                    "check_in",
+                    facts,
+                    env_file=env_file,
+                    allow_llm=True,
+                    category="periodic_check_in",
+                    concern="Gentle check-in so the operator sees Butler is active and observant.",
+                    goal=facts["goal"],
+                )
+                txt = (line or {}).get("text") or "At your service, sir — quietly keeping watch."
+                st_b["last_at"] = now
+                state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                self._send(200, {"ok": True, "show": True, "text": txt, "by": (line or {}).get("by", "local"), "at": now, "interval_sec": interval})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
@@ -2808,6 +2857,55 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except (OSError, ValueError):
                         st_t = {"end": 0, "left": 0, "phase": "focus", "lens": [50, 15]}
                     self._send(200, {"ok": True, "timer": st_t})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/butler/pulse":
+            try:
+                import time as _t
+                from .butler import Butler
+                from .focus import FocusStore
+                from .my_day import MyDay
+                home = self.home or Path.home() / ".dhriti"
+                b = Butler(home)
+                p = payload or {}
+                force = bool(p.get("force"))
+                if not bool(b._mind().get("enabled", True)) and not force:
+                    return self._send(200, {"ok": True, "show": False, "reason": "paused"})
+                state_f = home / "butler_pulse.json"
+                st_b = {"last_at": 0.0, "interval_sec": 900}
+                try:
+                    st_b.update(json.loads(state_f.read_text(encoding="utf-8")))
+                except (OSError, ValueError, TypeError):
+                    pass
+                now = _t.time()
+                interval = max(60, int(st_b.get("interval_sec", 900)))
+                if not force and (now - float(st_b.get("last_at", 0.0)) < interval):
+                    return self._send(200, {"ok": True, "show": False, "next_in_sec": round(interval - (now - float(st_b.get("last_at", 0.0))))})
+                dv = MyDay(home).view()
+                parts = dv.get("parts") or {}
+                goals = [g.get("text", "") for g in (dv.get("goals") or []) if g.get("text")]
+                facts = {
+                    "performer_min": round((parts.get("make") or 0) / 60),
+                    "delegated_min": round((parts.get("hand") or 0) / 60),
+                    "asking_min": round((parts.get("join") or 0) / 60),
+                    "audience_min": round((parts.get("watch") or 0) / 60),
+                    "goal": goals[0] if goals else "no goal set yet",
+                }
+                env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
+                line = b.speak(
+                    "check_in",
+                    facts,
+                    env_file=env_file,
+                    allow_llm=True,
+                    category="periodic_check_in",
+                    concern="Gentle check-in so the operator sees Butler is active and observant.",
+                    goal=facts["goal"],
+                )
+                txt = (line or {}).get("text") or "At your service, sir — quietly keeping watch."
+                st_b["last_at"] = now
+                state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                self._send(200, {"ok": True, "show": True, "text": txt, "by": (line or {}).get("by", "local"), "at": now, "interval_sec": interval})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
