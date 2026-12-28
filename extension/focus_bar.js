@@ -135,7 +135,7 @@
         <h4>Park a thought</h4><input class="park" placeholder="Write it down for later, then Enter" aria-label="Park a thought for later" maxlength="200">
         <div class="msg" role="status"></div>
         <div class="fix"></div>
-        <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Today</button> &nbsp; <button type="button" class="link hidetab" title="Hide bar on this tab until reload (for screen sharing)">Hide tab</button> &nbsp; <button type="button" class="link hidehr" title="Hide bar everywhere for 1 hour (for presentations)">Hide 1 hr</button></span></div>
+        <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Today</button> &nbsp; <button type="button" class="link datap">Activity &amp; deletion</button> &nbsp; <button type="button" class="link hidetab" title="Hide bar on this tab until reload (for screen sharing)">Hide tab</button> &nbsp; <button type="button" class="link hidehr" title="Hide bar everywhere for 1 hour (for presentations)">Hide 1 hr</button></span></div>
       </div></div></div>
       <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="guess"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
       <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
@@ -183,6 +183,7 @@
       if (r.ok) send({ type: "TRAIL_GO", page: "chats", conv: r.conv }); else say("Not read: " + r.error);
     };
     $(".dayp").onclick = () => send({ type: "TRAIL_GO", page: "day" });
+    $(".datap").onclick = () => send({ type: "TRAIL_GO", page: "data" });
     $(".hidetab").onclick = () => { try { sessionStorage.setItem("dhriti_pill_hide_tab", "1"); } catch (_) {} if (host) host.remove(); host = null; root = null; };
     $(".hidehr").onclick = () => { try { chrome.storage.local.set({ dhriti_pill_hide_until: Date.now() + 3600 * 1000 }); } catch (_) {} if (host) host.remove(); host = null; root = null; };
     $(".watch").onclick = async () => {      // the one switch for all of it; blocking is not touched
@@ -676,13 +677,15 @@
       });
       host.append(row);
     }
-    const talk = document.createElement("a");
-    talk.href = "http://127.0.0.1:7311/butler";
-    talk.target = "_blank";
-    talk.rel = "noreferrer";
-    talk.textContent = "Talk to Butler";
-    talk.style.cssText = "display:inline-block;margin-top:10px;color:#e6b873;font-size:12px;text-decoration:underline;";
-    host.append(talk);
+    if (!(chrome.extension && chrome.extension.inIncognitoContext)) {
+      const talk = document.createElement("a");
+      talk.href = "http://127.0.0.1:7311/butler";
+      talk.target = "_blank";
+      talk.rel = "noreferrer";
+      talk.textContent = "Talk to Butler";
+      talk.style.cssText = "display:inline-block;margin-top:10px;color:#e6b873;font-size:12px;text-decoration:underline;";
+      host.append(talk);
+    }
     document.body.append(host);
     if (!acts.length) setTimeout(() => { if (host.isConnected) host.remove(); }, 16000);
   }
