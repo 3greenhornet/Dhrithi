@@ -255,7 +255,7 @@ class DataHub:
         thought_where = " AND ".join(thought_clauses)
         for r in self._rows("observer.sqlite3",
             "SELECT t.line AS id,t.at,t.seems,t.sure,t.others,t.by,s.text AS source_text "
-            "FROM thought t LEFT JOIN step s ON s.id=t.line WHERE " + thought_where +
+            "FROM thought t JOIN step s ON s.id=t.line WHERE " + thought_where +
             " ORDER BY t.at DESC LIMIT ?", (*thought_args, limit)):
             label = str(r.get("seems") or "").strip() or "Observer interpretation"
             detail = "Observer interpretation · " + str(r.get("by") or "unknown")
