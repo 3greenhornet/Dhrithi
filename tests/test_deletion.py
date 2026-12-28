@@ -435,5 +435,49 @@ class TestDeletion(DhritiTestCase):
         self.assertEqual([], observer.run("SELECT id FROM piece WHERE id LIKE 'p-orphan-conversation-%'"))
 
 
+    def test_delete_all_scrubs_legacy_record_database_from_daily_archives(self):
+        from dhriti.data_hub import DataHub
+
+        phrase = "legacy-daily-recorder-delete-all-needle"
+        item_id = self.r.item(
+            phrase, "search", "Google search", False,
+            "https://www.google.com/search?q=legacy-daily-recorder-delete-all-needle",
+        )
+        history_id = "legacy-history-delete-all-needle"
+        self.r.run(
+            "INSERT INTO history VALUES (?,?,?,?,?,?,?,?)",
+            (history_id, self.t - 30, "Brave", phrase, phrase,
+             "https://example.test/legacy-delete-all", "typed", ""),
+        )
+
+        archive_dir = self.home / "backups"
+        archive_dir.mkdir(exist_ok=True)
+        archive = archive_dir / "dhriti-2026-11-02.zip"
+        snapshot = self.home / "legacy-record-snapshot.sqlite3"
+        src = sqlite3.connect(self.home / "record.sqlite3")
+        dst = sqlite3.connect(snapshot)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(snapshot, "record.sqlite3")
+
+        result = DataHub(self.home).delete("all", "all")
+
+        self.assertTrue(result["ok"])
+        cleaned = self.home / "cleaned-legacy-record.sqlite3"
+        with zipfile.ZipFile(archive) as z:
+            cleaned.write_bytes(z.read("record.sqlite3"))
+        con = sqlite3.connect(cleaned)
+        try:
+            self.assertEqual(0, con.execute("SELECT COUNT(*) FROM item WHERE id=?", (item_id,)).fetchone()[0])
+            self.assertEqual(0, con.execute("SELECT COUNT(*) FROM history WHERE id=?", (history_id,)).fetchone()[0])
+            self.assertEqual("ok", con.execute("PRAGMA integrity_check").fetchone()[0])
+        finally:
+            con.close()
+
+
 if __name__ == "__main__":
     unittest.main()
