@@ -160,6 +160,7 @@ class TestDeletion(DhritiTestCase):
         self.assertIn(trail_id, {row["id"] for row in found["results"] if row["kind"] == "trail"})
 
         removed = hub.delete("trail", trail_id)
+        self.assertEqual(1, removed["deleted"])
         self.assertIn("Trail", removed["removed_from"])
         self.assertIsNone(trail._get(trail_id, False))
 
@@ -183,7 +184,9 @@ class TestDeletion(DhritiTestCase):
         private_row = next(row for row in found["results"] if row["id"] == trail_id)
         self.assertTrue(private_row["private"])
 
-        hub.delete("trail", trail_id, private=True)
+        removed = hub.delete("trail", trail_id, private=True)
+        self.assertEqual(1, removed["deleted"])
+        self.assertIn("Trail", removed["removed_from"])
         self.assertIsNone(trail._get(trail_id, True))
 
     def test_private_delete_clears_memory_only_trail_and_reports_it(self):
