@@ -464,17 +464,21 @@ class DataHub:
             result = {"deleted": 1, "sources": ["Screen time"]}
         elif kind == "trail":
             row = self._trail_row(ident)
+            from .trail import Trail
+            trail = Trail(self.home)
+            private_row = None if row else trail._get(ident, True)
+            if not row and not private_row:
+                raise ValueError("That Trail entry is no longer here.")
             from .record import Record
             r = Record(self.home)
             iid = r.of(ident)
             if iid:
                 result = self._delete_record(iid)
             else:
-                result = {"deleted": 0, "sources": []}
-            from .trail import Trail
-            Trail(self.home).drop(ident)
+                result = {"deleted": 1, "sources": ["Trail"]}
+            trail.drop(ident)
             try:
-                Trail(self.home)._run("DELETE FROM ask WHERE root=?", (ident,))
+                trail._run("DELETE FROM ask WHERE root=?", (ident,))
             except Exception:
                 pass
             self._trail_ids.add(ident)
