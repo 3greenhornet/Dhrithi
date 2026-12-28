@@ -1629,7 +1629,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/butler/pulse", "/api/goals/rollover_action", "/api/guard/policy", "/api/timer/state", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/butler/pulse", "/api/goals/rollover_action", "/api/entry/redact", "/api/guard/policy", "/api/timer/state", "/api/goals/balance") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -2081,6 +2081,32 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except (OSError, ValueError):
                         st_t = {"end": 0, "left": 0, "phase": "focus", "lens": [50, 15]}
                     self._send(200, {"ok": True, "timer": st_t})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/entry/redact":
+            try:
+                from .redact import Redactions
+                from .trail import Trail
+                home = self.home or Path.home() / ".dhriti"
+                p = payload or {}
+                eid = str(p.get("id") or "").strip()
+                action = str(p.get("action") or "redact").strip().lower()
+                if not eid:
+                    return self._send(400, {"ok": False, "error": "id required"})
+                rd = Redactions(home)
+                if action == "restore":
+                    ok = rd.restore(eid)
+                    return self._send(200, {"ok": True, "action": "restore", "restored": ok, "id": eid})
+                tr_row = Trail(home)._get(eid, False) or {}
+                meta = rd.redact(
+                    eid,
+                    surface=tr_row.get("surface") or str(p.get("surface") or ""),
+                    place=tr_row.get("place") or str(p.get("place") or ""),
+                    secs=tr_row.get("secs") or float(p.get("secs") or 0),
+                    at=tr_row.get("at") or float(p.get("at") or 0),
+                )
+                self._send(200, {"ok": True, "action": "redact", "meta": meta})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
@@ -2988,6 +3014,32 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     except (OSError, ValueError):
                         st_t = {"end": 0, "left": 0, "phase": "focus", "lens": [50, 15]}
                     self._send(200, {"ok": True, "timer": st_t})
+            except Exception as e:
+                self._send(500, {"ok": False, "error": str(e)})
+            return
+        elif path == "/api/entry/redact":
+            try:
+                from .redact import Redactions
+                from .trail import Trail
+                home = self.home or Path.home() / ".dhriti"
+                p = payload or {}
+                eid = str(p.get("id") or "").strip()
+                action = str(p.get("action") or "redact").strip().lower()
+                if not eid:
+                    return self._send(400, {"ok": False, "error": "id required"})
+                rd = Redactions(home)
+                if action == "restore":
+                    ok = rd.restore(eid)
+                    return self._send(200, {"ok": True, "action": "restore", "restored": ok, "id": eid})
+                tr_row = Trail(home)._get(eid, False) or {}
+                meta = rd.redact(
+                    eid,
+                    surface=tr_row.get("surface") or str(p.get("surface") or ""),
+                    place=tr_row.get("place") or str(p.get("place") or ""),
+                    secs=tr_row.get("secs") or float(p.get("secs") or 0),
+                    at=tr_row.get("at") or float(p.get("at") or 0),
+                )
+                self._send(200, {"ok": True, "action": "redact", "meta": meta})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return

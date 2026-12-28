@@ -815,10 +815,20 @@ class Trail:
         days = [r["d"] for r in self._run("SELECT DISTINCT date(at,'unixepoch','localtime') AS d FROM trail ORDER BY d DESC LIMIT 400")]
         rows = [{**r, "points": json.loads(r["points"] or "[]")} for r in rows]
         prov = self._provenance([r["id"] for r in rows])
+        from .redact import Redactions, placeholder
+        redacted_ids = Redactions(self.home).ids()
         for r in rows:
-            p = prov.get(r["id"]) or {}
-            r["detail"] = p.get("detail", "")
-            r["url"] = p.get("url", "")
+            if r["id"] in redacted_ids:
+                r["label"] = placeholder(r.get("surface", ""), r.get("place", ""))
+                r["topic"] = r["label"]
+                r["detail"] = ""
+                r["url"] = ""
+                r["redacted"] = True
+            else:
+                p = prov.get(r["id"]) or {}
+                r["detail"] = p.get("detail", "")
+                r["url"] = p.get("url", "")
+                r["redacted"] = False
         tree = self._tree(rows)
         return {"day": day, "days": days, "entries": rows, "branches": tree, "short": self._short(rows, tree), "hour": self.evening_set()["hour"],
                 "parked": [self._about(self.branch(r["id"])) for r in self.parked()]}
@@ -845,6 +855,7 @@ class Trail:
                 continue
             nodes[r["id"]] = {**{k: r[k] for k in ("id", "at", "surface", "place", "topic", "mark", "goal", "points", "h", "link", "sure", "move", "secs", "kind")},
                               "name": name(r), "detail": r.get("detail", ""), "url": r.get("url", ""),
+                              "redacted": bool(r.get("redacted")),
                               "end": r["at"], "times": 1, "steps": 0, "children": [], "also": "", "from": ""}
         tops = []
         for i, n in nodes.items():

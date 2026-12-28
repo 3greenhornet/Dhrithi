@@ -60,10 +60,13 @@
   }
   const mark = (n) => (n.mark === "on" ? mk("span", { className: "on", textContent: "✓", title: `fits "${n.goal || "a goal"}"` }) : n.mark === "off" ? mk("span", { className: "off", textContent: "✕", title: "not on a goal" }) : null);
   function node(n) {
-    const line = mk("div", { className: "node" + (editing === n.id ? " edit" : "") }, mk("div", { className: "nm" }, mk("b", { textContent: n.name }), mark(n), mk("span", { className: "w", textContent: facts(clock(n.at), n.place || n.surface, took(n.secs)) }),
-        mk("button", { type: "button", className: "link ed", textContent: "Edit", title: "Change what led here, or delete", onclick: () => { editing = editing === n.id ? "" : n.id; draw(); } })),
-      prov(n), how(n) ? mk("p", { textContent: how(n) }) : null, n.points.length ? mk("p", { textContent: "The answer covers: " + n.points.join(", ") }) : null,
-      mk("div", { className: "acts" }, mover(n), act("Delete", () => api("trail_drop", { id: n.id }))));
+    const hideBtn = mk("button", { type: "button", className: "link", textContent: n.redacted ? "Restore" : "Hide (keep time)",
+      onclick: async () => { try { await fetch("/api/entry/redact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: n.id, action: n.redacted ? "restore" : "redact" }) }); await load(); } catch (x) { fail(x); } } });
+    const line = mk("div", { className: "node" + (editing === n.id ? " edit" : "") }, mk("div", { className: "nm" }, mk("b", { textContent: n.name, style: n.redacted ? "font-style:italic;color:var(--mut)" : "" }), mark(n), mk("span", { className: "w", textContent: facts(clock(n.at), n.place || n.surface, took(n.secs)) }),
+        mk("button", { type: "button", className: "link ed", textContent: "Edit", title: "Change what led here, hide for showcase, or delete", onclick: () => { editing = editing === n.id ? "" : n.id; draw(); } })),
+      n.redacted ? mk("p", { className: "prov", textContent: "Hidden by you — timestamp, app and duration are kept honest." }) : prov(n),
+      how(n) ? mk("p", { textContent: how(n) }) : null, n.points.length && !n.redacted ? mk("p", { textContent: "The answer covers: " + n.points.join(", ") }) : null,
+      mk("div", { className: "acts" }, mover(n), hideBtn, act("Delete", () => api("trail_drop", { id: n.id }))));
     const box = mk("div", { id: "n-" + n.id, className: "leg " + (n.sure === "maybe" ? "maybe" : n.move === "away" ? "away" : "") }, line);
     n.children.forEach((c) => box.append(node(c)));
     return box;

@@ -105,6 +105,13 @@ class ActivityClassifier:
     def gather_context(self, entry_ids: Sequence[str]) -> Dict[str, object]:
         """Fetch safe prompt/search snippets, page titles, and YouTube metadata."""
         ids = [i for i in dict.fromkeys(entry_ids) if i][:12]
+        try:
+            from .redact import Redactions
+            r_ids = Redactions(self.home).ids()
+            if r_ids:
+                ids = [i for i in ids if i not in r_ids]
+        except Exception:
+            pass
         snippets: List[str] = []
         urls: List[str] = []
         yt_meta: List[dict] = []
