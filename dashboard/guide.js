@@ -201,10 +201,22 @@
       const hits = docs.filter((d) => d.match);
       $("gdoc").replaceChildren(
         el("h2", { textContent: `${hits.length} document${hits.length === 1 ? "" : "s"} matching “${q}”` }),
-        ...(hits.length ? hits.map((h) => el("div", { className: "g-hit", onclick: () => loadDoc(h.id) },
+        ...(hits.length ? hits.map((h) => {
+          const open = () => loadDoc(h.id);
+          return el("div", {
+            className: "g-hit",
+            role: "button",
+            tabIndex: 0,
+            "aria-label": `Open ${h.title}`,
+            onclick: open,
+            onkeydown: (e) => {
+              if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
+            },
+          },
           el("strong", { textContent: `${h.title} ` }),
           el("span", { className: "hint", textContent: `(${h.category} · ${h.path})` }),
-          h.snippet ? el("p", { className: "w", textContent: `…${h.snippet}…` }) : ""))
+          h.snippet ? el("p", { className: "w", textContent: `…${h.snippet}…` }) : "");
+        })
           : [el("p", { className: "hint", textContent: "No matches found." })])
       );
     } catch (err) {
