@@ -66,7 +66,10 @@
     try {
       const d = await api({ kind: "private", id: "private", confirm: true }, "delete");
       await load();
-      const unknown = d.unclassified_parking ? " " + d.unclassified_parking + " older parked thought(s) have no window label, so they were left untouched; you can find and delete them individually." : "";
+      const unknownParts = [];
+      if (d.unclassified_parking) unknownParts.push(d.unclassified_parking + " older parked thought(s)");
+      if (d.unclassified_content_cache) unknownParts.push(d.unclassified_content_cache + " hidden guard-cache item(s)");
+      const unknown = unknownParts.length ? " " + unknownParts.join(" and ") + " have no private-window marker, so they were left untouched; find and delete them individually if needed." : "";
       message("Deleted " + (d.deleted || 0) + " private-window record(s) from " + (d.removed_from || []).join(", ") + "." + unknown);
     }
     catch (e) { message(e.message, true); }
