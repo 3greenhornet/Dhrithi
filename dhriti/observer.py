@@ -310,6 +310,28 @@ class Observer:
             self.forget(sid=sid)
         return len(ids)
 
+    def forget_thought(self, line: str) -> int:
+        """Delete all generated and user-corrected readings for one line, not its source steps."""
+        if not self.path.exists() or not line:
+            return 0
+        with _lock:
+            count = self.run("SELECT COUNT(*) AS n FROM thought WHERE line=?", (line,))[0]["n"]
+            self.run("PRAGMA secure_delete=ON")
+            self.run("DELETE FROM thought WHERE line=?", (line,))
+            self.run("DELETE FROM reading WHERE line=?", (line,))
+            _mind.pop(str(self.path), None)
+            return int(count)
+
+    def forget_interest(self, interest: str) -> int:
+        """Delete a retained long-term interest summary and refresh the in-memory mind."""
+        if not self.path.exists() or not interest:
+            return 0
+        with _lock:
+            self.run("PRAGMA secure_delete=ON")
+            cur = self.run("DELETE FROM kept WHERE id=?", (interest,))
+            _mind.pop(str(self.path), None)
+            return len(cur)
+
     # ------------------------------------------------------------ what it can say
     def knows(self, private: bool = False) -> dict:
         """How well it knows the house by now, and what is needed for the next stage."""
