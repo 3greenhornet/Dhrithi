@@ -44,7 +44,7 @@
           (reply) => { void chrome.runtime.lastError; resolve(reply || {}); }
         );
       });
-      if (snapshot && snapshot.ok && Array.isArray(snapshot.goals) && snapshot.goals.length) return "watch";
+      if (snapshot && snapshot.ok && Array.isArray(snapshot.goals) && snapshot.goals.length) return "on";
     } catch (_) { /* no live snapshot: retain the configured watch-only behaviour */ }
     return configured;
   }
