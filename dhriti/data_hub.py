@@ -725,6 +725,33 @@ class DataHub:
             return self.delete_day(ident, private=private)
         elif kind == "private":
             self._private_only = True
+            # Collect redaction keys before private records are erased. The
+            # markers are only display metadata, but must not linger in backups.
+            private_redaction_ids = set()
+            record_db = self.home / "record.sqlite3"
+            if record_db.is_file():
+                con = sqlite3.connect(record_db, timeout=10)
+                try:
+                    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                    for table in ("item", "typed", "moves"):
+                        if table in tables and "private" in {r[1] for r in con.execute(f'PRAGMA table_info("{table}")')}:
+                            private_redaction_ids.update(str(r[0]) for r in con.execute(f'SELECT id FROM "{table}" WHERE private=1'))
+                finally:
+                    con.close()
+            observer_db = self.home / "observer.sqlite3"
+            if observer_db.is_file():
+                con = sqlite3.connect(observer_db, timeout=10)
+                try:
+                    private_redaction_ids.update(str(r[0]) for r in con.execute("SELECT id FROM step WHERE private=1"))
+                finally:
+                    con.close()
+            try:
+                from .trail import Trail
+                private_redaction_ids.update(str(r.get("id")) for r in Trail(self.home)._last(True, 40) if r.get("id"))
+            except Exception:
+                pass
+            for redacted_id in private_redaction_ids:
+                self._restore_redaction(redacted_id)
             # These rows deliberately contain no page title or URL for private windows.
             screen_db = self.home / "screen.sqlite3"
             private_screen_deleted = 0
