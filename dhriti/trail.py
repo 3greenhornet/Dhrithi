@@ -616,23 +616,42 @@ class Trail:
                 self._run("DELETE FROM trail WHERE id=?", (eid,))
 
     def forget_private(self) -> int:
-        """Remove every private-window Trail entry from memory and disk."""
+        """Remove private-window Trail entries held only in process memory."""
         with _lock:
             ids = {str(x.get("id") or "") for x in _private if x.get("id")}
             n = len(ids)
-            if self.path.exists():
-                rows = self._run("SELECT id FROM trail WHERE private=1")
-                ids.update(str(x["id"]) for x in rows)
-                n += len(rows)
-                self._run("DELETE FROM trail WHERE private=1")
-                if ids:
-                    marks = ",".join("?" for _ in ids)
-                    self._run(f"DELETE FROM ask WHERE root IN ({marks})", tuple(ids))
             for eid in ids:
                 _live.pop(eid, None)
                 if eid in _queue:
                     _queue.remove(eid)
-            _private[:] = [x for x in _private if x.get("id") not in ids]
+            _private[:] = []
+            return n
+
+    def forget_all(self) -> int:
+        """Erase persisted and memory-only Trail state, including cached branches."""
+        with _lock:
+            n = len(_private)
+            _private.clear()
+            _live.clear()
+            _queue.clear()
+            _hushed.clear()
+            if self.path.exists():
+                con = sqlite3.connect(self.path, timeout=10)
+                try:
+                    con.execute("PRAGMA secure_delete=ON")
+                    try:
+                        n += int(con.execute("SELECT COUNT(*) FROM trail").fetchone()[0])
+                    except sqlite3.Error:
+                        pass
+                    for table in ("trail", "ask", "no"):
+                        try:
+                            con.execute(f'DELETE FROM "{table}"')
+                        except sqlite3.Error:
+                            pass
+                    con.commit()
+                    con.execute("VACUUM")
+                finally:
+                    con.close()
             return n
 
     def clear(self, day: str) -> int:
