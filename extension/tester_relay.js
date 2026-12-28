@@ -4,6 +4,21 @@
  * waiting for its 30-second poll. */
 (() => {
   "use strict";
+  // This relay runs at document_start on localhost, before /butler.js.
+  // Mark private pages before their own scripts can send a message to Butler.
+  try {
+    if (chrome.extension.inIncognitoContext) {
+      const mark = () => {
+        if (!document.documentElement) return false;
+        document.documentElement.dataset.dhritiPrivate = "true";
+        return true;
+      };
+      if (!mark()) {
+        const observer = new MutationObserver(() => { if (mark()) observer.disconnect(); });
+        observer.observe(document, { childList: true, subtree: true });
+      }
+    }
+  } catch (_) { /* the private-window marker is best effort */ }
   window.addEventListener("message", (e) => {
     if (e.source !== window || e.origin !== window.location.origin) return;
     const d = e.data;
