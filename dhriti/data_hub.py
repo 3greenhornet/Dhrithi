@@ -301,13 +301,16 @@ class DataHub:
         elif kind == "day":
             return self.delete_day(ident, private=private)
         elif kind == "private":
+            self._private_only = True
             from .record import Record
             from .chats import Chats
             from .observer import Observer
             n = Record(self.home).forget(private=True, drop_chats=False)
             Chats(self.home).forget_private()
             Observer(self.home).forget(private=True)
-            result = {"deleted": n, "sources": ["Record", "AI chats", "Observer"]}
+            from .trail import Trail
+            Trail(self.home).forget_private()
+            result = {"deleted": n, "sources": ["Record", "AI chats", "Trail", "Observer"]}
         elif kind == "all":
             from .record import Record
             from .tester import TesterStore
@@ -316,8 +319,9 @@ class DataHub:
             result = {"deleted": Record(self.home).finish(), "sources": ["Record", "AI chats", "Trail", "Observer", "daily copies"]}
         else:
             raise ValueError("Unknown activity type. Refresh the search and try again.")
-        self._invalidate_derived()
-        self._purge_backups()
+        if finalize:
+            self._invalidate_derived()
+            self._purge_backups()
         return {"ok": True, **result, "removed_from": list(dict.fromkeys(result.get("sources", [])))}
 
     def _delete_butler_message(self, ident: str) -> dict:
@@ -342,11 +346,13 @@ class DataHub:
         removed, sources = 0, []
         for row in sorted(rows, key=lambda x: order.get(x["kind"], 9)):
             try:
-                r = self.delete(row["kind"], row["id"], private=row["private"])
+                r = self.delete(row["kind"], row["id"], private=row["private"], finalize=False)
                 removed += int(r.get("deleted", 0))
                 sources.extend(r.get("sources", []))
             except ValueError:
                 pass
+        self._invalidate_derived()
+        self._purge_backups()
         return {"ok": True, "deleted": removed, "day": day, "sources": list(dict.fromkeys(sources))}
 
     def _invalidate_derived(self) -> None:
@@ -426,6 +432,8 @@ class DataHub:
                                 if t in tables:
                                     con.execute(f'DELETE FROM "{t}" WHERE conv=?', (conv,))
                 elif name == "trail.sqlite3" and "trail" in tables:
+                    if getattr(self, "_private_only", False):
+                        con.execute("DELETE FROM trail WHERE private=1")
                     for eid in self._trail_ids:
                         con.execute("UPDATE trail SET parent='' WHERE parent=?", (eid,))
                         con.execute("UPDATE trail SET also='' WHERE also=?", (eid,))
