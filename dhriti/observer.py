@@ -327,10 +327,10 @@ class Observer:
         if not self.path.exists() or not interest:
             return 0
         with _lock:
-            self.run("PRAGMA secure_delete=ON")
-            cur = self.run("DELETE FROM kept WHERE id=?", (interest,))
+            count = self.run("SELECT COUNT(*) AS n FROM kept WHERE id=?", (interest,))[0]["n"]
+            self.run("DELETE FROM kept WHERE id=?", (interest,))
             _mind.pop(str(self.path), None)
-            return len(cur)
+            return int(count)
 
     # ------------------------------------------------------------ what it can say
     def knows(self, private: bool = False) -> dict:
