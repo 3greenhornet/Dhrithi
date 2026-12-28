@@ -393,39 +393,7 @@
         } catch (e) { bSw.checked = !bSw.checked; say("sw-msg", why(e)); }
       };
       const bNow = $("btn-butler-now");
-      if (bNow) {
-        bNow.onclick = async () => {
-          bNow.disabled = true;
-          say("sw-msg", "Asking Butler...", true);
-          try {
-            const r = await api("/api/butler/pulse", { force: true });
-            if (r && r.show && r.text) {
-              const nextMin = r.next_in_sec ? ` (next check-in ~${Math.max(1, Math.round(r.next_in_sec / 60))} min)` : "";
-              say("sw-msg", r.text + nextMin, true);
-              let shownOnTab = false;
-              try {
-                const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-                if (tab && tab.id) {
-                  await chrome.tabs.sendMessage(tab.id, { type: "BUTLER_NOW", text: r.text, by: r.by || "", goal_id: r.goal_id || "", actions: r.actions || [] });
-                  shownOnTab = true;
-                }
-              } catch (_) {}
-              // Guaranteed desktop notification fallback (works even on unrefreshed or chrome:// tabs)
-              if (!shownOnTab && chrome.notifications && chrome.notifications.create) {
-                chrome.notifications.create("butler-" + Date.now(), {
-                  type: "basic",
-                  iconUrl: "icons/bird-d-lavender-128.png",
-                  title: "Dhriti · Butler",
-                  message: r.text,
-                });
-              }
-            } else {
-              say("sw-msg", "Butler had nothing to say right now.");
-            }
-          } catch (e) { say("sw-msg", why(e)); }
-          bNow.disabled = false;
-        };
-      }
+      if (bNow) bNow.onclick = () => show(BASE + "/butler");
     }
     if (sbSw) {
       try {
