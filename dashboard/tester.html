@@ -30,8 +30,10 @@
 
   <section class="part" id="looks"><h2>How it looks</h2>
     <h3>Behind every page</h3><div class="chips" id="look"></div>
-    <h3>The painting on the opening page</h3><p class="hint">A new one in the morning, the afternoon and the evening. Press one to keep it; press it again to let it change.</p><div class="chips" id="from"></div><div class="arts" id="arts"></div>
-    <p class="acts"><label class="chip up">Add a picture of your own<input type="file" id="up" accept="image/*" hidden></label></p>
+    <h3>Logo &amp; extension icon</h3><p class="hint">Updates the dashboard, browser tab, popup, and Chrome toolbar icon right away. The management card on <code>chrome://extensions</code> keeps the default icon set in the extension manifest.</p>
+    <div class="logo-grid" id="logo-grid"></div>
+    <div class="chips" id="logo-colors"></div>
+    <h3>The painting on the opening page</h3><p class="hint">By default, Dhriti picks a painting that matches the time of day (morning, day, evening / sunset, or night). Switch to “New ones every day” for fresh daily paintings from the Met, “The six classics”, or your own pictures. Press any picture to pin it, move it between times, or remove it from rotation.</p><div class="chips" id="from"></div><p class="acts"><label class="chip up">Add a picture of your own<input type="file" id="up" accept="image/*" hidden></label> <select id="up-time" aria-label="Time of day for uploaded picture"><option value="morning">Tag as: Morning</option><option value="day" selected>Tag as: Day</option><option value="evening">Tag as: Evening / sunset</option><option value="night">Tag as: Night</option></select> <button type="button" class="link" id="restore-hidden" hidden></button></p><div class="chips art-filter" id="art-filter"></div><div id="arts"></div>
     <h3>The sentence under it</h3><p class="hint" id="quotehint"></p><div id="quotes"></div>
     <form id="qadd" class="row"><input id="qtext" maxlength="300" placeholder="A sentence you want to see" aria-label="Sentence"><input id="qby" maxlength="80" placeholder="Who said it" aria-label="Who said it"><button class="chip">Add</button></form>
     <p><button type="button" class="link" id="qoff"></button></p>
@@ -74,7 +76,16 @@
       <details><summary>Where the keys are</summary><div class="row"><input id="llm-env" aria-label="File with the keys"><button type="button" class="chip" id="llm-save">Save</button></div></details>
       <p class="hint" id="focus-today"></p></div>
     <div class="extra" id="butler-settings"><h3>Butler &amp; notifications</h3>
-      <p class="hint">Choose how Dhriti addresses you and how firm its tone may be. All wordings remain drafts until you review and keep them.</p>
+      <p class="hint">Choose whether Butler speaks, how it addresses you, and how firm its tone may be.</p>
+      <div class="row">
+        <span class="w">Butler</span>
+        <div class="seg" role="radiogroup" aria-label="Butler on or off">
+          <button type="button" role="radio" id="butler-on" aria-checked="true">On</button>
+          <button type="button" role="radio" id="butler-off" aria-checked="false">Off</button>
+        </div>
+        <button type="button" class="chip" id="butler-springboard-btn">Turn on anti-springboarding</button>
+        <span class="hint" style="margin:0">Nudges when you springboard hard inside one chat or across sites &amp; YouTube (no hard site blocking).</span>
+      </div>
       <div class="row">
         <label class="w" for="butler-form">Addresses me as</label>
         <select id="butler-form" aria-label="How the butler addresses you">

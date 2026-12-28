@@ -22,6 +22,11 @@
   if (D) D.onChange(async () => {
     if (await D.level("checklist_overlay") === "off") host.remove();
   });
+  try {
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (msg && msg.type === "guard_dormant") host.remove();
+    });
+  } catch (_) {}
 
   const shadow = host.attachShadow({ mode: "closed" });
 

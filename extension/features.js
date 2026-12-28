@@ -64,26 +64,35 @@
 
   function compute(stored) {
     const t = stored.dhriti_tester || {};
+    const stopped = stored.dhriti_stopped === true;
     const paused = !!stored.dhriti_paused || t.master === "paused";
     const features = Object.assign({}, DEFAULTS, t.features || {});
-    return { paused, features };
+    return { stopped, paused, features };
+  }
+
+  function removeAllDhritiPopups() {
+    for (const id of ["dhriti-focus-bar", "dhriti-overlay-host", "dhriti-watch-tags", "dhriti-butler-toast"]) {
+      try { const el = document.getElementById(id); if (el) el.remove(); } catch (_) {}
+    }
   }
 
   async function load() {
     try {
-      const stored = await chrome.storage.local.get(["dhriti_tester", "dhriti_paused"]);
+      const stored = await chrome.storage.local.get(["dhriti_tester", "dhriti_paused", "dhriti_stopped"]);
       snapshot = compute(stored);
+      if (snapshot.stopped) removeAllDhritiPopups();
     } catch (_) {
-      snapshot = { paused: false, features: Object.assign({}, DEFAULTS) };
+      snapshot = { stopped: false, paused: false, features: Object.assign({}, DEFAULTS) };
     }
     return snapshot;
   }
 
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !(changes.dhriti_tester || changes.dhriti_paused)) return;
+      if (area !== "local" || !(changes.dhriti_tester || changes.dhriti_paused || changes.dhriti_stopped)) return;
       const before = snapshot;
       load().then((now) => {
+        if (now.stopped) removeAllDhritiPopups();
         for (const cb of listeners) {
           try { cb(now, before); } catch (_) { /* one listener failing must not stop others */ }
         }
@@ -121,6 +130,7 @@
     /** Effective level of one feature for this page right now. */
     async level(id) {
       const s = snapshot || await load();
+      if (s.stopped) return "off";
       const mark = s.features.mark_only === "on" && s.features[id] !== "off";       // testing mode: same lists in background.js
       if (mark && MARKED.includes(id)) return "on";
       if (mark && SEEN.includes(id)) return "watch";
@@ -129,14 +139,18 @@
       return s.features[id] || DEFAULTS[id] || "off";
     },
 
+    /** Is Dhriti completely stopped? */
+    async stopped() { return !!(snapshot || await load()).stopped; },
+
     /** Is Dhriti paused? The operator's own list still holds then; guesses do not. */
-    async paused() { return (snapshot || await load()).paused; },
+    async paused() { const s = snapshot || await load(); return s.paused || s.stopped; },
 
     /** cb(newSnapshot, oldSnapshot) whenever the switches change. */
     onChange(cb) { listeners.add(cb); },
 
     /** Record (once per page) what a watch-mode feature would have done. */
     watch(feature, what, opts = {}) {
+      if (snapshot && snapshot.stopped) return;
       const key = feature + "|" + what;
       if (watchedOnce.has(key)) return;
       watchedOnce.add(key);

@@ -34,17 +34,27 @@
     const i = p.findIndex((e) => e.id === seen), x = p[(i + by + p.length) % p.length], all = sentences().all, q = sentences().now; new Image().src = p[(i + 2 * by + 2 * p.length) % p.length].url;
     choose(x, words ? (all[(all.findIndex((e) => e.text === (q || {}).text) + 1) % all.length] || {}).text || "" : undefined);
   }
-  $("next").onclick = () => turn(1, true); window.addEventListener("dhriti-others", () => turn(1, true));
+  function turnRandom(words) {
+    const p = have ? have.pool : []; if (!p.length) return;
+    const pool = p.length > 1 ? p.filter((e) => e.id !== seen) : p;
+    const x = pool[Math.floor(Math.random() * pool.length)];
+    const all = sentences().all, q = sentences().now;
+    const nextSaid = words ? (all[(all.findIndex((e) => e.text === (q || {}).text) + 1) % all.length] || {}).text || "" : undefined;
+    choose(x, nextSaid);
+  }
+  $("next").onclick = () => turnRandom(true); window.addEventListener("dhriti-others", () => turnRandom(true));
   document.addEventListener("keydown", (e) => { if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && scrollY < innerHeight / 2) { e.preventDefault(); turn(e.key === "ArrowRight" ? 1 : -1); } });
   const frame = document.querySelector(".art"); let from = null, rest = 0;      // swiped with a finger or dragged, or two fingers sideways on the touchpad
+  frame.addEventListener("click", (e) => { if (e.detail === 3) turnRandom(false); });
   frame.addEventListener("pointerdown", (e) => { from = e.clientX; }); addEventListener("pointerup", (e) => { if (from !== null && Math.abs(e.clientX - from) > 60) turn(e.clientX < from ? 1 : -1); from = null; }); addEventListener("pointercancel", () => { from = null; });
   frame.addEventListener("wheel", (e) => { if (Math.abs(e.deltaX) < 25 || Math.abs(e.deltaX) < 2 * Math.abs(e.deltaY)) return; e.preventDefault(); if (e.timeStamp - rest > 500) turn(e.deltaX > 0 ? 1 : -1); rest = e.timeStamp; }, { passive: false });
 
   // ------------------------------------------- all pictures, further down
   let shown = "";
   function hall() {
-    const s = JSON.stringify([have.own, have.daily, have.kept].map((l) => l.map((x) => x.id))); if (s !== shown) { shown = s;
-      $("hall").replaceChildren(...[["Your own", have.own], ["New in the last days", have.daily], ["Came with Dhriti", have.kept]].filter(([, l]) => l.length).flatMap(([name, l]) => [el("h3", { textContent: name }), el("div", { className: "hung" }, ...l.map((x) => { const b = el("button", { type: "button", draggable: false, onclick: () => { choose(x); scrollTo({ top: 0 }); } }, el("img", { src: x.small || x.url, alt: "", draggable: false, onload: (e) => { const r = e.target.naturalWidth / e.target.naturalHeight, w = Math.min(innerWidth - 60, 280 * r, 620); b.style.flex = `${r} 1 ${w}px`; b.style.maxWidth = `${1.35 * w}px`; } }), el("span", { textContent: [x.title, x.by].filter(Boolean).join(", ") })); b.dataset.id = x.id; return b; }))])); }
+    const timed = have.timed || [];
+    const s = JSON.stringify([have.own, timed, have.daily, have.kept].map((l) => l.map((x) => x.id))); if (s !== shown) { shown = s;
+      $("hall").replaceChildren(...[["Your own", have.own], ["Time-of-day collection", timed], ["New in the last days", have.daily], ["Came with Dhriti", have.kept]].filter(([, l]) => l.length).flatMap(([name, l]) => [el("h3", { textContent: name }), el("div", { className: "hung" }, ...l.map((x) => { const b = el("button", { type: "button", draggable: false, onclick: () => { choose(x); scrollTo({ top: 0 }); } }, el("img", { src: x.small || x.url, alt: "", draggable: false, onload: (e) => { const r = e.target.naturalWidth / e.target.naturalHeight, w = Math.min(innerWidth - 60, 280 * r, 620); b.style.flex = `${r} 1 ${w}px`; b.style.maxWidth = `${1.35 * w}px`; } }), el("span", { textContent: [x.title, x.by].filter(Boolean).join(", ") })); b.dataset.id = x.id; return b; }))])); }
     for (const b of $("hall").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.id === seen));
   }
   async function add(files) {

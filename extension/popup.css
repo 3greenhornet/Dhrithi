@@ -10,6 +10,8 @@
 body { margin: 0; width: 380px; max-width: 100%; box-sizing: border-box; background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--serif); }
 header, section, details, footer { padding: 14px 18px; border-top: 1px solid var(--line); }
 header { border-top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px; }
+.brand-head { display: flex; align-items: center; gap: 11px; min-width: 0; }
+#brand-icon { width: 38px; height: 38px; object-fit: contain; flex: none; display: block; }
 h1 { font: 400 27px/1.15 "Poiret One", "Montserrat", sans-serif; margin: 0; }
 h2 { font: 500 14px/1.4 var(--sans); margin: 0 0 6px; }
 p { margin: 0; } .note, .sub { color: var(--mut); font-size: 13.5px; }

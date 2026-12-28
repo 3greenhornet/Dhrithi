@@ -33,7 +33,13 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Dhriti Dashboard"
+    "default_title": "Dhriti Dashboard",
+    "default_icon": {
+      "16": "icons/bird-d-lavender-16.png",
+      "32": "icons/bird-d-lavender-32.png",
+      "48": "icons/bird-d-lavender-48.png",
+      "128": "icons/bird-d-lavender-128.png"
+    }
   },
   "omnibox": {
     "keyword": "v"
@@ -204,7 +210,12 @@
       ]
     }
   ],
-  "icons": {},
+  "icons": {
+    "16": "icons/bird-d-lavender-16.png",
+    "32": "icons/bird-d-lavender-32.png",
+    "48": "icons/bird-d-lavender-48.png",
+    "128": "icons/bird-d-lavender-128.png"
+  },
   "commands": {
     "_execute_action": {
       "suggested_key": {

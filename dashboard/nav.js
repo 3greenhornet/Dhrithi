@@ -47,15 +47,72 @@
     try { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement("canvas"); c.width = c.height = 12; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, 12, 12); const top = Math.max(1, ...g.getImageData(0, 0, 12, 12).data.filter((_, i) => i % 4 !== 3)); lift = Math.round(Math.min(2.4, Math.max(.6, 153 / top)) * 100) / 100; } catch (_) { /* as a light one */ }
     store("dhriti_behind", url); store("dhriti_lift", lift); window.DhritiLook();
   }
-  async function art() {          // { now, pool, keep }
-    const [f, ours, mine] = await Promise.all([get("/api/fresh").catch(() => null), fetch("/art/paintings.json").then((r) => r.json()).catch(() => []), get("/api/gallery/images").then((d) => d.images || []).catch(() => [])]);
-    fresh = f; const pick = store("dhriti_art") || {}, skip = store("dhriti_skip") || {};
-    const own = mine.map((x) => ({ id: "mine:" + x.filename, url: x.url, file: x.filename, title: (x.title || x.filename || "").replace(/\.\w+$/, "").replace(/_?\s*\d{9,}\s*$/, "").replace(/_+/g, " ").trim(), by: "" })), kept = ours.map((x) => ({ ...x, url: `/art/${x.id}.jpg`, small: `/art/${x.id}-s.jpg` })), daily = (f && f.all.painting) || [];
-    const every = [...daily, ...kept, ...own], turn = pick.from === "mine" && own.length ? own : pick.from === "ours" ? kept : daily.length ? daily : kept; pool = pick.from === "mine" ? turn : pick.from === "ours" ? kept : [...daily, ...own, ...kept];
-    const at = turn === daily && f.now.painting ? f.now.painting : turn[(nth * 3 + (f ? f.part : 0)) % turn.length];
+  function timeBucket() {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 11) return "morning";
+    if (h >= 11 && h < 17) return "day";
+    if (h >= 17 && h < 20) return "evening";
+    return "night";
+  }
+  async function art() {          // { now, pool, keep, timed, timeNow }
+    const [f, ours, timed, mine] = await Promise.all([
+      get("/api/fresh").catch(() => null),
+      fetch("/art/paintings.json").then((r) => r.json()).catch(() => []),
+      fetch("/art/collection.json").then((r) => r.json()).catch(() => []),
+      get("/api/gallery/images").then((d) => d.images || []).catch(() => []),
+    ]);
+    fresh = f;
+    const pick = store("dhriti_art") || {}, skip = store("dhriti_skip") || {};
+    const hiddenIds = new Set(Array.isArray(store("dhriti_art_hidden")) ? store("dhriti_art_hidden") : []);
+    const timeOverrides = store("dhriti_art_times") || {};
+    const from = pick.from || (timed.length ? "time" : "all");
+    const timeNow = timeBucket();
+    const withMeta = (x) => (timeOverrides[x.id] ? { ...x, time: timeOverrides[x.id] } : x);
+    const ownAll = mine.map((x) => withMeta({ id: "mine:" + x.filename, url: x.url, file: x.filename, time: "day", title: (x.title || x.filename || "").replace(/\.\w+$/, "").replace(/_?\s*\d{9,}\s*$/, "").replace(/_+/g, " ").trim(), by: "" }));
+    const timedAll = timed.map(withMeta);
+    const own = ownAll.filter((x) => !hiddenIds.has(x.id));
+    const timedVis = timedAll.filter((x) => !hiddenIds.has(x.id));
+    const kept = ours.map((x) => withMeta({ ...x, url: `/art/${x.id}.jpg`, small: `/art/${x.id}-s.jpg` })).filter((x) => !hiddenIds.has(x.id));
+    const daily = ((f && f.all.painting) || []).filter((x) => !hiddenIds.has(x.id));
+    const combinedTimed = [...timedVis, ...own];
+    const matchingTime = combinedTimed.filter((x) => x.time === timeNow);
+    const timePool = matchingTime.length ? matchingTime : combinedTimed;
+    const every = [...timedVis, ...daily, ...kept, ...own];
+
+    let turn, at;
+    if (from === "time" && timePool.length) {
+      turn = timePool;
+      pool = timePool;
+      // Pick randomly per opening (seeded lightly by sessionStorage so same tab feels calm, or fresh on new tab)
+      let sKey = null;
+      try {
+        const raw = sessionStorage.getItem("dhriti_time_pick");
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && parsed.bucket === timeNow && timePool.some((x) => x.id === parsed.id)) {
+          sKey = parsed.id;
+        } else {
+          const chosen = timePool[Math.floor(Math.random() * timePool.length)];
+          sKey = chosen.id;
+          sessionStorage.setItem("dhriti_time_pick", JSON.stringify({ bucket: timeNow, id: sKey }));
+        }
+      } catch (_) {
+        sKey = timePool[(nth * 3 + (f ? f.part : 0)) % timePool.length].id;
+      }
+      at = timePool.find((x) => x.id === sKey) || timePool[0];
+    } else if (from === "mine" && own.length) {
+      turn = own; pool = own;
+      at = turn[(nth * 3 + (f ? f.part : 0)) % turn.length];
+    } else if (from === "ours") {
+      turn = kept; pool = kept;
+      at = turn[(nth * 3 + (f ? f.part : 0)) % turn.length];
+    } else {
+      turn = daily.length ? daily : kept;
+      pool = [...daily, ...own, ...kept];
+      at = turn === daily && f && f.now.painting ? f.now.painting : turn[(nth * 3 + (f ? f.part : 0)) % turn.length];
+    }
     const x = every.find((e) => e.id === pick.keep) || (skip.at === stamp() && every.find((e) => e.id === skip.art)) || at;
     if (x) await behind(x.small || x.url);
-    return { now: x, pool, daily, kept, own, keep: pick.keep || "" };
+    return { now: x, pool, daily, kept, own, timed: timedVis, timeNow, hiddenCount: hiddenIds.size, keep: pick.keep || "" };
   }
   const SAID = [["Our life is frittered away by detail.", "Henry David Thoreau, Walden"], ["My experience is what I agree to attend to.", "William James, The Principles of Psychology"], ["It is not that we have a short time to live, but that we waste a lot of it.", "Seneca, On the Shortness of Life"]].map(([text, by]) => ({ text, by }));
   function sentences() {          // the person's own take turns with the new ones
@@ -63,7 +120,7 @@
     return { all, now: (skip.at === stamp() && all.find((q) => q.text === skip.said)) || (own.length && turn % 2 ? own[(turn >> 1) % own.length] : (fresh && fresh.now.saying) || news[turn % news.length]) };
   }
   const other = (what) => { const s = store("dhriti_skip") || {}; store("dhriti_skip", { ...(s.at === stamp() ? s : {}), at: stamp(), ...what }); window.dispatchEvent(new Event("dhriti-look")); };       // until the next part of the day
-  window.addEventListener("storage", (e) => { if (/^dhriti_(look|art|skip|behind|lift|quote)/.test(e.key || "")) { window.DhritiLook(); if (!/behind|lift/.test(e.key)) window.dispatchEvent(new Event("dhriti-look")); } });
+  window.addEventListener("storage", (e) => { if (/^dhriti_(look|art|skip|behind|lift|quote|icon)/.test(e.key || "")) { window.DhritiLook(); if (!/behind|lift/.test(e.key)) window.dispatchEvent(new Event("dhriti-look")); if (/^dhriti_icon/.test(e.key || "")) window.dispatchEvent(new Event("dhriti-icon")); } });
   window.Dhriti = { note, say, get, post, el, store, onChange, art, sentences, other };
   const was = store("dhriti_quotes");              // own sentences typed on the old dashboard are taken over once; its six ready-made ones are not
   if (Array.isArray(was) && !store("dhriti_quotes_own")) { const mine = was.filter((q) => q && q.text && !/^(You have power over|Simplicity is prereq|It is not that we|Deep work is|To work alone|One who has conq)/.test(q.text)); if (mine.length) store("dhriti_quotes_own", mine); store("dhriti_quotes", null); }
@@ -71,7 +128,11 @@
   // ------------------------------------------------------------- the menu
   const nav = el("nav", { className: "dn", aria: { label: "Dhriti's pages" } }), mine = PLACES.find(([, pages]) => pages.some(([to]) => to === here));
   const live = el("a", { href: "/now", className: "live" }), dot = el("i"), words = el("span", { textContent: "…" }), tm = el("a", { href: "/timer", className: "tm", hidden: true }); live.append(dot, words);
-  nav.append(el("div", { className: "row1" }, el("a", { href: "/dashboard", className: "home", textContent: "Dhriti", title: "Back to the painting" }),
+  const brandImg = el("img", { className: "brand-icon", src: (window.DhritiIcon && window.DhritiIcon().markUrl) || "/icons/bird-d-lavender.png", alt: "", width: 36, height: 36 });
+  const syncBrandIcon = () => { if (window.DhritiIcon) brandImg.src = window.DhritiIcon().markUrl; };
+  window.addEventListener("dhriti-icon", syncBrandIcon);
+  window.addEventListener("dhriti-look", syncBrandIcon);
+  nav.append(el("div", { className: "row1" }, el("a", { href: "/dashboard", className: "home", title: "Back to the painting" }, brandImg, "Dhriti"),
     el("div", { className: "places" }, ...PLACES.map(([name, pages]) => el("a", { href: pages[0][0], className: "place", textContent: name, aria: mine && mine[0] === name ? { current: "true" } : {} }))),
     el("div", { className: "right" }, tm, el("button", { type: "button", onclick: () => openGo(), title: "Go anywhere, or find something" }, "Find", el("kbd", { textContent: "Ctrl K" })), live)));
   if (mine) nav.append(el("div", { className: "row2" }, ...mine[1].map(([to, name]) => el("a", { href: to, textContent: name, aria: to === here ? { current: "page" } : {} }))));
@@ -97,11 +158,26 @@
 
   // ---------------------------------------- the timer runs on, whatever page is open
   const sound = () => (window.DhritiAudio ? Promise.resolve() : new Promise((r) => { const s = el("script", { src: "/audio_synth.js", onload: r, onerror: r }); document.head.append(s); }));
+  let humOn = "";
+  async function syncNoise(t) {
+    const want = t && t.end > Date.now() && t.phase !== "break" ? (store("dhriti_noise") || "") : "";
+    if (want === humOn) return;
+    humOn = want;
+    await sound();
+    if (!window.DhritiAudio) return;
+    if (want) window.DhritiAudio.startNoise(want, (store("dhriti_noise_vol") ?? 30) / 100);
+    else window.DhritiAudio.stopNoise();
+  }
+  const resumeNoise = () => { const t = store("dhriti_timer"), want = t && t.end > Date.now() && t.phase !== "break" ? (store("dhriti_noise") || "") : ""; if (want && here !== "/timer") { humOn = ""; syncNoise(t); } };
+  document.addEventListener("pointerdown", resumeNoise, { once: true });
+  document.addEventListener("keydown", resumeNoise, { once: true });
   async function tick() {
-    const t = store("dhriti_timer"); tm.hidden = !t || !t.end || here === "/timer"; if (!t || !t.end) return;
+    const t = store("dhriti_timer"); tm.hidden = !t || !t.end || here === "/timer";
+    if (!t || !t.end) { if (humOn && here !== "/timer") syncNoise(null); return; }
     const left = Math.ceil((t.end - Date.now()) / 1000);
-    if (left > 0) { tm.textContent = `${t.phase === "break" ? "Break " : ""}${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; return; }
-    const next = t.phase === "break" ? "focus" : "break"; store("dhriti_timer", { ...t, end: 0, left: 0, phase: next, over: Date.now() });     // whoever sees it first rings
+    if (left > 0) { tm.textContent = `${t.phase === "break" ? "Break " : ""}${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; if (here !== "/timer") syncNoise(t); return; }
+    const next = t.phase === "break" ? "focus" : "break", updated = { ...t, end: 0, left: 0, phase: next, over: Date.now() }; store("dhriti_timer", updated); fetch("/api/timer/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ set: true, end: 0, left: 0, phase: next, lens: t.lens || [50, 15] }) }).catch(() => {});     // whoever sees it first rings
+    syncNoise(null);
     if (-left > 600) return;                        // it ran out while no page was open: no bell hours later
     note(t.phase === "break" ? "The break is over." : "The time is over. A break is next."); window.dispatchEvent(new Event("dhriti-timer"));
     await sound(); if (window.DhritiAudio && store("dhriti_bell") !== "silent") window.DhritiAudio.playProceduralAlarm(store("dhriti_bell") || "singing_bowl");

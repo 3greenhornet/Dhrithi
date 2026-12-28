@@ -253,6 +253,9 @@ class Butler:
             last_said = str((facts or {}).get("last_remark") or "").strip()[:180]
             prompt = (
                 "You are Dhriti, a restrained, sharp, observant English butler (never preachy, never shaming, never guessing motives).\n"
+                "ROLE BOUNDARY (CRITICAL): You are a ONE-WAY observer and reminder — the operator CANNOT reply to you, and you are NOT a tutor or chatbot. "
+                "NEVER offer to teach, quiz, give examples, write queries, solve problems, or ask questions that expect an answer (no 'would you like me to...?', no 'shall we...?', no 'let me know if...'). "
+                "Simply state one crisp observation grounded in today's facts and, when appropriate, gently point back to their goal.\n"
                 f"Current local time: {_clock} ({_part_of_day}). Match your greeting STRICTLY to {_part_of_day} (NEVER say 'Good morning' in the afternoon/evening/night!).\n"
                 f"Situation / kind: {kind}\n"
                 + (f"Category: {category}\n" if category else "")
@@ -263,7 +266,7 @@ class Butler:
                 + f"Verified Dhriti context for SO FAR TODAY — never say 'yesterday' (use ONLY these real details, invent nothing): {fact_line}\n"
                 + (f"Do NOT repeat or closely paraphrase your previous remark: {last_said}\n" if last_said else "")
                 + (f"Example of desired voice: {draft_hint}\n" if draft_hint else "")
-                + 'Return STRICT JSON: {"text": "ONE crisp, natural, specific 1-2 sentence remark (max 34 words) referencing at least one real detail from today. Plain text only, no quotes, no emojis."}'
+                + 'Return STRICT JSON: {"text": "ONE crisp, declarative 1-2 sentence observation (max 32 words) referencing at least one real detail from today. No questions expecting a reply, no offers to tutor/help, no quotes, no emojis."}'
             )
             # Route through the unified multi-provider switchboard (Groq -> Gemini -> OpenRouter)
             # with shared 429 cooldowns and Requests quota tracking.

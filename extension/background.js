@@ -396,7 +396,7 @@ async function closeBlockedTabs(policy) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg && msg.type === "DAEMON_CALL" && (["/api/youtube/hop", "/api/intent/label"].includes(msg.path) || /^\/api\/(focus\/[a-z_]+|screen\/resumed?)$/.test(msg.path || ""))) {
+  if (msg && msg.type === "DAEMON_CALL" && (["/api/youtube/hop", "/api/intent/label", "/api/timer/state", "/api/butler/pulse", "/api/goals/rollover_action"].includes(msg.path) || /^\/api\/(focus\/[a-z_]+|screen\/resumed?)$/.test(msg.path || ""))) {
     (async () => {
       const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
       try {
@@ -449,6 +449,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg && msg.type === "TESTER_SYNC_NOW") {
     syncAndApply().then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  if (msg && msg.type === "SET_ICON") {
+    applyDhritiIcon(msg.logo, msg.color).then((ok) => sendResponse({ ok })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  if (msg && msg.type === "STOP_ALL") {
+    stopAllExtensionBlocking().then((r) => sendResponse(r)).catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg && msg.type === "RESUME_ALL") {
+    resumeDhritiBlocking().then((r) => sendResponse(r)).catch((e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
   if (msg && msg.type === "tester_watch") {
@@ -1144,6 +1156,7 @@ const IMG_PATTERNS = [
 ];
 const IMAGE_WHY = "image search block · image search is switched off on this laptop";
 async function applyImageRules() {
+  if (await isDhritiStopped()) { await clearAllDynamicRules(); return; }
   const t = await getTester();
   // deliberately ignores "pause everything": this block is lifted only by the typing lock
   const lvl = ((t && t.features) || {}).image_search_block || TESTER_DEFAULTS.image_search_block;
@@ -1168,6 +1181,11 @@ async function applyImageRules() {
 self.__dhritiImagePatterns = IMG_PATTERNS;
 
 async function syncAndApply() {
+  if (await isDhritiStopped()) {
+    await clearAllDynamicRules();
+    try { await chrome.action.setBadgeText({ text: "OFF" }); } catch (_) {}
+    return;
+  }
   await refreshTester();
   await applyImageRules().catch(() => {});
   await applyBadSiteRules().catch(() => {});
@@ -1270,6 +1288,7 @@ chrome.webNavigation.onCompleted.addListener(async (d) => {
 // to the page before the bad one instead of reopening it.
 // reason: one plain line shown on the wall (which check, what it concluded). Never the query itself.
 async function wallTab(tabId, label, reason, extra) {
+  if (await isDhritiStopped()) return;
   if ((await getTester()).mark && (extra || {}).f !== "promise") return markTab(tabId, label, reason, extra);      // a promise is the operator's own knot
   const qs = new URLSearchParams({ u: label || "", r: reason || "", at: String(Date.now()), ...(extra || {}) });
   const url = chrome.runtime.getURL("blocked.html") + "?" + qs.toString();
@@ -1284,6 +1303,7 @@ async function wallTab(tabId, label, reason, extra) {
 }
 // Your block list's words, exactly as listed: no model, and also while paused.
 async function listedHit(t, body) {
+  if (await isDhritiStopped()) return "";
   if (!lockedOn(t, "block_list")) return "";
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
   try {
@@ -1296,6 +1316,7 @@ async function listedHit(t, body) {
 const cleanHosts = new Map();   // host -> time it was found clean
 chrome.webNavigation.onCommitted.addListener(async (d) => {
   if (d.frameId !== 0 || !/^https?:/.test(d.url)) return;
+  if (await isDhritiStopped()) return;
   const host = new URL(d.url).hostname.replace(/^www\./, "");
   if (GENERAL_SITES.test(host) || !host.includes(".") || /^[\d.]+$/.test(host) || Date.now() - (cleanHosts.get(host) || 0) < 600000) return;
   const { dhriti_ok_sites: fine = [] } = await chrome.storage.local.get("dhriti_ok_sites");
@@ -1683,6 +1704,7 @@ async function rememberBadSite(h) {
   await applyBadSiteRules();
 }
 async function applyBadSiteRules() {
+  if (await isDhritiStopped()) { await clearAllDynamicRules(); return; }
   const { dhriti_bad_sites: list = [] } = await chrome.storage.local.get("dhriti_bad_sites");
   const t = await getTester();
   const on = levelOf(t, "page_check") === "on" && !t.mark;
@@ -1744,6 +1766,7 @@ chrome.webNavigation.onErrorOccurred.addListener((d) => {
   }
 })();
 async function applyListRules() {
+  if (await isDhritiStopped()) { await clearAllDynamicRules(); return; }
   await applyTimedRules();
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
   try {
@@ -1770,6 +1793,7 @@ async function applyListRules() {
 }
 // The browser itself stops these before anything loads: no page, no waiting, no program needed.
 async function applyWordRules(t, on) {
+  if (await isDhritiStopped()) { await clearAllDynamicRules(); return; }
   const { dhriti_word_rules: words = [] } = await chrome.storage.local.get("dhriti_word_rules");
   const skip = [...new Set([...t.never, ...NEVER_BLOCK_FALLBACK])].filter((h) => /^[a-z0-9.-]+$/.test(h));      // AI chats are never walled
   const wall = { type: "redirect", redirect: { extensionPath: "/blocked.html?f=word&r=" + encodeURIComponent(WORD_WHY) + "&u=list" } };
@@ -1791,6 +1815,7 @@ async function applyWordRules(t, on) {
 // loading (YouTube, Reddit, X), and disguised spellings in any site's own search box.
 async function addressCheck(d) {
   if (d.frameId !== 0 || !/^https?:/.test(d.url)) return;
+  if (await isDhritiStopped()) return;
   const t = await getTester(), u = new URL(d.url);
   if (!lockedOn(t, "block_list") || hostIn(u.hostname, t.never.concat(NEVER_BLOCK_FALLBACK))) return;
   let plain = d.url; for (let i = 0; i < 2; i++) { try { plain = decodeURIComponent(plain.replace(/\+/g, " ")); } catch (_) { break; } }
@@ -1808,6 +1833,7 @@ chrome.webNavigation.onHistoryStateUpdated.addListener((d) => addressCheck(d).ca
 const TITLE_SITES = /(^|\.)(youtube\.com|reddit\.com|x\.com|twitter\.com|facebook\.com|instagram\.com|tumblr\.com|pinterest\.[a-z.]+)$/;
 chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   if (!info.title || !/^https?:/.test(tab.url || "") || !TITLE_SITES.test(new URL(tab.url).hostname)) return;
+  if (await isDhritiStopped()) return;
   if (!lockedOn(await getTester(), "block_list")) return;
   const { dhriti_word_rules: words = [], dhriti_word_full: full = [] } = await chrome.storage.local.get(["dhriti_word_rules", "dhriti_word_full"]);
   const line = " " + info.title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "") + " ";
@@ -1951,6 +1977,7 @@ async function wordPost(path, body) {
   return j;
 }
 async function applyPromisesNow(fresh) {
+  if (await isDhritiStopped()) { await clearAllDynamicRules(); return; }
   if (!fresh) { try { fresh = (await wordPost("promises")).promises; } catch (_) {} }
   if (fresh) await chrome.storage.local.set({ dhriti_promises: fresh });
   const { dhriti_promises: ps = [] } = await chrome.storage.local.get("dhriti_promises"), held = promisesHeld(ps).slice(0, PROMISE_RULE_MAX);
@@ -1985,6 +2012,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 // dhriti/nudge.py decides; here only where it is shown: the pill in the tab in front, or a Windows
 // notification when that tab is full screen or cannot show the pill.
 async function guide() {
+  if (await isDhritiStopped()) return;
   if (levelOf(await getTester(), "guidance") === "off") return;
   const has = (await wordPost("nudge")).nudge; if (!has) return;
   // every open browser asks: the one in front shows it, and only when none is in front (a film player) any one may
@@ -2003,3 +2031,88 @@ async function guide() {
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") guide().catch(() => {}); });
 chrome.notifications.onButtonClicked.addListener((id, i) => { if (id.startsWith("nudge|")) { wordPost("nudged", { id: id.slice(6), got: i ? "today" : "purpose" }).catch(() => {}); chrome.notifications.clear(id); } });
 chrome.notifications.onClicked.addListener((id) => { if (id.startsWith("nudge|")) { chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" }); chrome.notifications.clear(id); } });
+
+// ------------------------------------------------ Dynamic Logo / Toolbar Icon
+const DHRITI_ICON_LOGOS = ["bird-d", "wing-d", "monogram-d", "ribbon-d"];
+const DHRITI_ICON_COLORS = ["lavender", "ivory", "mint"];
+
+async function applyDhritiIcon(logo, color) {
+  const l = DHRITI_ICON_LOGOS.includes(logo) ? logo : "bird-d";
+  const c = DHRITI_ICON_COLORS.includes(color) ? color : "lavender";
+  await chrome.storage.local.set({ dhriti_icon: { logo: l, color: c } });
+  await chrome.action.setIcon({
+    path: {
+      16: `icons/${l}-${c}-16.png`,
+      32: `icons/${l}-${c}-32.png`,
+      48: `icons/${l}-${c}-48.png`,
+      128: `icons/${l}-${c}-128.png`,
+    },
+  });
+  return true;
+}
+
+async function restoreDhritiIcon() {
+  try {
+    const { dhriti_icon } = await chrome.storage.local.get("dhriti_icon");
+    if (dhriti_icon && dhriti_icon.logo && dhriti_icon.color) {
+      await applyDhritiIcon(dhriti_icon.logo, dhriti_icon.color);
+    }
+  } catch (_) { /* keep manifest default */ }
+}
+
+chrome.runtime.onStartup.addListener(() => { restoreDhritiIcon(); });
+chrome.runtime.onInstalled.addListener(() => { restoreDhritiIcon(); });
+restoreDhritiIcon();
+
+// ------------------------------------------------ True Kill Switch (Stop / Resume)
+async function isDhritiStopped() {
+  try {
+    const { dhriti_stopped } = await chrome.storage.local.get("dhriti_stopped");
+    return dhriti_stopped === true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function clearAllDynamicRules() {
+  try {
+    const rules = await chrome.declarativeNetRequest.getDynamicRules();
+    const ids = rules.map((r) => r.id);
+    if (ids.length) {
+      await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: ids, addRules: [] });
+    }
+    await chrome.storage.local.remove("dhriti_word_state");
+    return ids.length;
+  } catch (e) {
+    console.warn("clearAllDynamicRules", e);
+    return 0;
+  }
+}
+
+async function stopAllExtensionBlocking() {
+  await chrome.storage.local.set({ dhriti_stopped: true });
+  const cleared = await clearAllDynamicRules();
+  try { await chrome.action.setBadgeText({ text: "OFF" }); } catch (_) {}
+  try {
+    chrome.tabs.query({}, (tabs) => {
+      (tabs || []).forEach((t) => {
+        if (t.id) chrome.tabs.sendMessage(t.id, { type: "guard_dormant" }, () => void chrome.runtime.lastError);
+      });
+    });
+  } catch (_) {}
+  let daemonStopped = false;
+  try {
+    const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+    await fetch(base + "/api/daemon/stop", { method: "POST" });
+    daemonStopped = true;
+  } catch (_) { /* daemon may already be stopped */ }
+  return { ok: true, cleared, daemonStopped };
+}
+
+async function resumeDhritiBlocking() {
+  await chrome.storage.local.set({ dhriti_stopped: false });
+  await chrome.storage.local.remove("dhriti_word_state");
+  await syncAndApply();
+  await applyPromises().catch(() => {});
+  return { ok: true };
+}
