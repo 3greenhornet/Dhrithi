@@ -141,69 +141,6 @@ class TestDeletion(DhritiTestCase):
         self.assertEqual([], self.r.run("SELECT id FROM history WHERE id=?", (history_id,)))
 
 
-    def test_data_hub_searches_persisted_trail_rows_without_assuming_private_column(self):
-        from dhriti.data_hub import DataHub
-
-        trail_id = "central-trail-needle"
-        trail = Trail(self.home, Model(), now=lambda: self.t)
-        trail._save({
-            "id": trail_id, "at": self.t, "surface": "search", "place": "Google",
-            "topic": "data hub trail needle", "step": "start", "mark": "", "goal": "",
-            "points": [], "h": "hash-trail-needle", "parent": "", "also": "", "link": "",
-            "sure": "", "move": "", "label": "data hub trail needle", "guess": "",
-            "secs": 0, "flag": "", "said": "", "worth": "", "kind": "", "ask": "",
-            "title": "data hub trail needle", "chat": "",
-        }, False)
-
-        hub = DataHub(self.home)
-        found = hub.search(query="data hub trail needle")
-        self.assertIn(trail_id, {row["id"] for row in found["results"] if row["kind"] == "trail"})
-
-        removed = hub.delete("trail", trail_id)
-        self.assertIn("Trail", removed["removed_from"])
-        self.assertIsNone(trail._get(trail_id, False))
-
-    def test_private_memory_only_trail_is_findable_and_individually_deletable(self):
-        from dhriti.data_hub import DataHub
-
-        trail_id = "private-central-trail-needle"
-        trail = Trail(self.home, Model(), now=lambda: self.t)
-        trail._save({
-            "id": trail_id, "at": self.t, "surface": "search", "place": "Private window",
-            "topic": "private trail needle", "step": "start", "mark": "", "goal": "",
-            "points": [], "h": "hash-private-needle", "parent": "", "also": "", "link": "",
-            "sure": "", "move": "", "label": "private trail needle", "guess": "",
-            "secs": 0, "flag": "", "said": "", "worth": "", "kind": "", "ask": "",
-            "title": "private trail needle", "chat": "",
-        }, True)
-
-        hub = DataHub(self.home)
-        self.assertNotIn(trail_id, {row["id"] for row in hub.search(query="private trail needle")["results"]})
-        found = hub.search(query="private trail needle", include_private=True)
-        private_row = next(row for row in found["results"] if row["id"] == trail_id)
-        self.assertTrue(private_row["private"])
-
-        hub.delete("trail", trail_id, private=True)
-        self.assertIsNone(trail._get(trail_id, True))
-
-    def test_private_delete_clears_memory_only_trail_without_querying_private_sql_column(self):
-        from dhriti.data_hub import DataHub
-
-        trail_id = "private-trail-clear-needle"
-        Trail(self.home, Model(), now=lambda: self.t)._save({
-            "id": trail_id, "at": self.t, "surface": "search", "place": "Private window",
-            "topic": "private trail clear needle", "step": "start", "mark": "", "goal": "",
-            "points": [], "h": "hash-private-clear", "parent": "", "also": "", "link": "",
-            "sure": "", "move": "", "label": "private trail clear needle", "guess": "",
-            "secs": 0, "flag": "", "said": "", "worth": "", "kind": "", "ask": "",
-            "title": "private trail clear needle", "chat": "",
-        }, True)
-
-        result = DataHub(self.home).delete("private", "private")
-        self.assertIn("Private-window screen-time spans", result["removed_from"])
-        self.assertEqual([], Trail(self.home, Model(), now=lambda: self.t)._last(True))
-
-
     def test_data_hub_searches_persisted_trail_rows_without_a_private_column(self):
         from dhriti.data_hub import DataHub
 
