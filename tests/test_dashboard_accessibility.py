@@ -36,6 +36,7 @@ class TestTrailTimelineAccessibility(unittest.TestCase):
     def test_timeline_points_are_keyboard_buttons(self):
         js = (ROOT / "dashboard" / "noticed.js").read_text(encoding="utf-8")
         css = (ROOT / "dashboard" / "noticed.css").read_text(encoding="utf-8")
+        self.assertIn('role: "group"', js)
         self.assertIn('role: "button", tabindex: "0", focusable: "true"', js)
         self.assertIn('e.key === "Enter" || e.key === " "', js)
         self.assertIn('c.addEventListener("click", activate)', js)
