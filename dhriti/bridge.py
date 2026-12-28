@@ -1735,7 +1735,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
-        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/focus", "/api/screen/", "/api/tester/", "/api/data-hub/")) and self._foreign():
+        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/focus", "/api/screen/", "/api/tester/", "/api/data-hub/", "/api/butler/")) and self._foreign():
             return False
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = (self.headers.get("X-Dhriti-Token") == self.token) or (token_param == self.token)
@@ -1745,7 +1745,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path.strip("/") in PAGES or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/data-hub/")):
+        if path.strip("/") in PAGES or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/data-hub/", "/api/butler/")):
             return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
@@ -1969,6 +1969,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if self._foreign():
                 return self._send(403, {"error": "only from Dhriti's own pages"})
             return self._now_route(path)
+        if path == "/api/butler/pulse":
+            return self._send(405, {"ok": False, "error": "use POST"})
+        if path == "/api/butler/messages":
+            if self._foreign():
+                return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            home = self.home or Path.home() / ".dhriti"
+            return self._send(200, {"ok": True, "messages": self._butler_history(home)})
         if path == "/healthz":
             self._send(200, {"ok": True})
             return
@@ -3113,6 +3120,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if self._foreign():
                 return self._send(403, {"error": "only from Dhriti's own pages"})
             return self._now_route(path, payload)
+        elif path == "/api/butler/chat":
+            if self._foreign():
+                return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            try:
+                return self._butler_chat(payload or {})
+            except ValueError as e:
+                return self._send(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._send(502, {"ok": False, "error": f"Butler could not reply: {type(e).__name__}. Nothing was saved."})
         elif path == "/api/ingest/chronicle":
             # Token-protected HTTP loader target for Chronicle CLI (adapters/chronicle.py)
             try:
