@@ -720,7 +720,29 @@
     const go = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && e.composedPath().find((n) => n.dataset && n.dataset.dhritiGo);
     if (go) return goTo(go.dataset.dhritiGo, go);        // "Open the last page" on Your day
     const a = e.composedPath().find((n) => n.tagName === "A" && n.href);
-    if (a && /[?&](q|v|search_query)=/.test(a.href)) send({ type: "TRAIL_CLICK", href: a.href });
+    if (!a) return;
+    try {
+      const here = new URL(location.href), target = new URL(a.href, location.href);
+      const host = here.hostname.toLowerCase();
+      const searchPage = (
+        ((/(^|\.)google\.[a-z.]+$/).test(host) && here.pathname === "/search") ||
+        host === "bing.com" || host.endsWith(".bing.com") ||
+        host === "duckduckgo.com" || host.endsWith(".duckduckgo.com") ||
+        host === "search.brave.com" ||
+        ((host === "youtube.com" || host.endsWith(".youtube.com")) && here.pathname === "/results")
+      ) && ["q", "query", "search_query"].some((k) => !!here.searchParams.get(k));
+      let destination = target.href;
+      // Search engines wrap some result links in a same-host redirect.
+      if (target.hostname === here.hostname) {
+        const redirect = target.searchParams.get("q") || target.searchParams.get("url") || target.searchParams.get("uddg");
+        if (redirect && /^https?:\/\//i.test(redirect)) destination = redirect;
+      }
+      const outgoing = /^https?:$/.test(target.protocol) && target.hostname !== here.hostname;
+      const nextSearch = /[?&](q|query|v|search_query)=/.test(target.href);
+      if ((searchPage && (outgoing || destination !== target.href)) || nextSearch) {
+        send({ type: "TRAIL_CLICK", href: destination });
+      }
+    } catch (_) { /* malformed and non-web links are not trail evidence */ }
   }
   // Time: only while this page is in front, and someone is there (or a video plays).
   let secs = 0, seen = Date.now();
