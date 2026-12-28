@@ -752,6 +752,26 @@ class DataHub:
             AnswerCache(self.home).wipe()
         except Exception:
             pass
+        # These module-level caches retain vectors, model verdicts and shadow
+        # events after their source rows are removed. Clear them together so an
+        # open browser tab cannot resurrect a stale reading.
+        try:
+            from . import focus as _focus
+            _focus._vec_cache.clear()
+            _focus._llm_cache.clear()
+        except Exception:
+            pass
+        try:
+            from . import bridge as _bridge
+            with _bridge._SHADOW_LOCK:
+                _bridge._SHADOW_PIPE = None
+                _bridge._SHADOW_LOG.clear()
+                _bridge._SHADOW_LAST_TEXT = ""
+                _bridge._SHADOW_LAST_VEC.clear()
+                _bridge._SHADOW_LOADED = True
+                _bridge._shadow_persist(self.home)
+        except Exception:
+            pass
         needles = {x.casefold() for x in self._phrases if len(x.strip()) >= 8}
         needles |= {x.casefold() for x in self._record_ids | self._history_ids | self._trail_ids | self._chat_ids | self._chat_convs | self._parking_ids | self._screen_ids | self._content_ids}
         cache_db = self.home / "guard_content.sqlite3"
@@ -835,6 +855,8 @@ class DataHub:
                         raw = src.read(info.filename)
                         if info.filename in ("record.sqlite3", "chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3", "screen.sqlite3", "guard_content.sqlite3"):
                             raw = self._rewrite_backup_db(info.filename, raw, phrases)
+                        elif info.filename == "shadow_state.json":
+                            raw = json.dumps({"last_text": "", "recent": []}, ensure_ascii=False).encode("utf-8")
                         elif info.filename == "butler_dialogue.json":
                             try:
                                 data = json.loads(raw.decode("utf-8"))
