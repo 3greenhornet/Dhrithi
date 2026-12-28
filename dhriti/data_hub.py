@@ -409,6 +409,24 @@ class DataHub:
                         raw = src.read(info.filename)
                         if info.filename in ("chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3"):
                             raw = self._rewrite_backup_db(info.filename, raw, phrases)
+                        elif info.filename == "butler_dialogue.json":
+                            try:
+                                data = json.loads(raw.decode("utf-8"))
+                                ids = self._chat_ids | self._trail_ids | self._record_ids
+                                data["messages"] = [m for m in data.get("messages", [])
+                                                    if str(m.get("id")) not in ids and str(m.get("turn")) not in ids
+                                                    and not any(p and p.casefold() in str(m.get("text") or "").casefold() for p in phrases)]
+                                raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+                            except (ValueError, UnicodeDecodeError, TypeError):
+                                raw = b'{"messages":[]}'
+                        elif info.filename == "butler_pulse.json" and phrases:
+                            try:
+                                data = json.loads(raw.decode("utf-8"))
+                                if any(p and p.casefold() in str(data.get("last_remark") or "").casefold() for p in phrases):
+                                    data["last_remark"] = ""
+                                raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
+                            except (ValueError, UnicodeDecodeError, TypeError):
+                                raw = b"{}"
                         dst.writestr(info, raw)
                 os.replace(temp, archive)
             except (OSError, zipfile.BadZipFile, sqlite3.Error):
