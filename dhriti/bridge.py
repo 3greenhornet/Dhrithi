@@ -880,6 +880,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/api/focus/trail_calm":
             tr.calm(private)
         elif path == "/api/focus/park":
+            # A private-window request must not create a parked thought or leak its text.
+            if private:
+                raise ValueError("Thoughts from private windows are not saved.")
             # a thought stopped while a goal stands open is held for that goal:
             # it comes back once, when the goal is finished (review.py held_back)
             held = str(payload.get("held_for") or "")[:200]
@@ -1535,12 +1538,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
     def _focus_route(self, method, path, payload):
         from .focus import FocusJudge, llm_status
         from .semantic import SidecarUnavailable
-        from .tester import TesterStore
+        from .tester import TesterStore, online_ok
         home = self.home or Path.home() / ".dhriti"
         payload = payload or {}
         try:
             lv = TesterStore(home).load()["features"]
-            judge = FocusJudge(home, db=self._main_db(), ledger=self.ledger, llm_enabled=lv.get("llm_judge", "on") == "on")
+            judge = FocusJudge(home, db=self._main_db(), ledger=self.ledger,
+                               llm_enabled=lv.get("llm_judge", "on") == "on" and online_ok(home))
             st = judge.store
             src = str(payload.get("source") or "unknown")[:20]
             def day():
