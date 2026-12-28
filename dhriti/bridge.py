@@ -54,7 +54,7 @@ BridgeHandlerStaticTypes = {'.js','.css','.woff2','.woff','.ttf','.otf','.png','
 
 
 # dashboard/<name>.html, each at /<name>; the menu is dashboard/nav.js
-PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find", "guide"}
+PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find", "data", "guide"}
 
 _SHADOW_LOCK = threading.Lock()
 _SHADOW_PIPE = None
@@ -1609,7 +1609,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
-        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
+        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/focus", "/api/screen/", "/api/tester/", "/api/data-hub/")) and self._foreign():
             return False
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = (self.headers.get("X-Dhriti-Token") == self.token) or (token_param == self.token)
@@ -1619,7 +1619,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path.strip("/") in PAGES or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked")):
+        if path.strip("/") in PAGES or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/data-hub/")):
             return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
@@ -2852,6 +2852,31 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/tester/"):
             self._tester_post(path, payload)
             return
+        if path.startswith("/api/data-hub/"):
+            try:
+                from .data_hub import DataHub
+                home = self.home or Path.home() / ".dhriti"
+                hub = DataHub(home)
+                if path == "/api/data-hub/search":
+                    out = hub.search(
+                        query=str(payload.get("query") or ""),
+                        day=str(payload.get("day") or ""),
+                        include_private=payload.get("include_private") is True,
+                        limit=int(payload.get("limit") or 250),
+                    )
+                    return self._send(200, out)
+                if path == "/api/data-hub/delete":
+                    kind = str(payload.get("kind") or "")
+                    ident = str(payload.get("id") or "")
+                    if kind in ("all", "private", "day", "butler_history") and payload.get("confirm") is not True:
+                        return self._send(400, {"ok": False, "error": "Explicit confirmation is required for this deletion."})
+                    out = hub.delete(kind, ident, private=payload.get("private") is True)
+                    return self._send(200, out)
+                return self._send(404, {"ok": False, "error": "unknown data hub endpoint"})
+            except ValueError as e:
+                return self._send(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._send(500, {"ok": False, "error": f"{type(e).__name__}: {e}"})
 
         if path == "/ritual/seal":
             try:
