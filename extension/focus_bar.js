@@ -29,6 +29,7 @@
 (() => {
   "use strict";
   if (window.top !== window || window.__dhritiFocus) return;
+  try { if (chrome.extension.inIncognitoContext) document.documentElement.dataset.dhritiPrivate = "true"; } catch (_) {}
   const send = (msg) => new Promise((res) => {
     try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || { ok: false, error: "no reply" }); }); }
     catch (e) { res({ ok: false, error: String(e) }); }
@@ -675,6 +676,13 @@
       });
       host.append(row);
     }
+    const talk = document.createElement("a");
+    talk.href = "http://127.0.0.1:7311/butler";
+    talk.target = "_blank";
+    talk.rel = "noreferrer";
+    talk.textContent = "Talk to Butler";
+    talk.style.cssText = "display:inline-block;margin-top:10px;color:#e6b873;font-size:12px;text-decoration:underline;";
+    host.append(talk);
     document.body.append(host);
     if (!acts.length) setTimeout(() => { if (host.isConnected) host.remove(); }, 16000);
   }
