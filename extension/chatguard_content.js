@@ -186,7 +186,7 @@
     const before = lastBot(), tkey = chat(), was = wasKey, F = window.__dhritiFocus;
     const live = (x) => { if (F) F.live({ place: PLACE, query: text, ...x }); };
     const daemon = (path, body) => new Promise((r) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path, body }, (a) => { void chrome.runtime.lastError; r(a || { ok: false, error: "no reply" }); }));
-    if (lv !== "off") ask("CHAT_CHECK", { prompt: text, host, thread: thread() });   // counts for the dashboard
+    if (lv !== "off" && !chrome.extension.inIncognitoContext) ask("CHAT_CHECK", { prompt: text, host, thread: thread() });   // ordinary-window dashboard counts only
     let id = "", kept = null;
     if (watching) {
       const context = talk(text);
