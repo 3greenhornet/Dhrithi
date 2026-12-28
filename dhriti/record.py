@@ -98,7 +98,7 @@ def marked(item: dict) -> bool:
 RECORDING = ("full_record", "record_private", "record_history", "chat_record")       # the switches of everything that keeps words
 RAW = ("chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3")
 CACHED = ("answers.sqlite3",)        # the goal and safety checks' answers, by fingerprint (caching.py): a reason can quote the words
-NOTED = ("tester_watch.jsonl", "observer_labels.json", "hypotheses.json", "patterns.json")
+NOTED = ("tester_watch.jsonl", "observer_labels.json", "hypotheses.json", "patterns.json", "butler_dialogue.json", "butler_pulse.json")
 MAIN, SEARCHES = "dhriti.sqlite3", ("query_eval_log",)
 
 
@@ -417,10 +417,10 @@ class Record:
             raise ValueError("that line is gone")
         self.run("UPDATE item SET verdict=?, said=? WHERE id=?", (verdict, cut(said, 500), iid))
 
-    def forget(self, iid: str = "", private: bool = False, all_: bool = False) -> int:
+    def forget(self, iid: str = "", private: bool = False, all_: bool = False, drop_chats: bool = True) -> int:
         from .observer import Observer
         Observer(self.home).forget(private, all_, iid)           # its notebook holds the same words
-        if (self.home / "chats.sqlite3").exists():
+        if drop_chats and (self.home / "chats.sqlite3").exists():
             from .chats import Chats
             ch = Chats(self.home)
             if private or all_:
