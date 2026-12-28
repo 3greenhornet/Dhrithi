@@ -354,5 +354,86 @@ class TestDeletion(DhritiTestCase):
         self.assertEqual([], observer.run("SELECT * FROM piece WHERE id=?", (piece_id,)))
 
 
+    def test_deleting_saved_chat_message_removes_orphan_observer_step_and_story(self):
+        from dhriti.data_hub import DataHub
+        from dhriti.pieces import Pieces
+
+        question = "an Observer-only copy of a saved chat question"
+        unit_id = "saved-chat-observer-only"
+        chats = Chats(self.home, None, lambda: self.t)
+        chats.add(unit_id, "https://chatgpt.com/c/observer-only", "ChatGPT", question)
+        conv = chats.run("SELECT conv FROM unit WHERE id=?", (unit_id,))[0]["conv"]
+
+        observer = Observer(self.home, lambda: self.t)
+        Pieces(observer)
+        step_id, piece_id = "orphan-observer-step", "p-orphan-chat-story"
+        observer.run(
+            "INSERT INTO step (id,at,last,private,kind,surface,text,chat) VALUES (?,?,?,?,?,?,?,?)",
+            (step_id, self.t, self.t, 0, "ask", "ChatGPT", question, conv),
+        )
+        observer.run(
+            "INSERT INTO piece VALUES (?,?,?,?,?,?)",
+            (piece_id, "Saved chat story", "A narrative derived from this question", 0, self.t, "groq"),
+        )
+        observer.run(
+            "INSERT INTO placed VALUES (?,?,?,?,?)",
+            (step_id, piece_id, "chat question", "groq", self.t),
+        )
+        observer.run(
+            "CREATE TABLE IF NOT EXISTS case_file "
+            "(piece TEXT, day TEXT, said TEXT, evidence INTEGER, at REAL, change TEXT, PRIMARY KEY(piece,day))"
+        )
+        observer.run(
+            "INSERT INTO case_file VALUES (?,?,?,?,?,?)",
+            (piece_id, "2026-12-28", "The question was part of this project.", 1, self.t, "Question captured"),
+        )
+
+        DataHub(self.home).delete("chat_message", unit_id, private=False)
+
+        self.assertEqual([], observer.run("SELECT id FROM step WHERE id=?", (step_id,)))
+        self.assertEqual([], observer.run("SELECT * FROM case_file WHERE piece=?", (piece_id,)))
+        self.assertEqual([], observer.run("SELECT id FROM piece WHERE id=?", (piece_id,)))
+
+    def test_deleting_chat_conversation_removes_all_observer_steps_without_raw_records(self):
+        from dhriti.data_hub import DataHub
+        from dhriti.pieces import Pieces
+
+        chats = Chats(self.home, None, lambda: self.t)
+        chats.add("conversation-unit-a", "https://chatgpt.com/c/observer-conversation", "ChatGPT", "first retained question")
+        chats.add("conversation-unit-b", "https://chatgpt.com/c/observer-conversation", "ChatGPT", "second retained question")
+        conv = chats.run("SELECT conv FROM unit WHERE id=?", ("conversation-unit-a",))[0]["conv"]
+
+        observer = Observer(self.home, lambda: self.t)
+        Pieces(observer)
+        for idx, question in enumerate(("first retained question", "second retained question"), 1):
+            step_id, piece_id = f"orphan-conversation-step-{idx}", f"p-orphan-conversation-{idx}"
+            observer.run(
+                "INSERT INTO step (id,at,last,private,kind,surface,text,chat) VALUES (?,?,?,?,?,?,?,?)",
+                (step_id, self.t + idx, self.t + idx, 0, "ask", "ChatGPT", question, conv),
+            )
+            observer.run(
+                "INSERT INTO piece VALUES (?,?,?,?,?,?)",
+                (piece_id, f"Conversation piece {idx}", "A derived summary", 0, self.t, "groq"),
+            )
+            observer.run(
+                "INSERT INTO placed VALUES (?,?,?,?,?)",
+                (step_id, piece_id, "chat question", "groq", self.t),
+            )
+            observer.run(
+                "CREATE TABLE IF NOT EXISTS case_file "
+                "(piece TEXT, day TEXT, said TEXT, evidence INTEGER, at REAL, change TEXT, PRIMARY KEY(piece,day))"
+            )
+            observer.run(
+                "INSERT INTO case_file VALUES (?,?,?,?,?,?)",
+                (piece_id, "2026-12-28", f"Derived story {idx}", 1, self.t, "Question captured"),
+            )
+
+        DataHub(self.home).delete("chat_conversation", conv)
+
+        self.assertEqual([], observer.run("SELECT id FROM step WHERE chat=?", (conv,)))
+        self.assertEqual([], observer.run("SELECT * FROM case_file WHERE piece LIKE 'p-orphan-conversation-%'"))
+        self.assertEqual([], observer.run("SELECT id FROM piece WHERE id LIKE 'p-orphan-conversation-%'"))
+
+
 if __name__ == "__main__":
     unittest.main()
