@@ -98,7 +98,7 @@ def marked(item: dict) -> bool:
 RECORDING = ("full_record", "record_private", "record_history", "chat_record")       # the switches of everything that keeps words
 RAW = ("chats.sqlite3", "trail.sqlite3", "guard_content.sqlite3")
 CACHED = ("answers.sqlite3",)        # the goal and safety checks' answers, by fingerprint (caching.py): a reason can quote the words
-NOTED = ("tester_watch.jsonl", "observer_labels.json", "hypotheses.json", "patterns.json", "butler_dialogue.json", "butler_pulse.json")
+NOTED = ("tester_watch.jsonl", "observer_labels.json", "hypotheses.json", "patterns.json", "butler_dialogue.json", "butler_pulse.json", "redactions.json")
 MAIN, SEARCHES = "dhriti.sqlite3", ("query_eval_log",)
 
 
