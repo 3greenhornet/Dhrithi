@@ -284,6 +284,32 @@ class Observer:
                 self.run("DELETE FROM case_file WHERE piece NOT IN (SELECT id FROM piece)")
             _mind.pop(str(self.path), None)
 
+    def forget_chat(self, chat: str, text: str = "", at: Optional[float] = None,
+                    private: Optional[bool] = None) -> int:
+        """Remove Observer steps derived from a saved AI conversation.
+
+        When text and time are supplied, only that exchange is removed. With
+        only a conversation ID, every retained Observer step from the chat goes.
+        """
+        if not self.path.exists() or not chat:
+            return 0
+        clauses, args = ["chat=?"], [chat]
+        if text:
+            clauses.append("text=?")
+            args.append(text)
+        if at is not None:
+            clauses.append("ABS(at-?)<900")
+            args.append(float(at))
+        if private is not None:
+            clauses.append("private=?")
+            args.append(int(private))
+        ids = [str(r["id"]) for r in self.run(
+            "SELECT id FROM step WHERE " + " AND ".join(clauses), tuple(args)
+        )]
+        for sid in ids:
+            self.forget(sid=sid)
+        return len(ids)
+
     # ------------------------------------------------------------ what it can say
     def knows(self, private: bool = False) -> dict:
         """How well it knows the house by now, and what is needed for the next stage."""
