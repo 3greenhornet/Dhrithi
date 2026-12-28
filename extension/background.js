@@ -1617,7 +1617,8 @@ async function followSearch(tabId, url, tab, sq) {
   const aiMode = sq.engine === "google" && /[?&]udm=50(&|$)/.test(url);
   const configured = levelOf(t, aiMode ? "chat_guard" : "focus_search");
   const activeGoal = await hasActiveFocusGoal();
-  const lvl = activeGoal && configured === "watch" ? "on" : configured;
+  const goalAutoPrompt = activeGoal && configured === "watch";
+  const lvl = goalAutoPrompt ? "on" : configured;
   const pill = levelOf(t, "checklist_overlay") !== "off" && levelOf(t, "springboard") !== "off";
   if (lvl === "off" && !pill) return;
   const surface = aiMode ? "chat" : "search", key = await tabKey(tabId), priv = !!tab.incognito;
@@ -1642,9 +1643,9 @@ async function followSearch(tabId, url, tab, sq) {
     : `${j.tracker.off_in_a_row} searches in a row, not about your goals`;
   if (lvl === "watch") { queueWatch(aiMode ? "chat_guard" : "focus_search", "would prompt: " + title, ""); return; }
   const show = () => chrome.tabs.sendMessage(tabId, { type: "FOCUS_PROMPT", opts: {
-    mode: aiMode ? "banner" : "cover", surface: aiMode ? "chat" : "search", title,
+    mode: aiMode || goalAutoPrompt ? "banner" : "cover", surface: aiMode ? "chat" : "search", title,
     why: `Today: ${(j.trail_goals || []).join(", ") || "your goals"}.${/^far from/.test(j.why || "") ? "" : " This one: " + j.why + "."}`, suggest: sq.q, onFocusHash: j.text_sha256, grantMinutes: 10,
-    backLabel: aiMode ? "Dismiss" : "Back" } }, () => void chrome.runtime.lastError);
+    backLabel: aiMode || goalAutoPrompt ? "Dismiss" : "Back" } }, () => void chrome.runtime.lastError);
   setTimeout(show, 1200);   // the page's content scripts load first
 }
 chrome.tabs.onRemoved.addListener((tabId) => { lastFocusQuery.delete(tabId); lastTurnAt.delete(tabId); trailNow.delete(tabId); });
