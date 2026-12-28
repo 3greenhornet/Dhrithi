@@ -562,5 +562,57 @@ class TestDeletion(DhritiTestCase):
         self.assertNotIn(interest_id, observer.mind()["interests"].all)
 
 
+    def test_central_search_respects_redactions_and_true_delete_clears_marker(self):
+        from dhriti.data_hub import DataHub
+        from dhriti.redact import Redactions
+
+        secret = "sensitive-redaction-needle"
+        item_id = self.r.item(
+            secret, "search", "Google search", False,
+            "https://www.google.com/search?q=sensitive-redaction-needle",
+        )
+        Redactions(self.home).redact(
+            item_id, surface="search", place="Google", at=self.t,
+        )
+
+        found = DataHub(self.home).search(query=secret)
+        rows = [row for row in found["results"] if row["kind"] == "record" and row["id"] == item_id]
+        self.assertEqual(1, len(rows))
+        self.assertTrue(rows[0]["redacted"])
+        self.assertTrue(rows[0]["hidden"])
+        self.assertEqual("Deleted Google search", rows[0]["label"])
+        self.assertNotIn(secret, rows[0]["label"] + " " + rows[0]["detail"])
+
+        removed = DataHub(self.home).delete("record", item_id)
+        self.assertTrue(removed["ok"])
+        self.assertFalse(Redactions(self.home).is_redacted(item_id))
+        self.assertEqual([], self.r.run("SELECT id FROM item WHERE id=?", (item_id,)))
+
+    def test_central_search_does_not_reveal_redacted_ai_chat_question(self):
+        from dhriti.data_hub import DataHub
+        from dhriti.redact import Redactions
+
+        question = "redacted saved chat question needle"
+        raw_id = self.r.item(
+            question, "chat", "ChatGPT", False,
+            "https://chatgpt.com/c/redacted-question",
+        )
+        Chats(self.home, None, lambda: self.t).add(
+            "redacted-chat-unit", "https://chatgpt.com/c/redacted-question",
+            "ChatGPT", question,
+        )
+        Redactions(self.home).redact(
+            raw_id, surface="chat", place="ChatGPT", at=self.t,
+        )
+
+        found = DataHub(self.home).search(query="redacted saved chat question")
+        shown = [row for row in found["results"] if row["kind"] in ("record", "chat_message")]
+        self.assertGreaterEqual(len(shown), 2)
+        for row in shown:
+            self.assertTrue(row["redacted"])
+            self.assertTrue(row["hidden"])
+            self.assertNotIn(question, row["label"] + " " + row["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()
