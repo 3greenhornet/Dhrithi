@@ -212,7 +212,6 @@ class DataHub:
         units = ch.run("SELECT id,conv,q FROM unit WHERE conv=?" + (" AND h=?" if h else ""), (conv, h) if h else (conv,))
         for u in units:
             self._chat_ids.add(str(u["id"]))
-            self._chat_convs.add(str(u["conv"]))
             if u.get("q"):
                 self._phrases.add(str(u["q"]))
             ch.drop(u["id"])
@@ -277,21 +276,20 @@ class DataHub:
             self._trail_ids.add(ident)
             if row and row.get("chat"):
                 conv = str(row["chat"])
-                self._chat_convs.add(conv)
-                if (self.home / "chats.sqlite3").exists():
+                if (self.home / "chats.sqlite3").exists() and row.get("h"):
                     from .chats import Chats
                     ch = Chats(self.home)
-                    units = ch.run("SELECT id,q,at FROM unit WHERE conv=?", (conv,))
+                    units = ch.run("SELECT id,q,at FROM unit WHERE conv=? AND h=?", (conv, row["h"]))
                     for u in units:
                         self._chat_ids.add(str(u["id"]))
                         if u.get("q"):
                             self._phrases.add(str(u["q"]))
                         from .record import Record
                         for m in Record(self.home).run(
-                            "SELECT id FROM item WHERE surface='chat' AND text=? AND ABS(at-?)<900",
-                            (u["q"], u["at"])) if u.get("q") else []:
+                            "SELECT id FROM item WHERE private=? AND surface='chat' AND text=? AND ABS(at-?)<900",
+                            (int(bool(row.get("private"))), u["q"], u["at"])) if u.get("q") else []:
                             self._delete_record(m["id"])
-                    ch.forget(conv)
+                        ch.drop(u["id"])
             result["sources"] = list(dict.fromkeys(result["sources"] + ["AI chats", "Trail"]))
         elif kind == "chat_message":
             from .chats import Chats
@@ -302,7 +300,6 @@ class DataHub:
                 raise ValueError("That saved AI exchange is no longer here.")
             u = units[0]
             self._chat_ids.add(ident)
-            self._chat_convs.add(u["conv"])
             if u.get("q"):
                 self._phrases.add(str(u["q"]))
                 # The raw record keeps the corresponding user question separately. Match the nearest same question.
@@ -327,6 +324,15 @@ class DataHub:
                     self._phrases.add(str(u["q"]))
             self._chat_convs.add(ident)
             n = ch.forget(ident)
+            # The trail is a parallel view of this conversation; erase every
+            # linked entry so it cannot continue to tell the same story.
+            from .trail import Trail
+            tr = Trail(self.home)
+            trail_ids = [x["id"] for x in tr._run("SELECT id FROM trail WHERE chat=?", (ident,))]
+            for tid in trail_ids:
+                self._trail_ids.add(str(tid))
+                tr.drop(str(tid))
+                tr._run("DELETE FROM ask WHERE root=?", (tid,))
             # Remove corresponding raw question records and Trail links, if present.
             from .record import Record
             for u in units:
