@@ -229,7 +229,7 @@ class DataHub:
         elif kind in ("typed", "move"):
             from .record import Record
             r = Record(self.home)
-            rows = r.run(f"SELECT id,text FROM {kind + 'd' if kind == 'typed' else 'moves'} WHERE id=?", (ident,))
+            rows = r.run("SELECT id,text FROM typed WHERE id=?" if kind == "typed" else "SELECT id,label AS text FROM moves WHERE id=?", (ident,))
             self._record_ids.add(ident)
             if rows and rows[0].get("text"):
                 self._phrases.add(str(rows[0]["text"]))
