@@ -568,12 +568,13 @@ class TestDeletion(DhritiTestCase):
         from dhriti.redact import Redactions
 
         secret = "sensitive-redaction-needle"
+        entry_id = "trail-entry-redaction-needle"
         item_id = self.r.item(
             secret, "search", "Google search", False,
-            "https://www.google.com/search?q=sensitive-redaction-needle",
+            "https://www.google.com/search?q=sensitive-redaction-needle", entry=entry_id,
         )
         Redactions(self.home).redact(
-            item_id, surface="search", place="Google", at=self.t,
+            entry_id, surface="search", place="Google", at=self.t,
         )
         archive_dir = self.home / "backups"
         archive_dir.mkdir(exist_ok=True)
@@ -591,11 +592,11 @@ class TestDeletion(DhritiTestCase):
 
         removed = DataHub(self.home).delete("record", item_id)
         self.assertTrue(removed["ok"])
-        self.assertFalse(Redactions(self.home).is_redacted(item_id))
+        self.assertFalse(Redactions(self.home).is_redacted(entry_id))
         self.assertEqual([], self.r.run("SELECT id FROM item WHERE id=?", (item_id,)))
         with zipfile.ZipFile(archive) as z:
             archived_redactions = json.loads(z.read("redactions.json").decode("utf-8"))
-        self.assertNotIn(item_id, archived_redactions)
+        self.assertNotIn(entry_id, archived_redactions)
 
     def test_central_search_does_not_reveal_redacted_ai_chat_question(self):
         from dhriti.data_hub import DataHub
@@ -604,14 +605,14 @@ class TestDeletion(DhritiTestCase):
         question = "redacted saved chat question needle"
         raw_id = self.r.item(
             question, "chat", "ChatGPT", False,
-            "https://chatgpt.com/c/redacted-question",
+            "https://chatgpt.com/c/redacted-question", entry="redacted-chat-trail-entry",
         )
         Chats(self.home, None, lambda: self.t).add(
             "redacted-chat-unit", "https://chatgpt.com/c/redacted-question",
             "ChatGPT", question,
         )
         Redactions(self.home).redact(
-            raw_id, surface="chat", place="ChatGPT", at=self.t,
+            "redacted-chat-trail-entry", surface="chat", place="ChatGPT", at=self.t,
         )
 
         found = DataHub(self.home).search(query="redacted saved chat question")
@@ -629,14 +630,14 @@ class TestDeletion(DhritiTestCase):
 
         item_id = self.r.item(
             "private redaction should not linger", "chat", "ChatGPT", True,
-            "https://chatgpt.com/c/private-redacted",
+            "https://chatgpt.com/c/private-redacted", entry="private-redacted-trail-entry",
         )
         Observer(self.home, lambda: self.t).run(
             "INSERT INTO step (id,at,last,private,kind,surface,text) VALUES (?,?,?,?,?,?,?)",
             (item_id, self.t, self.t, 1, "ask", "ChatGPT", "private redaction should not linger"),
         )
         redactions = Redactions(self.home)
-        redactions.redact(item_id, surface="chat", place="ChatGPT", at=self.t)
+        redactions.redact("private-redacted-trail-entry", surface="chat", place="ChatGPT", at=self.t)
 
         archive_dir = self.home / "backups"
         archive_dir.mkdir(exist_ok=True)
@@ -646,10 +647,10 @@ class TestDeletion(DhritiTestCase):
 
         DataHub(self.home).delete("private", "private")
 
-        self.assertFalse(redactions.is_redacted(item_id))
+        self.assertFalse(redactions.is_redacted("private-redacted-trail-entry"))
         with zipfile.ZipFile(archive) as z:
             archived = json.loads(z.read("redactions.json").decode("utf-8"))
-        self.assertNotIn(item_id, archived)
+        self.assertNotIn("private-redacted-trail-entry", archived)
 
     def test_delete_all_removes_live_and_archived_redaction_metadata(self):
         from dhriti.data_hub import DataHub
@@ -657,9 +658,9 @@ class TestDeletion(DhritiTestCase):
 
         item_id = self.r.item(
             "all redactions should be cleared", "search", "Google search", False,
-            "https://www.google.com/search?q=all-redactions",
+            "https://www.google.com/search?q=all-redactions", entry="all-delete-redaction-entry",
         )
-        Redactions(self.home).redact(item_id, surface="search", place="Google", at=self.t)
+        Redactions(self.home).redact("all-delete-redaction-entry", surface="search", place="Google", at=self.t)
 
         archive_dir = self.home / "backups"
         archive_dir.mkdir(exist_ok=True)
