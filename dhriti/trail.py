@@ -615,6 +615,26 @@ class Trail:
             if self.path.exists():
                 self._run("DELETE FROM trail WHERE id=?", (eid,))
 
+    def forget_private(self) -> int:
+        """Remove every private-window Trail entry from memory and disk."""
+        with _lock:
+            ids = {str(x.get("id") or "") for x in _private if x.get("id")}
+            n = len(ids)
+            if self.path.exists():
+                rows = self._run("SELECT id FROM trail WHERE private=1")
+                ids.update(str(x["id"]) for x in rows)
+                n += len(rows)
+                self._run("DELETE FROM trail WHERE private=1")
+                if ids:
+                    marks = ",".join("?" for _ in ids)
+                    self._run(f"DELETE FROM ask WHERE root IN ({marks})", tuple(ids))
+            for eid in ids:
+                _live.pop(eid, None)
+                if eid in _queue:
+                    _queue.remove(eid)
+            _private[:] = [x for x in _private if x.get("id") not in ids]
+            return n
+
     def clear(self, day: str) -> int:
         a, b = _bounds(day)
         n = self._run("SELECT COUNT(*) AS n FROM trail WHERE at>=? AND at<?", (a, b))[0]["n"]
