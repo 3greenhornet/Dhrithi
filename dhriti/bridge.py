@@ -1186,20 +1186,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 b = Butler(home)
                 def _on_shift_greeting(butler):
                     import datetime as _dt
-                    addr = butler.form_of()
-                    addr_comma = f", {addr}" if (addr and addr != "you") else ""
-                    manner = butler._mind().get("manner", "quiet")
-                    hr = _dt.datetime.now().hour
-                    if 5 <= hr < 12:
-                        head = f"Good morning{addr_comma}"
-                    elif 12 <= hr < 17:
-                        head = f"Good afternoon{addr_comma}"
-                    elif 17 <= hr < 22:
-                        head = f"Good evening{addr_comma}"
-                    else:
-                        head = f"Still awake{addr_comma}"
-                    tail = "I am on duty now — expect a candid word if we drift." if manner == "familiar" else "I am on duty now and will speak only when the balance or drift genuinely warrants it."
-                    return f"{head} — {tail}"
+                    return "Butler is enabled. I will speak only when there is something relevant and grounded to say."
 
                 if p.get("enabled") is not None:
                     on = bool(p.get("enabled"))
@@ -2336,7 +2323,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             "kind": "goal_rollover",
                             "goal_id": g0["id"],
                             "goal_text": g0["text"],
-                            "text": f"Welcome to the new day, sir. Yesterday's goal \"{g0['text']}\" is still open — carry it forward to today, mark it done, or drop it?",
+                            "text": f"This carried-forward goal is still open: \"{g0['text']}\". Keep it on today's list, mark it done, or drop it?",
                             "by": "butler",
                             "at": now,
                             "actions": [
@@ -2360,7 +2347,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             "kind": "goal_rollover",
                             "goal_id": g_end["id"],
                             "goal_text": g_end["text"],
-                            "text": f"Evening check-in, sir. Did you finish \"{g_end['text']}\", or shall I forward it to tomorrow?",
+                            "text": f"This goal is still open: \"{g_end['text']}\". Mark it done, keep it for tomorrow, or drop it?",
                             "by": "butler",
                             "at": now,
                             "actions": [
@@ -2405,32 +2392,38 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "last_remark": str(st_b.get("last_remark") or ""),
                 }
                 env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
+                from .tester import online_ok
+                if not online_ok(home):
+                    st_b["last_at"] = now
+                    state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                    return self._send(200, {"ok": True, "show": False, "reason": "cloud_analysis_off", "next_in_sec": interval})
+                context = self._butler_context(home)
+                facts["recent_trail"] = context.get("recent_trail", [])[-8:]
+                facts["recent_ai_questions"] = context.get("recent_ai_questions", [])[-4:]
+                facts["recent_work_threads"] = context.get("recent_work_threads", [])[:5]
                 line = b.speak(
                     "check_in",
                     facts,
                     env_file=env_file,
                     allow_llm=True,
                     category="periodic_check_in",
-                    concern="Gentle, varied, specific check-in referencing the real threads/apps/time today so the operator knows Butler is genuinely observant.",
+                    concern="A specific, useful observation from actual goals and recent activity. Speak only if a meaningful detail is present.",
                     goal=facts["goal"],
                 )
-                import random as _rand
-                idle_pool = [
-                    f"Awake and at your service, sir. Today's goal: {facts['goal']}. Next check-in in about {interval // 60} min.",
-                    f"Still on watch, sir — {facts['performer_min']} min hands-on and {facts['delegated_min']} min delegated to AI so far.",
-                    f"Quietly keeping the books, sir. {('Most recently on ' + top_thread + '. ') if top_thread else ''}I shall check in again in {interval // 60} min.",
-                    f"Right here, Mr Bharath. Current tally: {facts['asking_min']} min asking & talking, {facts['audience_min']} min audience.",
-                    f"At your elbow, sir. Goal '{facts['goal']}' remains open; do let me know if you wish to wrap it up.",
-                ]
-                txt = (line or {}).get("text") or _rand.choice(idle_pool)
+                # No generic local fallback or random idle pool: silence beats canned repetition.
+                if not line or not line.get("by") or not line.get("text"):
+                    st_b["last_at"] = now
+                    state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                    return self._send(200, {"ok": True, "show": False, "reason": "no_grounded_reply", "next_in_sec": interval})
+                txt = str(line["text"])[:280]
                 st_b["last_at"] = now
-                st_b["last_remark"] = txt[:240]
+                st_b["last_remark"] = txt
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 self._send(200, {
                     "ok": True,
                     "show": True,
                     "text": txt,
-                    "by": (line or {}).get("by", "butler"),
+                    "by": line.get("by", "butler"),
                     "at": now,
                     "interval_sec": interval,
                     "next_in_sec": interval,
@@ -3319,7 +3312,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             "kind": "goal_rollover",
                             "goal_id": g0["id"],
                             "goal_text": g0["text"],
-                            "text": f"Welcome to the new day, sir. Yesterday's goal \"{g0['text']}\" is still open — carry it forward to today, mark it done, or drop it?",
+                            "text": f"This carried-forward goal is still open: \"{g0['text']}\". Keep it on today's list, mark it done, or drop it?",
                             "by": "butler",
                             "at": now,
                             "actions": [
@@ -3343,7 +3336,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             "kind": "goal_rollover",
                             "goal_id": g_end["id"],
                             "goal_text": g_end["text"],
-                            "text": f"Evening check-in, sir. Did you finish \"{g_end['text']}\", or shall I forward it to tomorrow?",
+                            "text": f"This goal is still open: \"{g_end['text']}\". Mark it done, keep it for tomorrow, or drop it?",
                             "by": "butler",
                             "at": now,
                             "actions": [
@@ -3388,32 +3381,38 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "last_remark": str(st_b.get("last_remark") or ""),
                 }
                 env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
+                from .tester import online_ok
+                if not online_ok(home):
+                    st_b["last_at"] = now
+                    state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                    return self._send(200, {"ok": True, "show": False, "reason": "cloud_analysis_off", "next_in_sec": interval})
+                context = self._butler_context(home)
+                facts["recent_trail"] = context.get("recent_trail", [])[-8:]
+                facts["recent_ai_questions"] = context.get("recent_ai_questions", [])[-4:]
+                facts["recent_work_threads"] = context.get("recent_work_threads", [])[:5]
                 line = b.speak(
                     "check_in",
                     facts,
                     env_file=env_file,
                     allow_llm=True,
                     category="periodic_check_in",
-                    concern="Gentle, varied, specific check-in referencing the real threads/apps/time today so the operator knows Butler is genuinely observant.",
+                    concern="A specific, useful observation from actual goals and recent activity. Speak only if a meaningful detail is present.",
                     goal=facts["goal"],
                 )
-                import random as _rand
-                idle_pool = [
-                    f"Awake and at your service, sir. Today's goal: {facts['goal']}. Next check-in in about {interval // 60} min.",
-                    f"Still on watch, sir — {facts['performer_min']} min hands-on and {facts['delegated_min']} min delegated to AI so far.",
-                    f"Quietly keeping the books, sir. {('Most recently on ' + top_thread + '. ') if top_thread else ''}I shall check in again in {interval // 60} min.",
-                    f"Right here, Mr Bharath. Current tally: {facts['asking_min']} min asking & talking, {facts['audience_min']} min audience.",
-                    f"At your elbow, sir. Goal '{facts['goal']}' remains open; do let me know if you wish to wrap it up.",
-                ]
-                txt = (line or {}).get("text") or _rand.choice(idle_pool)
+                # No generic local fallback or random idle pool: silence beats canned repetition.
+                if not line or not line.get("by") or not line.get("text"):
+                    st_b["last_at"] = now
+                    state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                    return self._send(200, {"ok": True, "show": False, "reason": "no_grounded_reply", "next_in_sec": interval})
+                txt = str(line["text"])[:280]
                 st_b["last_at"] = now
-                st_b["last_remark"] = txt[:240]
+                st_b["last_remark"] = txt
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 self._send(200, {
                     "ok": True,
                     "show": True,
                     "text": txt,
-                    "by": (line or {}).get("by", "butler"),
+                    "by": line.get("by", "butler"),
                     "at": now,
                     "interval_sec": interval,
                     "next_in_sec": interval,
