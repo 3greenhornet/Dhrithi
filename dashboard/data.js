@@ -72,7 +72,13 @@
   $("delete-all").addEventListener("click", async () => {
     if (!confirm("Delete all retained activity managed by Dhrithi, including ordinary and private raw records, saved AI chats, Trail, Observer, Butler dialogue and daily activity copies, and turn off the related recording switches? Goals, saved Vidura media, browser history and external accounts are not all removed by this action. This cannot be undone.")) return;
     message("Deleting retained activity and disabling the related recording switches…");
-    try { const d = await api({ kind: "all", id: "all", confirm: true }, "delete"); await load(); message("All retained activity cleared from " + (d.removed_from || []).join(", ") + "."); }
+    try {
+      const d = await api({ kind: "all", id: "all", confirm: true }, "delete");
+      await load();
+      const parts = Object.entries(d.finish || {}).filter(([k,v]) => typeof v === "number" && k !== "copies").map(([k,v]) => k.replaceAll("_", " ") + ": " + v).join(", ");
+      const extra = [d.parking_deleted ? d.parking_deleted + " parked" : "", d.screen_time_deleted ? d.screen_time_deleted + " screen-time" : ""].filter(Boolean).join(", ");
+      message("Deleted " + (d.deleted || 0) + " retained item(s). " + [parts, extra, (d.finish && d.finish.copies ? d.finish.copies + " daily copies" : "")].filter(Boolean).join("; ") + ". Recording switches were turned off where permitted.");
+    }
     catch (e) { message(e.message, true); }
   });
   load();
