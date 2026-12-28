@@ -210,6 +210,23 @@ class DataHub:
             add("trail", r["id"], r["at"], False, r.get("label") or r.get("title") or r.get("topic") or "Trail entry",
                 (r.get("surface") or "") + ((" · " + r.get("place", "")) if r.get("place") else ""),
                 "Trail", chat_conversation=r.get("chat") or "")
+        if include_private:
+            # Private Trail is short-lived memory only; expose it only on an
+            # explicit private-data search and allow individual deletion.
+            try:
+                from .trail import Trail
+                for r in Trail(self.home)._last(True, limit):
+                    at = float(r.get("at") or 0)
+                    if day and not (_day_bounds(day)[0] <= at < _day_bounds(day)[1]):
+                        continue
+                    label = r.get("label") or r.get("title") or r.get("topic") or "Private Trail entry"
+                    detail = (r.get("surface") or "") + ((" · " + r.get("place", "")) if r.get("place") else "")
+                    if query and query.casefold() not in (str(label) + " " + str(detail)).casefold():
+                        continue
+                    add("trail", r.get("id"), at, True, label, detail, "Private Trail",
+                        window_status="private")
+            except Exception:
+                pass
 
         where, args = self._where(day, include_private, query, ("text", "surface", "kind", "url"))
         for r in self._rows("observer.sqlite3",
@@ -660,6 +677,8 @@ class DataHub:
                     con.close()
             from .record import Record
             from .tester import TesterStore
+            from .trail import Trail
+            trail_deleted = Trail(self.home).forget_all()
             for feature in ("full_record", "record_private", "record_history", "chat_record",
                             "observer", "screen_time", "springboard", "checklist_overlay",
                             "focus_search", "chat_guard", "youtube_rabbit_hole", "trail_links"):
@@ -671,9 +690,9 @@ class DataHub:
                     pass
             finish = Record(self.home).finish()
             finish_count = sum(v for k, v in finish.items() if isinstance(v, int) and k != "copies")
-            result = {"deleted": finish_count + parking_deleted + screen_deleted,
+            result = {"deleted": finish_count + parking_deleted + screen_deleted + trail_deleted,
                       "finish": finish, "parking_deleted": parking_deleted,
-                      "screen_time_deleted": screen_deleted,
+                      "screen_time_deleted": screen_deleted, "trail_memory_deleted": trail_deleted,
                       "sources": ["Record", "AI chats", "Trail", "Observer", "Butler",
                                   "Guard content cache", "Parked thoughts", "Screen time", "daily copies"]}
         else:
