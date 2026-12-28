@@ -231,6 +231,9 @@ class Butler:
         configured provider in focus.PROVIDERS (plus optional LITELLM_BASE_URL +
         LITELLM_API_KEY / LITELLM_MODEL from env); falls back cleanly to next_line()."""
         fallback = self.next_line(kind, facts)
+        from .tester import online_ok
+        if not online_ok(self.home):
+            return None
         if not allow_llm or self.lang_of() != "en":
             return fallback
         try:
@@ -298,8 +301,11 @@ class Butler:
         message = " ".join(str(message or "").split())[:2400]
         if len(message) < 2:
             raise ValueError("Write a message for Butler first.")
+        from .tester import online_ok
+        if not online_ok(self.home):
+            raise ValueError("Cloud analysis is off. Enable Cloud analysis in Settings before starting a conversation.")
         if not env_file:
-            raise ValueError("Cloud analysis is off or no model key is configured. Enable Cloud analysis in Settings to start a conversation.")
+            raise ValueError("No model key is configured. Add a provider key in Settings before starting a conversation.")
         recent = [
             {"role": str(m.get("role") or "assistant"), "text": str(m.get("text") or "")[:900]}
             for m in (history or [])[-8:]
