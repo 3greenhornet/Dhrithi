@@ -240,6 +240,52 @@ class DataHub:
             add("observer", r["id"], r["at"], r["private"], r.get("text") or "Observed activity",
                 r.get("surface") or r.get("kind") or "Observer notebook", "Observer")
 
+        # The latest Observer interpretation is a retained item in its own right.
+        # It is not the source activity: deleting it must not delete its steps.
+        thought_clauses = ["COALESCE(s.private,0)=0",
+                           "t.rowid=(SELECT t2.rowid FROM thought t2 WHERE t2.line=t.line ORDER BY t2.at DESC,t2.rowid DESC LIMIT 1)"]
+        thought_args = []
+        if day:
+            start, end = _day_bounds(day)
+            thought_clauses.append("t.at>=? AND t.at<?")
+            thought_args.extend((start, end))
+        if query:
+            thought_clauses.append("(COALESCE(t.seems,'') LIKE ? OR COALESCE(t.others,'') LIKE ? OR COALESCE(s.text,'') LIKE ?)")
+            thought_args.extend(["%" + query + "%"] * 3)
+        thought_where = " AND ".join(thought_clauses)
+        for r in self._rows("observer.sqlite3",
+            "SELECT t.line AS id,t.at,t.seems,t.sure,t.others,t.by,s.text AS source_text "
+            "FROM thought t LEFT JOIN step s ON s.id=t.line WHERE " + thought_where +
+            " ORDER BY t.at DESC LIMIT ?", (*thought_args, limit)):
+            label = str(r.get("seems") or "").strip() or "Observer interpretation"
+            detail = "Observer interpretation · " + str(r.get("by") or "unknown")
+            if r.get("sure"):
+                detail += " · " + str(r["sure"])
+            add("observer_thought", r["id"], r["at"], False, label, detail,
+                "Thoughts", source_line=r["id"])
+
+        # Long-term interest summaries survive the expiry of their source steps.
+        # They contain recurring words and counts, not the original searches,
+        # page titles or URLs. They can be removed independently by interest ID.
+        if not day:
+            for r in self._rows("observer.sqlite3", "SELECT id,what FROM kept ORDER BY id LIMIT ?", (limit,)):
+                raw = str(r.get("what") or "")
+                if query and query.casefold() not in raw.casefold():
+                    continue
+                try:
+                    kept = json.loads(raw)
+                    words = kept.get("words") or {}
+                    names = sorted((str(w) for w in words), key=lambda w: (-int(words.get(w, 0)), w))[:6]
+                    first, last = float(kept.get("first") or 0), float(kept.get("last") or 0)
+                    seen_days = len(kept.get("days") or {})
+                    step_count = int(kept.get("n") or 0)
+                except (ValueError, TypeError, AttributeError):
+                    names, first, last, seen_days, step_count = [], 0.0, 0.0, 0, 0
+                label = " · ".join(names) if names else "Recurring-interest memory"
+                detail = f"Long-term Observer memory · {seen_days} days · {step_count} steps"
+                add("observer_memory", r["id"], last, False, label, detail,
+                    "Observer memory", first_seen=first, window_status="ordinary")
+
         # Screen-time stores generic private-window markers only; it never keeps
         # private page titles, site names or URLs.
         screen_clauses, screen_args = [], []
@@ -401,6 +447,18 @@ class DataHub:
             if not result["deleted"]:
                 from .observer import Observer
                 Observer(self.home).forget(sid=ident)
+        elif kind == "observer_thought":
+            from .observer import Observer
+            count = Observer(self.home).forget_thought(ident)
+            if not count:
+                raise ValueError("That Observer interpretation is no longer here.")
+            result = {"deleted": count, "sources": ["Observer interpretations", "Readings"]}
+        elif kind == "observer_memory":
+            from .observer import Observer
+            count = Observer(self.home).forget_interest(ident)
+            if not count:
+                raise ValueError("That retained interest summary is no longer here.")
+            result = {"deleted": count, "sources": ["Observer long-term memory"]}
         elif kind in ("typed", "move"):
             from .record import Record
             r = Record(self.home)
