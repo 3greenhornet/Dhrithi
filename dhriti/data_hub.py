@@ -217,7 +217,7 @@ class DataHub:
         deleted = r.forget(iid, drop_chats=False)
         return {"deleted": int(deleted), "sources": ["Record", "Observer"] + (["Trail"] if item.get("entry") else [])}
 
-    def delete(self, kind: str, ident: str, private: bool = False) -> dict:
+    def delete(self, kind: str, ident: str, private: bool = False, finalize: bool = True) -> dict:
         kind, ident = str(kind or ""), str(ident or "")[:160]
         if kind == "record":
             result = self._delete_record(ident)
