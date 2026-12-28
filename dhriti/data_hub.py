@@ -744,7 +744,12 @@ class DataHub:
                     clause = " OR ".join('"value" LIKE ?' for _ in self._phrases)
                     con.execute("DELETE FROM kv WHERE " + clause, tuple("%" + p + "%" for p in self._phrases))
                 con.commit()
-                con.execute("VACUUM")
+                # ContentStore may keep a live connection open; checkpoint the WAL
+                # without requiring an exclusive VACUUM of that shared database.
+                try:
+                    con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                except sqlite3.Error:
+                    pass
             finally:
                 con.close()
         # The live evaluation log is an activity-derived store, not only an archive entry.
