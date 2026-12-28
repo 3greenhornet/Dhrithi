@@ -42,7 +42,20 @@
       if (p) { const far = x - p[0] > gap * 1.5, up = far ? Math.min(13, 5 + (x - p[0]) / 40) : 0; g.append(sv("path", { d: `M${p[0]} ${p[1]} Q${(x + p[0]) / 2} ${y - up * 2} ${x} ${y}`, class: (s.sure === "maybe" ? "maybe " : "") + (s.move === "return" ? "back" : "") })); }
       if (i - said > 5 && (i === 0 || time(s.at) !== time(all[i - 1].at))) { const t = sv("text", { x: x - 6, y: h - 6 }); t.textContent = time(s.at); g.append(t); said = i; }
     });
-    for (const s of all) { const [x, y] = place.get(s.id), c = sv("circle", { cx: x, cy: y, r: 6, class: (OWN(s) ? "own " : "") + (s.parent ? "" : "new") }, `${time(s.at)} ${label(s)}`); c.addEventListener("click", () => goTo(s.id)); g.append(c); }
+    for (const s of all) {
+      const [x, y] = place.get(s.id), activate = () => goTo(s.id);
+      const c = sv("circle", {
+        cx: x, cy: y, r: 6,
+        class: (OWN(s) ? "own " : "") + (s.parent ? "" : "new"),
+        role: "button", tabindex: "0", focusable: "true",
+        "aria-label": `${time(s.at)}: ${label(s)}`,
+      }, `${time(s.at)} ${label(s)}`);
+      c.addEventListener("click", activate);
+      c.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
+      });
+      g.append(c);
+    }
     $("map").replaceChildren(g);
   }
   function step(s, before, first) {
