@@ -610,7 +610,7 @@ class DataHub:
             Chats(self.home).forget_private()
             Observer(self.home).forget(private=True)
             from .trail import Trail
-            Trail(self.home).forget_private()
+            private_trail_deleted = Trail(self.home).forget_private()
             dialogue = self.home / "butler_dialogue.json"
             try:
                 data = json.loads(dialogue.read_text(encoding="utf-8"))
@@ -640,9 +640,9 @@ class DataHub:
                     unclassified_content_cache = con.execute("SELECT COUNT(*) FROM content").fetchone()[0]
                 finally:
                     con.close()
-            result = {"deleted": n + private_parking_deleted + private_screen_deleted,
+            result = {"deleted": n + private_parking_deleted + private_screen_deleted + private_trail_deleted,
                       "record_deleted": n, "parking_deleted": private_parking_deleted,
-                      "screen_time_deleted": private_screen_deleted,
+                      "screen_time_deleted": private_screen_deleted, "trail_memory_deleted": private_trail_deleted,
                       "unclassified_parking": unclassified_parking,
                       "unclassified_content_cache": unclassified_content_cache,
                       "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Parked thoughts", "Private-window screen-time spans"]}
