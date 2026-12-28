@@ -2441,9 +2441,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/api/projects/stories":
             try:
                 from .projects import ProjectStories
+                from .tester import online_ok
                 home = self.home or Path.home() / ".dhriti"
                 d_arg = str((payload or {}).get("day") or "")
-                allow = bool((payload or {}).get("allow_online", True))
+                # The explicit global consent gate overrides a page-level preference.
+                allow = bool((payload or {}).get("allow_online", True)) and online_ok(home)
                 self._send(200, ProjectStories(home).analyze_day(d_arg, allow_online=allow))
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
@@ -3424,9 +3426,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/api/projects/stories":
             try:
                 from .projects import ProjectStories
+                from .tester import online_ok
                 home = self.home or Path.home() / ".dhriti"
                 d_arg = str((payload or {}).get("day") or "")
-                allow = bool((payload or {}).get("allow_online", True))
+                # The explicit global consent gate overrides a page-level preference.
+                allow = bool((payload or {}).get("allow_online", True)) and online_ok(home)
                 self._send(200, ProjectStories(home).analyze_day(d_arg, allow_online=allow))
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
