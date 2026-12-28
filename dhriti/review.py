@@ -53,6 +53,9 @@ class ParkingLotService:
             for col in ("held_for", "returned_at", "window"):
                 if col not in have:
                     self.db.conn.execute(f"ALTER TABLE parking_lot ADD COLUMN {col} TEXT")
+            if "private" not in have:
+                # Nullable so old rows remain honestly unclassified.
+                self.db.conn.execute("ALTER TABLE parking_lot ADD COLUMN private INTEGER")
             self.db.conn.commit()
 
     def park(self, question: str, source: str = "cli",
@@ -99,6 +102,7 @@ class ParkingLotService:
             "held_for": (held_for or "")[:200] or None,
             "returned_at": None,
             "window": (str(window or "").strip().lower())[:10] or None,
+            "private": 0,
         })
         if self.ledger is not None:
             self.ledger.record(
