@@ -1051,10 +1051,18 @@ class BridgeHandler(BaseHTTPRequestHandler):
         import datetime as _dt
         from .focus import FocusStore
         from .my_day import MyDay
+        from .screen_time import ScreenTime
+        from .trail import _bounds
 
         focus = FocusStore(home).day()
-        day = MyDay(home).view()
-        parts = day.get("parts") or {}
+        day_date = _dt.date.today().isoformat()
+        md = MyDay(home)
+        day = md.view(day_date)
+        # A generic private-window marker must not contribute to a Butler summary,
+        # even though the recorder intentionally stores no page title or site for it.
+        a, b = _bounds(day_date)
+        ordinary_rows = [r for r in md.rows(a, b) if (r.get("topic") or "") != "Private window"]
+        parts = md.parts(ordinary_rows)
         goals = [str(g.get("text") or "")[:180] for g in focus.get("goals", []) if g.get("text")]
         threads = []
         for t in sorted(day.get("threads") or [], key=lambda x: -(x.get("end") or x.get("start") or 0))[:8]:
@@ -1065,6 +1073,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "kind": str(t.get("bucket") or t.get("kind") or "uncategorised")[:32],
                     "minutes": round((t.get("secs") or 0) / 60),
                 })
+
         recent_trail = []
         try:
             from .trail import Trail
@@ -1081,6 +1090,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             } for r in rows]
         except Exception:
             pass
+
         recent_questions = []
         try:
             from .chats import Chats
@@ -1097,16 +1107,75 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 } for r in rows]
         except Exception:
             pass
+
         apps = []
         try:
-            from .screen_time import ScreenTime
-            snap = ScreenTime(home).day()
+            screen = ScreenTime(home)
+            screen_rows = [r for r in screen.rows(a, b) if (r.get("topic") or "") != "Private window"]
             apps = [{"name": str(x.get("name") or "")[:60], "minutes": round((x.get("secs") or 0) / 60)}
-                    for x in (snap.get("places") or [])[:5] if x.get("name")]
+                    for x in screen._sum(screen_rows, lambda r: r.get("site") or r.get("app") or "", 5)
+                    if x.get("name")]
         except Exception:
             pass
+
+        project_stories = []
+        try:
+            db = home / "observer.sqlite3"
+            if db.exists():
+                con = sqlite3.connect(db, timeout=5)
+                try:
+                    con.row_factory = sqlite3.Row
+                    project_stories = [{
+                        "project": str(r["name"] or "")[:80],
+                        "day": str(r["day"] or "")[:10],
+                        "summary": str(r["said"] or "")[:360],
+                        "change": str(r["change"] or "")[:200],
+                        "evidence_items": int(r["evidence"] or 0),
+                    } for r in con.execute(
+                        "SELECT p.name,f.day,f.said,f.change,f.evidence "
+                        "FROM case_file f JOIN piece p ON p.id=f.piece "
+                        "WHERE COALESCE(p.private,0)=0 ORDER BY f.day DESC LIMIT 8"
+                    ) if r["said"]]
+                finally:
+                    con.close()
+        except Exception:
+            pass
+
+        promises = []
+        try:
+            from .commitments import Commitments
+            for c in Commitments(home).load().get("commitments", []):
+                if c.get("state") != "open" or c.get("authority") != "promised":
+                    continue
+                outstanding = [str(r.get("label") or "")[:80] for r in c.get("requirements", [])
+                               if not r.get("done_on") and r.get("label")]
+                promises.append({
+                    "title": str(c.get("title") or "")[:120],
+                    "due": str(c.get("day") or "")[:10],
+                    "open_areas": outstanding[:6],
+                })
+            promises = promises[:8]
+        except Exception:
+            pass
+
+        sources = []
+        if goals:
+            sources.append("active goals")
+        if threads or any(parts.values()):
+            sources.append("today's retained work and study")
+        if recent_trail:
+            sources.append("recent Trail topics")
+        if recent_questions:
+            sources.append("eligible saved AI questions")
+        if apps:
+            sources.append("ordinary-window app totals")
+        if project_stories:
+            sources.append("saved cross-day project case files")
+        if promises:
+            sources.append("promised commitments")
+
         return {
-            "date": day.get("day") or _dt.date.today().isoformat(),
+            "date": day_date,
             "goals": goals[:6],
             "time_minutes": {
                 "hands_on_and_study": round((parts.get("make") or 0) / 60),
@@ -1119,7 +1188,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "recent_trail": recent_trail,
             "recent_ai_questions": recent_questions,
             "recent_apps": apps,
-            "coverage_note": "Only sources Dhrithi actually retained are represented. Private windows and hidden/blocked text are excluded; absence is not proof that an activity did not happen.",
+            "project_case_files": project_stories,
+            "promised_commitments": promises,
+            "sources": sources,
+            "coverage_note": "Only sources Dhrithi actually retained are represented. Private-window time, private records, hidden/blocked text and unpromised suggestions are excluded; absence is not proof that an activity did not happen.",
         }
 
     def _butler_history(self, home: Path) -> list:
@@ -1169,7 +1241,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
         self._butler_write_history(home, history)
         return self._send(200, {
             "ok": True, "text": answer["text"], "by": answer.get("by") or "model",
-            "at": now, "context_sources": ["today's goals and work summary", "recent Trail topics", "eligible saved AI questions", "recent app totals"],
+            "at": now, "context_sources": context.get("sources", []),
         })
 
     def _now_route(self, path, p=None):
