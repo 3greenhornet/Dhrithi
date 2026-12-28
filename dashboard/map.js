@@ -36,7 +36,7 @@
       style: [{ selector: "node", style: { width: "data(size)", height: "data(size)", "background-color": "data(tone)", "border-width": 1.5, "border-color": css("--acc"), opacity: "data(dim)", label: "data(label)", color: css("--ink"), "font-family": "Lora", "font-size": 16, "line-height": 1.25, "text-valign": "bottom", "text-margin-y": 7, "text-wrap": "wrap", "text-max-width": 130, "text-outline-width": 3, "text-outline-color": css("--deep"), "min-zoomed-font-size": 8 } }, { selector: "edge", style: { width: "data(w)", "line-color": css("--rail"), "line-style": "data(kind)", "curve-style": "bezier", opacity: 0.75 } },
         { selector: ".far", style: { opacity: 0.18 } }, { selector: ".near", style: { opacity: 1 } }, { selector: "edge.near", style: { "line-color": css("--acc") } }, { selector: ".at", style: { "border-width": 4, "border-color": css("--ink") } }],
       layout: { name: "cose", animate: !still, animationDuration: 500, randomize: true, padding: 50, nodeOverlap: 30, idealEdgeLength: () => 130, nodeRepulsion: () => 160000, componentSpacing: 110, gravity: 0.5, numIter: 1400 } });
-    cy.on("tap", (e) => pick(e.target === cy ? "" : e.target.isNode() ? e.target.id() : at)); if (!ids.has(at)) at = ""; pick(at);
+    cy.on("tap", (e) => pick(e.target === cy ? "" : e.target.isNode() ? e.target.id() : at)); if (!ids.has(at)) at = ""; if (at) pick(at); else side();
   }
   async function load() { try { d = await post("/api/observer/view", { private: priv, week: true }); $("msg").textContent = ""; await document.fonts.load("15px Lora"); draw(); note(); patterns(); } catch (e) { $("msg").textContent = say(e); } }
   function note() {                              // the week in plain words (dhriti/week_note.py)
