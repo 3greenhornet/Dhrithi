@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 MAX_RESULTS = 250
+MAX_DELETE_RESULTS = 100000
 
 
 def _day_bounds(day: str) -> Tuple[float, float]:
@@ -59,8 +60,9 @@ class DataHub:
             a, b = _day_bounds(day)
             clauses.append("at>=? AND at<?")
             args.extend((a, b))
-        clauses.append("private=?")
-        args.append(int(private))
+        # include_private widens the search to both ordinary and private rows.
+        if not private:
+            clauses.append("private=0")
         if query:
             cols = [c for c in column_names if re.fullmatch(r"[a-z_]+", c)]
             clauses.append("(" + " OR ".join(f"COALESCE({c},'') LIKE ?" for c in cols) + ")")
@@ -72,7 +74,7 @@ class DataHub:
         day = str(day or "")[:10]
         if day:
             _day_bounds(day)  # reject an invalid date rather than silently broadening the search
-        limit = max(1, min(MAX_RESULTS, int(limit or MAX_RESULTS)))
+        limit = max(1, min(MAX_DELETE_RESULTS, int(limit or MAX_RESULTS)))
         found: Dict[Tuple[str, str], dict] = {}
 
         def add(kind, ident, at, private, label, detail, source, **extra):
@@ -103,7 +105,7 @@ class DataHub:
             hidden = bool(r.get("hidden"))
             add("record", r["id"], r["at"], r["private"],
                 "Hidden activity (content not displayed)" if hidden else (r.get("text") or r.get("title") or r.get("place") or r.get("surface")),
-                (r.get("surface") or "recorded activity") + ((" · " + r.get("place", "")) if r.get("place") else ""),
+                (r.get("surface") or "recorded activity") if hidden else ((r.get("surface") or "recorded activity") + ((" · " + r.get("place", "")) if r.get("place") else "")),
                 "Record", linked_entry=r.get("entry") or "")
 
         where, args = self._where(day, include_private, query, ("text", "title", "host", "url", "how", "browser"))
@@ -168,7 +170,7 @@ class DataHub:
                     if include_private or not m.get("private"):
                         text = str(m.get("text") or "")
                         if (not query or query.casefold() in text.casefold()) and (not day or _dt.date.fromtimestamp(float(m.get("at") or 0)).isoformat() == day):
-                            add("butler_message", m.get("id"), m.get("at"), False, text[:220], "Butler conversation", "Butler")
+                            add("butler_message", m.get("id"), m.get("at"), bool(m.get("private")), text[:220], "Butler conversation", "Butler")
             except (OSError, ValueError, TypeError):
                 pass
 
@@ -233,7 +235,9 @@ class DataHub:
             self._record_ids.add(ident)
             if rows and rows[0].get("text"):
                 self._phrases.add(str(rows[0]["text"]))
-            result = {"deleted": r.forget(ident, private=private, drop_chats=False), "sources": ["Record"]}
+            # The ID selects one typed/move row. Passing private=True here would
+            # invoke Record.forget's whole-private-window purge, not delete one row.
+            result = {"deleted": r.forget(ident, drop_chats=False), "sources": ["Record"]}
         elif kind == "trail":
             row = self._trail_row(ident)
             from .record import Record
@@ -253,7 +257,7 @@ class DataHub:
             from .chats import Chats
             from .record import Record
             ch = Chats(self.home)
-            units = ch.run("SELECT id,conv,at,q,hidden FROM unit WHERE id=?", (ident,))
+            units = ch.run("SELECT u.id,u.conv,u.at,u.q,u.hidden,c.private FROM unit u JOIN conv c ON c.id=u.conv WHERE u.id=?", (ident,))
             if not units:
                 raise ValueError("That saved AI exchange is no longer here.")
             u = units[0]
@@ -264,7 +268,7 @@ class DataHub:
                 # The raw record keeps the corresponding user question separately. Match the nearest same question.
                 matches = Record(self.home).run(
                     "SELECT id,entry FROM item WHERE private=? AND surface='chat' AND text=? ORDER BY ABS(at-?) LIMIT 1",
-                    (int(private), u["q"], u["at"]))
+                    (int(bool(u.get("private"))), u["q"], u["at"]))
                 if matches:
                     self._delete_record(matches[0]["id"])
                     if matches[0].get("entry"):
@@ -274,7 +278,7 @@ class DataHub:
         elif kind == "chat_conversation":
             from .chats import Chats
             ch = Chats(self.home)
-            units = ch.run("SELECT id,at,q FROM unit WHERE conv=?", (ident,))
+            units = ch.run("SELECT u.id,u.at,u.q,c.private FROM unit u JOIN conv c ON c.id=u.conv WHERE u.conv=?", (ident,))
             if not units and not ch.run("SELECT id FROM conv WHERE id=?", (ident,)):
                 raise ValueError("That saved AI conversation is no longer here.")
             for u in units:
@@ -287,8 +291,8 @@ class DataHub:
             from .record import Record
             for u in units:
                 matches = Record(self.home).run(
-                    "SELECT id,entry FROM item WHERE surface='chat' AND text=? AND ABS(at-?)<900",
-                    (u["q"], u["at"])) if u.get("q") else []
+                    "SELECT id,entry FROM item WHERE surface='chat' AND private=? AND text=? AND ABS(at-?)<900",
+                    (int(bool(u.get("private"))), u["q"], u["at"])) if u.get("q") else []
                 for m in matches:
                     self._delete_record(m["id"])
             result = {"deleted": n, "sources": ["AI chats", "Record", "Trail", "Observer"]}
@@ -296,8 +300,21 @@ class DataHub:
             result = self._delete_butler_message(ident)
         elif kind == "butler_history":
             p = self.home / "butler_dialogue.json"
+            try:
+                old = json.loads(p.read_text(encoding="utf-8")).get("messages", [])
+            except (OSError, ValueError, TypeError):
+                old = []
+            self._chat_ids.update(str(m.get("id") or m.get("turn") or "") for m in old)
+            self._phrases.update(str(m.get("text") or "") for m in old if m.get("text"))
             p.unlink(missing_ok=True)
-            result = {"deleted": 1, "sources": ["Butler"]}
+            pulse = self.home / "butler_pulse.json"
+            try:
+                state = json.loads(pulse.read_text(encoding="utf-8"))
+                state["last_remark"] = ""
+                pulse.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+            except (OSError, ValueError, TypeError):
+                pass
+            result = {"deleted": len(old), "sources": ["Butler"]}
         elif kind == "day":
             return self.delete_day(ident, private=private)
         elif kind == "private":
@@ -351,7 +368,9 @@ class DataHub:
     def delete_day(self, day: str, private: bool = False) -> dict:
         if not day:
             raise ValueError("Choose a day to delete.")
-        rows = self.search(day=day, include_private=private, limit=MAX_RESULTS)["results"]
+        rows = self.search(day=day, include_private=private, limit=MAX_DELETE_RESULTS)["results"]
+        if len(rows) >= MAX_DELETE_RESULTS:
+            raise ValueError("This day has more than 100,000 retained entries; narrow the deletion by source first.")
         # Delete source records first so linked Trail/Observer rows follow the same cascade.
         order = {"record": 0, "typed": 1, "move": 2, "chat_message": 3, "trail": 4, "observer": 5, "butler_message": 6}
         removed, sources = 0, []
