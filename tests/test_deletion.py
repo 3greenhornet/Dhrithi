@@ -574,6 +574,11 @@ class TestDeletion(DhritiTestCase):
         Redactions(self.home).redact(
             item_id, surface="search", place="Google", at=self.t,
         )
+        archive_dir = self.home / "backups"
+        archive_dir.mkdir(exist_ok=True)
+        archive = archive_dir / "dhriti-2026-11-03.zip"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("redactions.json", json.dumps(Redactions(self.home).all()))
 
         found = DataHub(self.home).search(query=secret)
         rows = [row for row in found["results"] if row["kind"] == "record" and row["id"] == item_id]
@@ -587,6 +592,9 @@ class TestDeletion(DhritiTestCase):
         self.assertTrue(removed["ok"])
         self.assertFalse(Redactions(self.home).is_redacted(item_id))
         self.assertEqual([], self.r.run("SELECT id FROM item WHERE id=?", (item_id,)))
+        with zipfile.ZipFile(archive) as z:
+            archived_redactions = json.loads(z.read("redactions.json").decode("utf-8"))
+        self.assertNotIn(item_id, archived_redactions)
 
     def test_central_search_does_not_reveal_redacted_ai_chat_question(self):
         from dhriti.data_hub import DataHub
@@ -612,6 +620,57 @@ class TestDeletion(DhritiTestCase):
             self.assertTrue(row["redacted"])
             self.assertTrue(row["hidden"])
             self.assertNotIn(question, row["label"] + " " + row["detail"])
+
+
+    def test_private_delete_clears_redaction_markers_in_memory_and_backups(self):
+        from dhriti.data_hub import DataHub
+        from dhriti.redact import Redactions
+
+        item_id = self.r.item(
+            "private redaction should not linger", "chat", "ChatGPT", True,
+            "https://chatgpt.com/c/private-redacted",
+        )
+        Observer(self.home, lambda: self.t).run(
+            "INSERT INTO step (id,at,last,private,kind,surface,text) VALUES (?,?,?,?,?,?,?)",
+            (item_id, self.t, self.t, 1, "ask", "ChatGPT", "private redaction should not linger"),
+        )
+        redactions = Redactions(self.home)
+        redactions.redact(item_id, surface="chat", place="ChatGPT", at=self.t)
+
+        archive_dir = self.home / "backups"
+        archive_dir.mkdir(exist_ok=True)
+        archive = archive_dir / "dhriti-2026-11-04.zip"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("redactions.json", json.dumps(redactions.all()))
+
+        DataHub(self.home).delete("private", "private")
+
+        self.assertFalse(redactions.is_redacted(item_id))
+        with zipfile.ZipFile(archive) as z:
+            archived = json.loads(z.read("redactions.json").decode("utf-8"))
+        self.assertNotIn(item_id, archived)
+
+    def test_delete_all_removes_live_and_archived_redaction_metadata(self):
+        from dhriti.data_hub import DataHub
+        from dhriti.redact import Redactions
+
+        item_id = self.r.item(
+            "all redactions should be cleared", "search", "Google search", False,
+            "https://www.google.com/search?q=all-redactions",
+        )
+        Redactions(self.home).redact(item_id, surface="search", place="Google", at=self.t)
+
+        archive_dir = self.home / "backups"
+        archive_dir.mkdir(exist_ok=True)
+        archive = archive_dir / "dhriti-2026-11-05.zip"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("redactions.json", json.dumps(Redactions(self.home).all()))
+
+        DataHub(self.home).delete("all", "all")
+
+        self.assertFalse((self.home / "redactions.json").exists())
+        with zipfile.ZipFile(archive) as z:
+            self.assertNotIn("redactions.json", z.namelist())
 
 
 if __name__ == "__main__":
