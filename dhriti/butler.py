@@ -242,18 +242,13 @@ class Butler:
                 if addr in ("sir", "Mr Bharath")
                 else f"Address the user as: {addr}"
             )
-            import datetime as _dt
-            _now_dt = _dt.datetime.now()
-            _hr = _now_dt.hour
-            _part_of_day = "late night" if _hr < 5 else "morning" if _hr < 12 else "afternoon" if _hr < 17 else "evening" if _hr < 22 else "late night"
-            _clock = _now_dt.strftime("%H:%M")
             manner = self.manner_of(kind)
-            fact_line = json.dumps(facts or {}, ensure_ascii=False)[:1100]
-            draft_hint = fallback["text"] if fallback else ""
+            fact_line = json.dumps(facts or {}, ensure_ascii=False)[:5200]
             last_said = str((facts or {}).get("last_remark") or "").strip()[:180]
             prompt = (
-                "You are Dhriti, a restrained, sharp, observant English butler (never preachy, never shaming, never guessing motives).\n"
-                f"Current local time: {_clock} ({_part_of_day}). Match your greeting STRICTLY to {_part_of_day} (NEVER say 'Good morning' in the afternoon/evening/night!).\n"
+                "You are Dhriti, a restrained, observant English butler (never preachy, never shaming, never guessing motives). "
+                "Do not greet, mention the time of day, repeat an introduction, or use a stock opening. "
+                "Speak only when there is a specific, verified detail worth mentioning.\n"
                 f"Situation / kind: {kind}\n"
                 + (f"Category: {category}\n" if category else "")
                 + (f"Concern: {concern}\n" if concern else "")
@@ -262,8 +257,7 @@ class Butler:
                 + f"{addr_rule}\n"
                 + f"Verified Dhriti context for SO FAR TODAY — never say 'yesterday' (use ONLY these real details, invent nothing): {fact_line}\n"
                 + (f"Do NOT repeat or closely paraphrase your previous remark: {last_said}\n" if last_said else "")
-                + (f"Example of desired voice: {draft_hint}\n" if draft_hint else "")
-                + 'Return STRICT JSON: {"text": "ONE crisp, natural, specific 1-2 sentence remark (max 34 words) referencing at least one real detail from today. Plain text only, no quotes, no emojis."}'
+                + 'Return STRICT JSON: {"text": "ONE crisp, natural, specific remark (max 50 words) grounded in the supplied real details. No greeting, no promise, no generic praise, no fabricated offer, no quotes, no emojis."}'
             )
             # Route through the unified multi-provider switchboard (Groq -> Gemini -> OpenRouter)
             # with shared 429 cooldowns and Requests quota tracking.
