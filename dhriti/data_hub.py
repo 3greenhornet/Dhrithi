@@ -511,14 +511,34 @@ class DataHub:
             self._private_only = True
             # These rows deliberately contain no page title or URL for private windows.
             screen_db = self.home / "screen.sqlite3"
+            private_screen_deleted = 0
             if screen_db.is_file():
                 con = sqlite3.connect(screen_db, timeout=10)
                 try:
-                    self._screen_ids.update(r[0] for r in con.execute("SELECT id FROM span WHERE topic='Private window'"))
+                    private_ids = [r[0] for r in con.execute("SELECT id FROM span WHERE topic='Private window'")]
+                    self._screen_ids.update(str(x) for x in private_ids)
                     con.execute("PRAGMA secure_delete=ON")
-                    con.execute("DELETE FROM span WHERE topic='Private window'")
+                    cur = con.execute("DELETE FROM span WHERE topic='Private window'")
+                    private_screen_deleted = cur.rowcount
                     con.commit()
                     con.execute("VACUUM")
+                finally:
+                    con.close()
+            private_parking_deleted = 0
+            main_db = self.home / "dhriti.sqlite3"
+            if main_db.is_file():
+                con = sqlite3.connect(main_db, timeout=10)
+                try:
+                    cols = {r[1] for r in con.execute("PRAGMA table_info(parking_lot)")}
+                    if "private" in cols:
+                        private_rows = con.execute("SELECT id,question FROM parking_lot WHERE private=1").fetchall()
+                        self._parking_ids.update(str(row[0]) for row in private_rows)
+                        self._phrases.update(str(row[1]) for row in private_rows if row[1])
+                        con.execute("PRAGMA secure_delete=ON")
+                        cur = con.execute("DELETE FROM parking_lot WHERE private=1")
+                        private_parking_deleted = cur.rowcount
+                        con.commit()
+                        con.execute("VACUUM")
                 finally:
                     con.close()
             from .record import Record
@@ -567,7 +587,10 @@ class DataHub:
                         con.execute("VACUUM")
                 finally:
                     con.close()
-            result = {"deleted": n, "unclassified_parking": unclassified_parking,
+            result = {"deleted": n + private_parking_deleted + private_screen_deleted,
+                      "record_deleted": n, "parking_deleted": private_parking_deleted,
+                      "screen_time_deleted": private_screen_deleted,
+                      "unclassified_parking": unclassified_parking,
                       "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Parked thoughts", "Private-window screen-time spans"]}
         elif kind == "all":
             # These retained stores are outside Record.finish()'s raw-record set.
