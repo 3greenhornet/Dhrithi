@@ -118,5 +118,71 @@ class TestDeletion(DhritiTestCase):
         self.assertEqual({r["query_text"] for r in self.db.query("SELECT query_text FROM query_eval_log")} - {""}, set())
 
 
+    def test_data_hub_finds_and_deletes_imported_browser_history(self):
+        from dhriti.data_hub import DataHub
+
+        history_id = "central-history-needle"
+        self.r.run(
+            "INSERT INTO history VALUES (?,?,?,?,?,?,?,?)",
+            (history_id, self.t - 60, "Brave", "browser-history-needle",
+             "A retained title", "https://example.test/needle", "typed", ""),
+        )
+        hub = DataHub(self.home)
+        found = hub.search(query="browser-history-needle")
+        self.assertIn(
+            history_id,
+            {row["id"] for row in found["results"] if row["kind"] == "history"},
+        )
+
+        removed = hub.delete("history", history_id)
+        self.assertEqual(removed["deleted"], 1)
+        remaining = hub.search(query="browser-history-needle")
+        self.assertNotIn(history_id, {row["id"] for row in remaining["results"]})
+        self.assertEqual([], self.r.run("SELECT id FROM history WHERE id=?", (history_id,)))
+
+    def test_data_hub_scrubs_imported_history_from_older_record_backups(self):
+        from dhriti.data_hub import DataHub
+
+        history_id = "archived-history-needle"
+        term = "older-browser-history-needle"
+        self.r.run(
+            "INSERT INTO history VALUES (?,?,?,?,?,?,?,?)",
+            (history_id, self.t - 60, "Brave", term, term,
+             "https://example.test/archived-needle", "typed", ""),
+        )
+
+        # Older releases may have included record.sqlite3 in a daily archive.
+        backup_dir = self.home / "backups"
+        backup_dir.mkdir(exist_ok=True)
+        archive = backup_dir / "dhriti-2026-11-01.zip"
+        old_db = self.home / "old-record.sqlite3"
+        con = sqlite3.connect(old_db)
+        try:
+            con.execute("CREATE TABLE history (id TEXT PRIMARY KEY, at REAL, who TEXT, term TEXT, title TEXT, url TEXT, how TEXT, came TEXT)")
+            con.execute(
+                "INSERT INTO history VALUES (?,?,?,?,?,?,?,?)",
+                (history_id, self.t - 60, "Brave", term, term,
+                 "https://example.test/archived-needle", "typed", ""),
+            )
+            con.commit()
+        finally:
+            con.close()
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(old_db, "record.sqlite3")
+
+        DataHub(self.home).delete("history", history_id)
+
+        cleaned_db = self.home / "cleaned-record.sqlite3"
+        with zipfile.ZipFile(archive) as z:
+            cleaned_db.write_bytes(z.read("record.sqlite3"))
+        con = sqlite3.connect(cleaned_db)
+        try:
+            self.assertEqual(0, con.execute("SELECT COUNT(*) FROM history WHERE id=?", (history_id,)).fetchone()[0])
+            self.assertIsNone(con.execute("SELECT 1 FROM history WHERE term=?", (term,)).fetchone())
+            self.assertEqual("ok", con.execute("PRAGMA integrity_check").fetchone()[0])
+        finally:
+            con.close()
+
+
 if __name__ == "__main__":
     unittest.main()
