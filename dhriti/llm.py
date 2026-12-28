@@ -245,6 +245,7 @@ def call_multi_json(
     home: Optional[Path] = None,
     chain: Sequence[Tuple[str, str]] = DEFAULT_MULTI_CHAIN,
     max_tokens: int = 350,
+    temperature: float = 0.0,
     timeout: float = 12.0,
     cache_version: str = "",
     cache_key: str = "",
@@ -299,7 +300,7 @@ def call_multi_json(
             }
             payload: dict = {
                 "model": model,
-                "temperature": 0,
+                "temperature": temperature,
                 "max_tokens": max_tokens,
                 "response_format": {"type": "json_object"},
                 "messages": [{"role": "user", "content": prompt}],
@@ -315,7 +316,7 @@ def call_multi_json(
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {
-                    "temperature": 0,
+                    "temperature": temperature,
                     "maxOutputTokens": max_tokens,
                     "responseMimeType": "application/json",
                 },
@@ -332,7 +333,7 @@ def call_multi_json(
             }
             payload = {
                 "model": model,
-                "temperature": 0,
+                "temperature": temperature,
                 "max_tokens": max_tokens,
                 "response_format": {"type": "json_object"},
                 "messages": [{"role": "user", "content": prompt}],

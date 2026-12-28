@@ -2243,18 +2243,33 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 dv = MyDay(home).view()
                 parts = dv.get("parts") or {}
                 goals = [g.get("text", "") for g in (dv.get("goals") or []) if g.get("text")]
-                top_thread = ""
                 threads = dv.get("threads") or []
-                if threads:
-                    top_t = max(threads, key=lambda x: x.get("secs") or 0)
-                    top_thread = top_t.get("title") or top_t.get("name") or ""
+                recent_threads = [
+                    f"{t.get('ai_topic') or t.get('title') or t.get('name')} ({t.get('bucket') or 'curiosity'}, {round((t.get('secs') or 0)/60)}m)"
+                    for t in sorted(threads, key=lambda x: -(x.get("end") or x.get("start") or 0))[:5]
+                    if (t.get("ai_topic") or t.get("title") or t.get("name"))
+                ]
+                top_thread = recent_threads[0] if recent_threads else ""
+                top_apps = []
+                try:
+                    from .screen_time import ScreenTime
+                    sc_day = ScreenTime(home).day()
+                    top_apps = [f"{p['name']} ({round(p['secs']/60)}m)" for p in (sc_day.get("places") or [])[:5]]
+                except Exception:
+                    pass
+                _now_dt = _dt.datetime.fromtimestamp(now)
                 facts = {
+                    "local_time": _now_dt.strftime("%H:%M"),
                     "performer_min": round((parts.get("make") or 0) / 60),
                     "delegated_min": round((parts.get("hand") or 0) / 60),
                     "asking_min": round((parts.get("join") or 0) / 60),
                     "audience_min": round((parts.get("watch") or 0) / 60),
+                    "goals": goals[:4],
                     "goal": goals[0] if goals else "no goal set yet",
                     "top_thread": top_thread[:60],
+                    "recent_threads": recent_threads[:5],
+                    "top_apps": top_apps[:5],
+                    "last_remark": str(st_b.get("last_remark") or ""),
                 }
                 env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
                 line = b.speak(
@@ -2263,7 +2278,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     env_file=env_file,
                     allow_llm=True,
                     category="periodic_check_in",
-                    concern="Gentle check-in so the operator sees Butler is active, observant, and aware of their real day.",
+                    concern="Gentle, varied, specific check-in referencing the real threads/apps/time today so the operator knows Butler is genuinely observant.",
                     goal=facts["goal"],
                 )
                 import random as _rand
@@ -2276,6 +2291,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 ]
                 txt = (line or {}).get("text") or _rand.choice(idle_pool)
                 st_b["last_at"] = now
+                st_b["last_remark"] = txt[:240]
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 self._send(200, {
                     "ok": True,
@@ -3176,18 +3192,33 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 dv = MyDay(home).view()
                 parts = dv.get("parts") or {}
                 goals = [g.get("text", "") for g in (dv.get("goals") or []) if g.get("text")]
-                top_thread = ""
                 threads = dv.get("threads") or []
-                if threads:
-                    top_t = max(threads, key=lambda x: x.get("secs") or 0)
-                    top_thread = top_t.get("title") or top_t.get("name") or ""
+                recent_threads = [
+                    f"{t.get('ai_topic') or t.get('title') or t.get('name')} ({t.get('bucket') or 'curiosity'}, {round((t.get('secs') or 0)/60)}m)"
+                    for t in sorted(threads, key=lambda x: -(x.get("end") or x.get("start") or 0))[:5]
+                    if (t.get("ai_topic") or t.get("title") or t.get("name"))
+                ]
+                top_thread = recent_threads[0] if recent_threads else ""
+                top_apps = []
+                try:
+                    from .screen_time import ScreenTime
+                    sc_day = ScreenTime(home).day()
+                    top_apps = [f"{p['name']} ({round(p['secs']/60)}m)" for p in (sc_day.get("places") or [])[:5]]
+                except Exception:
+                    pass
+                _now_dt = _dt.datetime.fromtimestamp(now)
                 facts = {
+                    "local_time": _now_dt.strftime("%H:%M"),
                     "performer_min": round((parts.get("make") or 0) / 60),
                     "delegated_min": round((parts.get("hand") or 0) / 60),
                     "asking_min": round((parts.get("join") or 0) / 60),
                     "audience_min": round((parts.get("watch") or 0) / 60),
+                    "goals": goals[:4],
                     "goal": goals[0] if goals else "no goal set yet",
                     "top_thread": top_thread[:60],
+                    "recent_threads": recent_threads[:5],
+                    "top_apps": top_apps[:5],
+                    "last_remark": str(st_b.get("last_remark") or ""),
                 }
                 env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
                 line = b.speak(
@@ -3196,7 +3227,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     env_file=env_file,
                     allow_llm=True,
                     category="periodic_check_in",
-                    concern="Gentle check-in so the operator sees Butler is active, observant, and aware of their real day.",
+                    concern="Gentle, varied, specific check-in referencing the real threads/apps/time today so the operator knows Butler is genuinely observant.",
                     goal=facts["goal"],
                 )
                 import random as _rand
@@ -3209,6 +3240,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 ]
                 txt = (line or {}).get("text") or _rand.choice(idle_pool)
                 st_b["last_at"] = now
+                st_b["last_remark"] = txt[:240]
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 self._send(200, {
                     "ok": True,
