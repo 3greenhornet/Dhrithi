@@ -1616,7 +1616,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
         try:
             lv = TesterStore(home).load()["features"]
             judge = FocusJudge(home, db=self._main_db(), ledger=self.ledger,
-                               llm_enabled=lv.get("llm_judge", "on") == "on" and online_ok(home))
+                               llm_enabled=lv.get("llm_judge", "on") == "on"
+                               and online_ok(home) and not bool(payload.get("private")))
             st = judge.store
             src = str(payload.get("source") or "unknown")[:20]
             def day():
