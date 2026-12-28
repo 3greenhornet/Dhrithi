@@ -1572,6 +1572,22 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 // judged here too, as a chat thread keyed by the tab.
 const ENGINE = { google: "Google", bing: "Bing", duckduckgo: "DuckDuckGo", brave: "Brave", youtube: "YouTube" };
 const lastFocusQuery = new Map();
+let goalPresence = { at: 0, has: false };
+// An active goal automatically upgrades default watch-only search checks to gentle
+// prompting. Explicitly switching that surface off remains an opt-out.
+async function hasActiveFocusGoal() {
+  if (Date.now() - goalPresence.at < 10000) return goalPresence.has;
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  try {
+    const r = await fetch(base + "/api/focus", { cache: "no-store" });
+    if (r.ok) {
+      const d = await r.json();
+      goalPresence = { at: Date.now(), has: Array.isArray(d.goals) && d.goals.length > 0 };
+      return goalPresence.has;
+    }
+  } catch (_) { /* no live snapshot: do not invent a goal */ }
+  return goalPresence.has && Date.now() - goalPresence.at < 60000;
+}
 // Tab numbers start again with the browser: without the session's own mark two days' Google AI threads became one chat.
 async function tabKey(tabId) {
   let { session_mark: m } = await chrome.storage.session.get("session_mark");
@@ -1599,7 +1615,10 @@ async function followSearch(tabId, url, tab, sq) {
   lastFocusQuery.set(tabId, sq.q);
   const t = await getTester();
   const aiMode = sq.engine === "google" && /[?&]udm=50(&|$)/.test(url);
-  const lvl = levelOf(t, aiMode ? "chat_guard" : "focus_search"), pill = levelOf(t, "checklist_overlay") !== "off" && levelOf(t, "springboard") !== "off";
+  const configured = levelOf(t, aiMode ? "chat_guard" : "focus_search");
+  const activeGoal = await hasActiveFocusGoal();
+  const lvl = activeGoal && configured === "watch" ? "on" : configured;
+  const pill = levelOf(t, "checklist_overlay") !== "off" && levelOf(t, "springboard") !== "off";
   if (lvl === "off" && !pill) return;
   const surface = aiMode ? "chat" : "search", key = await tabKey(tabId), priv = !!tab.incognito;
   const st = { place: aiMode ? "Google AI" : ENGINE[sq.engine] + " search", query: sq.q };
