@@ -52,7 +52,9 @@
   $("day").addEventListener("change", load);
   $("delete-day").addEventListener("click", async () => {
     const day = $("day").value; if (!day) return;
-    const scope = $("private").checked ? "ordinary and private-window activity" : "ordinary-window activity";
+    const scope = $("private").checked
+      ? "ordinary, private-window and older unclassified activity"
+      : "ordinary-window and older unclassified activity (private-window activity is excluded)";
     if (!confirm("Delete all retained " + scope + " for " + day + ", including linked AI-chat, Trail and Observer records and derived daily copies? This cannot be undone.")) return;
     message("Removing every matching entry for " + day + "…");
     try { const d = await api({ kind: "day", id: day, private: $("private").checked, confirm: true }, "delete"); await load(); message("Deleted " + d.deleted + " retained item(s) for " + day + "."); }
