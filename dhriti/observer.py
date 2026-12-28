@@ -246,6 +246,22 @@ class Observer:
         if not self.path.exists():
             return
         with _lock:
+            # Cross-day project case files are derived from every placed step in a
+            # piece. A single source deletion invalidates that piece's summaries;
+            # otherwise a deleted question can survive in an old narrative.
+            tables = {r["name"] for r in self.run("SELECT name FROM sqlite_master WHERE type='table'")}
+            affected_pieces = set()
+            if "placed" in tables:
+                if all_:
+                    affected_pieces = {str(r["piece"]) for r in self.run("SELECT DISTINCT piece FROM placed WHERE piece<>''")}
+                elif private:
+                    affected_pieces = {str(r["piece"]) for r in self.run(
+                        "SELECT DISTINCT p.piece FROM placed p JOIN step s ON s.id=p.step WHERE s.private=1 AND p.piece<>''"
+                    )}
+                elif sid:
+                    affected_pieces = {str(r["piece"]) for r in self.run(
+                        "SELECT DISTINCT piece FROM placed WHERE step=? AND piece<>''", (sid,)
+                    )}
             self.run("DELETE FROM step" if all_ else "DELETE FROM step WHERE private=1" if private else "DELETE FROM step WHERE id=?", () if all_ or private else (sid,))
             self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
@@ -256,6 +272,16 @@ class Observer:
             if all_:
                 self.run("DELETE FROM kept")
             self._pieces()
+            if "case_file" in tables:
+                if all_:
+                    self.run("PRAGMA secure_delete=ON")
+                    self.run("DELETE FROM case_file")
+                elif affected_pieces:
+                    marks = ",".join("?" for _ in affected_pieces)
+                    self.run("PRAGMA secure_delete=ON")
+                    self.run(f"DELETE FROM case_file WHERE piece IN ({marks})", tuple(affected_pieces))
+                # Also remove summaries whose piece has already disappeared.
+                self.run("DELETE FROM case_file WHERE piece NOT IN (SELECT id FROM piece)")
             _mind.pop(str(self.path), None)
 
     # ------------------------------------------------------------ what it can say
