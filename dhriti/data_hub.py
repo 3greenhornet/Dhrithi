@@ -660,6 +660,21 @@ class DataHub:
                       "unclassified_content_cache": unclassified_content_cache,
                       "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Parked thoughts", "Private-window screen-time spans"]}
         elif kind == "all":
+            # Preserve stable IDs before Record.finish() empties the live recorder.
+            # Older daily ZIPs can still contain record.sqlite3 even though new
+            # backups deliberately omit it; _purge_backups uses these IDs there.
+            record_db = self.home / "record.sqlite3"
+            if record_db.is_file():
+                con = sqlite3.connect(record_db, timeout=10)
+                try:
+                    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                    for table in ("item", "typed", "moves"):
+                        if table in tables:
+                            self._record_ids.update(str(r[0]) for r in con.execute(f'SELECT id FROM "{table}"'))
+                    if "history" in tables:
+                        self._history_ids.update(str(r[0]) for r in con.execute("SELECT id FROM history"))
+                finally:
+                    con.close()
             # These retained stores are outside Record.finish()'s raw-record set.
             parking_deleted = screen_deleted = 0
             main_db = self.home / "dhriti.sqlite3"
