@@ -1053,6 +1053,47 @@ class BridgeHandler(BaseHTTPRequestHandler):
         from .my_day import MyDay
         from .screen_time import ScreenTime
         from .trail import _bounds
+        from .redact import Redactions
+
+        redacted_ids = Redactions(home).ids()
+        redacted_source_ids = set(redacted_ids)
+        redacted_chat_questions = []
+        if redacted_ids and (home / "record.sqlite3").exists():
+            try:
+                marks = ",".join("?" for _ in redacted_ids)
+                con = sqlite3.connect(f"file:{home / 'record.sqlite3'}?mode=ro", uri=True, timeout=5)
+                try:
+                    for r in con.execute(
+                        f"SELECT id,at,private,surface,text,entry FROM item WHERE id IN ({marks}) OR entry IN ({marks})",
+                        tuple(redacted_ids) + tuple(redacted_ids),
+                    ):
+                        redacted_source_ids.add(str(r[0]))
+                        if str(r[3] or "") == "chat" and not bool(r[2]):
+                            redacted_chat_questions.append((str(r[4] or ""), float(r[1] or 0)))
+                finally:
+                    con.close()
+            except sqlite3.Error:
+                pass
+
+        # Resolve each redacted Trail step to its branch root so a generated
+        # thread summary cannot quote a sibling path that includes hidden text.
+        redacted_thread_roots = set()
+        if redacted_ids and (home / "trail.sqlite3").exists():
+            try:
+                con = sqlite3.connect(f"file:{home / 'trail.sqlite3'}?mode=ro", uri=True, timeout=5)
+                try:
+                    parents = {str(i): str(p or "") for i, p in con.execute("SELECT id,parent FROM trail")}
+                finally:
+                    con.close()
+                for rid in redacted_ids:
+                    cur, seen = str(rid), set()
+                    while cur in parents and parents[cur] and cur not in seen:
+                        seen.add(cur)
+                        cur = parents[cur]
+                    if cur in parents:
+                        redacted_thread_roots.add(cur)
+            except sqlite3.Error:
+                pass
 
         focus = FocusStore(home).day()
         day_date = _dt.date.today().isoformat()
@@ -1065,7 +1106,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
         parts = md.parts(ordinary_rows)
         goals = [str(g.get("text") or "")[:180] for g in focus.get("goals", []) if g.get("text")]
         threads = []
-        for t in sorted(day.get("threads") or [], key=lambda x: -(x.get("end") or x.get("start") or 0))[:8]:
+        for t in sorted(day.get("threads") or [], key=lambda x: -(x.get("end") or x.get("start") or 0)):
+            if str(t.get("id") or "") in redacted_thread_roots or str(t.get("id") or "") in redacted_ids:
+                continue
             title = t.get("ai_topic") or t.get("title") or t.get("name")
             if title:
                 threads.append({
@@ -1078,8 +1121,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
         try:
             from .trail import Trail
             rows = Trail(home)._run(
-                "SELECT at,surface,topic,label,step,mark,goal FROM trail "
-                "ORDER BY at DESC LIMIT 12"
+                "SELECT id,at,surface,topic,label,step,mark,goal FROM trail "
+                "ORDER BY at DESC LIMIT 40"
             )
             recent_trail = [{
                 "at": _dt.datetime.fromtimestamp(float(r.get("at") or 0)).isoformat(timespec="minutes"),
@@ -1087,7 +1130,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 "topic": str(r.get("label") or r.get("topic") or "")[:100],
                 "movement": str(r.get("step") or "")[:16],
                 "goal_match": str(r.get("mark") or "")[:12],
-            } for r in rows]
+            } for r in rows if str(r.get("id") or "") not in redacted_ids][:12]
         except Exception:
             pass
 
@@ -1104,7 +1147,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "at": _dt.datetime.fromtimestamp(float(r.get("at") or 0)).isoformat(timespec="minutes"),
                     "surface": str(r.get("place") or "AI chat")[:40],
                     "question": str(r.get("q") or "")[:500],
-                } for r in rows]
+                } for r in rows
+                    if not any(q == str(r.get("q") or "") and abs(at - float(r.get("at") or 0)) < 900
+                               for q, at in redacted_chat_questions)]
         except Exception:
             pass
 
@@ -1125,17 +1170,25 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 con = sqlite3.connect(db, timeout=5)
                 try:
                     con.row_factory = sqlite3.Row
+                    stories = list(con.execute(
+                        "SELECT p.id AS piece_id,p.name,f.day,f.said,f.change,f.evidence "
+                        "FROM case_file f JOIN piece p ON p.id=f.piece "
+                        "WHERE COALESCE(p.private,0)=0 ORDER BY f.day DESC LIMIT 40"
+                    ))
+                    redacted_pieces = set()
+                    if redacted_source_ids:
+                        marks = ",".join("?" for _ in redacted_source_ids)
+                        redacted_pieces = {str(r[0]) for r in con.execute(
+                            f"SELECT DISTINCT piece FROM placed WHERE step IN ({marks})",
+                            tuple(redacted_source_ids),
+                        )}
                     project_stories = [{
                         "project": str(r["name"] or "")[:80],
                         "day": str(r["day"] or "")[:10],
                         "summary": str(r["said"] or "")[:360],
                         "change": str(r["change"] or "")[:200],
                         "evidence_items": int(r["evidence"] or 0),
-                    } for r in con.execute(
-                        "SELECT p.name,f.day,f.said,f.change,f.evidence "
-                        "FROM case_file f JOIN piece p ON p.id=f.piece "
-                        "WHERE COALESCE(p.private,0)=0 ORDER BY f.day DESC LIMIT 8"
-                    ) if r["said"]]
+                    } for r in stories if r["said"] and str(r["piece_id"]) not in redacted_pieces][:8]
                 finally:
                     con.close()
         except Exception:
