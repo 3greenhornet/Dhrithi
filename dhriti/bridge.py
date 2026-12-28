@@ -2211,17 +2211,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             ],
                         })
                 interval = max(60, int(st_b.get("interval_sec", 900)))
+                next_in = max(0, round(interval - (now - float(st_b.get("last_at", 0.0)))))
                 if not force and (now - float(st_b.get("last_at", 0.0)) < interval):
-                    return self._send(200, {"ok": True, "show": False, "next_in_sec": round(interval - (now - float(st_b.get("last_at", 0.0))))})
+                    return self._send(200, {"ok": True, "show": False, "next_in_sec": next_in})
                 dv = MyDay(home).view()
                 parts = dv.get("parts") or {}
                 goals = [g.get("text", "") for g in (dv.get("goals") or []) if g.get("text")]
+                top_thread = ""
+                threads = dv.get("threads") or []
+                if threads:
+                    top_t = max(threads, key=lambda x: x.get("secs") or 0)
+                    top_thread = top_t.get("title") or top_t.get("name") or ""
                 facts = {
                     "performer_min": round((parts.get("make") or 0) / 60),
                     "delegated_min": round((parts.get("hand") or 0) / 60),
                     "asking_min": round((parts.get("join") or 0) / 60),
                     "audience_min": round((parts.get("watch") or 0) / 60),
                     "goal": goals[0] if goals else "no goal set yet",
+                    "top_thread": top_thread[:60],
                 }
                 env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
                 line = b.speak(
@@ -2230,13 +2237,30 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     env_file=env_file,
                     allow_llm=True,
                     category="periodic_check_in",
-                    concern="Gentle check-in so the operator sees Butler is active and observant.",
+                    concern="Gentle check-in so the operator sees Butler is active, observant, and aware of their real day.",
                     goal=facts["goal"],
                 )
-                txt = (line or {}).get("text") or "At your service, sir — quietly keeping watch."
+                import random as _rand
+                idle_pool = [
+                    f"Awake and at your service, sir. Today's goal: {facts['goal']}. Next check-in in about {interval // 60} min.",
+                    f"Still on watch, sir — {facts['performer_min']} min hands-on and {facts['delegated_min']} min delegated to AI so far.",
+                    f"Quietly keeping the books, sir. {('Most recently on ' + top_thread + '. ') if top_thread else ''}I shall check in again in {interval // 60} min.",
+                    f"Right here, Mr Bharath. Current tally: {facts['asking_min']} min asking & talking, {facts['audience_min']} min audience.",
+                    f"At your elbow, sir. Goal '{facts['goal']}' remains open; do let me know if you wish to wrap it up.",
+                ]
+                txt = (line or {}).get("text") or _rand.choice(idle_pool)
                 st_b["last_at"] = now
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
-                self._send(200, {"ok": True, "show": True, "text": txt, "by": (line or {}).get("by", "local"), "at": now, "interval_sec": interval})
+                self._send(200, {
+                    "ok": True,
+                    "show": True,
+                    "text": txt,
+                    "by": (line or {}).get("by", "butler"),
+                    "at": now,
+                    "interval_sec": interval,
+                    "next_in_sec": interval,
+                    "facts": facts,
+                })
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
@@ -3094,17 +3118,24 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             ],
                         })
                 interval = max(60, int(st_b.get("interval_sec", 900)))
+                next_in = max(0, round(interval - (now - float(st_b.get("last_at", 0.0)))))
                 if not force and (now - float(st_b.get("last_at", 0.0)) < interval):
-                    return self._send(200, {"ok": True, "show": False, "next_in_sec": round(interval - (now - float(st_b.get("last_at", 0.0))))})
+                    return self._send(200, {"ok": True, "show": False, "next_in_sec": next_in})
                 dv = MyDay(home).view()
                 parts = dv.get("parts") or {}
                 goals = [g.get("text", "") for g in (dv.get("goals") or []) if g.get("text")]
+                top_thread = ""
+                threads = dv.get("threads") or []
+                if threads:
+                    top_t = max(threads, key=lambda x: x.get("secs") or 0)
+                    top_thread = top_t.get("title") or top_t.get("name") or ""
                 facts = {
                     "performer_min": round((parts.get("make") or 0) / 60),
                     "delegated_min": round((parts.get("hand") or 0) / 60),
                     "asking_min": round((parts.get("join") or 0) / 60),
                     "audience_min": round((parts.get("watch") or 0) / 60),
                     "goal": goals[0] if goals else "no goal set yet",
+                    "top_thread": top_thread[:60],
                 }
                 env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
                 line = b.speak(
@@ -3113,13 +3144,30 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     env_file=env_file,
                     allow_llm=True,
                     category="periodic_check_in",
-                    concern="Gentle check-in so the operator sees Butler is active and observant.",
+                    concern="Gentle check-in so the operator sees Butler is active, observant, and aware of their real day.",
                     goal=facts["goal"],
                 )
-                txt = (line or {}).get("text") or "At your service, sir — quietly keeping watch."
+                import random as _rand
+                idle_pool = [
+                    f"Awake and at your service, sir. Today's goal: {facts['goal']}. Next check-in in about {interval // 60} min.",
+                    f"Still on watch, sir — {facts['performer_min']} min hands-on and {facts['delegated_min']} min delegated to AI so far.",
+                    f"Quietly keeping the books, sir. {('Most recently on ' + top_thread + '. ') if top_thread else ''}I shall check in again in {interval // 60} min.",
+                    f"Right here, Mr Bharath. Current tally: {facts['asking_min']} min asking & talking, {facts['audience_min']} min audience.",
+                    f"At your elbow, sir. Goal '{facts['goal']}' remains open; do let me know if you wish to wrap it up.",
+                ]
+                txt = (line or {}).get("text") or _rand.choice(idle_pool)
                 st_b["last_at"] = now
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
-                self._send(200, {"ok": True, "show": True, "text": txt, "by": (line or {}).get("by", "local"), "at": now, "interval_sec": interval})
+                self._send(200, {
+                    "ok": True,
+                    "show": True,
+                    "text": txt,
+                    "by": (line or {}).get("by", "butler"),
+                    "at": now,
+                    "interval_sec": interval,
+                    "next_in_sec": interval,
+                    "facts": facts,
+                })
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
