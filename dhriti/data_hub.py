@@ -34,6 +34,7 @@ class DataHub:
     def __init__(self, home):
         self.home = Path(home)
         self._record_ids: Set[str] = set()
+        self._redaction_ids: Set[str] = set()
         self._history_ids: Set[str] = set()
         self._trail_ids: Set[str] = set()
         self._chat_ids: Set[str] = set()
@@ -482,6 +483,7 @@ class DataHub:
     def _restore_redaction(self, ident: str) -> None:
         try:
             from .redact import Redactions
+            self._redaction_ids.add(str(ident))
             Redactions(self.home).restore(str(ident))
         except Exception:
             pass
@@ -559,6 +561,7 @@ class DataHub:
             rec.run("DELETE FROM history WHERE id=?", (ident,))
             result = {"deleted": 1, "sources": ["Browser history copy", "Record"]}
         elif kind == "parking":
+            self._restore_redaction(ident)
             db = self.home / "dhriti.sqlite3"
             rows = self._rows("dhriti.sqlite3", "SELECT id,question FROM parking_lot WHERE id=?", (ident,))
             if not db.is_file() or not rows:
@@ -576,6 +579,7 @@ class DataHub:
                 con.close()
             result = {"deleted": 1, "sources": ["Parked thoughts"]}
         elif kind == "content_cache":
+            self._restore_redaction(ident)
             db = self.home / "guard_content.sqlite3"
             rows = self._rows("guard_content.sqlite3", "SELECT id,body,meta FROM content WHERE id=?", (ident,))
             if not db.is_file() or not rows:
@@ -598,6 +602,7 @@ class DataHub:
             finally:
                 con.close()
             self._screen_ids.add(ident)
+            self._restore_redaction(ident)
             result = {"deleted": 1, "sources": ["Screen time"]}
         elif kind == "trail":
             row = self._trail_row(ident)
@@ -614,6 +619,7 @@ class DataHub:
             else:
                 result = {"deleted": 1, "sources": ["Trail"]}
             trail.drop(ident)
+            self._restore_redaction(ident)
             try:
                 trail._run("DELETE FROM ask WHERE root=?", (ident,))
             except Exception:
@@ -1006,7 +1012,7 @@ class DataHub:
                 path.unlink(missing_ok=True)
 
     def _purge_backups(self) -> None:
-        if not any((self._record_ids, self._history_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._parking_ids, self._screen_ids, self._content_ids, self._phrases)) and not getattr(self, "_private_only", False):
+        if not any((self._record_ids, self._redaction_ids, self._history_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._parking_ids, self._screen_ids, self._content_ids, self._phrases)) and not getattr(self, "_private_only", False):
             return
         backups = self.home / "backups"
         if not backups.is_dir():
@@ -1020,6 +1026,14 @@ class DataHub:
                         raw = src.read(info.filename)
                         if info.filename in ("record.sqlite3", "chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3", "screen.sqlite3", "guard_content.sqlite3"):
                             raw = self._rewrite_backup_db(info.filename, raw, phrases)
+                        elif info.filename == "redactions.json":
+                            try:
+                                data = json.loads(raw.decode("utf-8"))
+                                for redacted_id in self._redaction_ids:
+                                    data.pop(redacted_id, None)
+                                raw = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+                            except (ValueError, UnicodeDecodeError, TypeError):
+                                raw = b"{}"
                         elif info.filename == "shadow_state.json":
                             raw = json.dumps({"last_text": "", "recent": []}, ensure_ascii=False).encode("utf-8")
                         elif info.filename == "butler_dialogue.json":
