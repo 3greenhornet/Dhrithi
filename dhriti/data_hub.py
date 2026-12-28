@@ -525,12 +525,14 @@ class DataHub:
                 finally:
                     con.close()
             private_parking_deleted = 0
+            unclassified_parking = 0
             main_db = self.home / "dhriti.sqlite3"
             if main_db.is_file():
                 con = sqlite3.connect(main_db, timeout=10)
                 try:
                     cols = {r[1] for r in con.execute("PRAGMA table_info(parking_lot)")}
                     if "private" in cols:
+                        unclassified_parking = con.execute("SELECT COUNT(*) FROM parking_lot WHERE private IS NULL").fetchone()[0]
                         private_rows = con.execute("SELECT id,question FROM parking_lot WHERE private=1").fetchall()
                         self._parking_ids.update(str(row[0]) for row in private_rows)
                         self._phrases.update(str(row[1]) for row in private_rows if row[1])
@@ -570,23 +572,6 @@ class DataHub:
                         pass
             except (OSError, ValueError, TypeError):
                 pass
-            unclassified_parking = 0
-            db_path = self.home / "dhriti.sqlite3"
-            if db_path.is_file():
-                con = sqlite3.connect(db_path, timeout=10)
-                try:
-                    cols = {r[1] for r in con.execute("PRAGMA table_info(parking_lot)")}
-                    if "private" in cols:
-                        unclassified_parking = con.execute("SELECT COUNT(*) FROM parking_lot WHERE private IS NULL").fetchone()[0]
-                        private_rows = con.execute("SELECT id,question FROM parking_lot WHERE private=1").fetchall()
-                        self._parking_ids.update(str(row[0]) for row in private_rows)
-                        self._phrases.update(str(row[1]) for row in private_rows if row[1])
-                        con.execute("PRAGMA secure_delete=ON")
-                        con.execute("DELETE FROM parking_lot WHERE private=1")
-                        con.commit()
-                        con.execute("VACUUM")
-                finally:
-                    con.close()
             result = {"deleted": n + private_parking_deleted + private_screen_deleted,
                       "record_deleted": n, "parking_deleted": private_parking_deleted,
                       "screen_time_deleted": private_screen_deleted,
