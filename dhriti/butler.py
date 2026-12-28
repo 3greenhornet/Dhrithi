@@ -180,16 +180,14 @@ class Butler:
                 f"Both sides have been read more than once. Choose one, or park the comparison for tomorrow.",
             ]
         elif kind == "late_night":
-            when = str(facts.get("time", "late"))
             words = [
-                f"It is {when}{', ' + addr[:-1] if addr else ''}. I only mention it.",
-                f"The day has ended; shall I keep this for the morning?",
+                "I have no useful observation to add just now.",
             ]
         elif kind == "passive_watching":
             mins = int(facts.get("minutes", 60))
             words = [
-                f"{mins} minutes of others doing it. Shall we try ten minutes of our own?",
-                f"Long time watching tutorials without a line written. One small exercise now, or is this rest?",
+                f"There is a {mins}-minute stretch of video activity in the record. Time alone cannot tell me whether it was study, work, or rest.",
+                f"I can see {mins} minutes of video activity, but I cannot infer from that alone whether it was purposeful learning or leisure.",
             ]
         elif kind == "unsure":
             words = [f"It looks like {facts.get('reading', 'a pattern')}. The evidence is thin; it may be chance.",
@@ -230,15 +228,12 @@ class Butler:
         (situation, category, concern, goal, manner, address, and facts). Tries every
         configured provider in focus.PROVIDERS (plus optional LITELLM_BASE_URL +
         LITELLM_API_KEY / LITELLM_MODEL from env); falls back cleanly to next_line()."""
-        fallback = self.next_line(kind, facts)
         from .tester import online_ok
-        if not online_ok(self.home):
+        # Periodic speech is a live observation, not a draft preview. If a grounded
+        # model reply is unavailable, stay silent instead of replaying a canned line.
+        if not online_ok(self.home) or not allow_llm or self.lang_of() != "en" or not env_file:
             return None
-        if not allow_llm or self.lang_of() != "en":
-            return fallback
         try:
-            if not env_file:
-                return fallback
             addr = self.form_of()
             addr_rule = (
                 "Address the user naturally as 'sir' most of the time, and 'Mr Bharath' sparingly when a serious or opening remark warrants it."
@@ -285,8 +280,8 @@ class Butler:
                     "by": tag,
                 }
         except Exception:
-            pass
-        return fallback
+            return None
+        return None
 
     def respond(
         self,
