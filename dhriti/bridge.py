@@ -1043,6 +1043,132 @@ class BridgeHandler(BaseHTTPRequestHandler):
         except Exception as e:
             self._send(500, {"error": plain(e)})
 
+    def _butler_context(self, home: Path) -> dict:
+        """A bounded, verified cross-domain snapshot. Private and hidden records never enter it."""
+        import datetime as _dt
+        from .focus import FocusStore
+        from .my_day import MyDay
+
+        focus = FocusStore(home).day()
+        day = MyDay(home).view()
+        parts = day.get("parts") or {}
+        goals = [str(g.get("text") or "")[:180] for g in focus.get("goals", []) if g.get("text")]
+        threads = []
+        for t in sorted(day.get("threads") or [], key=lambda x: -(x.get("end") or x.get("start") or 0))[:8]:
+            title = t.get("ai_topic") or t.get("title") or t.get("name")
+            if title:
+                threads.append({
+                    "topic": str(title)[:100],
+                    "kind": str(t.get("bucket") or t.get("kind") or "uncategorised")[:32],
+                    "minutes": round((t.get("secs") or 0) / 60),
+                })
+        recent_trail = []
+        try:
+            from .trail import Trail
+            rows = Trail(home)._run(
+                "SELECT at,surface,topic,label,step,mark,goal FROM trail "
+                "WHERE private=0 ORDER BY at DESC LIMIT 12"
+            )
+            recent_trail = [{
+                "at": _dt.datetime.fromtimestamp(float(r.get("at") or 0)).isoformat(timespec="minutes"),
+                "surface": str(r.get("surface") or "")[:24],
+                "topic": str(r.get("label") or r.get("topic") or "")[:100],
+                "movement": str(r.get("step") or "")[:16],
+                "goal_match": str(r.get("mark") or "")[:12],
+            } for r in rows]
+        except Exception:
+            pass
+        recent_questions = []
+        try:
+            from .chats import Chats
+            if (home / "chats.sqlite3").exists():
+                rows = Chats(home).run(
+                    "SELECT u.q,u.at,c.place FROM unit u JOIN conv c ON c.id=u.conv "
+                    "WHERE c.private=0 AND u.hidden=0 AND u.q<>'' "
+                    "ORDER BY u.at DESC LIMIT 5"
+                )
+                recent_questions = [{
+                    "at": _dt.datetime.fromtimestamp(float(r.get("at") or 0)).isoformat(timespec="minutes"),
+                    "surface": str(r.get("place") or "AI chat")[:40],
+                    "question": str(r.get("q") or "")[:500],
+                } for r in rows]
+        except Exception:
+            pass
+        apps = []
+        try:
+            from .screen_time import ScreenTime
+            snap = ScreenTime(home).day()
+            apps = [{"name": str(x.get("name") or "")[:60], "minutes": round((x.get("secs") or 0) / 60)}
+                    for x in (snap.get("places") or [])[:5] if x.get("name")]
+        except Exception:
+            pass
+        return {
+            "date": day.get("day") or _dt.date.today().isoformat(),
+            "goals": goals[:6],
+            "time_minutes": {
+                "hands_on_and_study": round((parts.get("make") or 0) / 60),
+                "ai_delegation": round((parts.get("hand") or 0) / 60),
+                "asking_and_talking": round((parts.get("join") or 0) / 60),
+                "audience": round((parts.get("watch") or 0) / 60),
+                "unclear": round((parts.get("unclear") or 0) / 60),
+            },
+            "recent_work_threads": threads,
+            "recent_trail": recent_trail,
+            "recent_ai_questions": recent_questions,
+            "recent_apps": apps,
+            "coverage_note": "Only sources Dhrithi actually retained are represented. Private windows and hidden/blocked text are excluded; absence is not proof that an activity did not happen.",
+        }
+
+    def _butler_history(self, home: Path) -> list:
+        path = home / "butler_dialogue.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return [m for m in data.get("messages", [])
+                    if m.get("private") is not True and m.get("role") in ("user", "assistant")][-80:]
+        except (OSError, ValueError, TypeError):
+            return []
+
+    def _butler_write_history(self, home: Path, messages: list) -> None:
+        path = home / "butler_dialogue.json"
+        home.mkdir(parents=True, exist_ok=True)
+        safe = [m for m in messages if isinstance(m, dict) and m.get("private") is not True][-80:]
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps({"messages": safe}, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temp, path)
+
+    def _butler_chat(self, payload: dict):
+        """User-started Butler conversation; cloud use is governed by the single explicit consent switch."""
+        from .butler import Butler
+        from .focus import FocusStore
+        from .tester import online_ok
+
+        home = self.home or Path.home() / ".dhriti"
+        message = " ".join(str((payload or {}).get("message") or "").split())[:2400]
+        if len(message) < 2:
+            return self._send(400, {"ok": False, "error": "Write a message for Butler first."})
+        if (payload or {}).get("private") is True:
+            return self._send(403, {"ok": False, "error": "Butler chat is not sent or stored from a private window."})
+        if not online_ok(home):
+            return self._send(403, {"ok": False, "error": "Cloud analysis is off. Enable Settings → Cloud analysis of what was recorded to use Butler chat. Nothing was sent."})
+        b = Butler(home)
+        if not b._mind().get("enabled", True):
+            return self._send(403, {"ok": False, "error": "Butler is paused. Turn Butler messages on in Settings before starting a conversation."})
+        history = self._butler_history(home)
+        context = self._butler_context(home)
+        env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
+        answer = b.respond(message, context, history, env_file=env_file)
+        now = time.time()
+        import uuid as _uuid
+        history.extend([
+            {"id": _uuid.uuid4().hex[:16], "role": "user", "text": message, "at": now, "private": False},
+            {"id": _uuid.uuid4().hex[:16], "role": "assistant", "text": answer["text"], "at": now, "private": False},
+        ])
+        self._butler_write_history(home, history)
+        return self._send(200, {
+            "ok": True, "text": answer["text"], "by": answer.get("by") or "model",
+            "at": now, "context_sources": ["today's goals and work summary", "recent Trail topics", "eligible saved AI questions", "recent app totals"],
+        })
+
     def _now_route(self, path, p=None):
         """What Dhriti is doing (dhriti/works.py): the page /now and the mark on every page."""
         from . import works
