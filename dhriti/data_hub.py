@@ -479,8 +479,8 @@ class DataHub:
                 self._phrases.add(str(u["q"]))
                 # The raw record keeps the corresponding user question separately. Match the nearest same question.
                 matches = Record(self.home).run(
-                    "SELECT id,entry FROM item WHERE private=? AND surface='chat' AND text=? ORDER BY ABS(at-?) LIMIT 1",
-                    (int(bool(u.get("private"))), u["q"], u["at"]))
+                    "SELECT id,entry FROM item WHERE private=? AND surface='chat' AND text=? AND ABS(at-?)<900 ORDER BY ABS(at-?) LIMIT 1",
+                    (int(bool(u.get("private"))), u["q"], u["at"], u["at"]))
                 if matches:
                     self._delete_record(matches[0]["id"])
                     if matches[0].get("entry"):
