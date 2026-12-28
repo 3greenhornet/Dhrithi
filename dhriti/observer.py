@@ -246,6 +246,22 @@ class Observer:
         if not self.path.exists():
             return
         with _lock:
+            # Cross-day project case files are derived from every placed step in a
+            # piece. A single source deletion invalidates that piece's summaries;
+            # otherwise a deleted question can survive in an old narrative.
+            tables = {r["name"] for r in self.run("SELECT name FROM sqlite_master WHERE type='table'")}
+            affected_pieces = set()
+            if "placed" in tables:
+                if all_:
+                    affected_pieces = {str(r["piece"]) for r in self.run("SELECT DISTINCT piece FROM placed WHERE piece<>''")}
+                elif private:
+                    affected_pieces = {str(r["piece"]) for r in self.run(
+                        "SELECT DISTINCT p.piece FROM placed p JOIN step s ON s.id=p.step WHERE s.private=1 AND p.piece<>''"
+                    )}
+                elif sid:
+                    affected_pieces = {str(r["piece"]) for r in self.run(
+                        "SELECT DISTINCT piece FROM placed WHERE step=? AND piece<>''", (sid,)
+                    )}
             self.run("DELETE FROM step" if all_ else "DELETE FROM step WHERE private=1" if private else "DELETE FROM step WHERE id=?", () if all_ or private else (sid,))
             self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
@@ -256,7 +272,65 @@ class Observer:
             if all_:
                 self.run("DELETE FROM kept")
             self._pieces()
+            if "case_file" in tables:
+                if all_:
+                    self.run("PRAGMA secure_delete=ON")
+                    self.run("DELETE FROM case_file")
+                elif affected_pieces:
+                    marks = ",".join("?" for _ in affected_pieces)
+                    self.run("PRAGMA secure_delete=ON")
+                    self.run(f"DELETE FROM case_file WHERE piece IN ({marks})", tuple(affected_pieces))
+                # Also remove summaries whose piece has already disappeared.
+                self.run("DELETE FROM case_file WHERE piece NOT IN (SELECT id FROM piece)")
             _mind.pop(str(self.path), None)
+
+    def forget_chat(self, chat: str, text: str = "", at: Optional[float] = None,
+                    private: Optional[bool] = None) -> int:
+        """Remove Observer steps derived from a saved AI conversation.
+
+        When text and time are supplied, only that exchange is removed. With
+        only a conversation ID, every retained Observer step from the chat goes.
+        """
+        if not self.path.exists() or not chat:
+            return 0
+        clauses, args = ["chat=?"], [chat]
+        if text:
+            clauses.append("text=?")
+            args.append(text)
+        if at is not None:
+            clauses.append("ABS(at-?)<900")
+            args.append(float(at))
+        if private is not None:
+            clauses.append("private=?")
+            args.append(int(private))
+        ids = [str(r["id"]) for r in self.run(
+            "SELECT id FROM step WHERE " + " AND ".join(clauses), tuple(args)
+        )]
+        for sid in ids:
+            self.forget(sid=sid)
+        return len(ids)
+
+    def forget_thought(self, line: str) -> int:
+        """Delete all generated and user-corrected readings for one line, not its source steps."""
+        if not self.path.exists() or not line:
+            return 0
+        with _lock:
+            count = self.run("SELECT COUNT(*) AS n FROM thought WHERE line=?", (line,))[0]["n"]
+            self.run("PRAGMA secure_delete=ON")
+            self.run("DELETE FROM thought WHERE line=?", (line,))
+            self.run("DELETE FROM reading WHERE line=?", (line,))
+            _mind.pop(str(self.path), None)
+            return int(count)
+
+    def forget_interest(self, interest: str) -> int:
+        """Delete a retained long-term interest summary and refresh the in-memory mind."""
+        if not self.path.exists() or not interest:
+            return 0
+        with _lock:
+            count = self.run("SELECT COUNT(*) AS n FROM kept WHERE id=?", (interest,))[0]["n"]
+            self.run("DELETE FROM kept WHERE id=?", (interest,))
+            _mind.pop(str(self.path), None)
+            return int(count)
 
     # ------------------------------------------------------------ what it can say
     def knows(self, private: bool = False) -> dict:

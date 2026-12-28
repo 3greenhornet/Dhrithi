@@ -35,14 +35,27 @@
     const nth = new Map(all.map((s, i) => [s.id, i])), lines = d.lines.map((l) => l.steps.map((s) => nth.get(s.id)).filter((i) => i !== undefined)).filter((l) => l.length).sort((a, b) => a[0] - b[0]);
     for (const l of lines) { let k = ends.findIndex((e) => e < l[0] - 1); if (k < 0) k = ends.length; ends[k] = l[l.length - 1]; for (const i of l) lane.set(i, k); }
     all.forEach((s, i) => place.set(s.id, [left + i * gap, top + lane.get(i) * row]));
-    const w = left * 2 + (all.length - 1) * gap, h = top + ends.length * row + 18, g = sv("svg", { width: Math.max(w, 60), height: h, role: "img", "aria-label": `${lines.length} lines, ${all.length} steps` });
+    const w = left * 2 + (all.length - 1) * gap, h = top + ends.length * row + 18, g = sv("svg", { width: Math.max(w, 60), height: h, role: "group", "aria-label": `${lines.length} lines, ${all.length} selectable steps` });
     let said = -99;
     all.forEach((s, i) => {
       const [x, y] = place.get(s.id), p = place.get(s.parent);
       if (p) { const far = x - p[0] > gap * 1.5, up = far ? Math.min(13, 5 + (x - p[0]) / 40) : 0; g.append(sv("path", { d: `M${p[0]} ${p[1]} Q${(x + p[0]) / 2} ${y - up * 2} ${x} ${y}`, class: (s.sure === "maybe" ? "maybe " : "") + (s.move === "return" ? "back" : "") })); }
       if (i - said > 5 && (i === 0 || time(s.at) !== time(all[i - 1].at))) { const t = sv("text", { x: x - 6, y: h - 6 }); t.textContent = time(s.at); g.append(t); said = i; }
     });
-    for (const s of all) { const [x, y] = place.get(s.id), c = sv("circle", { cx: x, cy: y, r: 6, class: (OWN(s) ? "own " : "") + (s.parent ? "" : "new") }, `${time(s.at)} ${label(s)}`); c.addEventListener("click", () => goTo(s.id)); g.append(c); }
+    for (const s of all) {
+      const [x, y] = place.get(s.id), activate = () => goTo(s.id);
+      const c = sv("circle", {
+        cx: x, cy: y, r: 6,
+        class: (OWN(s) ? "own " : "") + (s.parent ? "" : "new"),
+        role: "button", tabindex: "0", focusable: "true",
+        "aria-label": `${time(s.at)}: ${label(s)}`,
+      }, `${time(s.at)} ${label(s)}`);
+      c.addEventListener("click", activate);
+      c.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
+      });
+      g.append(c);
+    }
     $("map").replaceChildren(g);
   }
   function step(s, before, first) {

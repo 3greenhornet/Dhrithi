@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · activity and deletion</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/trail.css">
+<link rel="stylesheet" href="/record.css">
+<style>
+.data-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:end;margin:18px 0}
+.data-tools label{display:grid;gap:5px}.data-tools input[type=search],.data-tools input[type=date]{width:100%;min-width:0}
+.data-switch{display:flex!important;grid-template-columns:auto 1fr;align-items:center;gap:8px!important}.data-switch input{width:auto}
+.data-actions{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}
+.data-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px 0;border-top:1px solid var(--line)}
+.data-row h2{font:500 16px/1.4 var(--serif);margin:0 0 5px;overflow-wrap:anywhere}
+.data-row p{margin:3px 0;overflow-wrap:anywhere}.data-meta{color:var(--mut);font-size:12px}
+.data-row button{align-self:start}.data-empty{padding:18px 0;color:var(--mut)}.data-private{color:var(--acc)}
+@media(max-width:620px){.data-tools{grid-template-columns:1fr 1fr}.data-tools label:first-child{grid-column:1/-1}.data-row{grid-template-columns:1fr}.data-row button{justify-self:start}}
+</style>
+</head>
+<body>
+<header class="top"><h1>Activity &amp; deletion</h1></header>
+<main>
+  <p>One place to find and remove activity Dhrithi has retained across its recorder, imported browser-history copies, typed and navigation records, screen-time segments, parked thoughts, AI-chat archive, Trail, Observer and Butler conversation store. Results are local to this installation.</p>
+  <form id="search-form" class="data-tools" role="search">
+    <label>Words to find<input id="query" type="search" placeholder="Search words, site names, topics…" autocomplete="off"></label>
+    <label>Day (optional)<input id="day" type="date"></label>
+    <button class="chip" type="submit">Search</button>
+    <label class="data-switch"><input id="private" type="checkbox"><span>Include private-window activity</span></label>
+  </form>
+  <p id="status" class="msg" role="status" aria-live="polite">Loading recent retained activity…</p>
+  <div class="data-actions">
+    <button type="button" class="link" id="delete-day" hidden>Delete all retained activity for this day</button>
+    <button type="button" class="link" id="delete-private">Delete all private-window data</button>
+    <button type="button" class="link" id="delete-all">Delete all retained activity</button>
+  </div>
+  <section id="results" aria-label="Retained activity results"></section>
+  <footer>
+    <p><strong>What deletion means:</strong> Dhrithi removes the selected local record and follows known links into related stores, derived summaries and its daily backup archives. Some derived readings are rebuilt or invalidated rather than left stale.</p>
+    <p>This cannot delete the original page, search, or conversation from an external website, your browser's own history, cloud accounts, backups you copied elsewhere, or files outside Dhrithi's managed stores. If a source was never recorded because its feature was off, Dhrithi cannot find it here.</p>
+    <p>Private-window activity is excluded until you check the box. That box broadens the search to ordinary and private records together. Older parked thoughts and hidden guard-cache entries have no window marker because that provenance was not recorded at the time; they are labelled “Window type not recorded” and are never silently treated as ordinary or private. Deleting private-window data leaves those unclassified items untouched.</p>
+  </footer>
+</main>
+<script src="/nav.js"></script>
+<script src="/data.js"></script>
+</body>
+</html>

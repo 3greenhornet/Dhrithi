@@ -1555,6 +1555,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.page === "word") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/word" }); return reply({ ok: true }); }
     if (msg.page === "chats") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/chats" + (/^[0-9a-f]{16}$/.test(msg.conv || "") ? "#" + msg.conv : "") }); return reply({ ok: true }); }
     if (msg.page === "parked") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/parked" }); return reply({ ok: true }); }
+    if (msg.page === "data") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/data" }); return reply({ ok: true }); }
     if (msg.page === "search") {     // a parked thought: look it up with the search engine this tab uses
       const at = { bing: "https://www.bing.com/search?q=", duckduckgo: "https://duckduckgo.com/?q=", brave: "https://search.brave.com/search?q=" }[(searchQueryOf((sender.tab || {}).url || "") || {}).engine] || "https://www.google.com/search?q=";
       await chrome.tabs.create({ url: at + encodeURIComponent(String(msg.text || "").slice(0, 200)) }); return reply({ ok: true });
@@ -1572,6 +1573,22 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 // judged here too, as a chat thread keyed by the tab.
 const ENGINE = { google: "Google", bing: "Bing", duckduckgo: "DuckDuckGo", brave: "Brave", youtube: "YouTube" };
 const lastFocusQuery = new Map();
+let goalPresence = { at: 0, has: false };
+// An active goal automatically upgrades default watch-only search checks to gentle
+// prompting. Explicitly switching that surface off remains an opt-out.
+async function hasActiveFocusGoal() {
+  if (Date.now() - goalPresence.at < 10000) return goalPresence.has;
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  try {
+    const r = await fetch(base + "/api/focus", { cache: "no-store" });
+    if (r.ok) {
+      const d = await r.json();
+      goalPresence = { at: Date.now(), has: Array.isArray(d.goals) && d.goals.length > 0 };
+      return goalPresence.has;
+    }
+  } catch (_) { /* no live snapshot: do not invent a goal */ }
+  return goalPresence.has && Date.now() - goalPresence.at < 60000;
+}
 // Tab numbers start again with the browser: without the session's own mark two days' Google AI threads became one chat.
 async function tabKey(tabId) {
   let { session_mark: m } = await chrome.storage.session.get("session_mark");
@@ -1599,7 +1616,11 @@ async function followSearch(tabId, url, tab, sq) {
   lastFocusQuery.set(tabId, sq.q);
   const t = await getTester();
   const aiMode = sq.engine === "google" && /[?&]udm=50(&|$)/.test(url);
-  const lvl = levelOf(t, aiMode ? "chat_guard" : "focus_search"), pill = levelOf(t, "checklist_overlay") !== "off" && levelOf(t, "springboard") !== "off";
+  const configured = levelOf(t, aiMode ? "chat_guard" : "focus_search");
+  const activeGoal = await hasActiveFocusGoal();
+  const goalAutoPrompt = activeGoal && configured === "watch";
+  const lvl = goalAutoPrompt ? "on" : configured;
+  const pill = levelOf(t, "checklist_overlay") !== "off" && levelOf(t, "springboard") !== "off";
   if (lvl === "off" && !pill) return;
   const surface = aiMode ? "chat" : "search", key = await tabKey(tabId), priv = !!tab.incognito;
   const st = { place: aiMode ? "Google AI" : ENGINE[sq.engine] + " search", query: sq.q };
@@ -1623,9 +1644,9 @@ async function followSearch(tabId, url, tab, sq) {
     : `${j.tracker.off_in_a_row} searches in a row, not about your goals`;
   if (lvl === "watch") { queueWatch(aiMode ? "chat_guard" : "focus_search", "would prompt: " + title, ""); return; }
   const show = () => chrome.tabs.sendMessage(tabId, { type: "FOCUS_PROMPT", opts: {
-    mode: aiMode ? "banner" : "cover", surface: aiMode ? "chat" : "search", title,
+    mode: aiMode || goalAutoPrompt ? "banner" : "cover", surface: aiMode ? "chat" : "search", title,
     why: `Today: ${(j.trail_goals || []).join(", ") || "your goals"}.${/^far from/.test(j.why || "") ? "" : " This one: " + j.why + "."}`, suggest: sq.q, onFocusHash: j.text_sha256, grantMinutes: 10,
-    backLabel: aiMode ? "Dismiss" : "Back" } }, () => void chrome.runtime.lastError);
+    backLabel: aiMode || goalAutoPrompt ? "Dismiss" : "Back" } }, () => void chrome.runtime.lastError);
   setTimeout(show, 1200);   // the page's content scripts load first
 }
 chrome.tabs.onRemoved.addListener((tabId) => { lastFocusQuery.delete(tabId); lastTurnAt.delete(tabId); trailNow.delete(tabId); });
