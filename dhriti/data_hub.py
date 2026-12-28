@@ -98,6 +98,28 @@ class DataHub:
             _day_bounds(day)  # reject an invalid date rather than silently broadening the search
         limit = max(1, min(MAX_DELETE_RESULTS, int(limit or MAX_RESULTS)))
         found: Dict[Tuple[str, str], dict] = {}
+        try:
+            from .redact import Redactions, placeholder as redaction_placeholder
+            redactions = Redactions(self.home).all()
+        except Exception:
+            redactions = {}
+            redaction_placeholder = lambda surface="", place="": "Deleted entry"
+        # Redactions are a display policy shared with the timeline and project
+        # views. Keep a bounded lookup of source records for chat-unit matching.
+        redacted_items = {}
+        ids = list(redactions)
+        for offset in range(0, len(ids), 800):
+            chunk = ids[offset:offset + 800]
+            marks = ",".join("?" for _ in chunk)
+            for item in self._rows(
+                "record.sqlite3",
+                f"SELECT id,at,private,surface,place,text FROM item WHERE id IN ({marks})",
+                tuple(chunk),
+            ):
+                redacted_items[str(item["id"])] = item
+
+        def redacted_label(meta):
+            return str(meta.get("label") or redaction_placeholder(meta.get("surface", ""), meta.get("place", "")))
 
         def add(kind, ident, at, private, label, detail, source, **extra):
             ident = str(ident or "")
@@ -124,11 +146,18 @@ class DataHub:
             item_by_id[r["id"]] = r
             if r.get("entry"):
                 item_by_entry[r["entry"]] = r
-            hidden = bool(r.get("hidden"))
-            add("record", r["id"], r["at"], r["private"],
-                "Hidden activity (content not displayed)" if hidden else (r.get("text") or r.get("title") or r.get("place") or r.get("surface")),
-                (r.get("surface") or "recorded activity") if hidden else ((r.get("surface") or "recorded activity") + ((" · " + r.get("place", "")) if r.get("place") else "")),
-                "Record", linked_entry=r.get("entry") or "")
+            meta = redactions.get(str(r["id"]))
+            hidden = bool(r.get("hidden")) or bool(meta)
+            label = redacted_label(meta) if meta else (
+                "Hidden activity (content not displayed)" if hidden
+                else (r.get("text") or r.get("title") or r.get("place") or r.get("surface"))
+            )
+            detail = "Redacted by you" if meta else (
+                (r.get("surface") or "recorded activity") if hidden
+                else ((r.get("surface") or "recorded activity") + ((" · " + r.get("place", "")) if r.get("place") else ""))
+            )
+            add("record", r["id"], r["at"], r["private"], label, detail,
+                "Record", linked_entry=r.get("entry") or "", hidden=hidden, redacted=bool(meta))
 
         where, args = self._where(day, include_private, query, ("text", "title", "host", "url", "how", "browser"))
         try:
@@ -142,11 +171,16 @@ class DataHub:
         for r in self._rows("record.sqlite3",
             f"SELECT id,at,private,browser,host,how,text,url,title FROM typed WHERE {where} ORDER BY at DESC LIMIT ?",
             (*args, limit)):
-            hidden = hidden_typed(" ".join(str(r.get(k) or "") for k in ("text", "title", "url")), str(r.get("host") or ""))
-            add("typed", r["id"], r["at"], r["private"],
-                "Hidden typed activity (content not displayed)" if hidden else (r.get("text") or "Typed activity"),
-                "Typed and sent" if hidden else ("Typed and sent" + ((" · " + r.get("host", "")) if r.get("host") else "")),
-                "Typed record", hidden=hidden)
+            meta = redactions.get(str(r["id"]))
+            hidden = hidden_typed(" ".join(str(r.get(k) or "") for k in ("text", "title", "url")), str(r.get("host") or "")) or bool(meta)
+            label = redacted_label(meta) if meta else (
+                "Hidden typed activity (content not displayed)" if hidden else (r.get("text") or "Typed activity")
+            )
+            detail = "Redacted by you" if meta else (
+                "Typed and sent" if hidden else ("Typed and sent" + ((" · " + r.get("host", "")) if r.get("host") else ""))
+            )
+            add("typed", r["id"], r["at"], r["private"], label, detail,
+                "Typed record", hidden=hidden, redacted=bool(meta))
 
         where, args = self._where(day, include_private, query, ("label", "title", "came", "url", "how", "browser", "detail"))
         for r in self._rows("record.sqlite3",
@@ -158,10 +192,18 @@ class DataHub:
                                            str(r.get("url") or "").split("//")[-1].split("/")[0])
             except Exception:
                 hidden_move = False
-            add("move", r["id"], r["at"], r["private"],
-                "Hidden navigation activity (content not displayed)" if hidden_move else (r.get("label") or r.get("title") or r.get("how") or "Navigation"),
-                "Navigation record" if hidden_move else (r.get("browser", "") + ((" · " + r.get("url", "")) if r.get("url") else "")),
-                "Navigation record", hidden=hidden_move)
+            meta = redactions.get(str(r["id"]))
+            hidden_move = hidden_move or bool(meta)
+            label = redacted_label(meta) if meta else (
+                "Hidden navigation activity (content not displayed)" if hidden_move
+                else (r.get("label") or r.get("title") or r.get("how") or "Navigation")
+            )
+            detail = "Redacted by you" if meta else (
+                "Navigation record" if hidden_move
+                else (r.get("browser", "") + ((" · " + r.get("url", "")) if r.get("url") else ""))
+            )
+            add("move", r["id"], r["at"], r["private"], label, detail,
+                "Navigation record", hidden=hidden_move, redacted=bool(meta))
 
         # Browser-history imports are stored separately from captured page visits.
         # That table has no private column, so only apply its own date/text filters.
@@ -179,10 +221,12 @@ class DataHub:
         for r in self._rows("record.sqlite3",
             f"SELECT id,at,who,term,title,url,how,came FROM history WHERE {history_where} ORDER BY at DESC LIMIT ?",
             (*history_args, limit)):
+            meta = redactions.get(str(r["id"]))
             add("history", r["id"], r["at"], False,
-                r.get("term") or r.get("title") or "Browser-history record",
-                "Browser history copy" + ((" · " + r.get("who", "")) if r.get("who") else ""),
-                "Browser history", history_url=r.get("url") or "")
+                redacted_label(meta) if meta else (r.get("term") or r.get("title") or "Browser-history record"),
+                "Redacted by you" if meta else ("Browser history copy" + ((" · " + r.get("who", "")) if r.get("who") else "")),
+                "Browser history", history_url="" if meta else (r.get("url") or ""),
+                hidden=bool(meta), redacted=bool(meta))
 
         # Persisted Trail rows are ordinary-window only. Private Trail rows live
         # in Trail's short-lived in-memory list and never enter this SQLite table.
@@ -207,9 +251,11 @@ class DataHub:
                 if row and "Trail" not in row["sources"]:
                     row["sources"].append("Trail")
                 continue
-            add("trail", r["id"], r["at"], False, r.get("label") or r.get("title") or r.get("topic") or "Trail entry",
-                (r.get("surface") or "") + ((" · " + r.get("place", "")) if r.get("place") else ""),
-                "Trail", chat_conversation=r.get("chat") or "")
+            meta = redactions.get(str(r["id"]))
+            add("trail", r["id"], r["at"], False,
+                redacted_label(meta) if meta else (r.get("label") or r.get("title") or r.get("topic") or "Trail entry"),
+                "Redacted by you" if meta else ((r.get("surface") or "") + ((" · " + r.get("place", "")) if r.get("place") else "")),
+                "Trail", chat_conversation=r.get("chat") or "", hidden=bool(meta), redacted=bool(meta))
         if include_private:
             # Private Trail is short-lived memory only; expose it only on an
             # explicit private-data search and allow individual deletion.
@@ -223,8 +269,11 @@ class DataHub:
                     detail = (r.get("surface") or "") + ((" · " + r.get("place", "")) if r.get("place") else "")
                     if query and query.casefold() not in (str(label) + " " + str(detail)).casefold():
                         continue
-                    add("trail", r.get("id"), at, True, label, detail, "Private Trail",
-                        window_status="private")
+                    meta = redactions.get(str(r.get("id")))
+                    add("trail", r.get("id"), at, True,
+                        redacted_label(meta) if meta else label,
+                        "Redacted by you" if meta else detail, "Private Trail",
+                        window_status="private", hidden=bool(meta), redacted=bool(meta))
             except Exception:
                 pass
 
@@ -232,13 +281,21 @@ class DataHub:
         for r in self._rows("observer.sqlite3",
             f"SELECT id,at,private,kind,surface,text,url FROM step WHERE {where} ORDER BY at DESC LIMIT ?",
             (*args, limit)):
+            meta = redactions.get(str(r["id"]))
             if ("record", r["id"]) in found:
                 row = found[("record", r["id"])]
                 if "Observer" not in row["sources"]:
                     row["sources"].append("Observer")
+                if meta:
+                    row["label"] = redacted_label(meta)
+                    row["detail"] = "Redacted by you"
+                    row["hidden"] = True
+                    row["redacted"] = True
                 continue
-            add("observer", r["id"], r["at"], r["private"], r.get("text") or "Observed activity",
-                r.get("surface") or r.get("kind") or "Observer notebook", "Observer")
+            add("observer", r["id"], r["at"], r["private"],
+                redacted_label(meta) if meta else (r.get("text") or "Observed activity"),
+                "Redacted by you" if meta else (r.get("surface") or r.get("kind") or "Observer notebook"),
+                "Observer", hidden=bool(meta), redacted=bool(meta))
 
         # The latest Observer interpretation is a retained item in its own right.
         # It is not the source activity: deleting it must not delete its steps.
@@ -257,6 +314,8 @@ class DataHub:
             "SELECT t.line AS id,t.at,t.seems,t.sure,t.others,t.by,s.text AS source_text "
             "FROM thought t JOIN step s ON s.id=t.line WHERE " + thought_where +
             " ORDER BY t.at DESC LIMIT ?", (*thought_args, limit)):
+            if str(r["id"]) in redactions:
+                continue
             label = str(r.get("seems") or "").strip() or "Observer interpretation"
             detail = "Observer interpretation · " + str(r.get("by") or "unknown")
             if r.get("sure"):
@@ -367,11 +426,20 @@ class DataHub:
             "SELECT u.id,u.at,u.q,u.a,u.hidden,u.conv,c.private,c.place FROM unit u JOIN conv c ON c.id=u.conv WHERE "
             + where.replace("private", "c.private") + " ORDER BY u.at DESC LIMIT ?",
             (*args, limit)):
-            hidden = bool(r.get("hidden"))
+            meta = None
+            question = str(r.get("q") or "")
+            for raw in redacted_items.values():
+                if (str(raw.get("text") or "") == question
+                        and bool(raw.get("private")) == bool(r["private"])
+                        and abs(float(raw.get("at") or 0) - float(r["at"] or 0)) < 900):
+                    meta = redactions.get(str(raw["id"]))
+                    if meta:
+                        break
+            hidden = bool(r.get("hidden")) or bool(meta)
             add("chat_message", r["id"], r["at"], r["private"],
-                "Hidden AI exchange (content not displayed)" if hidden else r.get("q") or "AI exchange",
-                r.get("place") or "Saved AI chat", "AI chats",
-                chat_conversation=r["conv"])
+                redacted_label(meta) if meta else ("Hidden AI exchange (content not displayed)" if hidden else question or "AI exchange"),
+                "Redacted by you" if meta else (r.get("place") or "Saved AI chat"), "AI chats",
+                chat_conversation=r["conv"], hidden=hidden, redacted=bool(meta))
 
         dialogue_file = self.home / "butler_dialogue.json"
         if dialogue_file.is_file():
@@ -411,6 +479,13 @@ class DataHub:
             ch.drop(u["id"])
         return len(units)
 
+    def _restore_redaction(self, ident: str) -> None:
+        try:
+            from .redact import Redactions
+            Redactions(self.home).restore(str(ident))
+        except Exception:
+            pass
+
     def _delete_record(self, iid: str) -> dict:
         from .record import Record
         r = Record(self.home)
@@ -419,6 +494,7 @@ class DataHub:
             # An Observer step may outlive the raw record it was derived from.
             from .observer import Observer
             Observer(self.home).forget(sid=iid)
+            self._restore_redaction(iid)
             return {"deleted": 0, "sources": ["Observer"]}
         item = rows[0]
         trail_row = self._trail_row(str(item.get("entry") or "")) if item.get("entry") else None
@@ -436,6 +512,7 @@ class DataHub:
         if item.get("text"):
             self._phrases.add(str(item["text"]))
         deleted = r.forget(iid, drop_chats=False)
+        self._restore_redaction(iid)
         return {"deleted": int(deleted), "sources": ["Record", "Observer"] + (["Trail"] if item.get("entry") else [])}
 
     def delete(self, kind: str, ident: str, private: bool = False, finalize: bool = True) -> dict:
@@ -464,6 +541,7 @@ class DataHub:
             r = Record(self.home)
             rows = r.run("SELECT id,text FROM typed WHERE id=?" if kind == "typed" else "SELECT id,label AS text FROM moves WHERE id=?", (ident,))
             self._record_ids.add(ident)
+            self._restore_redaction(ident)
             if rows and rows[0].get("text"):
                 self._phrases.add(str(rows[0]["text"]))
             # The ID selects one typed/move row. Passing private=True here would
@@ -476,6 +554,7 @@ class DataHub:
             if not rows:
                 raise ValueError("That browser-history record is no longer here.")
             self._history_ids.add(ident)
+            self._restore_redaction(ident)
             self._phrases.update(str(rows[0].get(k) or "") for k in ("term", "title", "url") if rows[0].get(k))
             rec.run("DELETE FROM history WHERE id=?", (ident,))
             result = {"deleted": 1, "sources": ["Browser history copy", "Record"]}
