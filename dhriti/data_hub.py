@@ -331,10 +331,21 @@ class DataHub:
         except (OSError, ValueError):
             raise ValueError("That Butler message is no longer here.")
         old = data.get("messages", [])
+        removed = [m for m in old if str(m.get("id")) == ident or str(m.get("turn")) == ident]
         keep = [m for m in old if str(m.get("id")) != ident and str(m.get("turn")) != ident]
         if len(keep) == len(old):
             raise ValueError("That Butler message is no longer here.")
         path.write_text(json.dumps({"messages": keep[-80:]}, ensure_ascii=False, indent=2), encoding="utf-8")
+        self._chat_ids.add(ident)
+        self._phrases.update(str(m.get("text") or "") for m in removed if m.get("text"))
+        pulse = self.home / "butler_pulse.json"
+        try:
+            state = json.loads(pulse.read_text(encoding="utf-8"))
+            if any(str(m.get("text") or "") == str(state.get("last_remark") or "") for m in removed):
+                state["last_remark"] = ""
+                pulse.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+        except (OSError, ValueError, TypeError):
+            pass
         return {"deleted": len(old) - len(keep), "sources": ["Butler"]}
 
     def delete_day(self, day: str, private: bool = False) -> dict:
@@ -384,7 +395,7 @@ class DataHub:
                 path.unlink(missing_ok=True)
 
     def _purge_backups(self) -> None:
-        if not any((self._record_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._phrases)):
+        if not any((self._record_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._phrases)) and not getattr(self, "_private_only", False):
             return
         backups = self.home / "backups"
         if not backups.is_dir():
