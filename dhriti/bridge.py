@@ -54,7 +54,7 @@ BridgeHandlerStaticTypes = {'.js','.css','.woff2','.woff','.ttf','.otf','.png','
 
 
 # dashboard/<name>.html, each at /<name>; the menu is dashboard/nav.js
-PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find", "data", "guide"}
+PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find", "data", "butler", "guide"}
 
 _SHADOW_LOCK = threading.Lock()
 _SHADOW_PIPE = None
