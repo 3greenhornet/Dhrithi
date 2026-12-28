@@ -36,7 +36,7 @@
   // An explicit "off" remains an opt-out; we never turn blocking on.
   async function goalAwareLevel() {
     const configured = await level();
-    if (configured !== "watch") return configured;
+    if (configured !== "watch") return { level: configured, goalAuto: false };
     try {
       const snapshot = await new Promise((resolve) => {
         chrome.runtime.sendMessage(
@@ -44,9 +44,11 @@
           (reply) => { void chrome.runtime.lastError; resolve(reply || {}); }
         );
       });
-      if (snapshot && snapshot.ok && Array.isArray(snapshot.goals) && snapshot.goals.length) return "on";
+      if (snapshot && snapshot.ok && Array.isArray(snapshot.goals) && snapshot.goals.length) {
+        return { level: "on", goalAuto: true };
+      }
     } catch (_) { /* no live snapshot: retain the configured watch-only behaviour */ }
-    return configured;
+    return { level: configured, goalAuto: false };
   }
   const ask = (type, body) => new Promise((res) => {
     try { chrome.runtime.sendMessage({ type, body }, (r) => res(r || { ok: false, error: chrome.runtime.lastError && chrome.runtime.lastError.message })); }
@@ -174,7 +176,8 @@
     if (recent.has(key) && Date.now() - recent.get(key) < 15000) return;
     recent.set(key, Date.now());
     chat(); lastSent = Date.now();
-    const lv = await goalAwareLevel(), watching = !!window.__dhritiFocus && !!self.__dhriti && await self.__dhriti.level("springboard") !== "off" && await self.__dhriti.level("checklist_overlay") !== "off";
+    const policy = await goalAwareLevel(), lv = policy.level, goalAutoPrompt = policy.goalAuto;
+    const watching = !!window.__dhritiFocus && !!self.__dhriti && await self.__dhriti.level("springboard") !== "off" && await self.__dhriti.level("checklist_overlay") !== "off";
     const D = self.__dhriti, recording = !!D && await D.level("full_record") === "on" && (!chrome.extension.inIncognitoContext || await D.level("record_private") === "on");
     if (lv === "off" && !watching && !recording) return;
     // the full record: the question at once, the answer when it stands, whether or not the model answers
@@ -216,7 +219,7 @@
       return;
     }
     if (j.action !== "remind") return;
-    if (lv === "on" && node) fold(node, j);
+    if (lv === "on" && !goalAutoPrompt && node) fold(node, j);
     if (F) F.prompt({ mode: "banner", surface: "chat", title: `${j.tracker.off_in_a_row} answers in a row, not about your goals`,
       why: "The chat is not blocked.", onFocusHash: j.text_sha256, grantMinutes: 20, backLabel: "Dismiss" });
   }
