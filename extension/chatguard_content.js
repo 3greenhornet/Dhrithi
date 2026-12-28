@@ -44,7 +44,7 @@
           (reply) => { void chrome.runtime.lastError; resolve(reply || {}); }
         );
       });
-      if (snapshot && snapshot.ok && Array.isArray(snapshot.goals) && snapshot.goals.length) return "on";
+      if (snapshot && snapshot.ok && Array.isArray(snapshot.goals) && snapshot.goals.length) return "watch";
     } catch (_) { /* no live snapshot: retain the configured watch-only behaviour */ }
     return configured;
   }
@@ -188,7 +188,7 @@
     if (watching) {
       const context = talk(text);
       live({ phase: "reading", turns: context.last.length });
-      const body = { text, surface: "chat", place: PLACE, key: tkey, was, context };
+      const body = { text, surface: "chat", place: PLACE, key: tkey, was, context, private: !!chrome.extension.inIncognitoContext };
       kept = await daemon("/api/focus/trail_add", body);
       for (let i = 0; i < 6 && kept.error === "daemon unreachable"; i++) {     // it restarts itself after an update: a message sent just then must not be lost
         await new Promise((r) => setTimeout(r, 5000)); kept = await daemon("/api/focus/trail_add", body);
@@ -206,7 +206,7 @@
     keep(reply);
     if (lv === "off" && !watching) return;
     if (id) live({ phase: "checking", trail: kept });
-    const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: lv === "off" ? "trail" : "chat", key: tkey, trail_id: id, reply: id ? reply.slice(0, 6000) : "" });
+    const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: lv === "off" ? "trail" : "chat", key: tkey, trail_id: id, reply: id ? reply.slice(0, 6000) : "", private: !!chrome.extension.inIncognitoContext });
     if (id) live(j.ok ? { phase: "done", trail: j.trail, quiet: j.action === "remind" || j.granted }
       : { phase: "done", error: j.error, trail: await daemon("/api/focus/trail_none", { id }) });
     if (lv === "off" || !j || !j.ok) return;
