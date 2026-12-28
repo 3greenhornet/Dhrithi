@@ -351,5 +351,47 @@ class TestDeletion(DhritiTestCase):
         self.assertEqual([], self.r.run("SELECT id FROM item WHERE id=?", (raw_id,)))
 
 
+    def test_deleting_source_record_removes_derived_project_case_file(self):
+        from dhriti.data_hub import DataHub
+        from dhriti.pieces import Pieces
+
+        item_id = self.r.item(
+            "a source question for a saved project narrative",
+            "search", "Google search", False,
+            "https://www.google.com/search?q=project-source",
+        )
+        observer = Observer(self.home, lambda: self.t)
+        Pieces(observer)
+        piece_id = "p-case-file-source"
+        observer.run(
+            "INSERT INTO step (id,at,last,private,kind,surface,text) VALUES (?,?,?,?,?,?,?)",
+            (item_id, self.t, self.t, 0, "search", "Google search",
+             "a source question for a saved project narrative"),
+        )
+        observer.run(
+            "INSERT INTO piece VALUES (?,?,?,?,?,?)",
+            (piece_id, "Project narrative", "A derived project summary", 0, self.t, "groq"),
+        )
+        observer.run(
+            "INSERT INTO placed VALUES (?,?,?,?,?)",
+            (item_id, piece_id, "source question", "groq", self.t),
+        )
+        observer.run(
+            "CREATE TABLE IF NOT EXISTS case_file "
+            "(piece TEXT, day TEXT, said TEXT, evidence INTEGER, at REAL, change TEXT, PRIMARY KEY(piece,day))"
+        )
+        observer.run(
+            "INSERT INTO case_file VALUES (?,?,?,?,?,?)",
+            (piece_id, "2026-12-28", "The source question led to a saved decision.",
+             1, self.t, "A saved decision"),
+        )
+
+        result = DataHub(self.home).delete("record", item_id)
+
+        self.assertTrue(result["ok"])
+        self.assertEqual([], observer.run("SELECT * FROM case_file WHERE piece=?", (piece_id,)))
+        self.assertEqual([], observer.run("SELECT * FROM piece WHERE id=?", (piece_id,)))
+
+
 if __name__ == "__main__":
     unittest.main()
