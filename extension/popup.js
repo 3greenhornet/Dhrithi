@@ -348,6 +348,36 @@
   });
 
   async function quickControls() {
+    const pSw = $("sw-pill"), pSub = $("pill-now");
+    if (pSw) {
+      try {
+        const st = await chrome.storage.local.get("dhriti_pill_hide_until");
+        const until = Number((st && st.dhriti_pill_hide_until) || 0);
+        const hidden = Date.now() < until;
+        pSw.checked = !hidden;
+        if (pSub) pSub.textContent = hidden
+          ? `hidden until ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`
+          : "visible on every tab";
+      } catch (_) {}
+      pSw.onchange = async () => {
+        try {
+          if (pSw.checked) {
+            await chrome.storage.local.set({ dhriti_pill_hide_until: 0 });
+            if (pSub) pSub.textContent = "visible on every tab";
+            say("sw-msg", "Floating pill shown.", true);
+            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            if (tab && tab.id) chrome.tabs.sendMessage(tab.id, { type: "PILL_SHOW" }, () => void chrome.runtime.lastError);
+          } else {
+            const until = Date.now() + 3600000;
+            await chrome.storage.local.set({ dhriti_pill_hide_until: until });
+            if (pSub) pSub.textContent = `hidden until ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+            say("sw-msg", "Floating pill hidden for 1 hour.", true);
+            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            if (tab && tab.id) chrome.tabs.sendMessage(tab.id, { type: "PILL_HIDE" }, () => void chrome.runtime.lastError);
+          }
+        } catch (e) { say("sw-msg", why(e)); }
+      };
+    }
     const bSw = $("sw-butler"), bSub = $("butler-now"), sbSw = $("sw-antispring");
     if (bSw) {
       try {

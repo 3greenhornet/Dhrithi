@@ -45,7 +45,27 @@
   const STEP = { same: "same topic", close: "close", jump: "a jump", unclear: "distance not clear", start: "after a break", back: "went back" };
   const busy = () => !!now && /^(reading|answer|checking|linking)$/.test(now.phase) && Date.now() - now.at < 200000;
 
+  let isStopped = false;
+  try {
+    chrome.storage.local.get("dhriti_stopped", (r) => {
+      if (r && r.dhriti_stopped === true) {
+        isStopped = true;
+        document.querySelectorAll("#dhriti-focus-bar, #dhriti-chatwatch, #dhriti-butler-toast, #dhriti-watch-tags, #dhriti-overlay-host").forEach((n) => n.remove());
+        host = null; root = null;
+      }
+    });
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area !== "local" || !ch.dhriti_stopped) return;
+      isStopped = ch.dhriti_stopped.newValue === true;
+      if (isStopped) {
+        document.querySelectorAll("#dhriti-focus-bar, #dhriti-chatwatch, #dhriti-butler-toast, #dhriti-watch-tags, #dhriti-overlay-host").forEach((n) => n.remove());
+        host = null; root = null;
+      }
+    });
+  } catch (_) {}
+
   function ensure() {
+    if (isStopped) return;
     if (host && document.documentElement.contains(host)) return;
     // copies left by an older version of the extension (cut off after an update) go first
     document.querySelectorAll("#dhriti-focus-bar, #dhriti-chatwatch").forEach((n) => n.remove());
@@ -608,7 +628,7 @@
   window.__dhritiFocus = { prompt, refresh, call, live, get day() { return day; } };
   if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) addEventListener("dhriti-promises", () => send({ type: "PROMISE_SYNC" }));     // tied on /word: hold it now, not in a minute
   function showButlerToast(text, by, meta) {
-    if (!text || !document.body) return;
+    if (isStopped || !text || !document.body) return;
     meta = meta || {};
     let host = document.getElementById("dhriti-butler-toast");
     if (host) host.remove();
@@ -666,10 +686,27 @@
     } catch (_) {}
   }
 
-  chrome.runtime.onMessage.addListener((msg, sender, reply) => { if (msg && msg.type === "NUDGE") { ensure(); reply({ ok: nudge(msg.nudge) }); } return false; });
+  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (msg && msg.type === "guard_dormant") {
+      isStopped = true;
+      for (const id of ["dhriti-focus-bar", "dhriti-chatwatch", "dhriti-butler-toast", "dhriti-watch-tags", "dhriti-overlay-host"]) {
+        try { const el = document.getElementById(id); if (el) el.remove(); } catch (_) {}
+      }
+      host = null; root = null;
+      return;
+    }
+    if (isStopped) return;
+    if (msg && msg.type === "NUDGE") { ensure(); reply({ ok: nudge(msg.nudge) }); } return false; });
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === "TRAIL") live(msg.st);
     if (msg && msg.type === "BUTLER_NOW") showButlerToast(msg.text, msg.by || "", msg);
+    if (msg && msg.type === "PILL_SHOW") {
+      try { sessionStorage.removeItem("dhriti_pill_hide_tab"); } catch (_) {}
+      refresh();
+    }
+    if (msg && msg.type === "PILL_HIDE") {
+      if (root) { root.remove(); root = null; }
+    }
     if (msg && msg.type === "FOCUS_PROMPT") {
       const o = msg.opts || {};
       if (o.backLabel === "Back") o.onClose = (why) => { if (why === "back") history.back(); };
