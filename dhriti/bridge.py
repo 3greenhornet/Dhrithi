@@ -1049,6 +1049,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
     def _butler_context(self, home: Path) -> dict:
         """A bounded, verified cross-domain snapshot. Private and hidden records never enter it."""
         import datetime as _dt
+        import sqlite3
         from .focus import FocusStore
         from .my_day import MyDay
         from .screen_time import ScreenTime
