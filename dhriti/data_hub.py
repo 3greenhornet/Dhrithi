@@ -71,7 +71,25 @@ class DataHub:
             args.extend(["%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"] * len(cols))
         return " AND ".join(clauses), args
 
+    def _ensure_parking_provenance(self) -> None:
+        """Add a private flag without guessing the provenance of legacy parked rows."""
+        path = self.home / "dhriti.sqlite3"
+        if not path.is_file():
+            return
+        con = sqlite3.connect(path, timeout=5)
+        try:
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "parking_lot" not in tables:
+                return
+            cols = {r[1] for r in con.execute("PRAGMA table_info(parking_lot)")}
+            if "private" not in cols:
+                con.execute("ALTER TABLE parking_lot ADD COLUMN private INTEGER")
+                con.commit()
+        finally:
+            con.close()
+
     def search(self, query: str = "", day: str = "", include_private: bool = False, limit: int = MAX_RESULTS) -> dict:
+        self._ensure_parking_provenance()
         query = " ".join(str(query or "").split())[:240]
         day = str(day or "")[:10]
         if day:
@@ -508,10 +526,17 @@ class DataHub:
                     cols = {r[1] for r in con.execute("PRAGMA table_info(parking_lot)")}
                     if "private" in cols:
                         unclassified_parking = con.execute("SELECT COUNT(*) FROM parking_lot WHERE private IS NULL").fetchone()[0]
+                        private_rows = con.execute("SELECT id,question FROM parking_lot WHERE private=1").fetchall()
+                        self._parking_ids.update(str(row[0]) for row in private_rows)
+                        self._phrases.update(str(row[1]) for row in private_rows if row[1])
+                        con.execute("PRAGMA secure_delete=ON")
+                        con.execute("DELETE FROM parking_lot WHERE private=1")
+                        con.commit()
+                        con.execute("VACUUM")
                 finally:
                     con.close()
             result = {"deleted": n, "unclassified_parking": unclassified_parking,
-                      "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Private-window screen-time spans"]}
+                      "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Parked thoughts", "Private-window screen-time spans"]}
         elif kind == "all":
             # These retained stores are outside Record.finish()'s raw-record set.
             main_db = self.home / "dhriti.sqlite3"
@@ -542,7 +567,7 @@ class DataHub:
             from .tester import TesterStore
             for feature in ("full_record", "record_private", "record_history", "chat_record"):
                 TesterStore(self.home).set_level(feature, "off", "central data deletion")
-            result = {"deleted": Record(self.home).finish(), "sources": ["Record", "AI chats", "Trail", "Observer", "daily copies"]}
+            result = {"deleted": Record(self.home).finish(), "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Parked thoughts", "Screen time", "daily copies"]}
         else:
             raise ValueError("Unknown activity type. Refresh the search and try again.")
         if finalize:
@@ -601,7 +626,24 @@ class DataHub:
         except Exception:
             pass
         needles = {x.casefold() for x in self._phrases if len(x.strip()) >= 8}
-        needles |= {x.casefold() for x in self._record_ids | self._trail_ids | self._chat_ids | self._chat_convs}
+        needles |= {x.casefold() for x in self._record_ids | self._trail_ids | self._chat_ids | self._chat_convs | self._parking_ids | self._screen_ids}
+        # The live evaluation log is an activity-derived store, not only an archive entry.
+        main_db = self.home / "dhriti.sqlite3"
+        if main_db.is_file() and needles:
+            con = sqlite3.connect(main_db, timeout=10)
+            try:
+                tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if "query_eval_log" in tables:
+                    cols = [r[1] for r in con.execute("PRAGMA table_info(query_eval_log)") if re.fullmatch(r"[A-Za-z_]+", r[1])]
+                    text_cols = [c for c in cols if any(w in c.lower() for w in ("query", "text", "prompt"))]
+                    if text_cols:
+                        clause = " OR ".join(f'CAST("{c}" AS TEXT) LIKE ?' for c in text_cols)
+                        con.execute("PRAGMA secure_delete=ON")
+                        con.execute("DELETE FROM query_eval_log WHERE " + clause, tuple("%" + p + "%" for p in needles))
+                        con.commit()
+                        con.execute("VACUUM")
+            finally:
+                con.close()
         for name in ("hypotheses.json", "patterns.json", "observer_labels.json", "tester_watch.jsonl"):
             path = self.home / name
             if not path.is_file():
@@ -623,7 +665,7 @@ class DataHub:
                 path.unlink(missing_ok=True)
 
     def _purge_backups(self) -> None:
-        if not any((self._record_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._phrases)) and not getattr(self, "_private_only", False):
+        if not any((self._record_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._parking_ids, self._screen_ids, self._phrases)) and not getattr(self, "_private_only", False):
             return
         backups = self.home / "backups"
         if not backups.is_dir():
@@ -635,7 +677,7 @@ class DataHub:
                 with zipfile.ZipFile(archive, "r") as src, zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as dst:
                     for info in src.infolist():
                         raw = src.read(info.filename)
-                        if info.filename in ("chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3"):
+                        if info.filename in ("chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3", "screen.sqlite3"):
                             raw = self._rewrite_backup_db(info.filename, raw, phrases)
                         elif info.filename == "butler_dialogue.json":
                             try:
@@ -695,21 +737,41 @@ class DataHub:
                                 if t in tables:
                                     con.execute(f'DELETE FROM "{t}" WHERE conv=?', (conv,))
                 elif name == "trail.sqlite3" and "trail" in tables:
+                    private_ids = []
                     if getattr(self, "_private_only", False):
+                        private_ids = [r[0] for r in con.execute("SELECT id FROM trail WHERE private=1")]
                         con.execute("DELETE FROM trail WHERE private=1")
-                    for eid in self._trail_ids:
+                    ids = set(self._trail_ids) | set(private_ids)
+                    for eid in ids:
                         con.execute("UPDATE trail SET parent='' WHERE parent=?", (eid,))
                         con.execute("UPDATE trail SET also='' WHERE also=?", (eid,))
                         con.execute("DELETE FROM trail WHERE id=?", (eid,))
-                    if "ask" in tables and self._trail_ids:
-                        marks = ",".join("?" for _ in self._trail_ids)
-                        con.execute(f"DELETE FROM ask WHERE root IN ({marks})", tuple(self._trail_ids))
-                elif name == "dhriti.sqlite3" and "query_eval_log" in tables and phrases:
-                    cols = [r[1] for r in con.execute("PRAGMA table_info(query_eval_log)") if re.fullmatch(r"[A-Za-z_]+", r[1])]
-                    text_cols = [c for c in cols if any(w in c.lower() for w in ("query", "text", "prompt"))]
-                    if text_cols:
-                        clause = " OR ".join(f'CAST("{c}" AS TEXT) LIKE ?' for c in text_cols)
-                        con.execute("DELETE FROM query_eval_log WHERE " + clause, tuple("%" + p + "%" for p in phrases))
+                    if "ask" in tables and ids:
+                        marks = ",".join("?" for _ in ids)
+                        con.execute(f"DELETE FROM ask WHERE root IN ({marks})", tuple(ids))
+                elif name == "screen.sqlite3" and "span" in tables:
+                    if getattr(self, "_private_only", False):
+                        con.execute("DELETE FROM span WHERE topic='Private window'")
+                    if self._screen_ids:
+                        marks = ",".join("?" for _ in self._screen_ids)
+                        con.execute(f"DELETE FROM span WHERE id IN ({marks})", tuple(self._screen_ids))
+                elif name == "dhriti.sqlite3":
+                    if "query_eval_log" in tables and phrases:
+                        cols = [r[1] for r in con.execute("PRAGMA table_info(query_eval_log)") if re.fullmatch(r"[A-Za-z_]+", r[1])]
+                        text_cols = [c for c in cols if any(w in c.lower() for w in ("query", "text", "prompt"))]
+                        if text_cols:
+                            clause = " OR ".join(f'CAST("{c}" AS TEXT) LIKE ?' for c in text_cols)
+                            con.execute("DELETE FROM query_eval_log WHERE " + clause, tuple("%" + p + "%" for p in phrases))
+                    if "parking_lot" in tables:
+                        cols = {r[1] for r in con.execute("PRAGMA table_info(parking_lot)")}
+                        if "id" in cols and self._parking_ids:
+                            marks = ",".join("?" for _ in self._parking_ids)
+                            con.execute(f"DELETE FROM parking_lot WHERE id IN ({marks})", tuple(self._parking_ids))
+                        if "question" in cols and phrases:
+                            clause = " OR ".join('"question" LIKE ?' for _ in phrases)
+                            con.execute("DELETE FROM parking_lot WHERE " + clause, tuple("%" + p + "%" for p in phrases))
+                        if getattr(self, "_private_only", False) and "private" in cols:
+                            con.execute("DELETE FROM parking_lot WHERE private=1")
                 con.commit()
                 con.execute("VACUUM")
                 con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
