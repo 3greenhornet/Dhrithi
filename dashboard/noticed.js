@@ -35,7 +35,7 @@
     const nth = new Map(all.map((s, i) => [s.id, i])), lines = d.lines.map((l) => l.steps.map((s) => nth.get(s.id)).filter((i) => i !== undefined)).filter((l) => l.length).sort((a, b) => a[0] - b[0]);
     for (const l of lines) { let k = ends.findIndex((e) => e < l[0] - 1); if (k < 0) k = ends.length; ends[k] = l[l.length - 1]; for (const i of l) lane.set(i, k); }
     all.forEach((s, i) => place.set(s.id, [left + i * gap, top + lane.get(i) * row]));
-    const w = left * 2 + (all.length - 1) * gap, h = top + ends.length * row + 18, g = sv("svg", { width: Math.max(w, 60), height: h, role: "img", "aria-label": `${lines.length} lines, ${all.length} steps` });
+    const w = left * 2 + (all.length - 1) * gap, h = top + ends.length * row + 18, g = sv("svg", { width: Math.max(w, 60), height: h, role: "group", "aria-label": `${lines.length} lines, ${all.length} selectable steps` });
     let said = -99;
     all.forEach((s, i) => {
       const [x, y] = place.get(s.id), p = place.get(s.parent);
