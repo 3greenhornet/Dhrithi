@@ -2273,12 +2273,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 if action == "done":
                     MyDay(home).finish(gid, pack=False)
-                    msg = "Marked done — well played, sir."
+                    msg = "Marked done."
                 elif action == "drop":
                     FocusStore(home).remove_goal(gid)
-                    msg = "Dropped from today's list, sir."
+                    msg = "Removed from today's list."
                 else:
-                    msg = "Carried forward into today, sir."
+                    msg = "Kept on today's list."
                 self._send(200, {"ok": True, "action": action, "goal_id": gid, "message": msg})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
@@ -2293,6 +2293,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 home = self.home or Path.home() / ".dhriti"
                 b = Butler(home)
                 p = payload or {}
+                if p.get("private") is True:
+                    return self._send(200, {"ok": True, "show": False, "reason": "private_window"})
                 force = bool(p.get("force"))
                 if not bool(b._mind().get("enabled", True)) and not force:
                     return self._send(200, {"ok": True, "show": False, "reason": "paused"})
@@ -2511,28 +2513,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "not_clear_min": unclear_m,
                     "oldest_saved_gem": gem["title"][:60] if gem else "",
                 }
-                remark = b.speak(
-                    "daily_briefing",
-                    facts,
-                    env_file=env_file,
-                    category="daily_summary",
-                    concern="honest balance between hands-on work, AI delegation, and passive watching",
-                    allow_llm=bool(env_file),
-                )
-                if not remark:
-                    remark = {"text": f"{make_m} min doing & studying, {hand_m} min delegated to AI, {watch_m} min as audience.", "by": "facts", "manner": b.manner_of("reminder")}
-                elif remark.get("text", "").startswith("I do not have enough context"):
-                    addr = b.form_of()
-                    prefix = "Mr Bharath, " if addr == "Mr Bharath" else ("Sir, " if addr == "sir" else "")
-                    if hand_m > 0 and make_m == 0:
-                        txt = f"{prefix}{hand_m} min delegated to AI so far today, with none hands-on yet. One small exercise or query of your own would change the ledger."
-                    elif make_m >= 30:
-                        txt = f"{prefix}{make_m} min hands-on so far today ({hand_m} min delegated to AI, {watch_m} min as audience). Steady ground."
-                    elif secs < 60:
-                        txt = f"{prefix}the day is still blank on the ledger. Shall we set one clear target before opening tabs?"
-                    else:
-                        txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
-                    remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
+                from .tester import online_ok
+                remark = None
+                if online_ok(home) and env_file:
+                    remark = b.speak(
+                        "daily_briefing",
+                        facts,
+                        env_file=env_file,
+                        category="daily_summary",
+                        concern="A grounded summary of the actual day; do not prescribe an exercise or imply a capability that has no action behind it.",
+                        allow_llm=True,
+                    )
+                if not remark or not remark.get("by") or not remark.get("text") or remark.get("text", "").startswith("I do not have enough context"):
+                    # Local-only fallback is a statement of recorded figures, not a suggestion.
+                    remark = {"text": f"{make_m} min hands-on and study, {hand_m} min delegated to AI, {join_m} min asking and talking, and {watch_m} min audience. These are the sources Dhriti recorded, not a full measure of the day.", "by": "facts", "manner": b.manner_of("reminder")}
 
                 # Performer vs. non-performer target (day > week > everyday default) + 3h no-goal nudge
                 bal = None
@@ -3262,12 +3256,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 if action == "done":
                     MyDay(home).finish(gid, pack=False)
-                    msg = "Marked done — well played, sir."
+                    msg = "Marked done."
                 elif action == "drop":
                     FocusStore(home).remove_goal(gid)
-                    msg = "Dropped from today's list, sir."
+                    msg = "Removed from today's list."
                 else:
-                    msg = "Carried forward into today, sir."
+                    msg = "Kept on today's list."
                 self._send(200, {"ok": True, "action": action, "goal_id": gid, "message": msg})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
@@ -3282,6 +3276,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 home = self.home or Path.home() / ".dhriti"
                 b = Butler(home)
                 p = payload or {}
+                if p.get("private") is True:
+                    return self._send(200, {"ok": True, "show": False, "reason": "private_window"})
                 force = bool(p.get("force"))
                 if not bool(b._mind().get("enabled", True)) and not force:
                     return self._send(200, {"ok": True, "show": False, "reason": "paused"})
@@ -3500,28 +3496,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "not_clear_min": unclear_m,
                     "oldest_saved_gem": gem["title"][:60] if gem else "",
                 }
-                remark = b.speak(
-                    "daily_briefing",
-                    facts,
-                    env_file=env_file,
-                    category="daily_summary",
-                    concern="honest balance between hands-on work, AI delegation, and passive watching",
-                    allow_llm=bool(env_file),
-                )
-                if not remark:
-                    remark = {"text": f"{make_m} min doing & studying, {hand_m} min delegated to AI, {watch_m} min as audience.", "by": "facts", "manner": b.manner_of("reminder")}
-                elif remark.get("text", "").startswith("I do not have enough context"):
-                    addr = b.form_of()
-                    prefix = "Mr Bharath, " if addr == "Mr Bharath" else ("Sir, " if addr == "sir" else "")
-                    if hand_m > 0 and make_m == 0:
-                        txt = f"{prefix}{hand_m} min delegated to AI so far today, with none hands-on yet. One small exercise or query of your own would change the ledger."
-                    elif make_m >= 30:
-                        txt = f"{prefix}{make_m} min hands-on so far today ({hand_m} min delegated to AI, {watch_m} min as audience). Steady ground."
-                    elif secs < 60:
-                        txt = f"{prefix}the day is still blank on the ledger. Shall we set one clear target before opening tabs?"
-                    else:
-                        txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
-                    remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
+                from .tester import online_ok
+                remark = None
+                if online_ok(home) and env_file:
+                    remark = b.speak(
+                        "daily_briefing",
+                        facts,
+                        env_file=env_file,
+                        category="daily_summary",
+                        concern="A grounded summary of the actual day; do not prescribe an exercise or imply a capability that has no action behind it.",
+                        allow_llm=True,
+                    )
+                if not remark or not remark.get("by") or not remark.get("text") or remark.get("text", "").startswith("I do not have enough context"):
+                    # Local-only fallback is a statement of recorded figures, not a suggestion.
+                    remark = {"text": f"{make_m} min hands-on and study, {hand_m} min delegated to AI, {join_m} min asking and talking, and {watch_m} min audience. These are the sources Dhriti recorded, not a full measure of the day.", "by": "facts", "manner": b.manner_of("reminder")}
 
                 # Performer vs. non-performer target (day > week > everyday default) + 3h no-goal nudge
                 bal = None
