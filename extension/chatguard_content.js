@@ -32,6 +32,22 @@
   const shown = (sel) => [...document.querySelectorAll(sel)].filter((n) => n.getClientRects().length > 0);
 
   const level = () => (self.__dhriti ? self.__dhriti.level("chat_guard") : Promise.resolve("watch"));
+  // With an active goal, "watch" becomes gentle intervention automatically.
+  // An explicit "off" remains an opt-out; we never turn blocking on.
+  async function goalAwareLevel() {
+    const configured = await level();
+    if (configured !== "watch") return configured;
+    try {
+      const snapshot = await new Promise((resolve) => {
+        chrome.runtime.sendMessage(
+          { type: "DAEMON_CALL", path: "/api/focus/get", body: {} },
+          (reply) => { void chrome.runtime.lastError; resolve(reply || {}); }
+        );
+      });
+      if (snapshot && snapshot.ok && Array.isArray(snapshot.goals) && snapshot.goals.length) return "on";
+    } catch (_) { /* no live snapshot: retain the configured watch-only behaviour */ }
+    return configured;
+  }
   const ask = (type, body) => new Promise((res) => {
     try { chrome.runtime.sendMessage({ type, body }, (r) => res(r || { ok: false, error: chrome.runtime.lastError && chrome.runtime.lastError.message })); }
     catch (e) { res({ ok: false, error: String(e) }); }
@@ -158,7 +174,7 @@
     if (recent.has(key) && Date.now() - recent.get(key) < 15000) return;
     recent.set(key, Date.now());
     chat(); lastSent = Date.now();
-    const lv = await level(), watching = !!window.__dhritiFocus && !!self.__dhriti && await self.__dhriti.level("springboard") !== "off" && await self.__dhriti.level("checklist_overlay") !== "off";
+    const lv = await goalAwareLevel(), watching = !!window.__dhritiFocus && !!self.__dhriti && await self.__dhriti.level("springboard") !== "off" && await self.__dhriti.level("checklist_overlay") !== "off";
     const D = self.__dhriti, recording = !!D && await D.level("full_record") === "on" && (!chrome.extension.inIncognitoContext || await D.level("record_private") === "on");
     if (lv === "off" && !watching && !recording) return;
     // the full record: the question at once, the answer when it stands, whether or not the model answers
