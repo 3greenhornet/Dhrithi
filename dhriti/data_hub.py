@@ -34,6 +34,7 @@ class DataHub:
     def __init__(self, home):
         self.home = Path(home)
         self._record_ids: Set[str] = set()
+        self._history_ids: Set[str] = set()
         self._trail_ids: Set[str] = set()
         self._chat_ids: Set[str] = set()
         self._chat_convs: Set[str] = set()
@@ -160,6 +161,27 @@ class DataHub:
                 "Hidden navigation activity (content not displayed)" if hidden_move else (r.get("label") or r.get("title") or r.get("how") or "Navigation"),
                 "Navigation record" if hidden_move else (r.get("browser", "") + ((" · " + r.get("url", "")) if r.get("url") else "")),
                 "Navigation record", hidden=hidden_move)
+
+        # Browser-history imports are stored separately from captured page visits.
+        # That table has no private column, so only apply its own date/text filters.
+        history_clauses, history_args = [], []
+        if day:
+            start, end = _day_bounds(day)
+            history_clauses.append("at>=? AND at<?")
+            history_args.extend((start, end))
+        if query:
+            history_cols = ("who", "term", "title", "url", "how", "came")
+            history_clauses.append("(" + " OR ".join(f"COALESCE({c},'') LIKE ? ESCAPE '\\'" for c in history_cols) + ")")
+            escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            history_args.extend(["%" + escaped + "%"] * len(history_cols))
+        history_where = " AND ".join(history_clauses) or "1=1"
+        for r in self._rows("record.sqlite3",
+            f"SELECT id,at,who,term,title,url,how,came FROM history WHERE {history_where} ORDER BY at DESC LIMIT ?",
+            (*history_args, limit)):
+            add("history", r["id"], r["at"], False,
+                r.get("term") or r.get("title") or "Browser-history record",
+                "Browser history copy" + ((" · " + r.get("who", "")) if r.get("who") else ""),
+                "Browser history", history_url=r.get("url") or "")
 
         where, args = self._where(day, include_private, query, ("topic", "label", "title", "goal", "said", "place", "surface"))
         trail_rows = self._rows("trail.sqlite3",
@@ -337,6 +359,16 @@ class DataHub:
             # The ID selects one typed/move row. Passing private=True here would
             # invoke Record.forget's whole-private-window purge, not delete one row.
             result = {"deleted": r.forget(ident, drop_chats=False), "sources": ["Record"]}
+        elif kind == "history":
+            from .record import Record
+            rec = Record(self.home)
+            rows = rec.run("SELECT id,term,title,url FROM history WHERE id=?", (ident,))
+            if not rows:
+                raise ValueError("That browser-history record is no longer here.")
+            self._history_ids.add(ident)
+            self._phrases.update(str(rows[0].get(k) or "") for k in ("term", "title", "url") if rows[0].get(k))
+            rec.run("DELETE FROM history WHERE id=?", (ident,))
+            result = {"deleted": 1, "sources": ["Browser history copy", "Record"]}
         elif kind == "parking":
             db = self.home / "dhriti.sqlite3"
             rows = self._rows("dhriti.sqlite3", "SELECT id,question FROM parking_lot WHERE id=?", (ident,))
@@ -606,7 +638,7 @@ class DataHub:
         if len(rows) >= MAX_DELETE_RESULTS:
             raise ValueError("This day has more than 100,000 retained entries; narrow the deletion by source first.")
         # Delete source records first so linked Trail/Observer rows follow the same cascade.
-        order = {"record": 0, "typed": 1, "move": 2, "chat_message": 3, "parking": 4, "screen_time": 5, "trail": 6, "observer": 7, "butler_message": 8}
+        order = {"record": 0, "typed": 1, "move": 2, "history": 3, "chat_message": 4, "parking": 5, "screen_time": 6, "trail": 7, "observer": 8, "butler_message": 9}
         removed, sources = 0, []
         for row in sorted(rows, key=lambda x: order.get(x["kind"], 9)):
             try:
@@ -626,7 +658,7 @@ class DataHub:
         except Exception:
             pass
         needles = {x.casefold() for x in self._phrases if len(x.strip()) >= 8}
-        needles |= {x.casefold() for x in self._record_ids | self._trail_ids | self._chat_ids | self._chat_convs | self._parking_ids | self._screen_ids}
+        needles |= {x.casefold() for x in self._record_ids | self._history_ids | self._trail_ids | self._chat_ids | self._chat_convs | self._parking_ids | self._screen_ids}
         # The live evaluation log is an activity-derived store, not only an archive entry.
         main_db = self.home / "dhriti.sqlite3"
         if main_db.is_file() and needles:
@@ -665,7 +697,7 @@ class DataHub:
                 path.unlink(missing_ok=True)
 
     def _purge_backups(self) -> None:
-        if not any((self._record_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._parking_ids, self._screen_ids, self._phrases)) and not getattr(self, "_private_only", False):
+        if not any((self._record_ids, self._history_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._parking_ids, self._screen_ids, self._phrases)) and not getattr(self, "_private_only", False):
             return
         backups = self.home / "backups"
         if not backups.is_dir():
@@ -677,7 +709,7 @@ class DataHub:
                 with zipfile.ZipFile(archive, "r") as src, zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as dst:
                     for info in src.infolist():
                         raw = src.read(info.filename)
-                        if info.filename in ("chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3", "screen.sqlite3"):
+                        if info.filename in ("record.sqlite3", "chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3", "screen.sqlite3"):
                             raw = self._rewrite_backup_db(info.filename, raw, phrases)
                         elif info.filename == "butler_dialogue.json":
                             try:
@@ -712,7 +744,27 @@ class DataHub:
             try:
                 con.execute("PRAGMA secure_delete=ON")
                 tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                if name == "chats.sqlite3" and "unit" in tables:
+                if name == "record.sqlite3":
+                    # Old daily copies may contain the recorder DB. Scrub selected
+                    # IDs there too; never depend on a phrase match for raw records.
+                    if getattr(self, "_private_only", False):
+                        for table in ("item", "typed", "moves"):
+                            if table in tables and "private" in {r[1] for r in con.execute(f'PRAGMA table_info("{table}")')}:
+                                con.execute(f'DELETE FROM "{table}" WHERE private=1')
+                    for table in ("item", "typed", "moves"):
+                        if table in tables and self._record_ids:
+                            marks = ",".join("?" for _ in self._record_ids)
+                            con.execute(f'DELETE FROM "{table}" WHERE id IN ({marks})', tuple(self._record_ids))
+                    if "history" in tables and self._history_ids:
+                        marks = ",".join("?" for _ in self._history_ids)
+                        con.execute(f"DELETE FROM history WHERE id IN ({marks})", tuple(self._history_ids))
+                    if "step" in tables and self._record_ids:
+                        marks = ",".join("?" for _ in self._record_ids)
+                        con.execute(f"DELETE FROM step WHERE item IN ({marks})", tuple(self._record_ids))
+                    if "idea" in tables and self._record_ids:
+                        marks = ",".join("?" for _ in self._record_ids)
+                        con.execute(f"DELETE FROM idea WHERE row IN ({marks})", tuple(self._record_ids))
+                elif name == "chats.sqlite3" and "unit" in tables:
                     if getattr(self, "_private_only", False) and "conv" in tables:
                         for t in ("unit", "line", "reading"):
                             if t in tables:
