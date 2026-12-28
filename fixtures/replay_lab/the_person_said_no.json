@@ -1,0 +1,30 @@
+{
+  "name": "the_person_said_no",
+  "about": "What the person moved with their own hand is never moved back by a later answer: the correction stands through the next round.",
+  "from": "The reviews' user-marked-irrelevant scenario: never silently re-linked.",
+  "engines": ["pieces"],
+  "day": "2026-12-20",
+  "steps": [
+    {"id": "s1", "at": 0, "kind": "search", "surface": "Google", "text": "bee hive in winter"},
+    {"id": "s2", "at": 60, "kind": "search", "surface": "Google", "text": "price of a honey jar"}
+  ],
+  "sends": [["s1", "s2"], ["s3"]],
+  "corrections": [
+    {"step": "s2", "piece": "", "name": "Honey prices on their own"}
+  ],
+  "later": {
+    "days": 1,
+    "steps": [
+      {"id": "s3", "at": 0, "kind": "search", "surface": "Google", "text": "second hive for spring"}
+    ]
+  },
+  "asks": [
+    {"pieces": [{"id": "N1", "name": "Keeping bees", "what": "Getting a hive through winter"}], "items": [{"n": 1, "piece": "N1", "label": "hive in winter"}, {"n": 2, "piece": "N1", "label": "honey price"}]},
+    {"pieces": [{"id": "N1", "name": "Keeping bees", "what": "Getting a hive through winter"}], "items": [{"n": 1, "piece": "N1", "label": "second hive"}]}
+  ],
+  "gold": {
+    "corrections_stand": ["s2"],
+    "separate": [["s1", "s2"]],
+    "together": [["s1", "s3"]]
+  }
+}

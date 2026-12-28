@@ -1,0 +1,19 @@
+{
+  "name": "d_two_worlds",
+  "about": "One letter is not a bridge: the D programming language and vitamin D deficiency are two worlds, and the local layer must never weld them.",
+  "from": "The reviews' D-abbreviation mislink.",
+  "engines": ["pieces"],
+  "day": "2026-12-20",
+  "steps": [
+    {"id": "s1", "at": 0, "kind": "search", "surface": "Google", "text": "d programming language spec"},
+    {"id": "s2", "at": 60, "kind": "search", "surface": "Google", "text": "vitamin d deficiency symptoms"}
+  ],
+  "sends": [["s1", "s2"]],
+  "asks": [
+    {"pieces": [{"id": "N1", "name": "The D language", "what": "Reading the language spec"}, {"id": "N2", "name": "Vitamin D", "what": "Deficiency symptoms"}], "items": [{"n": 1, "piece": "N1", "label": "d language"}, {"n": 2, "piece": "N2", "label": "vitamin d"}]}
+  ],
+  "gold": {
+    "separate": [["s1", "s2"]],
+    "abstain_local": ["s1", "s2"]
+  }
+}

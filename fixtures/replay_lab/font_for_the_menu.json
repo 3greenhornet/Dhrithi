@@ -1,0 +1,28 @@
+{
+  "name": "font_for_the_menu",
+  "about": "Font research for a design belongs to the design's story; a typography documentary does not, and a story is told only on real event ids.",
+  "from": "The reviews' font-search scenario.",
+  "engines": ["stories"],
+  "record": true,
+  "day": "2026-12-23",
+  "items": [
+    {"id": "i0", "at": 0, "surface": "chat", "place": "ChatGPT", "text": "menu screen feels crowded, how do I lay it out"},
+    {"id": "i1", "at": 60, "surface": "search", "place": "Google", "text": "best font for a game menu screen"},
+    {"id": "i2", "at": 120, "surface": "search", "place": "Google", "text": "poiret one vs lora readability"},
+    {"id": "i3", "at": 180, "surface": "search", "place": "YouTube", "text": "typography documentary"}
+  ],
+  "spans": [
+    {"app": "Visual Studio Code", "site": "", "topic": "menu.py - menu-design - Visual Studio Code", "at": 0, "dur": 2400}
+  ],
+  "model_answer": {
+    "stories": [
+      {"project": "Menu design", "summary": "The menu screen was rethought: layout questions, then its font research, with IDE time in the workspace.", "role_note": "design discussion and research", "chapters": [{"title": "the layout question", "event_ids": ["e1"], "why": "asked how to lay it out"}, {"title": "the font search", "event_ids": ["e2", "e3"], "why": "fonts for the same menu"}], "linked_apps": [{"app": "Visual Studio Code", "confidence": "strong", "why": "the workspace was open"}]}
+    ],
+    "ruled_out": [{"event_id": "e4", "label": "typography documentary", "why": "watching a documentary, not this design"}]
+  },
+  "gold": {
+    "detected": ["menu-design"],
+    "keep_stories": ["Menu design"],
+    "ruled_out_only_real": true
+  }
+}

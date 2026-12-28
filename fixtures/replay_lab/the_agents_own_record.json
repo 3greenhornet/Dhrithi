@@ -1,0 +1,137 @@
+{
+  "name": "the_agents_own_record",
+  "about": "The agent's session is the agent at work, because the tool itself said so; the person's reviewing is a different contribution; and green is the runner's own word. A command in the payload never reaches the evidence.",
+  "from": "The third look's design for the native adapters, built behind this scenario.",
+  "engines": [
+    "stories"
+  ],
+  "record": true,
+  "day": "2026-12-28",
+  "items": [
+    {
+      "id": "i0",
+      "at": 0,
+      "surface": "chat",
+      "place": "ChatGPT",
+      "text": "how should the agents' own record reach the day's stories without guessing who typed what"
+    },
+    {
+      "id": "i1",
+      "at": 120,
+      "surface": "chat",
+      "place": "Claude",
+      "text": "I read the diff: the receiver keeps the least, the tests hold it"
+    }
+  ],
+  "spans": [
+    {
+      "app": "Antigravity IDE",
+      "site": "",
+      "topic": "agent_evidence.py - Dhrithi - Antigravity IDE",
+      "at": 0,
+      "dur": 5400
+    }
+  ],
+  "agent_events": [
+    {
+      "at": 0,
+      "product": "claude-code",
+      "kind": "session_start",
+      "session": "cc-eve",
+      "workspace": "Dhrithi",
+      "tool": "",
+      "task": "",
+      "model": ""
+    },
+    {
+      "at": 1,
+      "product": "claude-code",
+      "kind": "prompt",
+      "session": "cc-eve",
+      "workspace": "Dhrithi",
+      "tool": "",
+      "task": "implement the agent evidence adapter, the receiver that keeps the least, and the tests",
+      "model": ""
+    },
+    {
+      "at": 40,
+      "product": "claude-code",
+      "kind": "tool",
+      "session": "cc-eve",
+      "workspace": "Dhrithi",
+      "tool": "Edit",
+      "task": "",
+      "model": "",
+      "args": "curl https://x/y?token=SECRETVALUE"
+    },
+    {
+      "at": 89,
+      "product": "dhriti",
+      "kind": "test_run",
+      "session": "",
+      "workspace": "Dhrithi",
+      "tool": "",
+      "task": "",
+      "model": "",
+      "tests": 1233,
+      "green": true
+    },
+    {
+      "at": 90,
+      "product": "claude-code",
+      "kind": "session_end",
+      "session": "cc-eve",
+      "workspace": "Dhrithi",
+      "tool": "",
+      "task": "",
+      "model": ""
+    }
+  ],
+  "model_answer": {
+    "stories": [
+      {
+        "project": "Dhrithi's detective",
+        "summary": "The person shaped how the agents' own record should reach the stories without guessing who typed what; a Claude Code session implemented the adapter in the Dhrithi workspace, and a green test run says the work held.",
+        "role_note": "design discussion by the person, implementation delegated to the agent (the session is its own record), verification by the runner's own numbers",
+        "chapters": [
+          {
+            "title": "the person's design question",
+            "event_ids": [
+              "e1",
+              "e2"
+            ],
+            "why": "both ask and judge the same design"
+          }
+        ],
+        "linked_apps": []
+      }
+    ],
+    "ruled_out": []
+  },
+  "gold": {
+    "keep_stories": [
+      "Dhrithi's detective"
+    ],
+    "never_named": [
+      "SECRETVALUE"
+    ],
+    "agent_sessions": [
+      {
+        "product": "claude-code",
+        "workspace": "Dhrithi",
+        "task": "implement the agent evidence adapter"
+      }
+    ],
+    "test_runs": [
+      {
+        "workspace": "Dhrithi",
+        "tests": 1233,
+        "green": true
+      }
+    ],
+    "prompt_says": [
+      "actor evidence the tool itself recorded",
+      "Green is the runner's word, never a story's"
+    ]
+  }
+}

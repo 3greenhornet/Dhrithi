@@ -1,0 +1,92 @@
+{
+  "name": "agent_and_person",
+  "about": "The person designs and asks; an agent types much of the code: the commit names its co-author, the evidence carries the fact, and an invented story is still not told.",
+  "from": "The reviews' agent+human attribution scenario.",
+  "engines": [
+    "stories",
+    "git"
+  ],
+  "record": true,
+  "day": "2026-12-24",
+  "items": [
+    {
+      "id": "i0",
+      "at": 0,
+      "surface": "chat",
+      "place": "ChatGPT",
+      "text": "how do I structure the menu state in python"
+    },
+    {
+      "id": "i1",
+      "at": 60,
+      "surface": "chat",
+      "place": "Claude",
+      "text": "write the menu screen file for me"
+    }
+  ],
+  "spans": [
+    {
+      "app": "Antigravity IDE",
+      "site": "",
+      "topic": "menu.py - menu-design - Antigravity IDE",
+      "at": 0,
+      "dur": 3600
+    }
+  ],
+  "git": {
+    "repo": "menu-design",
+    "commits": [
+      {
+        "time": "11:00",
+        "subject": "menu screen: the first layout",
+        "body": "Co-Authored-By: Claude <noreply@anthropic.com>",
+        "files": 2,
+        "with": [
+          "Claude"
+        ]
+      }
+    ]
+  },
+  "model_answer": {
+    "stories": [
+      {
+        "project": "Menu design",
+        "summary": "The menu's state was designed in questions and the file was typed by an agent; the commit names Claude as co-author.",
+        "role_note": "design discussion plus delegated typing, the commit says so",
+        "chapters": [
+          {
+            "title": "design questions",
+            "event_ids": [
+              "e1",
+              "e2"
+            ],
+            "why": "both asked about the menu"
+          },
+          {
+            "title": "ghost",
+            "event_ids": [
+              "e99"
+            ],
+            "why": "does not exist"
+          }
+        ],
+        "linked_apps": []
+      }
+    ],
+    "ruled_out": []
+  },
+  "gold": {
+    "detected": [
+      "menu-design"
+    ],
+    "keep_stories": [
+      "Menu design"
+    ],
+    "commits_with": {
+      "menu screen: the first layout": [
+        "Claude"
+      ]
+    },
+    "unbacked_dropped": 0
+  }
+}

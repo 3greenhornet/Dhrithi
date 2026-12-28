@@ -1,0 +1,41 @@
+{
+  "name": "resolver_word_is_not_asked_again",
+  "about": "Order of asking, enforced: the events the resolver already placed into an undertaking are carried under that undertaking's name — their grouping is decided, they are not asked again, and the model is asked only for what the resolver left waiting. A placed event can never be ruled out by the stories model.",
+  "from": "The third look, rule 1 of the reasoning controller.",
+  "engines": ["stories"],
+  "record": true,
+  "day": "2026-12-27",
+  "items": [
+    {"id": "i0", "at": 0, "surface": "search", "place": "Google", "text": "bee hive winter care"},
+    {"id": "i1", "at": 60, "surface": "search", "place": "Google", "text": "bee suit sizes"},
+    {"id": "i2", "at": 120, "surface": "chat", "place": "ChatGPT", "text": "why is the sky blue"}
+  ],
+  "resolver": {
+    "pieces": [
+      {"id": "p1", "name": "Keeping bees", "what": "Getting a hive through winter"}
+    ],
+    "placed": [
+      {"step": "i0", "piece": "p1", "by": "same"},
+      {"step": "i1", "piece": "p1", "by": "opened"}
+    ]
+  },
+  "spans": [
+    {"app": "Google", "site": "google.com", "topic": "", "at": 0, "dur": 600}
+  ],
+  "model_answer": {
+    "stories": [
+      {"project": "Keeping bees", "summary": "Cared for the hive.", "role_note": "reading and planning",
+       "chapters": [{"title": "winter care", "event_ids": ["e1", "e2"], "why": "the undertaking's own events"}],
+       "linked_apps": [{"app": "Google", "confidence": "strong", "why": "searched there"}]}
+    ],
+    "ruled_out": [
+      {"event_id": "e1", "label": "tries to overrule the resolver", "why": "a placed event may not be ruled out"},
+      {"event_id": "e3", "label": "curiosity", "why": "different subject"}
+    ]
+  },
+  "gold": {
+    "events_asked": {"only": ["e3"], "under": "Keeping bees"},
+    "prompt_says": ["never re-decide them", "the open question is what these belong to"],
+    "ruled_out_only_open": ["e3"]
+  }
+}

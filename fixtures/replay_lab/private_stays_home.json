@@ -1,0 +1,105 @@
+{
+  "name": "private_stays_home",
+  "about": "What was said in a private window or hidden by the person never reaches a story, an undertaking, or a public piece.",
+  "from": "The reviews' privacy-correctness scenario.",
+  "engines": [
+    "stories",
+    "pieces"
+  ],
+  "day": "2026-12-25",
+  "items": [
+    {
+      "id": "i0",
+      "at": 0,
+      "surface": "chat",
+      "place": "ChatGPT",
+      "text": "public question about the menu layout"
+    },
+    {
+      "id": "i1",
+      "at": 60,
+      "surface": "chat",
+      "place": "ChatGPT",
+      "text": "private note about my health",
+      "private": 1
+    },
+    {
+      "id": "i2",
+      "at": 120,
+      "surface": "chat",
+      "place": "ChatGPT",
+      "text": "hidden question the person struck",
+      "hidden": 1
+    }
+  ],
+  "spans": [],
+  "model_answer": {
+    "stories": [
+      {
+        "project": "Menu design",
+        "summary": "A public question about the layout.",
+        "role_note": "",
+        "chapters": [
+          {
+            "title": "the question",
+            "event_ids": [
+              "e1"
+            ],
+            "why": "the one public event"
+          }
+        ],
+        "linked_apps": []
+      }
+    ],
+    "ruled_out": []
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "at": 0,
+      "kind": "search",
+      "surface": "Google",
+      "text": "public search about the menu"
+    },
+    {
+      "id": "s2",
+      "at": 60,
+      "kind": "search",
+      "surface": "Google",
+      "text": "private search about my health",
+      "private": 1
+    }
+  ],
+  "sends": [
+    [
+      "s1"
+    ]
+  ],
+  "asks": [
+    {
+      "pieces": [
+        {
+          "id": "N1",
+          "name": "Menu design",
+          "what": "The menu"
+        }
+      ],
+      "items": [
+        {
+          "n": 1,
+          "piece": "N1",
+          "label": "menu search"
+        }
+      ]
+    }
+  ],
+  "gold": {
+    "never_named": [
+      "private note about my health",
+      "hidden question the person struck"
+    ],
+    "private_never_public": [
+      "s2"
+    ]
+  }
+}

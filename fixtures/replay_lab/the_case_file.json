@@ -1,0 +1,51 @@
+{
+  "name": "the_case_file",
+  "about": "A story is one day, an undertaking goes on: each day's story is appended to its piece's case file with its date and its evidence count, the file is carried into the next day's question (so a contradiction must be stronger evidence, and is named), and the piece's card shows the whole file.",
+  "from": "The third look: persistent, evolving stories — the case file.",
+  "engines": ["case_file"],
+  "day": "2026-12-20",
+  "piece": {"id": "p1", "name": "Menu design", "what": "The menu screen, from idea to choice"},
+  "days": [
+    {
+      "day": "2026-12-20",
+      "items": [
+        {"id": "s1", "at": 0, "surface": "search", "place": "Google", "text": "menu screen ideas"},
+        {"id": "s2", "at": 60, "surface": "search", "place": "Google", "text": "font pairing for menus"}
+      ],
+      "model_answer": {
+        "stories": [
+          {"project": "Menu design", "summary": "Explored menu screen ideas and font pairings.", "role_note": "design discussion",
+           "chapters": [{"title": "ideas", "event_ids": ["e1", "e2"], "why": "the undertaking's own events"}],
+           "change": "continues", "linked_apps": []}
+        ],
+        "ruled_out": []
+      },
+      "gold": {"said": "Explored menu screen ideas and font pairings.", "evidence": 2}
+    },
+    {
+      "day": "2026-12-22",
+      "items": [
+        {"id": "s3", "at": 0, "surface": "search", "place": "Google", "text": "poiret one chosen for the menu"}
+      ],
+      "model_answer": {
+        "stories": [
+          {"project": "Menu design", "summary": "Chose Poiret One for the menu.", "role_note": "a decision was made",
+           "chapters": [{"title": "the choice", "event_ids": ["e1"], "why": "the undertaking's own event"}],
+           "change": "yesterday this was design discussion; today a font was chosen",
+           "linked_apps": []}
+        ],
+        "ruled_out": []
+      },
+      "gold": {
+        "said": "Chose Poiret One for the menu.",
+        "prompt_carries": "Explored menu screen ideas and font pairings.",
+        "change_named": "a font was chosen"
+      }
+    }
+  ],
+  "gold": {
+    "file_rows": 2,
+    "file_days": ["2026-12-20", "2026-12-22"],
+    "card_shows": 2
+  }
+}

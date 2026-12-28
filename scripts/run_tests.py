@@ -45,6 +45,22 @@ def one(kind: str, name: str) -> tuple:
     return name, p.returncode == 0 and ran > 0, ran, time.time() - a, p.stdout
 
 
+def record_the_run(total: int, green: bool) -> None:
+    """A finished test run is evidence too (agent_evidence): how many tests, and
+    whether the run was green. Recorded only when the operator installed the
+    agents' hooks — the event file is the switch, and a machine without it is
+    never turned on by a test run. Best effort: a recording that cannot be
+    written never fails the tests it just measured."""
+    try:
+        sys.path.insert(0, str(ROOT))
+        from dhriti.agent_evidence import events_file, record_test_run
+        home = Path(os.environ.get("DHRITI_HOME", Path.home() / ".dhriti"))
+        if events_file(home).exists():
+            record_test_run(home, total, green, ROOT.name)
+    except Exception:
+        pass
+
+
 def main() -> int:
     want, bad, total = sys.argv[1:] or ["unittest", "pytest"], [], 0
     for kind in want:
@@ -59,6 +75,7 @@ def main() -> int:
                         which = re.findall(r"^(?:FAIL|ERROR|FAILED):? .*|^\w*(?:Error|Exception)\b.*", said, re.M)[:14]
                         print(f"::error title={name}::" + "%0A".join(x[:900].replace("%", "%25") for x in which or [said[-600:].replace(chr(10), "%0A")]), flush=True)
     print(f"{total} tests, {len(bad)} files with failures" + (": " + ", ".join(bad) if bad else ""))
+    record_the_run(total, not bad)
     return 1 if bad else 0
 
 

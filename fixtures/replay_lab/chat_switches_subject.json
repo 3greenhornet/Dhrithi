@@ -1,0 +1,70 @@
+{
+  "name": "chat_switches_subject",
+  "about": "One conversation changes subject: the train question after the matplotlib questions is not matplotlib study, and the honest answer names what it is.",
+  "from": "The reviews' ChatGPT topic-switch scenario.",
+  "engines": [
+    "my_day"
+  ],
+  "day": "2026-12-22",
+  "entries": [
+    {
+      "id": "m1",
+      "at": 0,
+      "surface": "chat",
+      "topic": "python matplotlib line chart",
+      "kind": "read",
+      "mark": "off",
+      "parent": ""
+    },
+    {
+      "id": "m2",
+      "at": 300,
+      "surface": "chat",
+      "topic": "python matplotlib legend position",
+      "kind": "read",
+      "mark": "off",
+      "parent": "m1"
+    },
+    {
+      "id": "m3",
+      "at": 600,
+      "surface": "chat",
+      "topic": "python matplotlib savefig dpi",
+      "kind": "read",
+      "mark": "off",
+      "parent": "m2"
+    },
+    {
+      "id": "t1",
+      "at": 900,
+      "surface": "chat",
+      "topic": "cheapest trains to the coast",
+      "kind": "know",
+      "mark": "off",
+      "parent": "m3"
+    }
+  ],
+  "spans": [
+    {
+      "entry": "m1",
+      "at": 0,
+      "secs": 900,
+      "kind": "read",
+      "site": "chatgpt.com"
+    }
+  ],
+  "gold": {
+    "learning": {
+      "m1": "learner"
+    }
+  },
+  "hope": {
+    "separate": [
+      [
+        "m3",
+        "t1"
+      ]
+    ],
+    "note": "the switch is seen without the model: today one branch holds all four, the study stays honest but the train question rides along"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "name": "sql_question_vs_practice",
+  "about": "A one-off technical question is learning, practice under a goal is earned competency — and the question is never inflated into skill.",
+  "from": "The second review: a day of searching about Java reported itself as built skill.",
+  "engines": [
+    "my_day"
+  ],
+  "day": "2026-12-20",
+  "entries": [
+    {
+      "id": "s1",
+      "at": 0,
+      "surface": "chat",
+      "topic": "sql join duplicate rows",
+      "kind": "know",
+      "mark": "off",
+      "parent": ""
+    },
+    {
+      "id": "p1",
+      "at": 300,
+      "surface": "search",
+      "topic": "sql joins practice",
+      "kind": "try",
+      "mark": "on",
+      "goal": "SQL interview",
+      "parent": ""
+    }
+  ],
+  "spans": [
+    {
+      "entry": "p1",
+      "at": 300,
+      "secs": 600,
+      "kind": "try",
+      "site": "x.test"
+    },
+    {
+      "entry": "s1",
+      "at": 0,
+      "secs": 120,
+      "kind": "know",
+      "site": "chatgpt.com"
+    }
+  ],
+  "gold": {
+    "learning": {
+      "s1": "learner",
+      "p1": "competency"
+    }
+  }
+}

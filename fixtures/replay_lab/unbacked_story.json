@@ -1,0 +1,28 @@
+{
+  "name": "unbacked_story",
+  "about": "A beautiful story on invented evidence is worse than an honest day with unanswered questions: invented ids, invented apps and ghost ruled-out entries are dropped, and the count of the dropped is said.",
+  "from": "The reviews' invented event-ids finding.",
+  "engines": ["stories"],
+  "record": true,
+  "day": "2026-12-26",
+  "items": [
+    {"id": "i0", "at": 0, "surface": "chat", "place": "ChatGPT", "text": "why does my sql join duplicate rows"},
+    {"id": "i1", "at": 60, "surface": "chat", "place": "ChatGPT", "text": "sql join practice query"}
+  ],
+  "spans": [
+    {"app": "ChatGPT", "site": "chatgpt.com", "topic": "sql", "at": 0, "dur": 600}
+  ],
+  "model_answer": {
+    "stories": [
+      {"project": "SQL study", "summary": "Practised joins.", "role_note": "hands-on", "chapters": [{"title": "joins", "event_ids": ["e1", "e2"], "why": "same subject"}], "linked_apps": [{"app": "ChatGPT", "confidence": "strong", "why": "asked there"}]},
+      {"project": "Ghost project", "summary": "A story with no real chapter.", "role_note": "", "chapters": [{"title": "ghost", "event_ids": ["e77"], "why": "does not exist"}], "linked_apps": [{"app": "Invented IDE", "confidence": "fact", "why": "nope"}]}
+    ],
+    "ruled_out": [{"event_id": "e1", "label": "unrelated", "why": "different subject"}, {"event_id": "e88", "label": "ghost", "why": "does not exist"}]
+  },
+  "gold": {
+    "keep_stories": ["SQL study"],
+    "drop_stories": ["Ghost project"],
+    "ruled_out_only_real": true,
+    "unbacked_dropped": 1
+  }
+}

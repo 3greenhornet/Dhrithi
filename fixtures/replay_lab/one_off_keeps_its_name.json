@@ -1,0 +1,19 @@
+{
+  "name": "one_off_keeps_its_name",
+  "about": "A one-off lookup keeps its own name, its own time and its own correction instead of vanishing into one sentence.",
+  "from": "The reviews' medium finding: short curiosity threads vanished from the day's view.",
+  "engines": ["my_day"],
+  "day": "2026-12-22",
+  "entries": [
+    {"id": "g1", "at": 0, "surface": "search", "topic": "how tall is the eiffel tower", "kind": "know", "mark": "off", "parent": ""},
+    {"id": "s1", "at": 600, "surface": "search", "topic": "sql joins practice", "kind": "try", "mark": "on", "goal": "SQL interview", "parent": ""}
+  ],
+  "spans": [
+    {"entry": "g1", "at": 0, "secs": 90, "kind": "know", "site": "x.test"},
+    {"entry": "s1", "at": 600, "secs": 600, "kind": "try", "site": "x.test"}
+  ],
+  "gold": {
+    "learning": {"g1": "curiosity", "s1": "competency"},
+    "own_line": ["g1"]
+  }
+}

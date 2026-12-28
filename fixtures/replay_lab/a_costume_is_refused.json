@@ -1,0 +1,32 @@
+{
+  "name": "a_costume_is_refused",
+  "about": "Qualitative confidence only: fact, strong, likely — the three words and nothing else. A percentage or a number is a costume for certainty; an entry wearing one is refused, never silently re-dressed as likely.",
+  "from": "The third look, rule 3 of the reasoning controller.",
+  "engines": ["stories"],
+  "record": true,
+  "day": "2026-12-27",
+  "items": [
+    {"id": "i0", "at": 0, "surface": "chat", "place": "ChatGPT", "text": "explain sql joins with examples"},
+    {"id": "i1", "at": 60, "surface": "chat", "place": "ChatGPT", "text": "sql join practice query"}
+  ],
+  "spans": [
+    {"app": "ChatGPT", "site": "chatgpt.com", "topic": "sql", "at": 0, "dur": 600}
+  ],
+  "model_answer": {
+    "stories": [
+      {"project": "SQL study", "summary": "Studied and practised joins.", "role_note": "learning, hands-on practice later",
+       "chapters": [{"title": "joins", "event_ids": ["e1", "e2"], "why": "same subject"}],
+       "linked_apps": [
+         {"app": "ChatGPT", "confidence": "strong", "why": "asked there"},
+         {"app": "ChatGPT", "confidence": "78%", "why": "a costume"},
+         {"app": "ChatGPT", "confidence": 0.95, "why": "another costume"}
+       ]}
+    ],
+    "ruled_out": []
+  },
+  "gold": {
+    "keep_stories": ["SQL study"],
+    "costumes_refused": 2,
+    "only_grades": ["strong"]
+  }
+}

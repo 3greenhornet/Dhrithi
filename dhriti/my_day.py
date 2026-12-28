@@ -122,6 +122,12 @@ class MyDay:
             if r["entry"]:
                 by[r["entry"]] = by.get(r["entry"], 0) + r["secs"]
         active_goals = [g["text"] for g in (self.focus.day().get("goals") or []) if g.get("text")]
+        active_beliefs: List[str] = []
+        try:
+            from .beliefs import Beliefs
+            active_beliefs = [b["text"] for b in Beliefs(self.home).active()]
+        except Exception:
+            active_beliefs = []
         classifier = None
         llm_budget = 8 if allow_llm else 0
         try:
@@ -145,20 +151,18 @@ class MyDay:
             hand = next((n["kind"][:-1] for n in nodes if n["kind"].endswith("!")), "")
             doing = kinds.get(TRY, 0) + kinds.get(READ, 0)
             kind = hand or ((TRY if kinds.get(TRY, 0) >= kinds.get(READ, 0) else READ) if doing > kinds.get(KNOW, 0) else KNOW if kinds.get(KNOW) else UNCLEAR)
-            if t["goal"] and kind in (KNOW, UNCLEAR) and not hand:
-                kind = READ
             path = [n["name"] for i, n in enumerate(nodes) if n["name"] != OTHER and n["name"] not in [x["name"] for x in nodes[:i]]]
             blob = " ".join([t.get("title") or "", t.get("name") or "", *path])
             secs = round(max(t["secs"], sum(by.get(n["id"], 0) for n in nodes)))
 
             ai_reason, ai_topic, ai_source = "", "", "fallback"
             bucket = ""
-            if hand == READ or hand == TRY:
-                bucket, ai_source = "competency", "override"
+            if hand == TRY or hand == HAND:
+                bucket, ai_source = "competency", "override"      # the person's own word: attempted or made
+            elif hand == READ:
+                bucket, ai_source = "learner", "override"         # ... or studied — learning, honestly named
             elif hand == KNOW:
                 bucket, ai_source = "curiosity", "override"
-            elif t["goal"]:
-                bucket, ai_source = "competency", "goal"
             elif classifier is not None:
                 res = classifier.classify_thread(
                     entry_ids=[n["id"] for n in nodes],
@@ -166,6 +170,7 @@ class MyDay:
                     path=path,
                     secs=secs,
                     goals=active_goals,
+                    beliefs=active_beliefs,
                     allow_online=llm_budget > 0,
                 )
                 if res and res.get("source") != "cache":
@@ -185,8 +190,12 @@ class MyDay:
                 study_hits = sum(1 for p in path if _STUDY_RE.search(p) and not _META_RE.search(p))
                 if meta_hits and meta_hits >= study_hits:
                     bucket = "meta"
-                elif kind in (TRY, READ) and study_hits:
-                    bucket = "competency"
+                elif kind == TRY and (study_hits or t["goal"]):
+                    bucket = "competency"      # an attempt on a study subject, or practice under a chosen goal
+                elif t["goal"]:
+                    bucket, ai_source = "learner", "goal"   # goal-linked study is learning, never skill
+                elif study_hits and kind in (READ, KNOW, UNCLEAR):
+                    bucket = "learner"
                 else:
                     bucket = "curiosity"
             out.append({**{k: t[k] for k in ("id", "name", "title", "guess", "flag", "worth", "count", "start", "end", "goal")},
@@ -271,7 +280,17 @@ class MyDay:
                     x["by"][shown_k] += r["secs"]
         kinds = {w: {x["name"]: {"kind": max(x["by"], key=x["by"].get), "fixed": x["name"].lower() in self.fixed} for x in where.values() if x["what"] == w} for w in ("place", "topic")}
         done = [r for r in self.focus.finished() if a <= r["at"] < b]
+        # The three measures kept apart, because each can be real without the
+        # others: time learning (study, questions, notes), time practising and
+        # building, and the threads the practice rested on — never one number.
+        measures = {
+            "learning": round(sum(t["secs"] for t in threads if t["bucket"] == "learner")),
+            "doing": round(sum(t["secs"] for t in threads if t["bucket"] == "competency")),
+            "evidence": [{"title": t["title"] or t["name"], "kind": t["kind"], "secs": t["secs"]}
+                         for t in threads if t["bucket"] == "competency"][:8],
+        }
         return {"kinds": self.add(rows), "parts": self.parts(rows), "strip": strip, "kind_of": kinds, "threads": threads,
+                "measures": measures,
                 "goals": [{**g, **self.goal(g)} for g in self.focus.day()["goals"]] if day == self.today() else [],
                 "finished": done, "week": self.week(day)}
 

@@ -1,0 +1,38 @@
+{
+  "name": "the_stronger_story_wins",
+  "about": "Competing hypotheses: the model returns its best reading and the runner-up it considered, each with event ids. A favourite resting on invented ids loses to a runner-up resting on real ones; when both stand, both readings are shown — the day's honest uncertainty, not a hidden one.",
+  "from": "The third look, rule 2 of the reasoning controller.",
+  "engines": ["stories"],
+  "record": true,
+  "day": "2026-12-27",
+  "items": [
+    {"id": "i0", "at": 0, "surface": "chat", "place": "ChatGPT", "text": "help me plan a kitchen renovation budget"},
+    {"id": "i1", "at": 60, "surface": "chat", "place": "ChatGPT", "text": "which tiles are easiest to clean"}
+  ],
+  "spans": [
+    {"app": "ChatGPT", "site": "chatgpt.com", "topic": "renovation", "at": 0, "dur": 600}
+  ],
+  "model_answer": {
+    "stories": [
+      {"project": "Kitchen renovation", "summary": "Planned a budget and chose tiles with AI help.", "role_note": "delegating to AI",
+       "chapters": [
+         {"title": "budget", "event_ids": ["e1"], "why": "the budget chat"}
+       ],
+       "linked_apps": [{"app": "ChatGPT", "confidence": "strong", "why": "asked there"}],
+       "alternate": {"project": "Bathroom renovation", "summary": "The chats could be a bathroom plan.", "why": "weaker fit, no explicit room named", "event_ids": ["e2"]}},
+      {"project": "Castle in Spain", "summary": "A lovely story with no real chapter.", "role_note": "",
+       "chapters": [{"title": "ghost", "event_ids": ["e77"], "why": "invented"}],
+       "alternate": {"project": "Tile shopping", "summary": "The runner-up: the second chat is really tile shopping on its own.", "why": "the favourite had no real ids", "event_ids": ["e2"]},
+       "linked_apps": []}
+    ],
+    "ruled_out": []
+  },
+  "gold": {
+    "keep_stories": ["Kitchen renovation", "Tile shopping"],
+    "drop_stories": ["Castle in Spain"],
+    "unbacked_dropped": 0,
+    "alternate_told_for": "Tile shopping",
+    "alternate_shown_for": "Kitchen renovation",
+    "differ_says": "e2"
+  }
+}

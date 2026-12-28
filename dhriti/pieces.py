@@ -14,6 +14,7 @@ What the person moved or named stays, and is shown to the model as an example. W
 """
 from __future__ import annotations
 
+import datetime as _dt
 import json
 from collections import Counter
 from typing import Callable, Dict, List
@@ -30,6 +31,7 @@ ENOUGH, QUIET, APART = 8, 480, 600  # ask at so many new entries, or when nothin
 A_DAY = 14
 MODELS = (MODEL, "qwen/qwen3.8-27b", "openai/gpt-oss-20b")      # asked in this order when one has used up its day
 NEAR, NEAR_OWN = 0.74, 0.70         # meaning alone: a page to a piece; without the model, a typed text to a piece
+EPISODE_GAP = 3 * 3600               # three quiet hours apart: two episodes, one undertaking
 
 
 def prompt(known: List[dict], new: List[dict], moved: List[dict]) -> str:
@@ -251,6 +253,21 @@ class Pieces:
         days: Dict[str, set] = {}
         for r in self.o.run("SELECT x.piece, s.at FROM placed x JOIN step s ON s.id=x.step WHERE s.private=? AND x.piece<>''", (int(private),)):
             days.setdefault(r["piece"], set()).add(_day(r["at"]))
+        # the case file, written by the stories path, read here only: what this
+        # undertaking's story was, day by day, up to the day being shown — the
+        # history stays visible instead of being re-decided nightly
+        files: Dict[str, List[dict]] = {}
+        upto = _dt.date.fromtimestamp(min(s["at"] for s in steps)).isoformat() if steps else ""
+        if upto and not private:
+            try:
+                for r in self.o.run("SELECT piece, day, said, evidence, change FROM case_file WHERE day<=? ORDER BY day DESC", (upto,)):
+                    if len(files.setdefault(r["piece"], [])) < 5:
+                        files[r["piece"]].append({"day": r["day"], "said": r["said"],
+                                                   "evidence": int(r["evidence"] or 0), **({"change": r["change"]} if r["change"] else {})})
+            except Exception:
+                files = {}
+            for v in files.values():
+                v.reverse()          # oldest first, the way a file is read
         label, of, out, loose, wait = {}, {}, {}, [], 0
         for s in sorted((s for s in steps if s["kind"] != "music"), key=lambda s: s["at"]):
             r = at.get(s["id"])
@@ -262,8 +279,24 @@ class Pieces:
                 out.setdefault(r["piece"], []).append(s)
             else:
                 loose.append(s["id"])
+        def _episodes(step_list):
+            """One period of work on it: a gap of quiet hours closes an episode,
+            the undertaking itself goes on. Three hours apart is two episodes."""
+            out_ep, cur = [], None
+            for x in step_list:
+                if cur is None or x["at"] - cur["end"] > EPISODE_GAP:
+                    if cur:
+                        out_ep.append(cur)
+                    cur = {"start": x["at"], "end": x["last"], "steps": 1}
+                else:
+                    cur["end"] = max(cur["end"], x["last"])
+                    cur["steps"] += 1
+            if cur:
+                out_ep.append(cur)
+            return out_ep
+
         ps = [{"id": k, "name": known[k]["name"], "what": known[k]["what"], "by": known[k]["by"], "steps": [s["id"] for s in v], "kinds": dict(Counter(s["kind"] for s in v)), "places": [p for p, _ in Counter(s["surface"] for s in v if s["surface"]).most_common(4)],
-               "start": v[0]["at"], "end": max(s["last"] for s in v), "days": len(days.get(k, ())), "first": known[k]["first"]} for k, v in out.items()]
+               "start": v[0]["at"], "end": max(s["last"] for s in v), "days": len(days.get(k, ())), "first": known[k]["first"], "episodes": _episodes(v), **({"file": files[k]} if k in files else {})} for k, v in out.items()]
         ps.sort(key=lambda p: (-sum(n for k, n in p["kinds"].items() if k in OWN) - 0.4 * len(p["steps"]), -p["end"]))
         return {"pieces": ps, "loose": loose, "waiting": wait, "of": of, "label": label, "others": [{"id": p["id"], "name": p["name"]} for p in known.values()][:40]}
 

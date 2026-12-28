@@ -100,15 +100,15 @@
     const title = t.title || (t.path.length > 1 ? `${nm(t.path[0])} to ${nm(t.path[t.path.length - 1])}` : nm(t.name));
     const h = mk("h4", { className: t.guessed ? "guess" : "", title: t.guessed ? "A guess of Dhriti's: the question underneath" : "" }, title + " ");
     const facts = [tally(t.tally), t.secs >= 60 ? long(t.secs) : "", `${clock(t.start)}${clock(t.end) !== clock(t.start) ? " to " + clock(t.end) : ""}`].filter(Boolean).join(" · ");
-    const bucket = t.bucket || ((t.kind === "try" || t.kind === "read") ? "competency" : "curiosity");
-    const unclearNote = !t.kind && bucket === "curiosity" ? "Unclassified topic — defaulted to Audience" : !t.kind ? "Not clear if this was Performer or Audience" : "";
+    const bucket = t.bucket || (t.kind === "try" || t.kind === "hand" ? "competency" : t.kind === "read" ? "learner" : "curiosity");
+    const unclearNote = !t.kind && bucket === "curiosity" ? "Unclassified topic — defaulted to Audience" : !t.kind ? "Not clear yet: studied, practised, or Audience" : "";
     const reasonLine = t.ai_reason ? mk("p", { className: "w", style: "font-size:13px;color:var(--mut);margin-top:2px", textContent: `${t.ai_topic ? t.ai_topic + " · " : ""}${t.ai_reason}` }) : null;
     const box = mk("div", { className: "goal" }, mk("p", { className: "state", textContent: [FLAG[t.flag], unclearNote].filter(Boolean).join(" · ") }), h, reasonLine, mk("p", { className: "w", textContent: facts }),
       t.path.length > 1 ? mk("ol", { className: "way" }, ...(t.path.length > 9 ? [...t.path.slice(0, 4), `${t.path.length - 8} more`, ...t.path.slice(-4)] : t.path).map((x) => mk("li", { textContent: x }))) : null);
     const acts = mk("div", { className: "acts2" });
     if (day === today) acts.append(mk("button", { type: "button", className: "chip", textContent: "Go back there", data: { dhritiGo: t.open } }));
     if (know) acts.append(t.flag === "parked" ? chip("Unpark", set({ flag: "" })) : chip("Keep for later", set({ flag: "parked" })), t.flag === "gone" ? null : chip("Let it go", set({ flag: "gone" })));
-    acts.append(quiet(know ? "Built skill (Performer)" : "Curiosity (Audience)", set({ kind: know ? "read" : "know" })), quiet("rename", () => { const i = edit(t.title, "What was it about?", (v) => set({ title: v })()); h.replaceWith(i); i.focus(); }));
+    acts.append(quiet("Practised (Performer)", set({ kind: "try" })), quiet("Studied (Learning)", set({ kind: "read" })), quiet("Curiosity (Audience)", set({ kind: "know" })), quiet("rename", () => { const i = edit(t.title, "What was it about?", (v) => set({ title: v })()); h.replaceWith(i); i.focus(); }));
     box.prepend(acts); return box;
   }
   function columns() {
@@ -118,21 +118,32 @@
     $("add").hidden = !now;
     const big = (t) => t.count >= 2 || t.secs >= 120, small = d.threads.filter((t) => !big(t)), T = d.threads.filter(big);
     const own = d.goals.concat(d.finished).map((g) => g.text);
-    const bucketOf = (t) => t.bucket || ((t.kind === "try" || t.kind === "read") ? "competency" : "curiosity");
+    const bucketOf = (t) => t.bucket || (t.kind === "try" || t.kind === "hand" ? "competency" : t.kind === "read" ? "learner" : "curiosity");
     const doing = T.filter((t) => bucketOf(t) === "competency" && !t.goals.some((g) => own.includes(g)));
     const meta = T.filter((t) => bucketOf(t) === "meta");
+    const learning = T.filter((t) => bucketOf(t) === "learner");
     const know = T.filter((t) => bucketOf(t) === "curiosity");
     know.sort((a, b) => (a.flag === "gone") - (b.flag === "gone") || b.end - a.end);
     const head = (title, sub) => [mk("h3", { textContent: title }), sub ? mk("p", { className: "w", textContent: sub }) : null].filter(Boolean);
     $("learned").replaceChildren(
-      ...(doing.length ? [...head("Building competency", "Aligned with your goals or hands-on practice."), ...doing.map(thread)] : []),
+      ...(doing.length ? [...head("Built something", "Practice and making, with the evidence under it."), ...doing.map(thread)] : []),
+      ...(learning.length ? [...head("Learning", "Study, questions and notes — real capability-building, not yet practised on its own. Never counted as built skill, never dismissed as watching."), ...learning.map(thread)] : []),
       ...(meta.length ? [...head("Project meta & design", "Audits, feature discussions, and direction — visible, never counted as studying."), ...meta.map(thread)] : []),
-      ...((doing.length || meta.length) && know.length ? head("Curiosity & Audience", "Interesting browsing and news — still Audience, not competency.") : [])
+      ...((doing.length || learning.length || meta.length) && know.length ? head("Curiosity & Audience", "Interesting browsing and news — still Audience, not competency.") : [])
     );
     const shown = wide ? know : know.slice(0, 4);
     $("curious").replaceChildren(...(know.length ? shown.map(thread) : [mk("p", { className: "none", textContent: "No line of two or more searches, chats or videos." })]),
       ...(know.length > shown.length ? [quiet(`Show ${know.length - shown.length} more`, () => { wide = true; columns(); })] : []),
-      ...(small.length ? [mk("p", { className: "none", textContent: `Looked up once: ${small.slice(0, 12).map((t) => t.name).join(", ")}${small.length > 12 ? ` and ${small.length - 12} more` : ""}.` })] : []));
+      ...(small.length ? [
+        mk("h3", { textContent: "Looked up once" }),
+        ...small.slice(0, 20).map((t) => mk("div", { style: "display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:2px 0" },
+          mk("b", { style: "font-weight:500", textContent: t.title || nm(t.name), title: t.title || "" }),
+          mk("span", { className: "w", textContent: t.secs >= 60 ? long(t.secs) : "" }),
+          quiet("Practised", () => act("/api/focus/trail_branch", { id: t.id, kind: "try" })),
+          quiet("Studied", () => act("/api/focus/trail_branch", { id: t.id, kind: "read" })),
+          quiet("Curiosity", () => act("/api/focus/trail_branch", { id: t.id, kind: "know" })))),
+        ...(small.length > 20 ? [mk("p", { className: "none", textContent: `...and ${small.length - 20} more one-off lookups.` })] : []),
+      ] : []));
   }
 
   // ---------------------------------------------------------------- week
@@ -247,7 +258,7 @@
       const gaps = Array.isArray(sp.divergence) ? sp.divergence : [];
       const gapBox = gaps.length ? mk("p", { className: "ds-gap" }, mk("b", { textContent: "Gaps noticed: " }), gaps.join(" · ")) : null;
 
-      const bucketLbl = { competency: "Building competency", meta: "Project meta & design", curiosity: "Curiosity & Audience" };
+      const bucketLbl = { competency: "Built something", learner: "Learning", meta: "Project meta & design", curiosity: "Curiosity & Audience" };
       const topThreads = [...threads].sort((a, b) => (b.secs || 0) - (a.secs || 0) || (b.count || 0) - (a.count || 0)).slice(0, 6);
       const threadCol = mk("div", { className: "ds-col" },
         mk("h3", { textContent: "Top threads" }),
@@ -277,16 +288,31 @@
             const apps = Array.isArray(st.linked_apps) && st.linked_apps.length
               ? mk("p", { className: "w", style: "margin:2px 0 0;font-size:13px", textContent: "Connected tools: " + st.linked_apps.map((a) => `${a.app} (${a.confidence})`).join(" · ") })
               : null;
+            const file = Array.isArray(st.file) && st.file.length
+              ? mk("details", { style: "margin:2px 0 0;font-size:12.5px" },
+                  mk("summary", { textContent: `The case file: ${st.file.length} day${st.file.length === 1 ? "" : "s"} of this story` }),
+                  ...st.file.map((f) => mk("p", { style: "margin:2px 0 0", textContent: `${f.day} — ${f.said || ""}${f.evidence ? ` (${f.evidence} backed)` : ""}${f.change ? ` — ${f.change}` : ""}` })))
+              : null;
+            const alt = st.alternate && Array.isArray(st.alternate.event_ids) && st.alternate.event_ids.length
+              ? mk("p", { className: "w", style: "margin:2px 0 0;font-size:12.5px", textContent: "Another reading: " + (st.alternate.summary || st.alternate.project || "") + (st.alternate.why ? ` — ${st.alternate.why}` : "") })
+              : null;
+            const took = st.took === "alternate"
+              ? mk("p", { className: "w", style: "margin:2px 0 0;font-size:12.5px", textContent: "The first reading rested on nothing real; this is the runner-up, which carried the evidence." })
+              : null;
             sBox.append(mk("div", { style: "background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:4px" },
               mk("b", { style: "font-size:16px;font-weight:500", textContent: st.project || "Project" }),
               mk("p", { style: "margin:0;font-size:14.5px;color:var(--soft);line-height:1.45", textContent: st.summary || "" }),
               st.role_note ? mk("p", { className: "w", style: "margin:0;font-size:13px", textContent: st.role_note }) : null,
-              chs, apps));
+              st.change ? mk("p", { className: "w", style: "margin:0;font-size:12.5px", textContent: "What changed: " + st.change }) : null,
+              chs, apps, alt, took, file));
           }
           if (Array.isArray(ps.ruled_out) && ps.ruled_out.length) {
             sBox.append(mk("p", { className: "w", style: "margin:0;font-size:12.5px", textContent: "Ruled out: " + ps.ruled_out.slice(0, 6).map((r) => `${r.label} (${r.why})`).join(" · ") }));
           }
           box.append(sBox);
+        } else if (ps && ps.ok && ps.source === "miss") {
+          box.append(mk("p", { className: "w", style: "margin:0;font-size:12.5px",
+            textContent: "Project stories are decided on this laptop; nothing was asked online. The switch Cloud analysis of what was recorded (Settings) turns them on." }));
         }
       } catch (_) { /* optional detective card */ }
     } catch (_) {

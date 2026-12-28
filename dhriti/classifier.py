@@ -23,9 +23,20 @@ from urllib.parse import parse_qs, urlparse
 
 from .llm import call_multi_json
 
-CACHE_VERSION = "cls_v1"
-VALID_BUCKETS = ("competency", "meta", "curiosity")
+CACHE_VERSION = "cls_v2"
+VALID_BUCKETS = ("competency", "learner", "meta", "curiosity")
 VALID_KINDS = ("try", "read", "hand", "know")
+# The philosophy, enforced instead of merely requested: competency needs evidence of
+# practice or making (an attempt, something built); studying, tutorials and follow-up
+# questions are learning — real capability-building, never dismissed as passive
+# watching, and never inflated into demonstrated skill; curiosity is open-ended
+# consumption, not every act of reading or watching.
+VALID_COMBOS = {
+    "competency": ("try", "hand"),
+    "learner": ("read", "know", "try"),
+    "meta": ("read", "hand"),
+    "curiosity": ("know", "read"),
+}
 
 
 def _extract_yt_id(url: str) -> str:
@@ -185,6 +196,24 @@ class ActivityClassifier:
             "yt_meta": yt_meta,
         }
 
+    def _cache_key(self, *, entry_ids, title, path, snippets, goals, beliefs, few_shot) -> str:
+        """The identity of a question — including what the person taught and stands for.
+
+        A taught correction and an active conviction are part of the question: an
+        answer cached before a new lesson or a new belief would otherwise survive
+        the teaching that should have reconsidered it.
+        """
+        key_raw = json.dumps({
+            "ids": sorted(set(entry_ids))[:12],
+            "title": (title or "")[:120],
+            "path": list(path)[:8],
+            "snips": [s[:120] for s in snippets[:6]],
+            "goals": sorted(g[:80] for g in goals[:6]),
+            "beliefs": sorted(b[:80] for b in beliefs[:6]),
+            "corrections": [f"{f['label']}|{f['user_kind']}" for f in few_shot[:6]],
+        }, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(key_raw.encode("utf-8")).hexdigest()[:32]
+
     def _build_prompt(
         self,
         *,
@@ -192,11 +221,13 @@ class ActivityClassifier:
         path: Sequence[str],
         secs: int,
         goals: Sequence[str],
+        beliefs: Sequence[str],
         context: Dict[str, object],
         few_shot: Sequence[dict],
     ) -> str:
         packet = {
             "active_goals_today": list(goals)[:6],
+            "active_beliefs_today": list(beliefs)[:6],
             "thread_title": title[:120],
             "path_labels": list(path)[:8],
             "duration_min": round((secs or 0) / 60, 1),
@@ -206,19 +237,22 @@ class ActivityClassifier:
         }
         return (
             "You classify one activity thread for a personal attention assistant called Dhriti.\n"
-            "Judge INTENT from the actual snippets, context, YouTube metadata, and active goals — NOT isolated keywords.\n\n"
+            "Judge INTENT from the actual snippets, context, YouTube metadata, goals and beliefs — NOT isolated keywords.\n\n"
             "Return STRICT JSON with exactly these keys:\n"
-            '  "bucket": "competency" | "meta" | "curiosity"\n'
+            '  "bucket": "competency" | "learner" | "meta" | "curiosity"\n'
             '  "kind": "try" | "read" | "hand" | "know"\n'
             '  "topic": short 2-5 word subject name (never "Other topic")\n'
             '  "goal_match": true | false\n'
             '  "confidence": number between 0 and 1\n'
             '  "reason": one crisp honest sentence explaining why (<= 16 words)\n\n'
+            "Valid bucket/kind pairs (others are refused): competency=try|hand, learner=read|know|try, meta=read|hand, curiosity=know|read.\n"
             "Rules:\n"
-            '- "competency" (kind "try" or "read"): actively studying, coding, practicing, solving problems, or building skills aligned with goals or technical foundations (SQL, DSA, Java, UI/system engineering, interview prep).\n'
-            '- "meta" (kind "read" or "hand"): discussing, auditing, or designing Dhriti/Hari/RepoIntel itself, portfolio viability, goals, butler behaviour, or asking AI to plan/review the user\'s own project — active thinking, NOT hands-on studying.\n'
-            '- "curiosity" (kind "know"): passive consumption, news, feeds (Pinterest, Reddit, etc.), entertainment, random curiosity, or side topics unrelated to goals.\n'
-            "- If YouTube/search text is about AI news, commentary, drama, or general knowledge (not structured study/tutorial for a goal), classify as curiosity/know.\n"
+            '- "competency" (try or hand): ONLY with evidence of practice or making — an exercise attempted, code written or debugged, something built or solved by the person. Studying and asking are learner, never competency.\n'
+            '- "learner" (read, know or try): deliberate learning — studying documentation, textbooks, tutorials; an instructional AI conversation with follow-up questions; comparing explanations; making notes; guided exercises. Learning is genuine capability-building even before independent practice: never dismiss it as passive watching, and never inflate it into demonstrated skill.\n'
+            '- "meta" (read or hand): discussing, auditing or designing the person\'s own projects (Dhriti, Hari, RepoIntel), portfolio direction, or asking an AI to plan or review their own work — project thinking, not studying.\n'
+            '- "curiosity" (know or read): open-ended or passive consumption — feeds, news, entertainment, random look-ups, side subjects with no structure behind them. NOT every reading or watching: a structured tutorial or instructional chat is learner.\n'
+            '- A goal or belief attached establishes RELEVANCE, never competency: goal-linked searching, reading and asking is learner until something is practised or made.\n'
+            "- If YouTube/search text is commentary, drama or general knowledge (not structured study/tutorial for a goal), classify as curiosity/know.\n"
             "- Respect user_past_corrections as strong examples of the user's own judgement.\n\n"
             f"DATA:\n{json.dumps(packet, ensure_ascii=False)}"
         )
@@ -231,9 +265,15 @@ class ActivityClassifier:
         path: Sequence[str],
         secs: int,
         goals: Sequence[str],
+        beliefs: Sequence[str] = (),
         allow_online: bool = True,
     ) -> Optional[dict]:
         """Return validated classification dict or None if unavailable/cached miss."""
+        # One consent gate for every cloud analysis of activity: the env file alone
+        # is not permission. Off = the local, coarser way everywhere (the caller
+        # has a deterministic fallback for exactly this case).
+        from .tester import online_ok
+        allow_online = allow_online and online_ok(self.home)
         context = self.gather_context(entry_ids)
         snippets = context.get("snippets") or []
         yt_meta = context.get("yt_meta") or []
@@ -241,14 +281,11 @@ class ActivityClassifier:
         if not snippets and not yt_meta and not (title or "").strip() and not path:
             return None
 
-        key_raw = json.dumps({
-            "ids": sorted(set(entry_ids))[:12],
-            "title": (title or "")[:120],
-            "path": list(path)[:8],
-            "snips": [s[:120] for s in snippets[:6]],
-            "goals": sorted(g[:80] for g in goals[:6]),
-        }, sort_keys=True, ensure_ascii=False)
-        cache_key = hashlib.sha256(key_raw.encode("utf-8")).hexdigest()[:32]
+        few_shot = self._get_few_shot()
+        cache_key = self._cache_key(
+            entry_ids=entry_ids, title=title, path=path, snippets=snippets,
+            goals=goals, beliefs=beliefs, few_shot=few_shot,
+        )
 
         # Always check cache first even when allow_online=False
         env_file = self._get_env_file() if allow_online else ""
@@ -270,8 +307,9 @@ class ActivityClassifier:
             path=path,
             secs=secs,
             goals=goals,
+            beliefs=beliefs,
             context=context,
-            few_shot=self._get_few_shot(),
+            few_shot=few_shot,
         )
         parsed, tag, _chars, _ms, from_cache = call_multi_json(
             env_file=env_file,
@@ -288,10 +326,21 @@ class ActivityClassifier:
         return self._validate(parsed, source="cache" if from_cache else tag)
 
     @staticmethod
+    def _strict_bool(v) -> bool:
+        """A string is parsed, never bool()-trusted: bool("false") is True in Python."""
+        if isinstance(v, str):
+            return v.strip().lower() in ("true", "yes", "1")
+        return bool(v) if isinstance(v, (bool, int)) else False
+
+    @staticmethod
     def _validate(parsed: dict, source: str) -> Optional[dict]:
         bucket = str(parsed.get("bucket") or "").strip().lower()
         kind = str(parsed.get("kind") or "").strip().lower()
         if bucket not in VALID_BUCKETS or kind not in VALID_KINDS:
+            return None
+        # the pair must be coherent, not merely two known words: competency without
+        # practice evidence, or curiosity with an attempt, is refused as a whole
+        if kind not in VALID_COMBOS[bucket]:
             return None
         try:
             conf = float(parsed.get("confidence", 0.7))
@@ -304,7 +353,7 @@ class ActivityClassifier:
             "bucket": bucket,
             "kind": kind,
             "topic": topic,
-            "goal_match": bool(parsed.get("goal_match")),
+            "goal_match": ActivityClassifier._strict_bool(parsed.get("goal_match")),
             "confidence": round(conf, 2),
             "reason": reason,
             "source": source,

@@ -435,12 +435,31 @@ FEATURES = [
         "default": "off",
         "level_help": {"on": "Read from YouTube, sorted by Groq.", "off": "Nothing is fetched or sent. This laptop guesses alone."},
     },
+    {
+        "id": "online_analysis",
+        "name": "Cloud analysis of what was recorded",
+        "surface": "Today's lines, project stories, the butler's words",
+        "what": "One switch for every cloud analysis of your own activity: whether a line was learning, work or curiosity, the day's project stories, and the butler's check-ins. "
+                "Off = each of those happens on this laptop alone, coarser and said so. On = a few of your searches, AI questions and video titles from your library — never private windows, hidden or listed words — "
+                "go to Groq, Gemini or OpenRouter (the keys in your env file) to be classified or told as a story. The env file alone was never permission; this switch is.",
+        "levels": ["off", "on"],
+        "default": "off",
+        "level_help": {"on": "What each page sends is written under it. Turn it off any time; the local way takes over at once.", "off": "Nothing about your activity leaves this laptop."},
+    },
 ]
 
 # Watching, not blocking: a pause leaves these running (same list in features.js and background.js).
-THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "observer", "screen_time", "pack_curious", "goal_return", "daily_new", "library_sort")
+THROUGH_PAUSE = ("checklist_overlay", "trail_links", "evening_summary", "parked_return", "springboard", "guidance", "chat_record", "full_record", "record_private", "observer", "screen_time", "pack_curious", "goal_return", "daily_new", "library_sort", "online_analysis")
 
 FEATURE_IDS = [f["id"] for f in FEATURES]
+
+
+def online_ok(home) -> bool:
+    """The one consent gate for every cloud analysis of recorded activity."""
+    try:
+        return TesterStore(Path(home)).load()["features"].get("online_analysis", "off") == "on"
+    except Exception:
+        return False
 NOTE_KINDS = ("bug", "annoying", "idea", "works", "question")
 NOTE_STATUSES = ("open", "fixed", "wontfix", "duplicate")
 
