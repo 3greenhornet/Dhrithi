@@ -1555,6 +1555,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.page === "word") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/word" }); return reply({ ok: true }); }
     if (msg.page === "chats") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/chats" + (/^[0-9a-f]{16}$/.test(msg.conv || "") ? "#" + msg.conv : "") }); return reply({ ok: true }); }
     if (msg.page === "parked") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/parked" }); return reply({ ok: true }); }
+    if (msg.page === "data") { await chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/data" }); return reply({ ok: true }); }
     if (msg.page === "search") {     // a parked thought: look it up with the search engine this tab uses
       const at = { bing: "https://www.bing.com/search?q=", duckduckgo: "https://duckduckgo.com/?q=", brave: "https://search.brave.com/search?q=" }[(searchQueryOf((sender.tab || {}).url || "") || {}).engine] || "https://www.google.com/search?q=";
       await chrome.tabs.create({ url: at + encodeURIComponent(String(msg.text || "").slice(0, 200)) }); return reply({ ok: true });
