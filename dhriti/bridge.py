@@ -2438,35 +2438,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 next_in = max(0, round(interval - (now - float(st_b.get("last_at", 0.0)))))
                 if not force and (now - float(st_b.get("last_at", 0.0)) < interval):
                     return self._send(200, {"ok": True, "show": False, "next_in_sec": next_in})
-                dv = MyDay(home).view()
-                parts = dv.get("parts") or {}
-                goals = [g.get("text", "") for g in (dv.get("goals") or []) if g.get("text")]
-                threads = dv.get("threads") or []
-                recent_threads = [
-                    f"{t.get('ai_topic') or t.get('title') or t.get('name')} ({t.get('bucket') or 'curiosity'}, {round((t.get('secs') or 0)/60)}m)"
-                    for t in sorted(threads, key=lambda x: -(x.get("end") or x.get("start") or 0))[:5]
-                    if (t.get("ai_topic") or t.get("title") or t.get("name"))
-                ]
-                top_thread = recent_threads[0] if recent_threads else ""
-                top_apps = []
-                try:
-                    from .screen_time import ScreenTime
-                    sc_day = ScreenTime(home).day()
-                    top_apps = [f"{p['name']} ({round(p['secs']/60)}m)" for p in (sc_day.get("places") or [])[:5]]
-                except Exception:
-                    pass
-                _now_dt = _dt.datetime.fromtimestamp(now)
+                context = self._butler_context(home)
+                goals = context.get("goals", [])
+                recent_threads = context.get("recent_work_threads", [])
+                recent_apps = context.get("recent_apps", [])
                 facts = {
-                    "local_time": _now_dt.strftime("%H:%M"),
-                    "performer_min": round((parts.get("make") or 0) / 60),
-                    "delegated_min": round((parts.get("hand") or 0) / 60),
-                    "asking_min": round((parts.get("join") or 0) / 60),
-                    "audience_min": round((parts.get("watch") or 0) / 60),
+                    "time_minutes": context.get("time_minutes", {}),
                     "goals": goals[:4],
                     "goal": goals[0] if goals else "no goal set yet",
-                    "top_thread": top_thread[:60],
+                    "top_thread": (recent_threads[0].get("topic", "") if recent_threads else "")[:100],
                     "recent_threads": recent_threads[:5],
-                    "top_apps": top_apps[:5],
+                    "top_apps": [f"{x.get('name', '')} ({x.get('minutes', 0)}m)" for x in recent_apps[:5]],
+                    "recent_trail": context.get("recent_trail", [])[-8:],
+                    "recent_ai_questions": context.get("recent_ai_questions", [])[-4:],
+                    "project_case_files": context.get("project_case_files", [])[:5],
+                    "promised_commitments": context.get("promised_commitments", [])[:6],
                     "last_remark": str(st_b.get("last_remark") or ""),
                 }
                 env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
@@ -2475,10 +2461,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     st_b["last_at"] = now
                     state_f.write_text(json.dumps(st_b), encoding="utf-8")
                     return self._send(200, {"ok": True, "show": False, "reason": "cloud_analysis_off", "next_in_sec": interval})
-                context = self._butler_context(home)
-                facts["recent_trail"] = context.get("recent_trail", [])[-8:]
-                facts["recent_ai_questions"] = context.get("recent_ai_questions", [])[-4:]
-                facts["recent_work_threads"] = context.get("recent_work_threads", [])[:5]
+                facts["context_coverage"] = context.get("coverage_note", "")
                 line = b.speak(
                     "check_in",
                     facts,
