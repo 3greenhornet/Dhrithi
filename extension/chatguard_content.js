@@ -32,6 +32,24 @@
   const shown = (sel) => [...document.querySelectorAll(sel)].filter((n) => n.getClientRects().length > 0);
 
   const level = () => (self.__dhriti ? self.__dhriti.level("chat_guard") : Promise.resolve("watch"));
+  // With an active goal, "watch" becomes gentle intervention automatically.
+  // An explicit "off" remains an opt-out; we never turn blocking on.
+  async function goalAwareLevel() {
+    const configured = await level();
+    if (configured !== "watch") return { level: configured, goalAuto: false };
+    try {
+      const snapshot = await new Promise((resolve) => {
+        chrome.runtime.sendMessage(
+          { type: "DAEMON_CALL", path: "/api/focus/get", body: {} },
+          (reply) => { void chrome.runtime.lastError; resolve(reply || {}); }
+        );
+      });
+      if (snapshot && snapshot.ok && Array.isArray(snapshot.goals) && snapshot.goals.length) {
+        return { level: "on", goalAuto: true };
+      }
+    } catch (_) { /* no live snapshot: retain the configured watch-only behaviour */ }
+    return { level: configured, goalAuto: false };
+  }
   const ask = (type, body) => new Promise((res) => {
     try { chrome.runtime.sendMessage({ type, body }, (r) => res(r || { ok: false, error: chrome.runtime.lastError && chrome.runtime.lastError.message })); }
     catch (e) { res({ ok: false, error: String(e) }); }
@@ -158,7 +176,8 @@
     if (recent.has(key) && Date.now() - recent.get(key) < 15000) return;
     recent.set(key, Date.now());
     chat(); lastSent = Date.now();
-    const lv = await level(), watching = !!window.__dhritiFocus && !!self.__dhriti && await self.__dhriti.level("springboard") !== "off" && await self.__dhriti.level("checklist_overlay") !== "off";
+    const policy = await goalAwareLevel(), lv = policy.level, goalAutoPrompt = policy.goalAuto;
+    const watching = !!window.__dhritiFocus && !!self.__dhriti && await self.__dhriti.level("springboard") !== "off" && await self.__dhriti.level("checklist_overlay") !== "off";
     const D = self.__dhriti, recording = !!D && await D.level("full_record") === "on" && (!chrome.extension.inIncognitoContext || await D.level("record_private") === "on");
     if (lv === "off" && !watching && !recording) return;
     // the full record: the question at once, the answer when it stands, whether or not the model answers
@@ -167,12 +186,12 @@
     const before = lastBot(), tkey = chat(), was = wasKey, F = window.__dhritiFocus;
     const live = (x) => { if (F) F.live({ place: PLACE, query: text, ...x }); };
     const daemon = (path, body) => new Promise((r) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path, body }, (a) => { void chrome.runtime.lastError; r(a || { ok: false, error: "no reply" }); }));
-    if (lv !== "off") ask("CHAT_CHECK", { prompt: text, host, thread: thread() });   // counts for the dashboard
+    if (lv !== "off" && !chrome.extension.inIncognitoContext) ask("CHAT_CHECK", { prompt: text, host, thread: thread() });   // ordinary-window dashboard counts only
     let id = "", kept = null;
     if (watching) {
       const context = talk(text);
       live({ phase: "reading", turns: context.last.length });
-      const body = { text, surface: "chat", place: PLACE, key: tkey, was, context };
+      const body = { text, surface: "chat", place: PLACE, key: tkey, was, context, private: !!chrome.extension.inIncognitoContext };
       kept = await daemon("/api/focus/trail_add", body);
       for (let i = 0; i < 6 && kept.error === "daemon unreachable"; i++) {     // it restarts itself after an update: a message sent just then must not be lost
         await new Promise((r) => setTimeout(r, 5000)); kept = await daemon("/api/focus/trail_add", body);
@@ -190,7 +209,7 @@
     keep(reply);
     if (lv === "off" && !watching) return;
     if (id) live({ phase: "checking", trail: kept });
-    const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: lv === "off" ? "trail" : "chat", key: tkey, trail_id: id, reply: id ? reply.slice(0, 6000) : "" });
+    const j = await daemon("/api/focus/judge", { text: `User: ${text}\nAssistant: ${reply.slice(0, 1500)}`, kind: "chat", surface: lv === "off" ? "trail" : "chat", key: tkey, trail_id: id, reply: id ? reply.slice(0, 6000) : "", private: !!chrome.extension.inIncognitoContext });
     if (id) live(j.ok ? { phase: "done", trail: j.trail, quiet: j.action === "remind" || j.granted }
       : { phase: "done", error: j.error, trail: await daemon("/api/focus/trail_none", { id }) });
     if (lv === "off" || !j || !j.ok) return;
@@ -200,7 +219,7 @@
       return;
     }
     if (j.action !== "remind") return;
-    if (lv === "on" && node) fold(node, j);
+    if (lv === "on" && !goalAutoPrompt && node) fold(node, j);
     if (F) F.prompt({ mode: "banner", surface: "chat", title: `${j.tracker.off_in_a_row} answers in a row, not about your goals`,
       why: "The chat is not blocked.", onFocusHash: j.text_sha256, grantMinutes: 20, backLabel: "Dismiss" });
   }

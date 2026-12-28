@@ -99,5 +99,20 @@ class MannerCase(DhritiTestCase):
         self.assertIn("enough context", self.b.hedge(None))
 
 
+class TestButlerSpeech(DhritiTestCase):
+    def test_periodic_speech_stays_silent_instead_of_using_a_canned_draft(self):
+        from unittest import mock
+
+        butler = Butler(self.home)
+        with mock.patch("dhriti.tester.online_ok", return_value=True):
+            answer = butler.speak(
+                "passive_watching",
+                {"minutes": 75},
+                env_file="",
+                allow_llm=True,
+            )
+        self.assertIsNone(answer)
+
+
 if __name__ == "__main__":
     unittest.main()

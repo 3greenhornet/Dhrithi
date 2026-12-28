@@ -18,3 +18,11 @@ body:has(main.wide) .top { max-width:1560px; }
 .steps { list-style:none; margin:6px 0 12px; padding:0; } .steps li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,190px); gap:2px 16px; align-items:center; padding:9px 0; border-top:1px solid var(--line); } .steps small { grid-column:1 / -1; color:var(--mut); } .steps .link { text-align:left; overflow-wrap:anywhere; } .steps select { width:100%; font-size:14px; }
 @media (max-width:860px) { #pieces .grid { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:520px) { .piece { padding:20px 18px 12px; } .steps li { grid-template-columns:minmax(0,1fr); } }
+
+/* The map list is a real control, not a read-only text copy of the graph. */
+.int-pick { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; padding:0; border:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.int-name { font:400 17px/1.35 var(--serif); overflow-wrap:anywhere; }
+.int-pick:hover .int-name { text-decoration:underline; }
+.int-pick:focus-visible { outline:2px solid var(--acc); outline-offset:4px; border-radius:4px; }
+.int-pick[aria-pressed="true"] .int-name { color:var(--acc); }
+.int > .dots { align-self:center; }

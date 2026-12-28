@@ -4,7 +4,7 @@ section { margin:0 0 34px; } section > h2 { margin-bottom:6px; }
 .map { overflow-x:auto; background:var(--panel); border-radius:14px; padding:6px 0; } .map svg { display:block; }
 .map path { fill:none; stroke:var(--rail); stroke-width:2; } .map path.maybe { stroke-dasharray:3 5; } .map path.back { stroke:var(--acc); }
 .map circle { fill:var(--panel); stroke:var(--soft); stroke-width:2; cursor:pointer; } .map circle.own { fill:var(--soft); } .map circle.new { stroke:var(--amb); } .map circle.new.own { fill:var(--amb); }
-.map circle:hover { stroke:var(--acc); } .map text { fill:var(--mut); font:12.5px "Montserrat",sans-serif; }
+.map circle:hover, .map circle:focus-visible { stroke:var(--acc); stroke-width:4; outline:none; } .map text { fill:var(--mut); font:12.5px "Montserrat",sans-serif; }
 .line { background:var(--panel); border-radius:14px; padding:14px 20px 8px; margin-bottom:12px; }
 .lh { display:flex; flex-wrap:wrap; gap:2px 14px; align-items:baseline; margin-bottom:6px; } .lh h3 { font-size:18px; margin:0; overflow-wrap:anywhere; flex:1 1 300px; min-width:0; } .lh a { color:var(--soft); font-size:15px; }
 .st { display:grid; grid-template-columns:48px 14px minmax(0,1fr) auto; gap:0 10px; padding:4px 0; border-radius:8px; } .st.hit { background:var(--wash); }

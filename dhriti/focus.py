@@ -39,7 +39,7 @@ from .trail_topics import TOPICS
 
 ON, OFF = 0.58, 0.48          # bge-base, evaluated 2026-12-09 on on/off-plan prompts
 GOAL_V = "2026-12-25"         # version of the goal check's prompt; a new one invalidates the cached answers
-DEFAULT_LIMITS = {"chat_in_a_row": 3, "search_in_a_row": 2, "youtube_minutes": 3, "grant_minutes": 10, "grants_per_day": 2}
+DEFAULT_LIMITS = {"chat_in_a_row": 3, "search_in_a_row": 3, "youtube_minutes": 3, "grant_minutes": 10, "grants_per_day": 2}
 DEFAULT_ENV_FILE = str(DEFAULT_HOME / ".env")      # keys of its own, outside the repo and never in the daily copy
 _lock = threading.Lock()
 _vec_cache: Dict[str, list] = {}
@@ -596,7 +596,8 @@ class FocusJudge:
             th["turns"] += 1
             if v == "off":
                 th["off_in_a_row"] += 1; th["off"] += 1
-            elif v == "on":
+            else:
+                # Only a run of clearly off-focus turns counts as consecutive.
                 th["off_in_a_row"] = 0
             detail = dict(th)
             if th["off_in_a_row"] >= lim["chat_in_a_row"] and not granted:
@@ -608,7 +609,7 @@ class FocusJudge:
             for _, vv in reversed(st["search"]):
                 if vv == "off":
                     recent_off += 1
-                elif vv == "on":
+                else:
                     break
             detail = {"off_in_a_row": recent_off}
             if recent_off >= lim["search_in_a_row"] and not granted:

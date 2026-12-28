@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhriti · Butler</title>
+<script src="/look.js"></script>
+<link rel="stylesheet" href="/base.css">
+<style>
+.butler-main{max-width:820px;margin:24px auto;padding:0 18px 48px}
+.butler-intro{max-width:66ch;color:var(--mut);line-height:1.55}
+.butler-context{margin:18px 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;color:var(--mut);font-size:13px}
+.butler-context summary{cursor:pointer;color:var(--ink)}
+.butler-log{display:flex;flex-direction:column;gap:12px;margin:20px 0;min-height:180px}
+.butler-msg{max-width:88%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-wrap}
+.butler-msg.user{align-self:flex-end;background:var(--paper2,rgba(120,120,120,.08))}
+.butler-msg.assistant{align-self:flex-start}
+.butler-meta{display:block;margin-bottom:5px;color:var(--mut);font-size:11px;letter-spacing:.04em}
+.butler-compose{display:grid;gap:10px;margin-top:18px}
+.butler-compose textarea{width:100%;min-height:96px;resize:vertical;padding:12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit;font:inherit}
+.butler-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.butler-controls button{padding:9px 14px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;cursor:pointer}
+.butler-controls button:disabled{opacity:.5;cursor:wait}
+.butler-status{min-height:1.5em;color:var(--mut);font-size:13px}
+.butler-status.bad{color:var(--danger,var(--mut))}
+.butler-notice{font-size:12px;color:var(--mut);line-height:1.5}
+@media(max-width:560px){.butler-msg{max-width:100%}.butler-main{padding:0 12px 40px}}
+</style>
+</head>
+<body>
+<header class="top"><h1>Butler</h1></header>
+<main class="butler-main">
+  <p class="butler-intro">A place to think aloud with Dhriti’s butler. It can connect your current goals with the work, Trail topics and eligible AI-chat questions Dhriti has actually retained. It does not browse, run code, send messages or do work in the background.</p>
+  <details class="butler-context">
+    <summary>What context can Butler use?</summary>
+    <p>When Cloud analysis is enabled, the configured model may receive your active goals, today’s recorded time categories, recent non-private Trail topics, non-hidden saved AI-chat questions and recent app totals. It does not receive private-window activity or hidden/blocked text. Dhrithi’s records are incomplete whenever a source was not enabled; the absence of a record is not proof that something did not happen.</p>
+    <p>Conversation messages are stored locally in Butler history so the discussion can continue. Do not include passwords, private keys or other secrets.</p>
+  </details>
+  <section id="log" class="butler-log" role="log" aria-live="polite" aria-relevant="additions text">
+    <p class="butler-status">Loading conversation…</p>
+  </section>
+  <form id="form" class="butler-compose">
+    <label for="message">Your message</label>
+    <textarea id="message" maxlength="2400" placeholder="Ask about a goal, connect two strands of work, correct a reading, or tell Butler what matters…" required></textarea>
+    <div class="butler-controls">
+      <button id="send" type="submit">Send to Butler</button>
+      <span id="status" class="butler-status" role="status" aria-live="polite"></span>
+    </div>
+  </form>
+  <p class="butler-notice">Sending requires Settings → Cloud analysis of what was recorded to be enabled. A configured provider key alone is not permission. Messages are not sent from private windows.</p>
+  <p><a class="link" href="/data">Find or delete Butler conversation data</a></p>
+</main>
+<script src="/nav.js"></script>
+<script src="/butler.js"></script>
+</body>
+</html>

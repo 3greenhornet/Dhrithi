@@ -54,7 +54,7 @@ BridgeHandlerStaticTypes = {'.js','.css','.woff2','.woff','.ttf','.otf','.png','
 
 
 # dashboard/<name>.html, each at /<name>; the menu is dashboard/nav.js
-PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find", "guide"}
+PAGES = {"day", "time", "timer", "poem", "thoughts", "map", "noticed", "chats", "trail", "vidura", "library", "parked", "goals", "word", "now", "record", "find", "data", "butler", "guide"}
 
 _SHADOW_LOCK = threading.Lock()
 _SHADOW_PIPE = None
@@ -880,6 +880,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/api/focus/trail_calm":
             tr.calm(private)
         elif path == "/api/focus/park":
+            # A private-window request must not create a parked thought or leak its text.
+            if private:
+                raise ValueError("Thoughts from private windows are not saved.")
             # a thought stopped while a goal stands open is held for that goal:
             # it comes back once, when the goal is finished (review.py held_back)
             held = str(payload.get("held_for") or "")[:200]
@@ -1043,6 +1046,258 @@ class BridgeHandler(BaseHTTPRequestHandler):
         except Exception as e:
             self._send(500, {"error": plain(e)})
 
+    def _butler_context(self, home: Path) -> dict:
+        """A bounded, verified cross-domain snapshot. Private and hidden records never enter it."""
+        import datetime as _dt
+        import sqlite3
+        from .focus import FocusStore
+        from .my_day import MyDay
+        from .screen_time import ScreenTime
+        from .trail import _bounds
+        from .redact import Redactions
+
+        redacted_ids = Redactions(home).ids()
+        redacted_source_ids = set(redacted_ids)
+        redacted_chat_questions = []
+        if redacted_ids and (home / "record.sqlite3").exists():
+            try:
+                marks = ",".join("?" for _ in redacted_ids)
+                con = sqlite3.connect(f"file:{home / 'record.sqlite3'}?mode=ro", uri=True, timeout=5)
+                try:
+                    for r in con.execute(
+                        f"SELECT id,at,private,surface,text,entry FROM item WHERE id IN ({marks}) OR entry IN ({marks})",
+                        tuple(redacted_ids) + tuple(redacted_ids),
+                    ):
+                        redacted_source_ids.add(str(r[0]))
+                        if str(r[3] or "") == "chat" and not bool(r[2]):
+                            redacted_chat_questions.append((str(r[4] or ""), float(r[1] or 0)))
+                finally:
+                    con.close()
+            except sqlite3.Error:
+                pass
+
+        # Resolve each redacted Trail step to its branch root so a generated
+        # thread summary cannot quote a sibling path that includes hidden text.
+        redacted_thread_roots = set()
+        if redacted_ids and (home / "trail.sqlite3").exists():
+            try:
+                con = sqlite3.connect(f"file:{home / 'trail.sqlite3'}?mode=ro", uri=True, timeout=5)
+                try:
+                    parents = {str(i): str(p or "") for i, p in con.execute("SELECT id,parent FROM trail")}
+                finally:
+                    con.close()
+                for rid in redacted_ids:
+                    cur, seen = str(rid), set()
+                    while cur in parents and parents[cur] and cur not in seen:
+                        seen.add(cur)
+                        cur = parents[cur]
+                    if cur in parents:
+                        redacted_thread_roots.add(cur)
+            except sqlite3.Error:
+                pass
+
+        focus = FocusStore(home).day()
+        day_date = _dt.date.today().isoformat()
+        md = MyDay(home)
+        day = md.view(day_date)
+        # A generic private-window marker must not contribute to a Butler summary,
+        # even though the recorder intentionally stores no page title or site for it.
+        a, b = _bounds(day_date)
+        ordinary_rows = [r for r in md.rows(a, b) if (r.get("topic") or "") != "Private window"]
+        parts = md.parts(ordinary_rows)
+        goals = [str(g.get("text") or "")[:180] for g in focus.get("goals", []) if g.get("text")]
+        threads = []
+        for t in sorted(day.get("threads") or [], key=lambda x: -(x.get("end") or x.get("start") or 0)):
+            if str(t.get("id") or "") in redacted_thread_roots or str(t.get("id") or "") in redacted_ids:
+                continue
+            title = t.get("ai_topic") or t.get("title") or t.get("name")
+            if title:
+                threads.append({
+                    "topic": str(title)[:100],
+                    "kind": str(t.get("bucket") or t.get("kind") or "uncategorised")[:32],
+                    "minutes": round((t.get("secs") or 0) / 60),
+                })
+
+        recent_trail = []
+        try:
+            from .trail import Trail
+            rows = Trail(home)._run(
+                "SELECT id,at,surface,topic,label,step,mark,goal FROM trail "
+                "ORDER BY at DESC LIMIT 40"
+            )
+            recent_trail = [{
+                "at": _dt.datetime.fromtimestamp(float(r.get("at") or 0)).isoformat(timespec="minutes"),
+                "surface": str(r.get("surface") or "")[:24],
+                "topic": str(r.get("label") or r.get("topic") or "")[:100],
+                "movement": str(r.get("step") or "")[:16],
+                "goal_match": str(r.get("mark") or "")[:12],
+            } for r in rows if str(r.get("id") or "") not in redacted_ids][:12]
+        except Exception:
+            pass
+
+        recent_questions = []
+        try:
+            from .chats import Chats
+            if (home / "chats.sqlite3").exists():
+                rows = Chats(home).run(
+                    "SELECT u.q,u.at,c.place FROM unit u JOIN conv c ON c.id=u.conv "
+                    "WHERE c.private=0 AND u.hidden=0 AND u.q<>'' "
+                    "ORDER BY u.at DESC LIMIT 5"
+                )
+                recent_questions = [{
+                    "at": _dt.datetime.fromtimestamp(float(r.get("at") or 0)).isoformat(timespec="minutes"),
+                    "surface": str(r.get("place") or "AI chat")[:40],
+                    "question": str(r.get("q") or "")[:500],
+                } for r in rows
+                    if not any(q == str(r.get("q") or "") and abs(at - float(r.get("at") or 0)) < 900
+                               for q, at in redacted_chat_questions)]
+        except Exception:
+            pass
+
+        apps = []
+        try:
+            screen = ScreenTime(home)
+            screen_rows = [r for r in screen.rows(a, b) if (r.get("topic") or "") != "Private window"]
+            apps = [{"name": str(x.get("name") or "")[:60], "minutes": round((x.get("secs") or 0) / 60)}
+                    for x in screen._sum(screen_rows, lambda r: r.get("site") or r.get("app") or "", 5)
+                    if x.get("name")]
+        except Exception:
+            pass
+
+        project_stories = []
+        try:
+            db = home / "observer.sqlite3"
+            if db.exists():
+                con = sqlite3.connect(db, timeout=5)
+                try:
+                    con.row_factory = sqlite3.Row
+                    stories = list(con.execute(
+                        "SELECT p.id AS piece_id,p.name,f.day,f.said,f.change,f.evidence "
+                        "FROM case_file f JOIN piece p ON p.id=f.piece "
+                        "WHERE COALESCE(p.private,0)=0 ORDER BY f.day DESC LIMIT 40"
+                    ))
+                    redacted_pieces = set()
+                    if redacted_source_ids:
+                        marks = ",".join("?" for _ in redacted_source_ids)
+                        redacted_pieces = {str(r[0]) for r in con.execute(
+                            f"SELECT DISTINCT piece FROM placed WHERE step IN ({marks})",
+                            tuple(redacted_source_ids),
+                        )}
+                    project_stories = [{
+                        "project": str(r["name"] or "")[:80],
+                        "day": str(r["day"] or "")[:10],
+                        "summary": str(r["said"] or "")[:360],
+                        "change": str(r["change"] or "")[:200],
+                        "evidence_items": int(r["evidence"] or 0),
+                    } for r in stories if r["said"] and str(r["piece_id"]) not in redacted_pieces][:8]
+                finally:
+                    con.close()
+        except Exception:
+            pass
+
+        promises = []
+        try:
+            from .commitments import Commitments
+            for c in Commitments(home).load().get("commitments", []):
+                if c.get("state") != "open" or c.get("authority") != "promised":
+                    continue
+                outstanding = [str(r.get("label") or "")[:80] for r in c.get("requirements", [])
+                               if not r.get("done_on") and r.get("label")]
+                promises.append({
+                    "title": str(c.get("title") or "")[:120],
+                    "due": str(c.get("day") or "")[:10],
+                    "open_areas": outstanding[:6],
+                })
+            promises = promises[:8]
+        except Exception:
+            pass
+
+        sources = []
+        if goals:
+            sources.append("active goals")
+        if threads or any(parts.values()):
+            sources.append("today's retained work and study")
+        if recent_trail:
+            sources.append("recent Trail topics")
+        if recent_questions:
+            sources.append("eligible saved AI questions")
+        if apps:
+            sources.append("ordinary-window app totals")
+        if project_stories:
+            sources.append("saved cross-day project case files")
+        if promises:
+            sources.append("promised commitments")
+
+        return {
+            "date": day_date,
+            "goals": goals[:6],
+            "time_minutes": {
+                "hands_on_and_study": round((parts.get("make") or 0) / 60),
+                "ai_delegation": round((parts.get("hand") or 0) / 60),
+                "asking_and_talking": round((parts.get("join") or 0) / 60),
+                "audience": round((parts.get("watch") or 0) / 60),
+                "unclear": round((parts.get("unclear") or 0) / 60),
+            },
+            "recent_work_threads": threads,
+            "recent_trail": recent_trail,
+            "recent_ai_questions": recent_questions,
+            "recent_apps": apps,
+            "project_case_files": project_stories,
+            "promised_commitments": promises,
+            "sources": sources,
+            "coverage_note": "Only sources Dhrithi actually retained are represented. Private-window time, private records, hidden/blocked text and unpromised suggestions are excluded; absence is not proof that an activity did not happen.",
+        }
+
+    def _butler_history(self, home: Path) -> list:
+        path = home / "butler_dialogue.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return [m for m in data.get("messages", [])
+                    if m.get("private") is not True and m.get("role") in ("user", "assistant")][-80:]
+        except (OSError, ValueError, TypeError):
+            return []
+
+    def _butler_write_history(self, home: Path, messages: list) -> None:
+        path = home / "butler_dialogue.json"
+        home.mkdir(parents=True, exist_ok=True)
+        safe = [m for m in messages if isinstance(m, dict) and m.get("private") is not True][-80:]
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps({"messages": safe}, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temp, path)
+
+    def _butler_chat(self, payload: dict):
+        """User-started Butler conversation; cloud use is governed by the single explicit consent switch."""
+        from .butler import Butler
+        from .focus import FocusStore
+        from .tester import online_ok
+
+        home = self.home or Path.home() / ".dhriti"
+        message = " ".join(str((payload or {}).get("message") or "").split())[:2400]
+        if len(message) < 2:
+            return self._send(400, {"ok": False, "error": "Write a message for Butler first."})
+        if (payload or {}).get("private") is True:
+            return self._send(403, {"ok": False, "error": "Butler chat is not sent or stored from a private window."})
+        if not online_ok(home):
+            return self._send(403, {"ok": False, "error": "Cloud analysis is off. Enable Settings → Cloud analysis of what was recorded to use Butler chat. Nothing was sent."})
+        b = Butler(home)
+        if not b._mind().get("enabled", True):
+            return self._send(403, {"ok": False, "error": "Butler is paused. Turn Butler messages on in Settings before starting a conversation."})
+        history = self._butler_history(home)
+        context = self._butler_context(home)
+        env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
+        answer = b.respond(message, context, history, env_file=env_file)
+        now = time.time()
+        import uuid as _uuid
+        history.extend([
+            {"id": _uuid.uuid4().hex[:16], "role": "user", "text": message, "at": now, "private": False},
+            {"id": _uuid.uuid4().hex[:16], "role": "assistant", "text": answer["text"], "at": now, "private": False},
+        ])
+        self._butler_write_history(home, history)
+        return self._send(200, {
+            "ok": True, "text": answer["text"], "by": answer.get("by") or "model",
+            "at": now, "context_sources": context.get("sources", []),
+        })
+
     def _now_route(self, path, p=None):
         """What Dhriti is doing (dhriti/works.py): the page /now and the mark on every page."""
         from . import works
@@ -1060,20 +1315,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 b = Butler(home)
                 def _on_shift_greeting(butler):
                     import datetime as _dt
-                    addr = butler.form_of()
-                    addr_comma = f", {addr}" if (addr and addr != "you") else ""
-                    manner = butler._mind().get("manner", "quiet")
-                    hr = _dt.datetime.now().hour
-                    if 5 <= hr < 12:
-                        head = f"Good morning{addr_comma}"
-                    elif 12 <= hr < 17:
-                        head = f"Good afternoon{addr_comma}"
-                    elif 17 <= hr < 22:
-                        head = f"Good evening{addr_comma}"
-                    else:
-                        head = f"Still awake{addr_comma}"
-                    tail = "I am on duty now — expect a candid word if we drift." if manner == "familiar" else "I am on duty now and will speak only when the balance or drift genuinely warrants it."
-                    return f"{head} — {tail}"
+                    return "Butler is enabled. I will speak only when there is something relevant and grounded to say."
 
                 if p.get("enabled") is not None:
                     on = bool(p.get("enabled"))
@@ -1422,12 +1664,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
     def _focus_route(self, method, path, payload):
         from .focus import FocusJudge, llm_status
         from .semantic import SidecarUnavailable
-        from .tester import TesterStore
+        from .tester import TesterStore, online_ok
         home = self.home or Path.home() / ".dhriti"
         payload = payload or {}
         try:
             lv = TesterStore(home).load()["features"]
-            judge = FocusJudge(home, db=self._main_db(), ledger=self.ledger, llm_enabled=lv.get("llm_judge", "on") == "on")
+            judge = FocusJudge(home, db=self._main_db(), ledger=self.ledger,
+                               llm_enabled=lv.get("llm_judge", "on") == "on"
+                               and online_ok(home) and not bool(payload.get("private")))
             st = judge.store
             src = str(payload.get("source") or "unknown")[:20]
             def day():
@@ -1609,7 +1853,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
-        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/focus", "/api/screen/", "/api/tester/")) and self._foreign():
+        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/focus", "/api/screen/", "/api/tester/", "/api/data-hub/", "/api/butler/")) and self._foreign():
             return False
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = (self.headers.get("X-Dhriti-Token") == self.token) or (token_param == self.token)
@@ -1619,7 +1863,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "/api/gallery/images", "/api/gallery/upload", "/api/gallery/delete",
             "/api/daemon/stop", "/api/system/shutdown"
         )
-        if path.strip("/") in PAGES or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked")):
+        if path.strip("/") in PAGES or path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/data-hub/", "/api/butler/")):
             return True   # the video feed and the trail page
         if self._dashboard_static(path) is not None:
             return True   # the dashboard's own scripts, styles, fonts, images
@@ -1843,6 +2087,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if self._foreign():
                 return self._send(403, {"error": "only from Dhriti's own pages"})
             return self._now_route(path)
+        if path == "/api/butler/pulse":
+            return self._send(405, {"ok": False, "error": "use POST"})
+        if path == "/api/butler/messages":
+            if self._foreign():
+                return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            home = self.home or Path.home() / ".dhriti"
+            return self._send(200, {"ok": True, "messages": self._butler_history(home)})
         if path == "/healthz":
             self._send(200, {"ok": True})
             return
@@ -2153,12 +2404,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 if action == "done":
                     MyDay(home).finish(gid, pack=False)
-                    msg = "Marked done — well played, sir."
+                    msg = "Marked done."
                 elif action == "drop":
                     FocusStore(home).remove_goal(gid)
-                    msg = "Dropped from today's list, sir."
+                    msg = "Removed from today's list."
                 else:
-                    msg = "Carried forward into today, sir."
+                    msg = "Kept on today's list."
                 self._send(200, {"ok": True, "action": action, "goal_id": gid, "message": msg})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
@@ -2173,6 +2424,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 home = self.home or Path.home() / ".dhriti"
                 b = Butler(home)
                 p = payload or {}
+                if p.get("private") is True:
+                    return self._send(200, {"ok": True, "show": False, "reason": "private_window"})
                 force = bool(p.get("force"))
                 if not bool(b._mind().get("enabled", True)) and not force:
                     return self._send(200, {"ok": True, "show": False, "reason": "paused"})
@@ -2203,7 +2456,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             "kind": "goal_rollover",
                             "goal_id": g0["id"],
                             "goal_text": g0["text"],
-                            "text": f"Welcome to the new day, sir. Yesterday's goal \"{g0['text']}\" is still open — carry it forward to today, mark it done, or drop it?",
+                            "text": f"This carried-forward goal is still open: \"{g0['text']}\". Keep it on today's list, mark it done, or drop it?",
                             "by": "butler",
                             "at": now,
                             "actions": [
@@ -2227,7 +2480,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             "kind": "goal_rollover",
                             "goal_id": g_end["id"],
                             "goal_text": g_end["text"],
-                            "text": f"Evening check-in, sir. Did you finish \"{g_end['text']}\", or shall I forward it to tomorrow?",
+                            "text": f"This goal is still open: \"{g_end['text']}\". Mark it done, keep it for tomorrow, or drop it?",
                             "by": "butler",
                             "at": now,
                             "actions": [
@@ -2240,64 +2493,53 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 next_in = max(0, round(interval - (now - float(st_b.get("last_at", 0.0)))))
                 if not force and (now - float(st_b.get("last_at", 0.0)) < interval):
                     return self._send(200, {"ok": True, "show": False, "next_in_sec": next_in})
-                dv = MyDay(home).view()
-                parts = dv.get("parts") or {}
-                goals = [g.get("text", "") for g in (dv.get("goals") or []) if g.get("text")]
-                threads = dv.get("threads") or []
-                recent_threads = [
-                    f"{t.get('ai_topic') or t.get('title') or t.get('name')} ({t.get('bucket') or 'curiosity'}, {round((t.get('secs') or 0)/60)}m)"
-                    for t in sorted(threads, key=lambda x: -(x.get("end") or x.get("start") or 0))[:5]
-                    if (t.get("ai_topic") or t.get("title") or t.get("name"))
-                ]
-                top_thread = recent_threads[0] if recent_threads else ""
-                top_apps = []
-                try:
-                    from .screen_time import ScreenTime
-                    sc_day = ScreenTime(home).day()
-                    top_apps = [f"{p['name']} ({round(p['secs']/60)}m)" for p in (sc_day.get("places") or [])[:5]]
-                except Exception:
-                    pass
-                _now_dt = _dt.datetime.fromtimestamp(now)
+                context = self._butler_context(home)
+                goals = context.get("goals", [])
+                recent_threads = context.get("recent_work_threads", [])
+                recent_apps = context.get("recent_apps", [])
                 facts = {
-                    "local_time": _now_dt.strftime("%H:%M"),
-                    "performer_min": round((parts.get("make") or 0) / 60),
-                    "delegated_min": round((parts.get("hand") or 0) / 60),
-                    "asking_min": round((parts.get("join") or 0) / 60),
-                    "audience_min": round((parts.get("watch") or 0) / 60),
+                    "time_minutes": context.get("time_minutes", {}),
                     "goals": goals[:4],
                     "goal": goals[0] if goals else "no goal set yet",
-                    "top_thread": top_thread[:60],
+                    "top_thread": (recent_threads[0].get("topic", "") if recent_threads else "")[:100],
                     "recent_threads": recent_threads[:5],
-                    "top_apps": top_apps[:5],
+                    "top_apps": [f"{x.get('name', '')} ({x.get('minutes', 0)}m)" for x in recent_apps[:5]],
+                    "recent_trail": context.get("recent_trail", [])[-8:],
+                    "recent_ai_questions": context.get("recent_ai_questions", [])[-4:],
+                    "project_case_files": context.get("project_case_files", [])[:5],
+                    "promised_commitments": context.get("promised_commitments", [])[:6],
                     "last_remark": str(st_b.get("last_remark") or ""),
                 }
                 env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
+                from .tester import online_ok
+                if not online_ok(home):
+                    st_b["last_at"] = now
+                    state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                    return self._send(200, {"ok": True, "show": False, "reason": "cloud_analysis_off", "next_in_sec": interval})
+                facts["context_coverage"] = context.get("coverage_note", "")
                 line = b.speak(
                     "check_in",
                     facts,
                     env_file=env_file,
                     allow_llm=True,
                     category="periodic_check_in",
-                    concern="Gentle, varied, specific check-in referencing the real threads/apps/time today so the operator knows Butler is genuinely observant.",
+                    concern="A specific, useful observation from actual goals and recent activity. Speak only if a meaningful detail is present.",
                     goal=facts["goal"],
                 )
-                import random as _rand
-                idle_pool = [
-                    f"Awake and at your service, sir. Today's goal: {facts['goal']}. Next check-in in about {interval // 60} min.",
-                    f"Still on watch, sir — {facts['performer_min']} min hands-on and {facts['delegated_min']} min delegated to AI so far.",
-                    f"Quietly keeping the books, sir. {('Most recently on ' + top_thread + '. ') if top_thread else ''}I shall check in again in {interval // 60} min.",
-                    f"Right here, Mr Bharath. Current tally: {facts['asking_min']} min asking & talking, {facts['audience_min']} min audience.",
-                    f"At your elbow, sir. Goal '{facts['goal']}' remains open; do let me know if you wish to wrap it up.",
-                ]
-                txt = (line or {}).get("text") or _rand.choice(idle_pool)
+                # No generic local fallback or random idle pool: silence beats canned repetition.
+                if not line or not line.get("by") or not line.get("text"):
+                    st_b["last_at"] = now
+                    state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                    return self._send(200, {"ok": True, "show": False, "reason": "no_grounded_reply", "next_in_sec": interval})
+                txt = str(line["text"])[:280]
                 st_b["last_at"] = now
-                st_b["last_remark"] = txt[:240]
+                st_b["last_remark"] = txt
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 self._send(200, {
                     "ok": True,
                     "show": True,
                     "text": txt,
-                    "by": (line or {}).get("by", "butler"),
+                    "by": line.get("by", "butler"),
                     "at": now,
                     "interval_sec": interval,
                     "next_in_sec": interval,
@@ -2309,9 +2551,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/api/projects/stories":
             try:
                 from .projects import ProjectStories
+                from .tester import online_ok
                 home = self.home or Path.home() / ".dhriti"
                 d_arg = str((payload or {}).get("day") or "")
-                allow = bool((payload or {}).get("allow_online", True))
+                # The explicit global consent gate overrides a page-level preference.
+                allow = bool((payload or {}).get("allow_online", True)) and online_ok(home)
                 self._send(200, ProjectStories(home).analyze_day(d_arg, allow_online=allow))
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
@@ -2385,28 +2629,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "not_clear_min": unclear_m,
                     "oldest_saved_gem": gem["title"][:60] if gem else "",
                 }
-                remark = b.speak(
-                    "daily_briefing",
-                    facts,
-                    env_file=env_file,
-                    category="daily_summary",
-                    concern="honest balance between hands-on work, AI delegation, and passive watching",
-                    allow_llm=bool(env_file),
-                )
-                if not remark:
-                    remark = {"text": f"{make_m} min doing & studying, {hand_m} min delegated to AI, {watch_m} min as audience.", "by": "facts", "manner": b.manner_of("reminder")}
-                elif remark.get("text", "").startswith("I do not have enough context"):
-                    addr = b.form_of()
-                    prefix = "Mr Bharath, " if addr == "Mr Bharath" else ("Sir, " if addr == "sir" else "")
-                    if hand_m > 0 and make_m == 0:
-                        txt = f"{prefix}{hand_m} min delegated to AI so far today, with none hands-on yet. One small exercise or query of your own would change the ledger."
-                    elif make_m >= 30:
-                        txt = f"{prefix}{make_m} min hands-on so far today ({hand_m} min delegated to AI, {watch_m} min as audience). Steady ground."
-                    elif secs < 60:
-                        txt = f"{prefix}the day is still blank on the ledger. Shall we set one clear target before opening tabs?"
-                    else:
-                        txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
-                    remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
+                from .tester import online_ok
+                remark = None
+                if online_ok(home) and env_file:
+                    remark = b.speak(
+                        "daily_briefing",
+                        facts,
+                        env_file=env_file,
+                        category="daily_summary",
+                        concern="A grounded summary of the actual day; do not prescribe an exercise or imply a capability that has no action behind it.",
+                        allow_llm=True,
+                    )
+                if not remark or not remark.get("by") or not remark.get("text") or remark.get("text", "").startswith("I do not have enough context"):
+                    # Local-only fallback is a statement of recorded figures, not a suggestion.
+                    remark = {"text": f"{make_m} min hands-on and study, {hand_m} min delegated to AI, {join_m} min asking and talking, and {watch_m} min audience. These are the sources Dhriti recorded, not a full measure of the day.", "by": "facts", "manner": b.manner_of("reminder")}
 
                 # Performer vs. non-performer target (day > week > everyday default) + 3h no-goal nudge
                 bal = None
@@ -2852,6 +3088,31 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/tester/"):
             self._tester_post(path, payload)
             return
+        if path.startswith("/api/data-hub/"):
+            try:
+                from .data_hub import DataHub
+                home = self.home or Path.home() / ".dhriti"
+                hub = DataHub(home)
+                if path == "/api/data-hub/search":
+                    out = hub.search(
+                        query=str(payload.get("query") or ""),
+                        day=str(payload.get("day") or ""),
+                        include_private=payload.get("include_private") is True,
+                        limit=int(payload.get("limit") or 250),
+                    )
+                    return self._send(200, out)
+                if path == "/api/data-hub/delete":
+                    kind = str(payload.get("kind") or "")
+                    ident = str(payload.get("id") or "")
+                    if kind in ("all", "private", "day", "butler_history") and payload.get("confirm") is not True:
+                        return self._send(400, {"ok": False, "error": "Explicit confirmation is required for this deletion."})
+                    out = hub.delete(kind, ident, private=payload.get("private") is True)
+                    return self._send(200, out)
+                return self._send(404, {"ok": False, "error": "unknown data hub endpoint"})
+            except ValueError as e:
+                return self._send(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._send(500, {"ok": False, "error": f"{type(e).__name__}: {e}"})
 
         if path == "/ritual/seal":
             try:
@@ -2962,6 +3223,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if self._foreign():
                 return self._send(403, {"error": "only from Dhriti's own pages"})
             return self._now_route(path, payload)
+        elif path == "/api/butler/chat":
+            if self._foreign():
+                return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            try:
+                return self._butler_chat(payload or {})
+            except ValueError as e:
+                return self._send(400, {"ok": False, "error": str(e)})
+            except Exception as e:
+                return self._send(502, {"ok": False, "error": f"Butler could not reply: {type(e).__name__}. Nothing was saved."})
         elif path == "/api/ingest/chronicle":
             # Token-protected HTTP loader target for Chronicle CLI (adapters/chronicle.py)
             try:
@@ -3102,12 +3372,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 if action == "done":
                     MyDay(home).finish(gid, pack=False)
-                    msg = "Marked done — well played, sir."
+                    msg = "Marked done."
                 elif action == "drop":
                     FocusStore(home).remove_goal(gid)
-                    msg = "Dropped from today's list, sir."
+                    msg = "Removed from today's list."
                 else:
-                    msg = "Carried forward into today, sir."
+                    msg = "Kept on today's list."
                 self._send(200, {"ok": True, "action": action, "goal_id": gid, "message": msg})
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
@@ -3122,6 +3392,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 home = self.home or Path.home() / ".dhriti"
                 b = Butler(home)
                 p = payload or {}
+                if p.get("private") is True:
+                    return self._send(200, {"ok": True, "show": False, "reason": "private_window"})
                 force = bool(p.get("force"))
                 if not bool(b._mind().get("enabled", True)) and not force:
                     return self._send(200, {"ok": True, "show": False, "reason": "paused"})
@@ -3152,7 +3424,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             "kind": "goal_rollover",
                             "goal_id": g0["id"],
                             "goal_text": g0["text"],
-                            "text": f"Welcome to the new day, sir. Yesterday's goal \"{g0['text']}\" is still open — carry it forward to today, mark it done, or drop it?",
+                            "text": f"This carried-forward goal is still open: \"{g0['text']}\". Keep it on today's list, mark it done, or drop it?",
                             "by": "butler",
                             "at": now,
                             "actions": [
@@ -3176,7 +3448,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             "kind": "goal_rollover",
                             "goal_id": g_end["id"],
                             "goal_text": g_end["text"],
-                            "text": f"Evening check-in, sir. Did you finish \"{g_end['text']}\", or shall I forward it to tomorrow?",
+                            "text": f"This goal is still open: \"{g_end['text']}\". Mark it done, keep it for tomorrow, or drop it?",
                             "by": "butler",
                             "at": now,
                             "actions": [
@@ -3189,64 +3461,53 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 next_in = max(0, round(interval - (now - float(st_b.get("last_at", 0.0)))))
                 if not force and (now - float(st_b.get("last_at", 0.0)) < interval):
                     return self._send(200, {"ok": True, "show": False, "next_in_sec": next_in})
-                dv = MyDay(home).view()
-                parts = dv.get("parts") or {}
-                goals = [g.get("text", "") for g in (dv.get("goals") or []) if g.get("text")]
-                threads = dv.get("threads") or []
-                recent_threads = [
-                    f"{t.get('ai_topic') or t.get('title') or t.get('name')} ({t.get('bucket') or 'curiosity'}, {round((t.get('secs') or 0)/60)}m)"
-                    for t in sorted(threads, key=lambda x: -(x.get("end") or x.get("start") or 0))[:5]
-                    if (t.get("ai_topic") or t.get("title") or t.get("name"))
-                ]
-                top_thread = recent_threads[0] if recent_threads else ""
-                top_apps = []
-                try:
-                    from .screen_time import ScreenTime
-                    sc_day = ScreenTime(home).day()
-                    top_apps = [f"{p['name']} ({round(p['secs']/60)}m)" for p in (sc_day.get("places") or [])[:5]]
-                except Exception:
-                    pass
-                _now_dt = _dt.datetime.fromtimestamp(now)
+                context = self._butler_context(home)
+                goals = context.get("goals", [])
+                recent_threads = context.get("recent_work_threads", [])
+                recent_apps = context.get("recent_apps", [])
                 facts = {
-                    "local_time": _now_dt.strftime("%H:%M"),
-                    "performer_min": round((parts.get("make") or 0) / 60),
-                    "delegated_min": round((parts.get("hand") or 0) / 60),
-                    "asking_min": round((parts.get("join") or 0) / 60),
-                    "audience_min": round((parts.get("watch") or 0) / 60),
+                    "time_minutes": context.get("time_minutes", {}),
                     "goals": goals[:4],
                     "goal": goals[0] if goals else "no goal set yet",
-                    "top_thread": top_thread[:60],
+                    "top_thread": (recent_threads[0].get("topic", "") if recent_threads else "")[:100],
                     "recent_threads": recent_threads[:5],
-                    "top_apps": top_apps[:5],
+                    "top_apps": [f"{x.get('name', '')} ({x.get('minutes', 0)}m)" for x in recent_apps[:5]],
+                    "recent_trail": context.get("recent_trail", [])[-8:],
+                    "recent_ai_questions": context.get("recent_ai_questions", [])[-4:],
+                    "project_case_files": context.get("project_case_files", [])[:5],
+                    "promised_commitments": context.get("promised_commitments", [])[:6],
                     "last_remark": str(st_b.get("last_remark") or ""),
                 }
                 env_file = FocusStore(home).day().get("llm", {}).get("env_file") or ""
+                from .tester import online_ok
+                if not online_ok(home):
+                    st_b["last_at"] = now
+                    state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                    return self._send(200, {"ok": True, "show": False, "reason": "cloud_analysis_off", "next_in_sec": interval})
+                facts["context_coverage"] = context.get("coverage_note", "")
                 line = b.speak(
                     "check_in",
                     facts,
                     env_file=env_file,
                     allow_llm=True,
                     category="periodic_check_in",
-                    concern="Gentle, varied, specific check-in referencing the real threads/apps/time today so the operator knows Butler is genuinely observant.",
+                    concern="A specific, useful observation from actual goals and recent activity. Speak only if a meaningful detail is present.",
                     goal=facts["goal"],
                 )
-                import random as _rand
-                idle_pool = [
-                    f"Awake and at your service, sir. Today's goal: {facts['goal']}. Next check-in in about {interval // 60} min.",
-                    f"Still on watch, sir — {facts['performer_min']} min hands-on and {facts['delegated_min']} min delegated to AI so far.",
-                    f"Quietly keeping the books, sir. {('Most recently on ' + top_thread + '. ') if top_thread else ''}I shall check in again in {interval // 60} min.",
-                    f"Right here, Mr Bharath. Current tally: {facts['asking_min']} min asking & talking, {facts['audience_min']} min audience.",
-                    f"At your elbow, sir. Goal '{facts['goal']}' remains open; do let me know if you wish to wrap it up.",
-                ]
-                txt = (line or {}).get("text") or _rand.choice(idle_pool)
+                # No generic local fallback or random idle pool: silence beats canned repetition.
+                if not line or not line.get("by") or not line.get("text"):
+                    st_b["last_at"] = now
+                    state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                    return self._send(200, {"ok": True, "show": False, "reason": "no_grounded_reply", "next_in_sec": interval})
+                txt = str(line["text"])[:280]
                 st_b["last_at"] = now
-                st_b["last_remark"] = txt[:240]
+                st_b["last_remark"] = txt
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
                 self._send(200, {
                     "ok": True,
                     "show": True,
                     "text": txt,
-                    "by": (line or {}).get("by", "butler"),
+                    "by": line.get("by", "butler"),
                     "at": now,
                     "interval_sec": interval,
                     "next_in_sec": interval,
@@ -3258,9 +3519,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/api/projects/stories":
             try:
                 from .projects import ProjectStories
+                from .tester import online_ok
                 home = self.home or Path.home() / ".dhriti"
                 d_arg = str((payload or {}).get("day") or "")
-                allow = bool((payload or {}).get("allow_online", True))
+                # The explicit global consent gate overrides a page-level preference.
+                allow = bool((payload or {}).get("allow_online", True)) and online_ok(home)
                 self._send(200, ProjectStories(home).analyze_day(d_arg, allow_online=allow))
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
@@ -3334,28 +3597,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "not_clear_min": unclear_m,
                     "oldest_saved_gem": gem["title"][:60] if gem else "",
                 }
-                remark = b.speak(
-                    "daily_briefing",
-                    facts,
-                    env_file=env_file,
-                    category="daily_summary",
-                    concern="honest balance between hands-on work, AI delegation, and passive watching",
-                    allow_llm=bool(env_file),
-                )
-                if not remark:
-                    remark = {"text": f"{make_m} min doing & studying, {hand_m} min delegated to AI, {watch_m} min as audience.", "by": "facts", "manner": b.manner_of("reminder")}
-                elif remark.get("text", "").startswith("I do not have enough context"):
-                    addr = b.form_of()
-                    prefix = "Mr Bharath, " if addr == "Mr Bharath" else ("Sir, " if addr == "sir" else "")
-                    if hand_m > 0 and make_m == 0:
-                        txt = f"{prefix}{hand_m} min delegated to AI so far today, with none hands-on yet. One small exercise or query of your own would change the ledger."
-                    elif make_m >= 30:
-                        txt = f"{prefix}{make_m} min hands-on so far today ({hand_m} min delegated to AI, {watch_m} min as audience). Steady ground."
-                    elif secs < 60:
-                        txt = f"{prefix}the day is still blank on the ledger. Shall we set one clear target before opening tabs?"
-                    else:
-                        txt = f"{prefix}{make_m} min doing & studying, {hand_m} min delegated to AI, {join_m} min asking & talking, and {watch_m} min as audience."
-                    remark = {"text": txt, "by": "local", "manner": b.manner_of("reminder")}
+                from .tester import online_ok
+                remark = None
+                if online_ok(home) and env_file:
+                    remark = b.speak(
+                        "daily_briefing",
+                        facts,
+                        env_file=env_file,
+                        category="daily_summary",
+                        concern="A grounded summary of the actual day; do not prescribe an exercise or imply a capability that has no action behind it.",
+                        allow_llm=True,
+                    )
+                if not remark or not remark.get("by") or not remark.get("text") or remark.get("text", "").startswith("I do not have enough context"):
+                    # Local-only fallback is a statement of recorded figures, not a suggestion.
+                    remark = {"text": f"{make_m} min hands-on and study, {hand_m} min delegated to AI, {join_m} min asking and talking, and {watch_m} min audience. These are the sources Dhriti recorded, not a full measure of the day.", "by": "facts", "manner": b.manner_of("reminder")}
 
                 # Performer vs. non-performer target (day > week > everyday default) + 3h no-goal nudge
                 bal = None

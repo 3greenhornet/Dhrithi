@@ -29,6 +29,7 @@
 (() => {
   "use strict";
   if (window.top !== window || window.__dhritiFocus) return;
+  try { if (chrome.extension.inIncognitoContext) document.documentElement.dataset.dhritiPrivate = "true"; } catch (_) {}
   const send = (msg) => new Promise((res) => {
     try { chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || { ok: false, error: "no reply" }); }); }
     catch (e) { res({ ok: false, error: String(e) }); }
@@ -134,7 +135,7 @@
         <h4>Park a thought</h4><input class="park" placeholder="Write it down for later, then Enter" aria-label="Park a thought for later" maxlength="200">
         <div class="msg" role="status"></div>
         <div class="fix"></div>
-        <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Today</button> &nbsp; <button type="button" class="link hidetab" title="Hide bar on this tab until reload (for screen sharing)">Hide tab</button> &nbsp; <button type="button" class="link hidehr" title="Hide bar everywhere for 1 hour (for presentations)">Hide 1 hr</button></span></div>
+        <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Today</button> &nbsp; <button type="button" class="link datap">Activity &amp; deletion</button> &nbsp; <button type="button" class="link hidetab" title="Hide bar on this tab until reload (for screen sharing)">Hide tab</button> &nbsp; <button type="button" class="link hidehr" title="Hide bar everywhere for 1 hour (for presentations)">Hide 1 hr</button></span></div>
       </div></div></div>
       <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="guess"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
       <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
@@ -182,6 +183,7 @@
       if (r.ok) send({ type: "TRAIL_GO", page: "chats", conv: r.conv }); else say("Not read: " + r.error);
     };
     $(".dayp").onclick = () => send({ type: "TRAIL_GO", page: "day" });
+    $(".datap").onclick = () => send({ type: "TRAIL_GO", page: "data" });
     $(".hidetab").onclick = () => { try { sessionStorage.setItem("dhriti_pill_hide_tab", "1"); } catch (_) {} if (host) host.remove(); host = null; root = null; };
     $(".hidehr").onclick = () => { try { chrome.storage.local.set({ dhriti_pill_hide_until: Date.now() + 3600 * 1000 }); } catch (_) {} if (host) host.remove(); host = null; root = null; };
     $(".watch").onclick = async () => {      // the one switch for all of it; blocking is not touched
@@ -675,13 +677,22 @@
       });
       host.append(row);
     }
+    if (!(chrome.extension && chrome.extension.inIncognitoContext)) {
+      const talk = document.createElement("a");
+      talk.href = "http://127.0.0.1:7311/butler";
+      talk.target = "_blank";
+      talk.rel = "noreferrer";
+      talk.textContent = "Talk to Butler";
+      talk.style.cssText = "display:inline-block;margin-top:10px;color:#e6b873;font-size:12px;text-decoration:underline;";
+      host.append(talk);
+    }
     document.body.append(host);
     if (!acts.length) setTimeout(() => { if (host.isConnected) host.remove(); }, 16000);
   }
   async function checkButler() {
     if (document.hidden || !chrome.runtime || !chrome.runtime.id) return;
     try {
-      const r = await new Promise((res) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path: "/api/butler/pulse", body: {} }, (x) => res(x || {})));
+      const r = await new Promise((res) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path: "/api/butler/pulse", body: { private: !!chrome.extension.inIncognitoContext } }, (x) => res(x || {})));
       if (r && r.show && r.text) showButlerToast(r.text, r.by || "", r);
     } catch (_) {}
   }
@@ -720,7 +731,29 @@
     const go = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && e.composedPath().find((n) => n.dataset && n.dataset.dhritiGo);
     if (go) return goTo(go.dataset.dhritiGo, go);        // "Open the last page" on Your day
     const a = e.composedPath().find((n) => n.tagName === "A" && n.href);
-    if (a && /[?&](q|v|search_query)=/.test(a.href)) send({ type: "TRAIL_CLICK", href: a.href });
+    if (!a) return;
+    try {
+      const here = new URL(location.href), target = new URL(a.href, location.href);
+      const host = here.hostname.toLowerCase();
+      const searchPage = (
+        ((/(^|\.)google\.[a-z.]+$/).test(host) && here.pathname === "/search") ||
+        host === "bing.com" || host.endsWith(".bing.com") ||
+        host === "duckduckgo.com" || host.endsWith(".duckduckgo.com") ||
+        host === "search.brave.com" ||
+        ((host === "youtube.com" || host.endsWith(".youtube.com")) && here.pathname === "/results")
+      ) && ["q", "query", "search_query"].some((k) => !!here.searchParams.get(k));
+      let destination = target.href;
+      // Search engines wrap some result links in a same-host redirect.
+      if (target.hostname === here.hostname) {
+        const redirect = target.searchParams.get("q") || target.searchParams.get("url") || target.searchParams.get("uddg");
+        if (redirect && /^https?:\/\//i.test(redirect)) destination = redirect;
+      }
+      const outgoing = /^https?:$/.test(target.protocol) && target.hostname !== here.hostname;
+      const nextSearch = /[?&](q|query|v|search_query)=/.test(target.href);
+      if ((searchPage && (outgoing || destination !== target.href)) || nextSearch) {
+        send({ type: "TRAIL_CLICK", href: destination });
+      }
+    } catch (_) { /* malformed and non-web links are not trail evidence */ }
   }
   // Time: only while this page is in front, and someone is there (or a video plays).
   let secs = 0, seen = Date.now();

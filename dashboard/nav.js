@@ -4,10 +4,10 @@
   "use strict";
   const PLACES = [
     ["Today", [["/day", "Today"], ["/time", "Where the time went"], ["/timer", "Timer"]]],
-    ["Thoughts", [["/thoughts", "What you were on"], ["/map", "Map of weeks"], ["/noticed", "Step by step"], ["/chats", "AI chats"], ["/trail", "Trail"]]],
+    ["Thoughts", [["/thoughts", "What you were on"], ["/map", "Map of weeks"], ["/noticed", "Step by step"], ["/chats", "AI chats"], ["/trail", "Trail"], ["/butler", "Talk to Butler"]]],
     ["Library", [["/vidura", "Videos"], ["/library", "Everything saved"], ["/parked", "Parked"]]],
     ["Goals", [["/goals", "Plan and goals"], ["/word", "Your word"]]],
-    ["Settings", [["/tester", "Settings"], ["/now", "At work now"], ["/record", "Record"], ["/guide", "Guide & FAQ"]]],
+    ["Settings", [["/tester", "Settings"], ["/now", "At work now"], ["/record", "Record"], ["/data", "Activity & deletion"], ["/guide", "Guide & FAQ"]]],
   ];
   const el = (tag, props, ...kids) => { const { aria = {}, ...p } = props || {}, e = Object.assign(document.createElement(tag), p); for (const k in aria) e.setAttribute("aria-" + k, aria[k]); e.append(...kids.filter((x) => x || x === 0)); return e; };
   const here = location.pathname.replace(/\/+$/, "") || "/dashboard", store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* no storage */ } return null; };
