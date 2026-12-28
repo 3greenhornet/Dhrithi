@@ -38,7 +38,7 @@
         const what = r.private ? "private-window " : "";
         if (!confirm("Delete this " + what + "item from Dhrithi and its linked local records and derived copies? This cannot be undone.")) return;
         remove.disabled = true; message("Removing the item and linked local copies…");
-        try { const out = await api({ kind: r.kind, id: r.id, private: !!r.private }, "delete"); message("Deleted " + (out.deleted ?? 1) + " item(s) from " + (out.removed_from || []).join(", ") + "."); await load(); }
+        try { const out = await api({ kind: r.kind, id: r.id, private: !!r.private }, "delete"); const receipt = "Deleted " + (out.deleted ?? 1) + " item(s) from " + (out.removed_from || []).join(", ") + "."; await load(); message(receipt); }
         catch (e) { remove.disabled = false; message(e.message, true); }
       }});
       return mk("article", { className: "data-row" }, mk("div", {}, title, details, meta), remove);
@@ -53,19 +53,19 @@
     const scope = $("private").checked ? "ordinary and private-window activity" : "ordinary-window activity";
     if (!confirm("Delete all retained " + scope + " for " + day + ", including linked AI-chat, Trail and Observer records and derived daily copies? This cannot be undone.")) return;
     message("Removing every matching entry for " + day + "…");
-    try { const d = await api({ kind: "day", id: day, private: $("private").checked, confirm: true }, "delete"); message("Deleted " + d.deleted + " retained item(s) for " + day + "."); await load(); }
+    try { const d = await api({ kind: "day", id: day, private: $("private").checked, confirm: true }, "delete"); await load(); message("Deleted " + d.deleted + " retained item(s) for " + day + "."); }
     catch (e) { message(e.message, true); }
   });
   $("delete-private").addEventListener("click", async () => {
     if (!confirm("Delete all private-window data from Dhrithi, including raw records, chat copies, Trail and Observer entries, cached readings and backup archives? Ordinary-window data will remain. This cannot be undone.")) return;
     message("Removing private-window data and derived copies…");
-    try { const d = await api({ kind: "private", id: "private", confirm: true }, "delete"); message("Private-window data deleted from " + (d.removed_from || []).join(", ") + "."); await load(); }
+    try { const d = await api({ kind: "private", id: "private", confirm: true }, "delete"); await load(); message("Private-window data deleted from " + (d.removed_from || []).join(", ") + "."); }
     catch (e) { message(e.message, true); }
   });
   $("delete-all").addEventListener("click", async () => {
     if (!confirm("Delete all retained activity managed by Dhrithi, including ordinary and private raw records, saved AI chats, Trail, Observer, Butler dialogue and daily activity copies, and turn off the related recording switches? Goals, saved Vidura media, browser history and external accounts are not all removed by this action. This cannot be undone.")) return;
     message("Deleting retained activity and disabling the related recording switches…");
-    try { await api({ kind: "all", id: "all", confirm: true }, "delete"); message("The all-activity deletion command completed. Review the Record page for the returned deletion summary."); await load(); }
+    try { const d = await api({ kind: "all", id: "all", confirm: true }, "delete"); await load(); message("All retained activity cleared from " + (d.removed_from || []).join(", ") + "."); }
     catch (e) { message(e.message, true); }
   });
   load();
