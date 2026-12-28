@@ -37,6 +37,8 @@ class DataHub:
         self._trail_ids: Set[str] = set()
         self._chat_ids: Set[str] = set()
         self._chat_convs: Set[str] = set()
+        self._parking_ids: Set[str] = set()
+        self._screen_ids: Set[str] = set()
         self._phrases: Set[str] = set()
 
     def _rows(self, filename: str, sql: str, args=()) -> List[dict]:
@@ -168,6 +170,60 @@ class DataHub:
             add("observer", r["id"], r["at"], r["private"], r.get("text") or "Observed activity",
                 r.get("surface") or r.get("kind") or "Observer notebook", "Observer")
 
+        # Screen-time stores generic private-window markers only; it never keeps
+        # private page titles, site names or URLs.
+        screen_clauses, screen_args = [], []
+        if day:
+            a, b = _day_bounds(day)
+            screen_clauses.append("start>=? AND start<?")
+            screen_args.extend((a, b))
+        if not include_private:
+            screen_clauses.append("COALESCE(topic,'')<>'Private window'")
+        if query:
+            screen_cols = ("app", "site", "topic", "kind")
+            screen_clauses.append("(" + " OR ".join(f"COALESCE({c},'') LIKE ?" for c in screen_cols) + ")")
+            screen_args.extend(["%" + query + "%"] * len(screen_cols))
+        screen_sql = " AND ".join(screen_clauses) or "1=1"
+        for r in self._rows("screen.sqlite3",
+            f"SELECT id,start,end,app,site,topic,kind FROM span WHERE {screen_sql} ORDER BY start DESC LIMIT ?",
+            (*screen_args, limit)):
+            private_span = str(r.get("topic") or "") == "Private window"
+            label = "Private-window screen-time segment" if private_span else (r.get("topic") or r.get("site") or r.get("app") or "Screen-time segment")
+            detail = "Private window · site and title were not retained" if private_span else str(r.get("app") or "")
+            add("screen_time", r["id"], r["start"], private_span, label, detail, "Screen time",
+                window_status="private" if private_span else "ordinary")
+
+        # Legacy parking-lot records have no window provenance. New records are
+        # tagged ordinary, while NULL rows remain searchable and explicitly unknown.
+        parking_rows = self._rows("dhriti.sqlite3",
+            "SELECT id,created_at,question,source,kind,private FROM parking_lot ORDER BY created_at DESC LIMIT ?",
+            (limit,))
+        for r in parking_rows:
+            created = str(r.get("created_at") or "")
+            try:
+                parsed = _dt.datetime.fromisoformat(created.replace("Z", "+00:00"))
+                at = parsed.timestamp()
+                local_day = parsed.astimezone().date().isoformat()
+            except ValueError:
+                at, local_day = 0.0, created[:10]
+            if day and local_day != day:
+                continue
+            if r.get("private") == 1 and not include_private:
+                continue
+            question = str(r.get("question") or "")
+            candidate = question + " " + str(r.get("source") or "") + " " + str(r.get("kind") or "")
+            if query and query.casefold() not in candidate.casefold():
+                continue
+            try:
+                hidden_parking = hidden_typed(question, "")
+            except Exception:
+                hidden_parking = False
+            scope = "unknown" if r.get("private") is None else ("private" if r.get("private") else "ordinary")
+            add("parking", r["id"], at, bool(r.get("private")),
+                "Hidden parked thought (content not displayed)" if hidden_parking else (question or "Parked thought"),
+                "Parked thought · content not displayed" if hidden_parking else ("Parked " + str(r.get("kind") or "question")),
+                "Parked thoughts", hidden=hidden_parking, window_status=scope)
+
         where, args = self._where(day, include_private, query, ("q", "a", "place"))
         for r in self._rows("chats.sqlite3",
             "SELECT u.id,u.at,u.q,u.a,u.hidden,u.conv,c.private,c.place FROM unit u JOIN conv c ON c.id=u.conv WHERE "
@@ -232,7 +288,12 @@ class DataHub:
         if item.get("entry"):
             self._trail_ids.add(str(item["entry"]))
             from .trail import Trail
-            Trail(self.home).drop(str(item["entry"]))
+            trail = Trail(self.home)
+            trail.drop(str(item["entry"]))
+            try:
+                trail._run("DELETE FROM ask WHERE root=?", (str(item["entry"]),))
+            except Exception:
+                pass
         self._record_ids.add(iid)
         if item.get("text"):
             self._phrases.add(str(item["text"]))
@@ -258,6 +319,39 @@ class DataHub:
             # The ID selects one typed/move row. Passing private=True here would
             # invoke Record.forget's whole-private-window purge, not delete one row.
             result = {"deleted": r.forget(ident, drop_chats=False), "sources": ["Record"]}
+        elif kind == "parking":
+            db = self.home / "dhriti.sqlite3"
+            rows = self._rows("dhriti.sqlite3", "SELECT id,question FROM parking_lot WHERE id=?", (ident,))
+            if not db.is_file() or not rows:
+                raise ValueError("That parked thought is no longer here.")
+            self._parking_ids.add(ident)
+            if rows[0].get("question"):
+                self._phrases.add(str(rows[0]["question"]))
+            con = sqlite3.connect(db, timeout=10)
+            try:
+                con.execute("PRAGMA secure_delete=ON")
+                con.execute("DELETE FROM parking_lot WHERE id=?", (ident,))
+                con.commit()
+                con.execute("VACUUM")
+            finally:
+                con.close()
+            result = {"deleted": 1, "sources": ["Parked thoughts"]}
+        elif kind == "screen_time":
+            db = self.home / "screen.sqlite3"
+            if not db.is_file():
+                raise ValueError("That screen-time entry is no longer here.")
+            con = sqlite3.connect(db, timeout=10)
+            try:
+                con.execute("PRAGMA secure_delete=ON")
+                cur = con.execute("DELETE FROM span WHERE id=?", (ident,))
+                if not cur.rowcount:
+                    raise ValueError("That screen-time entry is no longer here.")
+                con.commit()
+                con.execute("VACUUM")
+            finally:
+                con.close()
+            self._screen_ids.add(ident)
+            result = {"deleted": 1, "sources": ["Screen time"]}
         elif kind == "trail":
             row = self._trail_row(ident)
             from .record import Record
@@ -365,6 +459,18 @@ class DataHub:
             return self.delete_day(ident, private=private)
         elif kind == "private":
             self._private_only = True
+            # These rows deliberately contain no page title or URL for private windows.
+            screen_db = self.home / "screen.sqlite3"
+            if screen_db.is_file():
+                con = sqlite3.connect(screen_db, timeout=10)
+                try:
+                    self._screen_ids.update(r[0] for r in con.execute("SELECT id FROM span WHERE topic='Private window'"))
+                    con.execute("PRAGMA secure_delete=ON")
+                    con.execute("DELETE FROM span WHERE topic='Private window'")
+                    con.commit()
+                    con.execute("VACUUM")
+                finally:
+                    con.close()
             from .record import Record
             from .chats import Chats
             from .observer import Observer
@@ -394,8 +500,44 @@ class DataHub:
                         pass
             except (OSError, ValueError, TypeError):
                 pass
-            result = {"deleted": n, "sources": ["Record", "AI chats", "Trail", "Observer", "Butler"]}
+            unclassified_parking = 0
+            db_path = self.home / "dhriti.sqlite3"
+            if db_path.is_file():
+                con = sqlite3.connect(db_path, timeout=10)
+                try:
+                    cols = {r[1] for r in con.execute("PRAGMA table_info(parking_lot)")}
+                    if "private" in cols:
+                        unclassified_parking = con.execute("SELECT COUNT(*) FROM parking_lot WHERE private IS NULL").fetchone()[0]
+                finally:
+                    con.close()
+            result = {"deleted": n, "unclassified_parking": unclassified_parking,
+                      "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Private-window screen-time spans"]}
         elif kind == "all":
+            # These retained stores are outside Record.finish()'s raw-record set.
+            main_db = self.home / "dhriti.sqlite3"
+            if main_db.is_file():
+                con = sqlite3.connect(main_db, timeout=10)
+                try:
+                    cols = {r[1] for r in con.execute("PRAGMA table_info(parking_lot)")}
+                    if cols:
+                        self._parking_ids.update(r[0] for r in con.execute("SELECT id FROM parking_lot"))
+                        con.execute("PRAGMA secure_delete=ON")
+                        con.execute("DELETE FROM parking_lot")
+                        con.commit()
+                        con.execute("VACUUM")
+                finally:
+                    con.close()
+            screen_db = self.home / "screen.sqlite3"
+            if screen_db.is_file():
+                con = sqlite3.connect(screen_db, timeout=10)
+                try:
+                    self._screen_ids.update(r[0] for r in con.execute("SELECT id FROM span"))
+                    con.execute("PRAGMA secure_delete=ON")
+                    con.execute("DELETE FROM span")
+                    con.commit()
+                    con.execute("VACUUM")
+                finally:
+                    con.close()
             from .record import Record
             from .tester import TesterStore
             for feature in ("full_record", "record_private", "record_history", "chat_record"):
@@ -439,7 +581,7 @@ class DataHub:
         if len(rows) >= MAX_DELETE_RESULTS:
             raise ValueError("This day has more than 100,000 retained entries; narrow the deletion by source first.")
         # Delete source records first so linked Trail/Observer rows follow the same cascade.
-        order = {"record": 0, "typed": 1, "move": 2, "chat_message": 3, "trail": 4, "observer": 5, "butler_message": 6}
+        order = {"record": 0, "typed": 1, "move": 2, "chat_message": 3, "parking": 4, "screen_time": 5, "trail": 6, "observer": 7, "butler_message": 8}
         removed, sources = 0, []
         for row in sorted(rows, key=lambda x: order.get(x["kind"], 9)):
             try:
