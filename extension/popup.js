@@ -81,7 +81,7 @@
   const door = (path, name, cls) => mk("button", { type: "button", className: cls || "", textContent: name, onclick: () => show(BASE + path) });
   $("places").replaceChildren(...PLACES.map(([name, pages]) => door(pages[0][0], name)));
   $("all-pages").replaceChildren(...PLACES.map(([name, pages]) => mk("p", {}, mk("span", { className: "sub", textContent: name }), ...pages.map(([to, n]) => door(to, n, "link")))), mk("p", {}, mk("span", { className: "sub", textContent: "Quiet" }), door("/dashboard", "The painting", "link"), door("/poem", "A poem", "link")));
-  for (const [id, path] of [["go-now", "/now"], ["go-find", "/find"], ["go-tree", "/thoughts"]]) $(id).addEventListener("click", () => show(BASE + path));
+  for (const [id, path] of [["go-now", "/now"], ["go-find", "/find"], ["go-tree", "/thoughts"], ["go-data", "/data"]]) $(id).addEventListener("click", () => show(BASE + path));
 
   // ------------------------------------------------------------- what it is doing (dhriti/works.py), as long as the popup is open
   async function doing() {
