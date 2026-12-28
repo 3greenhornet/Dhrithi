@@ -40,6 +40,7 @@ class DataHub:
         self._chat_convs: Set[str] = set()
         self._parking_ids: Set[str] = set()
         self._screen_ids: Set[str] = set()
+        self._content_ids: Set[str] = set()
         self._phrases: Set[str] = set()
 
     def _rows(self, filename: str, sql: str, args=()) -> List[dict]:
@@ -233,6 +234,28 @@ class DataHub:
             add("screen_time", r["id"], r["start"], private_span, label, detail, "Screen time",
                 window_status="private" if private_span else "ordinary")
 
+        # Hidden guard cache content is retained separately. It has no window
+        # provenance, so the words are searchable for deletion but never displayed.
+        content_rows = self._rows("guard_content.sqlite3",
+            "SELECT id,created_at,expires_at,thread_id,site,kind,body,meta FROM content ORDER BY created_at DESC LIMIT ?",
+            (limit,))
+        for r in content_rows:
+            created = str(r.get("created_at") or "")
+            try:
+                parsed = _dt.datetime.fromisoformat(created.replace("Z", "+00:00"))
+                at = parsed.timestamp()
+                local_day = parsed.astimezone().date().isoformat()
+            except ValueError:
+                at, local_day = 0.0, created[:10]
+            if day and local_day != day:
+                continue
+            blob = " ".join(str(r.get(k) or "") for k in ("body", "meta", "site", "thread_id", "kind"))
+            if query and query.casefold() not in blob.casefold():
+                continue
+            add("content_cache", r["id"], at, False, "Hidden guard-cache content (not displayed)",
+                "Guard cache · window type not recorded", "Guard content cache",
+                hidden=True, window_status="unknown")
+
         # Legacy parking-lot records have no window provenance. New records are
         # tagged ordinary, while NULL rows remain searchable and explicitly unknown.
         parking_rows = self._rows("dhriti.sqlite3",
@@ -386,6 +409,14 @@ class DataHub:
             finally:
                 con.close()
             result = {"deleted": 1, "sources": ["Parked thoughts"]}
+        elif kind == "content_cache":
+            db = self.home / "guard_content.sqlite3"
+            rows = self._rows("guard_content.sqlite3", "SELECT id,body,meta FROM content WHERE id=?", (ident,))
+            if not db.is_file() or not rows:
+                raise ValueError("That cached content is no longer here.")
+            self._content_ids.add(ident)
+            self._phrases.update(str(rows[0].get(k) or "") for k in ("body", "meta") if rows[0].get(k))
+            result = {"deleted": 1, "sources": ["Guard content cache"]}
         elif kind == "screen_time":
             db = self.home / "screen.sqlite3"
             if not db.is_file():
@@ -572,10 +603,19 @@ class DataHub:
                         pass
             except (OSError, ValueError, TypeError):
                 pass
+            unclassified_content_cache = 0
+            cache_db = self.home / "guard_content.sqlite3"
+            if cache_db.is_file():
+                con = sqlite3.connect(cache_db, timeout=10)
+                try:
+                    unclassified_content_cache = con.execute("SELECT COUNT(*) FROM content").fetchone()[0]
+                finally:
+                    con.close()
             result = {"deleted": n + private_parking_deleted + private_screen_deleted,
                       "record_deleted": n, "parking_deleted": private_parking_deleted,
                       "screen_time_deleted": private_screen_deleted,
                       "unclassified_parking": unclassified_parking,
+                      "unclassified_content_cache": unclassified_content_cache,
                       "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Parked thoughts", "Private-window screen-time spans"]}
         elif kind == "all":
             # These retained stores are outside Record.finish()'s raw-record set.
@@ -623,7 +663,7 @@ class DataHub:
                       "finish": finish, "parking_deleted": parking_deleted,
                       "screen_time_deleted": screen_deleted,
                       "sources": ["Record", "AI chats", "Trail", "Observer", "Butler",
-                                  "Parked thoughts", "Screen time", "daily copies"]}
+                                  "Guard content cache", "Parked thoughts", "Screen time", "daily copies"]}
         else:
             raise ValueError("Unknown activity type. Refresh the search and try again.")
         if finalize:
@@ -662,7 +702,7 @@ class DataHub:
         if len(rows) >= MAX_DELETE_RESULTS:
             raise ValueError("This day has more than 100,000 retained entries; narrow the deletion by source first.")
         # Delete source records first so linked Trail/Observer rows follow the same cascade.
-        order = {"record": 0, "typed": 1, "move": 2, "history": 3, "chat_message": 4, "parking": 5, "screen_time": 6, "trail": 7, "observer": 8, "butler_message": 9}
+        order = {"record": 0, "typed": 1, "move": 2, "history": 3, "chat_message": 4, "parking": 5, "screen_time": 6, "content_cache": 7, "trail": 8, "observer": 9, "butler_message": 10}
         removed, sources = 0, []
         for row in sorted(rows, key=lambda x: order.get(x["kind"], 9)):
             try:
@@ -682,7 +722,31 @@ class DataHub:
         except Exception:
             pass
         needles = {x.casefold() for x in self._phrases if len(x.strip()) >= 8}
-        needles |= {x.casefold() for x in self._record_ids | self._history_ids | self._trail_ids | self._chat_ids | self._chat_convs | self._parking_ids | self._screen_ids}
+        needles |= {x.casefold() for x in self._record_ids | self._history_ids | self._trail_ids | self._chat_ids | self._chat_convs | self._parking_ids | self._screen_ids | self._content_ids}
+        cache_db = self.home / "guard_content.sqlite3"
+        if cache_db.is_file():
+            con = sqlite3.connect(cache_db, timeout=10)
+            try:
+                tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if "content" in tables:
+                    cols = {r[1] for r in con.execute("PRAGMA table_info(content)")}
+                    con.execute("PRAGMA secure_delete=ON")
+                    if self._content_ids:
+                        marks = ",".join("?" for _ in self._content_ids)
+                        con.execute(f"DELETE FROM content WHERE id IN ({marks})", tuple(int(x) for x in self._content_ids))
+                    if "body" in cols and self._phrases:
+                        clause = " OR ".join('"body" LIKE ?' for _ in self._phrases)
+                        con.execute("DELETE FROM content WHERE " + clause, tuple("%" + p + "%" for p in self._phrases))
+                    if "meta" in cols and self._phrases:
+                        clause = " OR ".join('"meta" LIKE ?' for _ in self._phrases)
+                        con.execute("DELETE FROM content WHERE " + clause, tuple("%" + p + "%" for p in self._phrases))
+                if "kv" in tables and self._phrases:
+                    clause = " OR ".join('"value" LIKE ?' for _ in self._phrases)
+                    con.execute("DELETE FROM kv WHERE " + clause, tuple("%" + p + "%" for p in self._phrases))
+                con.commit()
+                con.execute("VACUUM")
+            finally:
+                con.close()
         # The live evaluation log is an activity-derived store, not only an archive entry.
         main_db = self.home / "dhriti.sqlite3"
         if main_db.is_file() and needles:
@@ -721,7 +785,7 @@ class DataHub:
                 path.unlink(missing_ok=True)
 
     def _purge_backups(self) -> None:
-        if not any((self._record_ids, self._history_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._parking_ids, self._screen_ids, self._phrases)) and not getattr(self, "_private_only", False):
+        if not any((self._record_ids, self._history_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._parking_ids, self._screen_ids, self._content_ids, self._phrases)) and not getattr(self, "_private_only", False):
             return
         backups = self.home / "backups"
         if not backups.is_dir():
@@ -733,7 +797,7 @@ class DataHub:
                 with zipfile.ZipFile(archive, "r") as src, zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as dst:
                     for info in src.infolist():
                         raw = src.read(info.filename)
-                        if info.filename in ("record.sqlite3", "chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3", "screen.sqlite3"):
+                        if info.filename in ("record.sqlite3", "chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3", "screen.sqlite3", "guard_content.sqlite3"):
                             raw = self._rewrite_backup_db(info.filename, raw, phrases)
                         elif info.filename == "butler_dialogue.json":
                             try:
@@ -831,6 +895,17 @@ class DataHub:
                     if self._screen_ids:
                         marks = ",".join("?" for _ in self._screen_ids)
                         con.execute(f"DELETE FROM span WHERE id IN ({marks})", tuple(self._screen_ids))
+                elif name == "guard_content.sqlite3" and "content" in tables:
+                    if self._content_ids:
+                        marks = ",".join("?" for _ in self._content_ids)
+                        con.execute(f"DELETE FROM content WHERE id IN ({marks})", tuple(int(x) for x in self._content_ids))
+                    if phrases:
+                        clause = " OR ".join('"body" LIKE ? OR "meta" LIKE ?' for _ in phrases)
+                        params = tuple(v for p in phrases for v in ("%" + p + "%", "%" + p + "%"))
+                        con.execute("DELETE FROM content WHERE " + clause, params)
+                    if "kv" in tables and phrases:
+                        clause = " OR ".join('"value" LIKE ?' for _ in phrases)
+                        con.execute("DELETE FROM kv WHERE " + clause, tuple("%" + p + "%" for p in phrases))
                 elif name == "dhriti.sqlite3":
                     if "query_eval_log" in tables and phrases:
                         cols = [r[1] for r in con.execute("PRAGMA table_info(query_eval_log)") if re.fullmatch(r"[A-Za-z_]+", r[1])]
