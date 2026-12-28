@@ -29,7 +29,9 @@
   }
   function draw(d) {
     const rows = (d.results || []).map((r) => {
-      const info = [when(r.at), (r.sources || []).join(", "), r.private ? "Private window" : "Ordinary window", r.kind.replaceAll("_", " ")].filter(Boolean).join(" · ");
+      const windowLabel = r.window_status === "unknown" ? "Window type not recorded"
+        : r.window_status === "private" || r.private ? "Private window" : "Ordinary window";
+      const info = [when(r.at), (r.sources || []).join(", "), windowLabel, r.kind.replaceAll("_", " ")].filter(Boolean).join(" · ");
       const title = mk("h2", { textContent: r.label || "Activity" });
       const details = mk("p", { className: "data-meta", textContent: r.detail || "" });
       const meta = mk("p", { className: "data-meta", textContent: info });
@@ -59,7 +61,12 @@
   $("delete-private").addEventListener("click", async () => {
     if (!confirm("Delete all private-window data from Dhrithi, including raw records, chat copies, Trail and Observer entries, cached readings and backup archives? Ordinary-window data will remain. This cannot be undone.")) return;
     message("Removing private-window data and derived copies…");
-    try { const d = await api({ kind: "private", id: "private", confirm: true }, "delete"); await load(); message("Private-window data deleted from " + (d.removed_from || []).join(", ") + "."); }
+    try {
+      const d = await api({ kind: "private", id: "private", confirm: true }, "delete");
+      await load();
+      const unknown = d.unclassified_parking ? " " + d.unclassified_parking + " older parked thought(s) have no window label, so they were left untouched; you can find and delete them individually." : "";
+      message("Deleted " + (d.deleted || 0) + " private-window record(s) from " + (d.removed_from || []).join(", ") + "." + unknown);
+    }
     catch (e) { message(e.message, true); }
   });
   $("delete-all").addEventListener("click", async () => {
