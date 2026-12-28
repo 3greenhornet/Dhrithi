@@ -70,7 +70,7 @@
     catch (e) { message(e.message, true); }
   });
   $("delete-all").addEventListener("click", async () => {
-    if (!confirm("Delete all retained activity managed by Dhrithi, including ordinary and private raw records, imported browser-history copies, screen time, parked thoughts, saved AI chats, Trail, Observer, Butler dialogue and daily activity copies, and turn off the related recording switches? Your goals, promised commitments, saved Vidura library items, the browser's own history and external accounts remain. Backups stored outside Dhrithi are not touched. This cannot be undone.")) return;
+    if (!confirm("Delete all retained activity managed by Dhrithi, including ordinary and private raw records, imported browser-history copies, screen time, parked thoughts, saved AI chats, Trail, Observer, Butler dialogue and daily activity copies, and turn off the related recording switches? Your goals, promised commitments, saved Vidura library items, the browser's own history, external accounts, system settings and the integrity/event ledger remain. Backups stored outside Dhrithi are not touched. This cannot be undone.")) return;
     message("Deleting retained activity and disabling the related recording switches…");
     try {
       const d = await api({ kind: "all", id: "all", confirm: true }, "delete");
