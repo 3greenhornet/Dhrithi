@@ -184,5 +184,44 @@ class TestDeletion(DhritiTestCase):
             con.close()
 
 
+    def test_deleting_one_chat_message_keeps_a_far_earlier_identical_raw_question(self):
+        from dhriti.data_hub import DataHub
+
+        question = "same question repeated in a later chat"
+        chat_unit = "unit-near-repeat"
+        self.t -= 3600
+        raw_id = self.r.item(
+            question, "chat", "ChatGPT", False,
+            "https://chatgpt.com/c/old", entry="old-chat-entry",
+        )
+        self.t += 3600
+        Chats(self.home, None, lambda: self.t).add(
+            chat_unit, "https://chatgpt.com/c/new", "ChatGPT", question,
+        )
+
+        DataHub(self.home).delete("chat_message", chat_unit, private=False)
+
+        self.assertEqual(1, len(self.r.run("SELECT id FROM item WHERE id=?", (raw_id,))))
+
+    def test_deleting_one_chat_message_removes_its_nearby_raw_question(self):
+        from dhriti.data_hub import DataHub
+
+        question = "matching question in the same chat window"
+        chat_unit = "unit-near-match"
+        self.t -= 60
+        raw_id = self.r.item(
+            question, "chat", "ChatGPT", False,
+            "https://chatgpt.com/c/current", entry="current-chat-entry",
+        )
+        self.t += 60
+        Chats(self.home, None, lambda: self.t).add(
+            chat_unit, "https://chatgpt.com/c/current", "ChatGPT", question,
+        )
+
+        DataHub(self.home).delete("chat_message", chat_unit, private=False)
+
+        self.assertEqual([], self.r.run("SELECT id FROM item WHERE id=?", (raw_id,)))
+
+
 if __name__ == "__main__":
     unittest.main()
