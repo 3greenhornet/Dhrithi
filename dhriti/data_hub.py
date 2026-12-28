@@ -65,8 +65,8 @@ class DataHub:
             clauses.append("private=0")
         if query:
             cols = [c for c in column_names if re.fullmatch(r"[a-z_]+", c)]
-            clauses.append("(" + " OR ".join(f"COALESCE({c},'') LIKE ?" for c in cols) + ")")
-            args.extend(["%" + query.replace("%", "\\%").replace("_", "\\_") + "%"] * len(cols))
+            clauses.append("(" + " OR ".join(f"COALESCE({c},'') LIKE ? ESCAPE '\\'" for c in cols) + ")")
+            args.extend(["%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"] * len(cols))
         return " AND ".join(clauses), args
 
     def search(self, query: str = "", day: str = "", include_private: bool = False, limit: int = MAX_RESULTS) -> dict:
@@ -109,20 +109,37 @@ class DataHub:
                 "Record", linked_entry=r.get("entry") or "")
 
         where, args = self._where(day, include_private, query, ("text", "title", "host", "url", "how", "browser"))
+        try:
+            from .blocklist import load as _load_blocklist
+            from .word_rules import in_site as _in_site, in_text as _in_text
+            listed = _load_blocklist(self.home)
+            protected_words = [*listed.get("words", []), *listed.get("risky", []), *listed.get("ideas", [])]
+            hidden_typed = lambda text, host: _in_text(text, protected_words) or _in_site(host, protected_words)
+        except Exception:
+            hidden_typed = lambda text, host: False
         for r in self._rows("record.sqlite3",
             f"SELECT id,at,private,browser,host,how,text,url,title FROM typed WHERE {where} ORDER BY at DESC LIMIT ?",
             (*args, limit)):
-            add("typed", r["id"], r["at"], r["private"], r.get("text") or "Typed activity",
-                "Typed and sent" + ((" · " + r.get("host", "")) if r.get("host") else ""),
-                "Typed record")
+            hidden = hidden_typed(" ".join(str(r.get(k) or "") for k in ("text", "title", "url")), str(r.get("host") or ""))
+            add("typed", r["id"], r["at"], r["private"],
+                "Hidden typed activity (content not displayed)" if hidden else (r.get("text") or "Typed activity"),
+                "Typed and sent" if hidden else ("Typed and sent" + ((" · " + r.get("host", "")) if r.get("host") else "")),
+                "Typed record", hidden=hidden)
 
         where, args = self._where(day, include_private, query, ("label", "title", "came", "url", "how", "browser", "detail"))
         for r in self._rows("record.sqlite3",
             f"SELECT id,at,private,browser,how,label,came,url,title,detail FROM moves WHERE {where} ORDER BY at DESC LIMIT ?",
             (*args, limit)):
-            add("move", r["id"], r["at"], r["private"], r.get("label") or r.get("title") or r.get("how") or "Navigation",
-                r.get("browser", "") + ((" · " + r.get("url", "")) if r.get("url") else ""),
-                "Navigation record")
+            try:
+                detail_text = json.dumps(r.get("detail") or {}, ensure_ascii=False)
+                hidden_move = hidden_typed(" ".join(str(r.get(k) or "") for k in ("label", "title", "came", "url", "how", "browser")) + " " + detail_text,
+                                           str(r.get("url") or "").split("//")[-1].split("/")[0])
+            except Exception:
+                hidden_move = False
+            add("move", r["id"], r["at"], r["private"],
+                "Hidden navigation activity (content not displayed)" if hidden_move else (r.get("label") or r.get("title") or r.get("how") or "Navigation"),
+                "Navigation record" if hidden_move else (r.get("browser", "") + ((" · " + r.get("url", "")) if r.get("url") else "")),
+                "Navigation record", hidden=hidden_move)
 
         where, args = self._where(day, include_private, query, ("topic", "label", "title", "goal", "said", "place", "surface"))
         trail_rows = self._rows("trail.sqlite3",
@@ -192,8 +209,12 @@ class DataHub:
         if not conv:
             return 0
         h = ch._h(text) if text else ""
-        units = ch.run("SELECT id FROM unit WHERE conv=?" + (" AND h=?" if h else ""), (conv, h) if h else (conv,))
+        units = ch.run("SELECT id,conv,q FROM unit WHERE conv=?" + (" AND h=?" if h else ""), (conv, h) if h else (conv,))
         for u in units:
+            self._chat_ids.add(str(u["id"]))
+            self._chat_convs.add(str(u["conv"]))
+            if u.get("q"):
+                self._phrases.add(str(u["q"]))
             ch.drop(u["id"])
         return len(units)
 
@@ -249,10 +270,29 @@ class DataHub:
                 result = {"deleted": 0, "sources": []}
             from .trail import Trail
             Trail(self.home).drop(ident)
+            try:
+                Trail(self.home)._run("DELETE FROM ask WHERE root=?", (ident,))
+            except Exception:
+                pass
             self._trail_ids.add(ident)
             if row and row.get("chat"):
-                self._chat_convs.add(str(row["chat"]))
-            result["sources"] = list(dict.fromkeys(result["sources"] + ["Trail"]))
+                conv = str(row["chat"])
+                self._chat_convs.add(conv)
+                if (self.home / "chats.sqlite3").exists():
+                    from .chats import Chats
+                    ch = Chats(self.home)
+                    units = ch.run("SELECT id,q,at FROM unit WHERE conv=?", (conv,))
+                    for u in units:
+                        self._chat_ids.add(str(u["id"]))
+                        if u.get("q"):
+                            self._phrases.add(str(u["q"]))
+                        from .record import Record
+                        for m in Record(self.home).run(
+                            "SELECT id FROM item WHERE surface='chat' AND text=? AND ABS(at-?)<900",
+                            (u["q"], u["at"])) if u.get("q") else []:
+                            self._delete_record(m["id"])
+                    ch.forget(conv)
+            result["sources"] = list(dict.fromkeys(result["sources"] + ["AI chats", "Trail"]))
         elif kind == "chat_message":
             from .chats import Chats
             from .record import Record
@@ -327,7 +367,28 @@ class DataHub:
             Observer(self.home).forget(private=True)
             from .trail import Trail
             Trail(self.home).forget_private()
-            result = {"deleted": n, "sources": ["Record", "AI chats", "Trail", "Observer"]}
+            dialogue = self.home / "butler_dialogue.json"
+            try:
+                data = json.loads(dialogue.read_text(encoding="utf-8"))
+                old = data.get("messages", [])
+                keep = [m for m in old if not m.get("private")]
+                removed = [m for m in old if m.get("private")]
+                data["messages"] = keep
+                dialogue.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                self._chat_ids.update(str(m.get("id") or m.get("turn") or "") for m in removed)
+                self._phrases.update(str(m.get("text") or "") for m in removed if m.get("text"))
+                if removed:
+                    pulse = self.home / "butler_pulse.json"
+                    try:
+                        st = json.loads(pulse.read_text(encoding="utf-8"))
+                        if any(str(m.get("text") or "") == str(st.get("last_remark") or "") for m in removed):
+                            st["last_remark"] = ""
+                            pulse.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+                    except (OSError, ValueError, TypeError):
+                        pass
+            except (OSError, ValueError, TypeError):
+                pass
+            result = {"deleted": n, "sources": ["Record", "AI chats", "Trail", "Observer", "Butler"]}
         elif kind == "all":
             from .record import Record
             from .tester import TesterStore
@@ -433,15 +494,16 @@ class DataHub:
                                 data = json.loads(raw.decode("utf-8"))
                                 ids = self._chat_ids | self._trail_ids | self._record_ids
                                 data["messages"] = [m for m in data.get("messages", [])
-                                                    if str(m.get("id")) not in ids and str(m.get("turn")) not in ids
+                                                    if (not getattr(self, "_private_only", False) or not m.get("private"))
+                                                    and str(m.get("id")) not in ids and str(m.get("turn")) not in ids
                                                     and not any(p and p.casefold() in str(m.get("text") or "").casefold() for p in phrases)]
                                 raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
                             except (ValueError, UnicodeDecodeError, TypeError):
                                 raw = b'{"messages":[]}'
-                        elif info.filename == "butler_pulse.json" and phrases:
+                        elif info.filename == "butler_pulse.json" and (phrases or getattr(self, "_private_only", False)):
                             try:
                                 data = json.loads(raw.decode("utf-8"))
-                                if any(p and p.casefold() in str(data.get("last_remark") or "").casefold() for p in phrases):
+                                if getattr(self, "_private_only", False) or any(p and p.casefold() in str(data.get("last_remark") or "").casefold() for p in phrases):
                                     data["last_remark"] = ""
                                 raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
                             except (ValueError, UnicodeDecodeError, TypeError):
@@ -461,9 +523,14 @@ class DataHub:
                 con.execute("PRAGMA secure_delete=ON")
                 tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 if name == "chats.sqlite3" and "unit" in tables:
+                    if getattr(self, "_private_only", False) and "conv" in tables:
+                        for t in ("unit", "line", "reading"):
+                            if t in tables:
+                                con.execute(f'DELETE FROM "{t}" WHERE conv IN (SELECT id FROM conv WHERE private=1)')
+                        con.execute("DELETE FROM conv WHERE private=1")
                     if "gone" in tables:
                         for u in con.execute("SELECT conv,h FROM unit").fetchall():
-                            if u[0] in self._chat_convs or u[1] in {hashlib.sha256(re.sub(r"\\W+", "", p.lower())[:300].encode()).hexdigest()[:16] for p in phrases}:
+                            if u[0] in self._chat_convs or u[1] in {hashlib.sha256(re.sub(r"\W+", "", p.lower())[:300].encode()).hexdigest()[:16] for p in phrases}:
                                 con.execute("INSERT OR IGNORE INTO gone VALUES (?)", (u[0] + u[1],))
                     if "conv" in tables:
                         for conv in self._chat_convs:
