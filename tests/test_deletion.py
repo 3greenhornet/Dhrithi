@@ -479,5 +479,88 @@ class TestDeletion(DhritiTestCase):
             con.close()
 
 
+    def test_data_hub_finds_and_deletes_observer_interpretation_without_source(self):
+        from dhriti.data_hub import DataHub
+        from dhriti.readings import Readings
+
+        observer = Observer(self.home, lambda: self.t)
+        line_id = "observer-interpretation-line"
+        observer.run(
+            "INSERT INTO step (id,at,last,private,kind,surface,text) VALUES (?,?,?,?,?,?,?)",
+            (line_id, self.t, self.t, 0, "search", "Google", "a source step that must remain"),
+        )
+        observer.run(
+            "INSERT INTO thought VALUES (?,?,?,?,?,?,?,?)",
+            (line_id, self.t, "Researching a unique-observer-thought-needle", "high",
+             json.dumps([line_id]), "[]", "groq", 3),
+        )
+        Readings(observer)
+        observer.run(
+            "INSERT INTO reading VALUES (?,?,?,?,?,?,?,?)",
+            (line_id, "An earlier interpretation", self.t, "groq", 0.2, None, "{}", None),
+        )
+
+        found = DataHub(self.home).search(query="unique-observer-thought-needle")
+        self.assertIn(
+            line_id,
+            {row["id"] for row in found["results"] if row["kind"] == "observer_thought"},
+        )
+        removed = DataHub(self.home).delete("observer_thought", line_id)
+        self.assertTrue(removed["ok"])
+        self.assertEqual([], observer.run("SELECT line FROM thought WHERE line=?", (line_id,)))
+        self.assertEqual([], observer.run("SELECT line FROM reading WHERE line=?", (line_id,)))
+        self.assertEqual(1, len(observer.run("SELECT id FROM step WHERE id=?", (line_id,))))
+
+    def test_data_hub_does_not_surface_private_observer_interpretations(self):
+        from dhriti.data_hub import DataHub
+
+        observer = Observer(self.home, lambda: self.t)
+        line_id = "private-observer-interpretation"
+        observer.run(
+            "INSERT INTO step (id,at,last,private,kind,surface,text) VALUES (?,?,?,?,?,?,?)",
+            (line_id, self.t, self.t, 1, "search", "Private window", "private-source-needle"),
+        )
+        observer.run(
+            "INSERT INTO thought VALUES (?,?,?,?,?,?,?,?)",
+            (line_id, self.t, "private-source-needle secret interpretation", "high",
+             json.dumps([line_id]), "[]", "you", 1),
+        )
+        found = DataHub(self.home).search(query="private-source-needle", include_private=True)
+        self.assertNotIn(
+            line_id,
+            {row["id"] for row in found["results"] if row["kind"] == "observer_thought"},
+        )
+
+    def test_data_hub_finds_and_deletes_a_retained_interest_summary(self):
+        from dhriti.data_hub import DataHub
+
+        observer = Observer(self.home, lambda: self.t)
+        interest_id = "long-term-interest-summary"
+        kept = {
+            "id": interest_id,
+            "first": self.t - 86400 * 12,
+            "last": self.t - 60,
+            "n": 8,
+            "kinds": {"search": 5, "page": 3},
+            "words": {"rare-observer-memory-needle": 3, "recurring": 2},
+            "again": 1,
+            "days": {str(int(self.t // 86400) - 12): 2, str(int(self.t // 86400)): 3},
+            "fresh": {},
+            "own": {},
+        }
+        observer.run("INSERT INTO kept VALUES (?,?,?)", (interest_id, json.dumps(kept), None))
+        self.assertIn(interest_id, observer.mind()["interests"].all)
+
+        found = DataHub(self.home).search(query="rare-observer-memory-needle")
+        self.assertIn(
+            interest_id,
+            {row["id"] for row in found["results"] if row["kind"] == "observer_memory"},
+        )
+        removed = DataHub(self.home).delete("observer_memory", interest_id)
+        self.assertTrue(removed["ok"])
+        self.assertEqual([], observer.run("SELECT id FROM kept WHERE id=?", (interest_id,)))
+        self.assertNotIn(interest_id, observer.mind()["interests"].all)
+
+
 if __name__ == "__main__":
     unittest.main()
