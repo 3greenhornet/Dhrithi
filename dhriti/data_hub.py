@@ -108,16 +108,19 @@ class DataHub:
         # Redactions are a display policy shared with the timeline and project
         # views. Keep a bounded lookup of source records for chat-unit matching.
         redacted_items = {}
+        redacted_item_meta = {}
         ids = list(redactions)
         for offset in range(0, len(ids), 800):
             chunk = ids[offset:offset + 800]
             marks = ",".join("?" for _ in chunk)
             for item in self._rows(
                 "record.sqlite3",
-                f"SELECT id,at,private,surface,place,text FROM item WHERE id IN ({marks})",
-                tuple(chunk),
+                f"SELECT id,at,private,surface,place,text,entry FROM item WHERE id IN ({marks}) OR entry IN ({marks})",
+                tuple(chunk) + tuple(chunk),
             ):
-                redacted_items[str(item["id"])] = item
+                raw_id = str(item["id"])
+                redacted_items[raw_id] = item
+                redacted_item_meta[raw_id] = redactions.get(str(item.get("entry") or "")) or redactions.get(raw_id)
 
         def redacted_label(meta):
             return str(meta.get("label") or redaction_placeholder(meta.get("surface", ""), meta.get("place", "")))
@@ -147,7 +150,7 @@ class DataHub:
             item_by_id[r["id"]] = r
             if r.get("entry"):
                 item_by_entry[r["entry"]] = r
-            meta = redactions.get(str(r["id"]))
+            meta = redacted_item_meta.get(str(r["id"]))
             hidden = bool(r.get("hidden")) or bool(meta)
             label = redacted_label(meta) if meta else (
                 "Hidden activity (content not displayed)" if hidden
@@ -246,13 +249,19 @@ class DataHub:
             f"SELECT id,at,topic,label,title,goal,said,place,surface,chat FROM trail WHERE {trail_where} ORDER BY at DESC LIMIT ?",
             (*trail_args, limit))
         for r in trail_rows:
+            meta = redactions.get(str(r["id"]))
             linked = item_by_entry.get(r["id"])
             if linked:
                 row = found.get(("record", linked["id"]))
-                if row and "Trail" not in row["sources"]:
-                    row["sources"].append("Trail")
+                if row:
+                    if "Trail" not in row["sources"]:
+                        row["sources"].append("Trail")
+                    if meta:
+                        row["label"] = redacted_label(meta)
+                        row["detail"] = "Redacted by you"
+                        row["hidden"] = True
+                        row["redacted"] = True
                 continue
-            meta = redactions.get(str(r["id"]))
             add("trail", r["id"], r["at"], False,
                 redacted_label(meta) if meta else (r.get("label") or r.get("title") or r.get("topic") or "Trail entry"),
                 "Redacted by you" if meta else ((r.get("surface") or "") + ((" · " + r.get("place", "")) if r.get("place") else "")),
@@ -282,7 +291,7 @@ class DataHub:
         for r in self._rows("observer.sqlite3",
             f"SELECT id,at,private,kind,surface,text,url FROM step WHERE {where} ORDER BY at DESC LIMIT ?",
             (*args, limit)):
-            meta = redactions.get(str(r["id"]))
+            meta = redacted_item_meta.get(str(r["id"])) or redactions.get(str(r["id"]))
             if ("record", r["id"]) in found:
                 row = found[("record", r["id"])]
                 if "Observer" not in row["sources"]:
@@ -315,7 +324,7 @@ class DataHub:
             "SELECT t.line AS id,t.at,t.seems,t.sure,t.others,t.by,s.text AS source_text "
             "FROM thought t JOIN step s ON s.id=t.line WHERE " + thought_where +
             " ORDER BY t.at DESC LIMIT ?", (*thought_args, limit)):
-            if str(r["id"]) in redactions:
+            if str(r["id"]) in redactions or str(r["id"]) in redacted_item_meta:
                 continue
             label = str(r.get("seems") or "").strip() or "Observer interpretation"
             detail = "Observer interpretation · " + str(r.get("by") or "unknown")
@@ -433,7 +442,7 @@ class DataHub:
                 if (str(raw.get("text") or "") == question
                         and bool(raw.get("private")) == bool(r["private"])
                         and abs(float(raw.get("at") or 0) - float(r["at"] or 0)) < 900):
-                    meta = redactions.get(str(raw["id"]))
+                    meta = redacted_item_meta.get(str(raw["id"]))
                     if meta:
                         break
             hidden = bool(r.get("hidden")) or bool(meta)
@@ -515,6 +524,8 @@ class DataHub:
             self._phrases.add(str(item["text"]))
         deleted = r.forget(iid, drop_chats=False)
         self._restore_redaction(iid)
+        if item.get("entry"):
+            self._restore_redaction(str(item["entry"]))
         return {"deleted": int(deleted), "sources": ["Record", "Observer"] + (["Trail"] if item.get("entry") else [])}
 
     def delete(self, kind: str, ident: str, private: bool = False, finalize: bool = True) -> dict:
@@ -735,7 +746,11 @@ class DataHub:
                     tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                     for table in ("item", "typed", "moves"):
                         if table in tables and "private" in {r[1] for r in con.execute(f'PRAGMA table_info("{table}")')}:
-                            private_redaction_ids.update(str(r[0]) for r in con.execute(f'SELECT id FROM "{table}" WHERE private=1'))
+                            if table == "item":
+                                private_redaction_ids.update(str(r[0]) for r in con.execute("SELECT id FROM item WHERE private=1"))
+                                private_redaction_ids.update(str(r[0]) for r in con.execute("SELECT entry FROM item WHERE private=1 AND entry<>''"))
+                            else:
+                                private_redaction_ids.update(str(r[0]) for r in con.execute(f'SELECT id FROM "{table}" WHERE private=1'))
                 finally:
                     con.close()
             observer_db = self.home / "observer.sqlite3"
