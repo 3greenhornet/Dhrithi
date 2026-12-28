@@ -579,15 +579,17 @@ class DataHub:
                       "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Parked thoughts", "Private-window screen-time spans"]}
         elif kind == "all":
             # These retained stores are outside Record.finish()'s raw-record set.
+            parking_deleted = screen_deleted = 0
             main_db = self.home / "dhriti.sqlite3"
             if main_db.is_file():
                 con = sqlite3.connect(main_db, timeout=10)
                 try:
                     cols = {r[1] for r in con.execute("PRAGMA table_info(parking_lot)")}
-                    if cols:
-                        self._parking_ids.update(r[0] for r in con.execute("SELECT id FROM parking_lot"))
+                    if "id" in cols:
+                        self._parking_ids.update(str(r[0]) for r in con.execute("SELECT id FROM parking_lot"))
                         con.execute("PRAGMA secure_delete=ON")
-                        con.execute("DELETE FROM parking_lot")
+                        cur = con.execute("DELETE FROM parking_lot")
+                        parking_deleted = cur.rowcount
                         con.commit()
                         con.execute("VACUUM")
                 finally:
@@ -596,18 +598,32 @@ class DataHub:
             if screen_db.is_file():
                 con = sqlite3.connect(screen_db, timeout=10)
                 try:
-                    self._screen_ids.update(r[0] for r in con.execute("SELECT id FROM span"))
+                    self._screen_ids.update(str(r[0]) for r in con.execute("SELECT id FROM span"))
                     con.execute("PRAGMA secure_delete=ON")
-                    con.execute("DELETE FROM span")
+                    cur = con.execute("DELETE FROM span")
+                    screen_deleted = cur.rowcount
                     con.commit()
                     con.execute("VACUUM")
                 finally:
                     con.close()
             from .record import Record
             from .tester import TesterStore
-            for feature in ("full_record", "record_private", "record_history", "chat_record"):
-                TesterStore(self.home).set_level(feature, "off", "central data deletion")
-            result = {"deleted": Record(self.home).finish(), "sources": ["Record", "AI chats", "Trail", "Observer", "Butler", "Parked thoughts", "Screen time", "daily copies"]}
+            for feature in ("full_record", "record_private", "record_history", "chat_record",
+                            "observer", "screen_time", "springboard", "checklist_overlay",
+                            "focus_search", "chat_guard", "youtube_rabbit_hole", "trail_links"):
+                try:
+                    TesterStore(self.home).set_level(feature, "off", "central data deletion")
+                except ValueError:
+                    # A protected switch may require its own challenge; the data
+                    # deletion still completes, and the receipt names the stores cleared.
+                    pass
+            finish = Record(self.home).finish()
+            finish_count = sum(v for k, v in finish.items() if isinstance(v, int) and k != "copies")
+            result = {"deleted": finish_count + parking_deleted + screen_deleted,
+                      "finish": finish, "parking_deleted": parking_deleted,
+                      "screen_time_deleted": screen_deleted,
+                      "sources": ["Record", "AI chats", "Trail", "Observer", "Butler",
+                                  "Parked thoughts", "Screen time", "daily copies"]}
         else:
             raise ValueError("Unknown activity type. Refresh the search and try again.")
         if finalize:
