@@ -4,7 +4,7 @@
   "use strict";
   const PLACES = [
     ["Today", [["/day", "Today"], ["/time", "Where the time went"], ["/timer", "Timer"]]],
-    ["Thoughts", [["/thoughts", "What you were on"], ["/map", "Map of weeks"], ["/noticed", "Step by step"], ["/chats", "AI chats"], ["/trail", "Trail"]]],
+    ["Thoughts", [["/thoughts", "What you were on"], ["/map", "Map of weeks"], ["/noticed", "Step by step"], ["/chats", "AI chats"], ["/trail", "Trail"], ["/butler", "Talk to Butler"]]],
     ["Library", [["/vidura", "Videos"], ["/library", "Everything saved"], ["/parked", "Parked"]]],
     ["Goals", [["/goals", "Plan and goals"], ["/word", "Your word"]]],
     ["Settings", [["/tester", "Settings"], ["/now", "At work now"], ["/record", "Record"], ["/data", "Activity & deletion"], ["/guide", "Guide & FAQ"]]],
