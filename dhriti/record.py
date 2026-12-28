@@ -485,7 +485,7 @@ class Record:
         for z in copies(self.home):
             with zipfile.ZipFile(z) as a, tempfile.TemporaryDirectory() as tmp:
                 names = set(a.namelist())
-                if not names & {*RAW, *NOTED, MAIN, "commitments.json"}:
+                if not names & {*RAW, *NOTED, MAIN, "record.sqlite3", "commitments.json"}:
                     continue
                 fd, new = tempfile.mkstemp(dir=z.parent, suffix=".part")
                 os.close(fd)
@@ -504,7 +504,7 @@ class Record:
                                     b.writestr(x, json.dumps(d, ensure_ascii=False, indent=1))
                             except (ValueError, UnicodeDecodeError):
                                 pass
-                        elif x not in RAW and x not in NOTED:
+                        elif x not in RAW and x not in NOTED and x != "record.sqlite3":
                             b.writestr(x, a.read(x))
             os.replace(new, z)
             gone["copies"] += 1
