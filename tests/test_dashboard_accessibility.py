@@ -23,6 +23,25 @@ class TestWeeksMapAccessibility(unittest.TestCase):
         self.assertIn(".int-pick:focus-visible", css)
 
 
+class TestGuideSearchAccessibility(unittest.TestCase):
+    def test_search_results_are_keyboard_buttons(self):
+        js = (ROOT / "dashboard" / "guide.js").read_text(encoding="utf-8")
+        self.assertIn('role: "button"', js)
+        self.assertIn('tabIndex: 0', js)
+        self.assertIn('e.key === "Enter" || e.key === " "', js)
+        self.assertIn('aria-label: `Open ${h.title}`', js)
+
+
+class TestTrailTimelineAccessibility(unittest.TestCase):
+    def test_timeline_points_are_keyboard_buttons(self):
+        js = (ROOT / "dashboard" / "noticed.js").read_text(encoding="utf-8")
+        css = (ROOT / "dashboard" / "noticed.css").read_text(encoding="utf-8")
+        self.assertIn('role: "button", tabindex: "0", focusable: "true"', js)
+        self.assertIn('e.key === "Enter" || e.key === " "', js)
+        self.assertIn('c.addEventListener("click", activate)', js)
+        self.assertIn('.map circle:focus-visible', css)
+
+
 class TestActivityLanguage(unittest.TestCase):
     def test_lessons_and_structured_study_are_not_defined_as_audience(self):
         html = (ROOT / "dashboard" / "day.html").read_text(encoding="utf-8").lower()
