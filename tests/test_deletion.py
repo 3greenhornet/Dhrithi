@@ -252,6 +252,27 @@ class TestDeletion(DhritiTestCase):
             con.close()
 
 
+    def test_finish_removes_raw_recorder_database_from_older_daily_copies(self):
+        backup_dir = self.home / "backups"
+        backup_dir.mkdir(exist_ok=True)
+        archive = backup_dir / "dhriti-2026-11-02.zip"
+        old_db = self.home / "old-recorder.sqlite3"
+        con = sqlite3.connect(old_db)
+        try:
+            con.execute("CREATE TABLE item (id TEXT, text TEXT)")
+            con.execute("INSERT INTO item VALUES (?,?)", ("old-item", "raw recorder secret"))
+            con.commit()
+        finally:
+            con.close()
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(old_db, "record.sqlite3")
+
+        result = self.r.finish()
+
+        self.assertEqual(1, result["copies"])
+        with zipfile.ZipFile(archive) as z:
+            self.assertNotIn("record.sqlite3", z.namelist())
+
     def test_deleting_one_chat_message_keeps_a_far_earlier_identical_raw_question(self):
         from dhriti.data_hub import DataHub
 
