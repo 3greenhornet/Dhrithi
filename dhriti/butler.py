@@ -227,7 +227,8 @@ class Butler:
         """Return a dynamic English butler line grounded strictly in verified Dhriti context
         (situation, category, concern, goal, manner, address, and facts). Tries every
         configured provider in focus.PROVIDERS (plus optional LITELLM_BASE_URL +
-        LITELLM_API_KEY / LITELLM_MODEL from env); falls back cleanly to next_line()."""
+        LITELLM_API_KEY / LITELLM_MODEL from env). If it cannot form a grounded reply,
+        it returns None rather than replaying a canned draft."""
         from .tester import online_ok
         # Periodic speech is a live observation, not a draft preview. If a grounded
         # model reply is unavailable, stay silent instead of replaying a canned line.
