@@ -124,7 +124,7 @@
     }
     const entry = trailed.id; trailed.id = "";   // the first judgement marks it
     if (lv === "off") {      // the minutes are not judged now, only where the video came from
-      if (entry) F.live({ phase: "done", place, query: m.title, trail: await call("/api/focus/trail_none", { id: entry }) });
+      if (entry) F.live({ phase: "done", place, query: m.title, trail: await call("/api/focus/trail_none", { id: entry, private: isPrivate }) });
       return;
     }
     last = await call("/api/focus/judge", { text: m.title + (m.channel ? " — channel: " + m.channel : ""), title: m.title,
