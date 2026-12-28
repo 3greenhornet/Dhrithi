@@ -1079,7 +1079,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             from .trail import Trail
             rows = Trail(home)._run(
                 "SELECT at,surface,topic,label,step,mark,goal FROM trail "
-                "WHERE private=0 ORDER BY at DESC LIMIT 12"
+                "ORDER BY at DESC LIMIT 12"
             )
             recent_trail = [{
                 "at": _dt.datetime.fromtimestamp(float(r.get("at") or 0)).isoformat(timespec="minutes"),
