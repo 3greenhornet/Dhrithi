@@ -55,7 +55,7 @@
     const scope = $("private").checked
       ? "ordinary, private-window and older unclassified activity"
       : "ordinary-window and older unclassified activity (private-window activity is excluded)";
-    if (!confirm("Delete all retained " + scope + " for " + day + ", including linked AI-chat, Trail and Observer records and derived daily copies? This cannot be undone.")) return;
+    if (!confirm("Delete all retained " + scope + " for " + day + ", including linked AI-chat, Trail and Observer records, hidden guard-cache content and derived daily copies? Items with no recorded window type may also be included because their provenance cannot be recovered. This cannot be undone.")) return;
     message("Removing every matching entry for " + day + "…");
     try { const d = await api({ kind: "day", id: day, private: $("private").checked, confirm: true }, "delete"); await load(); message("Deleted " + d.deleted + " retained item(s) for " + day + "."); }
     catch (e) { message(e.message, true); }
@@ -75,13 +75,13 @@
     catch (e) { message(e.message, true); }
   });
   $("delete-all").addEventListener("click", async () => {
-    if (!confirm("Delete all retained activity managed by Dhrithi, including ordinary and private raw records, imported browser-history copies, screen time, parked thoughts, saved AI chats, Trail, Observer, Butler dialogue and daily activity copies, and turn off the related recording switches? Your goals, promised commitments, saved Vidura library items, the browser's own history, external accounts, system settings and the integrity/event ledger remain. Backups stored outside Dhrithi are not touched. This cannot be undone.")) return;
+    if (!confirm("Delete all retained activity managed by Dhrithi, including ordinary and private raw records, imported browser-history copies, screen time, parked thoughts, saved AI chats, Trail, Observer, Butler dialogue, hidden guard-cache content and daily activity copies, and turn off the related recording switches? Your goals, promised commitments, saved Vidura library items, the browser's own history, external accounts, system settings and the integrity/event ledger remain. Backups stored outside Dhrithi are not touched. This cannot be undone.")) return;
     message("Deleting retained activity and disabling the related recording switches…");
     try {
       const d = await api({ kind: "all", id: "all", confirm: true }, "delete");
       await load();
       const parts = Object.entries(d.finish || {}).filter(([k,v]) => typeof v === "number" && k !== "copies").map(([k,v]) => k.replaceAll("_", " ") + ": " + v).join(", ");
-      const extra = [d.parking_deleted ? d.parking_deleted + " parked" : "", d.screen_time_deleted ? d.screen_time_deleted + " screen-time" : ""].filter(Boolean).join(", ");
+      const extra = [d.parking_deleted ? d.parking_deleted + " parked" : "", d.screen_time_deleted ? d.screen_time_deleted + " screen-time" : "", d.trail_memory_deleted ? d.trail_memory_deleted + " Trail entries/caches" : ""].filter(Boolean).join(", ");
       message("Deleted " + (d.deleted || 0) + " retained item(s). " + [parts, extra, (d.finish && d.finish.copies ? d.finish.copies + " daily copies" : "")].filter(Boolean).join("; ") + ". Recording switches were turned off where permitted.");
     }
     catch (e) { message(e.message, true); }
