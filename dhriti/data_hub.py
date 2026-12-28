@@ -184,10 +184,22 @@ class DataHub:
                 "Browser history copy" + ((" · " + r.get("who", "")) if r.get("who") else ""),
                 "Browser history", history_url=r.get("url") or "")
 
-        where, args = self._where(day, include_private, query, ("topic", "label", "title", "goal", "said", "place", "surface"))
+        # Persisted Trail rows are ordinary-window only. Private Trail rows live
+        # in Trail's short-lived in-memory list and never enter this SQLite table.
+        trail_clauses, trail_args = [], []
+        if day:
+            start, end = _day_bounds(day)
+            trail_clauses.append("at>=? AND at<?")
+            trail_args.extend((start, end))
+        if query:
+            trail_cols = ("topic", "label", "title", "goal", "said", "place", "surface")
+            trail_clauses.append("(" + " OR ".join(f"COALESCE({c},'') LIKE ? ESCAPE '\\'" for c in trail_cols) + ")")
+            escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            trail_args.extend(["%" + escaped + "%"] * len(trail_cols))
+        trail_where = " AND ".join(trail_clauses) or "1=1"
         trail_rows = self._rows("trail.sqlite3",
-            f"SELECT id,at,private,topic,label,title,goal,said,place,surface,chat FROM trail WHERE {where} ORDER BY at DESC LIMIT ?",
-            (*args, limit))
+            f"SELECT id,at,topic,label,title,goal,said,place,surface,chat FROM trail WHERE {trail_where} ORDER BY at DESC LIMIT ?",
+            (*trail_args, limit))
         for r in trail_rows:
             linked = item_by_entry.get(r["id"])
             if linked:
@@ -195,7 +207,7 @@ class DataHub:
                 if row and "Trail" not in row["sources"]:
                     row["sources"].append("Trail")
                 continue
-            add("trail", r["id"], r["at"], r["private"], r.get("label") or r.get("title") or r.get("topic") or "Trail entry",
+            add("trail", r["id"], r["at"], False, r.get("label") or r.get("title") or r.get("topic") or "Trail entry",
                 (r.get("surface") or "") + ((" · " + r.get("place", "")) if r.get("place") else ""),
                 "Trail", chat_conversation=r.get("chat") or "")
 
@@ -882,11 +894,8 @@ class DataHub:
                                 if t in tables:
                                     con.execute(f'DELETE FROM "{t}" WHERE conv=?', (conv,))
                 elif name == "trail.sqlite3" and "trail" in tables:
-                    private_ids = []
-                    if getattr(self, "_private_only", False):
-                        private_ids = [r[0] for r in con.execute("SELECT id FROM trail WHERE private=1")]
-                        con.execute("DELETE FROM trail WHERE private=1")
-                    ids = set(self._trail_ids) | set(private_ids)
+                    # Private Trail rows are memory-only and never appear in backups.
+                    ids = set(self._trail_ids)
                     for eid in ids:
                         con.execute("UPDATE trail SET parent='' WHERE parent=?", (eid,))
                         con.execute("UPDATE trail SET also='' WHERE also=?", (eid,))
