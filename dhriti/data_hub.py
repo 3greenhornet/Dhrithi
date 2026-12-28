@@ -1,0 +1,450 @@
+"""Central search and deletion for Dhrithi's locally retained activity.
+
+The hub is deliberately a view over the existing stores, not a second activity
+database. Deleting an item follows its links into Record, Trail, Observer and
+saved AI chats; stale derived readings and daily copies are invalidated too.
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import tempfile
+import zipfile
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+
+MAX_RESULTS = 250
+
+
+def _day_bounds(day: str) -> Tuple[float, float]:
+    d = _dt.date.fromisoformat(day)
+    a = _dt.datetime.combine(d, _dt.time()).timestamp()
+    b = _dt.datetime.combine(d + _dt.timedelta(days=1), _dt.time()).timestamp()
+    return a, b
+
+
+class DataHub:
+    """Search every retained activity surface and delete through one cascade."""
+
+    def __init__(self, home):
+        self.home = Path(home)
+        self._record_ids: Set[str] = set()
+        self._trail_ids: Set[str] = set()
+        self._chat_ids: Set[str] = set()
+        self._chat_convs: Set[str] = set()
+        self._phrases: Set[str] = set()
+
+    def _rows(self, filename: str, sql: str, args=()) -> List[dict]:
+        path = self.home / filename
+        if not path.is_file():
+            return []
+        try:
+            con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+            con.row_factory = sqlite3.Row
+            try:
+                return [dict(r) for r in con.execute(sql, args).fetchall()]
+            finally:
+                con.close()
+        except sqlite3.Error:
+            return []
+
+    @staticmethod
+    def _where(day: str, private: bool, query: str, column_names: Iterable[str]):
+        clauses, args = [], []
+        if day:
+            a, b = _day_bounds(day)
+            clauses.append("at>=? AND at<?")
+            args.extend((a, b))
+        clauses.append("private=?")
+        args.append(int(private))
+        if query:
+            cols = [c for c in column_names if re.fullmatch(r"[a-z_]+", c)]
+            clauses.append("(" + " OR ".join(f"COALESCE({c},'') LIKE ?" for c in cols) + ")")
+            args.extend(["%" + query.replace("%", "\\%").replace("_", "\\_") + "%"] * len(cols))
+        return " AND ".join(clauses), args
+
+    def search(self, query: str = "", day: str = "", include_private: bool = False, limit: int = MAX_RESULTS) -> dict:
+        query = " ".join(str(query or "").split())[:240]
+        day = str(day or "")[:10]
+        if day:
+            _day_bounds(day)  # reject an invalid date rather than silently broadening the search
+        limit = max(1, min(MAX_RESULTS, int(limit or MAX_RESULTS)))
+        found: Dict[Tuple[str, str], dict] = {}
+
+        def add(kind, ident, at, private, label, detail, source, **extra):
+            ident = str(ident or "")
+            if not ident:
+                return
+            key = (kind, ident)
+            row = found.get(key)
+            if row is None:
+                row = {"kind": kind, "id": ident, "at": float(at or 0), "private": bool(private),
+                       "label": str(label or "Activity")[:240], "detail": str(detail or "")[:240],
+                       "sources": [source]}
+                row.update(extra)
+                found[key] = row
+            elif source not in row["sources"]:
+                row["sources"].append(source)
+
+        where, args = self._where(day, include_private, query, ("text", "title", "place", "url"))
+        item_rows = self._rows("record.sqlite3",
+            f"SELECT id,at,private,surface,place,text,title,url,hidden,entry FROM item WHERE {where} ORDER BY at DESC LIMIT ?",
+            (*args, limit))
+        item_by_id = {}
+        item_by_entry = {}
+        for r in item_rows:
+            item_by_id[r["id"]] = r
+            if r.get("entry"):
+                item_by_entry[r["entry"]] = r
+            hidden = bool(r.get("hidden"))
+            add("record", r["id"], r["at"], r["private"],
+                "Hidden activity (content not displayed)" if hidden else (r.get("text") or r.get("title") or r.get("place") or r.get("surface")),
+                (r.get("surface") or "recorded activity") + ((" · " + r.get("place", "")) if r.get("place") else ""),
+                "Record", linked_entry=r.get("entry") or "")
+
+        where, args = self._where(day, include_private, query, ("text", "title", "host", "url", "how", "browser"))
+        for r in self._rows("record.sqlite3",
+            f"SELECT id,at,private,browser,host,how,text,url,title FROM typed WHERE {where} ORDER BY at DESC LIMIT ?",
+            (*args, limit)):
+            add("typed", r["id"], r["at"], r["private"], r.get("text") or "Typed activity",
+                "Typed and sent" + ((" · " + r.get("host", "")) if r.get("host") else ""),
+                "Typed record")
+
+        where, args = self._where(day, include_private, query, ("label", "title", "came", "url", "how", "browser", "detail"))
+        for r in self._rows("record.sqlite3",
+            f"SELECT id,at,private,browser,how,label,came,url,title,detail FROM moves WHERE {where} ORDER BY at DESC LIMIT ?",
+            (*args, limit)):
+            add("move", r["id"], r["at"], r["private"], r.get("label") or r.get("title") or r.get("how") or "Navigation",
+                r.get("browser", "") + ((" · " + r.get("url", "")) if r.get("url") else ""),
+                "Navigation record")
+
+        where, args = self._where(day, include_private, query, ("topic", "label", "title", "goal", "said", "place", "surface"))
+        trail_rows = self._rows("trail.sqlite3",
+            f"SELECT id,at,private,topic,label,title,goal,said,place,surface,chat FROM trail WHERE {where} ORDER BY at DESC LIMIT ?",
+            (*args, limit))
+        for r in trail_rows:
+            linked = item_by_entry.get(r["id"])
+            if linked:
+                row = found.get(("record", linked["id"]))
+                if row and "Trail" not in row["sources"]:
+                    row["sources"].append("Trail")
+                continue
+            add("trail", r["id"], r["at"], r["private"], r.get("label") or r.get("title") or r.get("topic") or "Trail entry",
+                (r.get("surface") or "") + ((" · " + r.get("place", "")) if r.get("place") else ""),
+                "Trail", chat_conversation=r.get("chat") or "")
+
+        where, args = self._where(day, include_private, query, ("text", "surface", "kind", "url"))
+        for r in self._rows("observer.sqlite3",
+            f"SELECT id,at,private,kind,surface,text,url FROM step WHERE {where} ORDER BY at DESC LIMIT ?",
+            (*args, limit)):
+            if ("record", r["id"]) in found:
+                row = found[("record", r["id"])]
+                if "Observer" not in row["sources"]:
+                    row["sources"].append("Observer")
+                continue
+            add("observer", r["id"], r["at"], r["private"], r.get("text") or "Observed activity",
+                r.get("surface") or r.get("kind") or "Observer notebook", "Observer")
+
+        where, args = self._where(day, include_private, query, ("q", "a", "place"))
+        for r in self._rows("chats.sqlite3",
+            "SELECT u.id,u.at,u.q,u.a,u.hidden,u.conv,c.private,c.place FROM unit u JOIN conv c ON c.id=u.conv WHERE "
+            + where.replace("private", "c.private") + " ORDER BY u.at DESC LIMIT ?",
+            (*args, limit)):
+            hidden = bool(r.get("hidden"))
+            add("chat_message", r["id"], r["at"], r["private"],
+                "Hidden AI exchange (content not displayed)" if hidden else r.get("q") or "AI exchange",
+                r.get("place") or "Saved AI chat", "AI chats",
+                chat_conversation=r["conv"])
+
+        dialogue_file = self.home / "butler_dialogue.json"
+        if dialogue_file.is_file():
+            try:
+                dialogue = json.loads(dialogue_file.read_text(encoding="utf-8"))
+                for m in dialogue.get("messages", []):
+                    if include_private or not m.get("private"):
+                        text = str(m.get("text") or "")
+                        if (not query or query.casefold() in text.casefold()) and (not day or _dt.date.fromtimestamp(float(m.get("at") or 0)).isoformat() == day):
+                            add("butler_message", m.get("id"), m.get("at"), False, text[:220], "Butler conversation", "Butler")
+            except (OSError, ValueError, TypeError):
+                pass
+
+        rows = sorted(found.values(), key=lambda r: r["at"], reverse=True)[:limit]
+        return {"ok": True, "query": query, "day": day, "include_private": bool(include_private),
+                "results": rows, "count": len(rows), "limit": limit,
+                "notice": "This removes Dhrithi's local copy and its derived readings. It cannot delete the original search, chat or page from the external website or browser history."}
+
+    def _trail_row(self, eid: str) -> Optional[dict]:
+        rows = self._rows("trail.sqlite3", "SELECT * FROM trail WHERE id=?", (eid,))
+        return rows[0] if rows else None
+
+    def _drop_linked_chat(self, trail_row: Optional[dict], text: str = "") -> int:
+        if not (self.home / "chats.sqlite3").exists():
+            return 0
+        from .chats import Chats
+        ch = Chats(self.home)
+        conv = str((trail_row or {}).get("chat") or "")
+        if not conv:
+            return 0
+        h = ch._h(text) if text else ""
+        units = ch.run("SELECT id FROM unit WHERE conv=?" + (" AND h=?" if h else ""), (conv, h) if h else (conv,))
+        for u in units:
+            ch.drop(u["id"])
+        return len(units)
+
+    def _delete_record(self, iid: str) -> dict:
+        from .record import Record
+        r = Record(self.home)
+        rows = r.run("SELECT id,at,private,surface,text,entry FROM item WHERE id=?", (iid,))
+        if not rows:
+            # An Observer step may outlive the raw record it was derived from.
+            from .observer import Observer
+            Observer(self.home).forget(sid=iid)
+            return {"deleted": 0, "sources": ["Observer"]}
+        item = rows[0]
+        trail_row = self._trail_row(str(item.get("entry") or "")) if item.get("entry") else None
+        self._drop_linked_chat(trail_row, str(item.get("text") or ""))
+        if item.get("entry"):
+            self._trail_ids.add(str(item["entry"]))
+            from .trail import Trail
+            Trail(self.home).drop(str(item["entry"]))
+        self._record_ids.add(iid)
+        if item.get("text"):
+            self._phrases.add(str(item["text"]))
+        deleted = r.forget(iid, drop_chats=False)
+        return {"deleted": int(deleted), "sources": ["Record", "Observer"] + (["Trail"] if item.get("entry") else [])}
+
+    def delete(self, kind: str, ident: str, private: bool = False) -> dict:
+        kind, ident = str(kind or ""), str(ident or "")[:160]
+        if kind == "record":
+            result = self._delete_record(ident)
+        elif kind == "observer":
+            result = self._delete_record(ident)
+            if not result["deleted"]:
+                from .observer import Observer
+                Observer(self.home).forget(sid=ident)
+        elif kind in ("typed", "move"):
+            from .record import Record
+            r = Record(self.home)
+            rows = r.run(f"SELECT id,text FROM {kind + 'd' if kind == 'typed' else 'moves'} WHERE id=?", (ident,))
+            self._record_ids.add(ident)
+            if rows and rows[0].get("text"):
+                self._phrases.add(str(rows[0]["text"]))
+            result = {"deleted": r.forget(ident, private=private, drop_chats=False), "sources": ["Record"]}
+        elif kind == "trail":
+            row = self._trail_row(ident)
+            from .record import Record
+            r = Record(self.home)
+            iid = r.of(ident)
+            if iid:
+                result = self._delete_record(iid)
+            else:
+                result = {"deleted": 0, "sources": []}
+            from .trail import Trail
+            Trail(self.home).drop(ident)
+            self._trail_ids.add(ident)
+            if row and row.get("chat"):
+                self._chat_convs.add(str(row["chat"]))
+            result["sources"] = list(dict.fromkeys(result["sources"] + ["Trail"]))
+        elif kind == "chat_message":
+            from .chats import Chats
+            from .record import Record
+            ch = Chats(self.home)
+            units = ch.run("SELECT id,conv,at,q,hidden FROM unit WHERE id=?", (ident,))
+            if not units:
+                raise ValueError("That saved AI exchange is no longer here.")
+            u = units[0]
+            self._chat_ids.add(ident)
+            self._chat_convs.add(u["conv"])
+            if u.get("q"):
+                self._phrases.add(str(u["q"]))
+                # The raw record keeps the corresponding user question separately. Match the nearest same question.
+                matches = Record(self.home).run(
+                    "SELECT id,entry FROM item WHERE private=? AND surface='chat' AND text=? ORDER BY ABS(at-?) LIMIT 1",
+                    (int(private), u["q"], u["at"]))
+                if matches:
+                    self._delete_record(matches[0]["id"])
+                    if matches[0].get("entry"):
+                        self._trail_ids.add(matches[0]["entry"])
+            ch.drop(ident)
+            result = {"deleted": 1, "sources": ["AI chats", "Record"]}
+        elif kind == "chat_conversation":
+            from .chats import Chats
+            ch = Chats(self.home)
+            units = ch.run("SELECT id,at,q FROM unit WHERE conv=?", (ident,))
+            if not units and not ch.run("SELECT id FROM conv WHERE id=?", (ident,)):
+                raise ValueError("That saved AI conversation is no longer here.")
+            for u in units:
+                self._chat_ids.add(u["id"])
+                if u.get("q"):
+                    self._phrases.add(str(u["q"]))
+            self._chat_convs.add(ident)
+            n = ch.forget(ident)
+            # Remove corresponding raw question records and Trail links, if present.
+            from .record import Record
+            for u in units:
+                matches = Record(self.home).run(
+                    "SELECT id,entry FROM item WHERE surface='chat' AND text=? AND ABS(at-?)<900",
+                    (u["q"], u["at"])) if u.get("q") else []
+                for m in matches:
+                    self._delete_record(m["id"])
+            result = {"deleted": n, "sources": ["AI chats", "Record", "Trail", "Observer"]}
+        elif kind == "butler_message":
+            result = self._delete_butler_message(ident)
+        elif kind == "butler_history":
+            p = self.home / "butler_dialogue.json"
+            p.unlink(missing_ok=True)
+            result = {"deleted": 1, "sources": ["Butler"]}
+        elif kind == "day":
+            return self.delete_day(ident, private=private)
+        elif kind == "private":
+            from .record import Record
+            from .chats import Chats
+            from .observer import Observer
+            n = Record(self.home).forget(private=True, drop_chats=False)
+            Chats(self.home).forget_private()
+            Observer(self.home).forget(private=True)
+            result = {"deleted": n, "sources": ["Record", "AI chats", "Observer"]}
+        elif kind == "all":
+            from .record import Record
+            from .tester import TesterStore
+            for feature in ("full_record", "record_private", "record_history", "chat_record"):
+                TesterStore(self.home).set_level(feature, "off", "central data deletion")
+            result = {"deleted": Record(self.home).finish(), "sources": ["Record", "AI chats", "Trail", "Observer", "daily copies"]}
+        else:
+            raise ValueError("Unknown activity type. Refresh the search and try again.")
+        self._invalidate_derived()
+        self._purge_backups()
+        return {"ok": True, **result, "removed_from": list(dict.fromkeys(result.get("sources", [])))}
+
+    def _delete_butler_message(self, ident: str) -> dict:
+        path = self.home / "butler_dialogue.json"
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError("That Butler message is no longer here.")
+        old = data.get("messages", [])
+        keep = [m for m in old if str(m.get("id")) != ident and str(m.get("turn")) != ident]
+        if len(keep) == len(old):
+            raise ValueError("That Butler message is no longer here.")
+        path.write_text(json.dumps({"messages": keep[-80:]}, ensure_ascii=False, indent=2), encoding="utf-8")
+        return {"deleted": len(old) - len(keep), "sources": ["Butler"]}
+
+    def delete_day(self, day: str, private: bool = False) -> dict:
+        if not day:
+            raise ValueError("Choose a day to delete.")
+        rows = self.search(day=day, include_private=private, limit=MAX_RESULTS)["results"]
+        # Delete source records first so linked Trail/Observer rows follow the same cascade.
+        order = {"record": 0, "typed": 1, "move": 2, "chat_message": 3, "trail": 4, "observer": 5, "butler_message": 6}
+        removed, sources = 0, []
+        for row in sorted(rows, key=lambda x: order.get(x["kind"], 9)):
+            try:
+                r = self.delete(row["kind"], row["id"], private=row["private"])
+                removed += int(r.get("deleted", 0))
+                sources.extend(r.get("sources", []))
+            except ValueError:
+                pass
+        return {"ok": True, "deleted": removed, "day": day, "sources": list(dict.fromkeys(sources))}
+
+    def _invalidate_derived(self) -> None:
+        from .caching import AnswerCache
+        try:
+            AnswerCache(self.home).wipe()
+        except Exception:
+            pass
+        needles = {x.casefold() for x in self._phrases if len(x.strip()) >= 8}
+        needles |= {x.casefold() for x in self._record_ids | self._trail_ids | self._chat_ids | self._chat_convs}
+        for name in ("hypotheses.json", "patterns.json", "observer_labels.json", "tester_watch.jsonl"):
+            path = self.home / name
+            if not path.is_file():
+                continue
+            try:
+                if path.suffix == ".jsonl":
+                    lines = path.read_text(encoding="utf-8").splitlines()
+                    path.write_text("\n".join(line for line in lines if not any(n in line.casefold() for n in needles)) + ("\n" if lines else ""), encoding="utf-8")
+                else:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    def clean(value):
+                        if isinstance(value, dict):
+                            return {k: clean(v) for k, v in value.items() if not any(n in json.dumps(v, ensure_ascii=False).casefold() for n in needles)}
+                        if isinstance(value, list):
+                            return [clean(v) for v in value if not any(n in json.dumps(v, ensure_ascii=False).casefold() for n in needles)]
+                        return value
+                    path.write_text(json.dumps(clean(data), ensure_ascii=False, indent=2), encoding="utf-8")
+            except (OSError, ValueError, TypeError):
+                path.unlink(missing_ok=True)
+
+    def _purge_backups(self) -> None:
+        if not any((self._record_ids, self._trail_ids, self._chat_ids, self._chat_convs, self._phrases)):
+            return
+        backups = self.home / "backups"
+        if not backups.is_dir():
+            return
+        phrases = [x for x in self._phrases if len(x.strip()) >= 8]
+        for archive in backups.glob("dhriti-????-??-??.zip"):
+            temp = archive.with_suffix(".rewrite")
+            try:
+                with zipfile.ZipFile(archive, "r") as src, zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as dst:
+                    for info in src.infolist():
+                        raw = src.read(info.filename)
+                        if info.filename in ("chats.sqlite3", "trail.sqlite3", "dhriti.sqlite3"):
+                            raw = self._rewrite_backup_db(info.filename, raw, phrases)
+                        dst.writestr(info, raw)
+                os.replace(temp, archive)
+            except (OSError, zipfile.BadZipFile, sqlite3.Error):
+                temp.unlink(missing_ok=True)
+
+    def _rewrite_backup_db(self, name: str, raw: bytes, phrases: List[str]) -> bytes:
+        with tempfile.NamedTemporaryFile(suffix=".sqlite3", delete=False) as f:
+            f.write(raw)
+            path = Path(f.name)
+        try:
+            con = sqlite3.connect(path, timeout=10)
+            try:
+                con.execute("PRAGMA secure_delete=ON")
+                tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if name == "chats.sqlite3" and "unit" in tables:
+                    if "gone" in tables:
+                        for u in con.execute("SELECT conv,h FROM unit").fetchall():
+                            if u[0] in self._chat_convs or u[1] in {hashlib.sha256(re.sub(r"\\W+", "", p.lower())[:300].encode()).hexdigest()[:16] for p in phrases}:
+                                con.execute("INSERT OR IGNORE INTO gone VALUES (?)", (u[0] + u[1],))
+                    if "conv" in tables:
+                        for conv in self._chat_convs:
+                            for t, key in (("unit", "conv"), ("line", "conv"), ("reading", "conv"), ("conv", "id")):
+                                if t in tables:
+                                    con.execute(f'DELETE FROM "{t}" WHERE "{key}"=?', (conv,))
+                    ids = tuple(self._chat_ids)
+                    if ids:
+                        marks = ",".join("?" for _ in ids)
+                        affected = [r[0] for r in con.execute(f"SELECT DISTINCT conv FROM unit WHERE id IN ({marks})", ids)]
+                        con.execute(f"DELETE FROM unit WHERE id IN ({marks})", ids)
+                        for conv in affected:
+                            for t in ("line", "reading"):
+                                if t in tables:
+                                    con.execute(f'DELETE FROM "{t}" WHERE conv=?', (conv,))
+                elif name == "trail.sqlite3" and "trail" in tables:
+                    for eid in self._trail_ids:
+                        con.execute("UPDATE trail SET parent='' WHERE parent=?", (eid,))
+                        con.execute("UPDATE trail SET also='' WHERE also=?", (eid,))
+                        con.execute("DELETE FROM trail WHERE id=?", (eid,))
+                    if "ask" in tables and self._trail_ids:
+                        marks = ",".join("?" for _ in self._trail_ids)
+                        con.execute(f"DELETE FROM ask WHERE root IN ({marks})", tuple(self._trail_ids))
+                elif name == "dhriti.sqlite3" and "query_eval_log" in tables and phrases:
+                    cols = [r[1] for r in con.execute("PRAGMA table_info(query_eval_log)") if re.fullmatch(r"[A-Za-z_]+", r[1])]
+                    text_cols = [c for c in cols if any(w in c.lower() for w in ("query", "text", "prompt"))]
+                    if text_cols:
+                        clause = " OR ".join(f'CAST("{c}" AS TEXT) LIKE ?' for c in text_cols)
+                        con.execute("DELETE FROM query_eval_log WHERE " + clause, tuple("%" + p + "%" for p in phrases))
+                con.commit()
+                con.execute("VACUUM")
+                con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                con.commit()
+            finally:
+                con.close()
+            return path.read_bytes()
+        finally:
+            path.unlink(missing_ok=True)
