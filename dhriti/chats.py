@@ -518,7 +518,14 @@ class Chats:
         """One message, deleted by the person."""
         for u in self.run("SELECT conv, h FROM unit WHERE id=?", (uid,)):
             self.run("INSERT OR IGNORE INTO gone VALUES (?)", (u["conv"] + u["h"],))
-        self.run("DELETE FROM unit WHERE id=?", (uid,))
+            self.run("DELETE FROM unit WHERE id=?", (uid,))
+            # The line/reading is derived from this conversation; do not keep a stale story.
+            self.run("DELETE FROM line WHERE conv=?", (u["conv"],))
+            self.run("DELETE FROM reading WHERE conv=?", (u["conv"],))
+            self.run("UPDATE conv SET reader='', note='', upto=0 WHERE id=?", (u["conv"],))
+        _words.clear()
+        _vecs.clear()
+        self.run("PRAGMA secure_delete=ON")
 
     def forget_private(self) -> None:
         for c in self.run("SELECT id FROM conv WHERE private=1"):
