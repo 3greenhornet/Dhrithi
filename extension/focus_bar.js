@@ -681,7 +681,7 @@
   async function checkButler() {
     if (document.hidden || !chrome.runtime || !chrome.runtime.id) return;
     try {
-      const r = await new Promise((res) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path: "/api/butler/pulse", body: {} }, (x) => res(x || {})));
+      const r = await new Promise((res) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path: "/api/butler/pulse", body: { private: !!chrome.extension.inIncognitoContext } }, (x) => res(x || {})));
       if (r && r.show && r.text) showButlerToast(r.text, r.by || "", r);
     } catch (_) {}
   }
