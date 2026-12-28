@@ -518,8 +518,13 @@ class DataHub:
                     self._delete_record(matches[0]["id"])
                     if matches[0].get("entry"):
                         self._trail_ids.add(matches[0]["entry"])
+            from .observer import Observer
+            Observer(self.home).forget_chat(
+                str(u["conv"]), text=str(u.get("q") or ""),
+                at=float(u["at"]), private=bool(u.get("private")),
+            )
             ch.drop(ident)
-            result = {"deleted": 1, "sources": ["AI chats", "Record"]}
+            result = {"deleted": 1, "sources": ["AI chats", "Record", "Observer"]}
         elif kind == "chat_conversation":
             from .chats import Chats
             ch = Chats(self.home)
@@ -541,6 +546,10 @@ class DataHub:
                 self._trail_ids.add(str(tid))
                 tr.drop(str(tid))
                 tr._run("DELETE FROM ask WHERE root=?", (tid,))
+            # The Observer also keeps one step per chat exchange. Remove those
+            # even when the raw recorder row was already absent.
+            from .observer import Observer
+            Observer(self.home).forget_chat(ident)
             # Remove corresponding raw question records and Trail links, if present.
             from .record import Record
             for u in units:
