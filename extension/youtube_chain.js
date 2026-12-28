@@ -18,6 +18,15 @@
   window.__dhritiYtChain = true;
   const D = self.__dhriti;
   const level = () => (D ? D.level("youtube_rabbit_hole") : Promise.resolve("watch"));
+  let goalSnapshot = { at: 0, active: false };
+  async function hasActiveGoal() {
+    if (Date.now() - goalSnapshot.at < 10000) return goalSnapshot.active;
+    const snapshot = await call("/api/focus/get", {});
+    if (snapshot && snapshot.ok) {
+      goalSnapshot = { at: Date.now(), active: Array.isArray(snapshot.goals) && snapshot.goals.length > 0 };
+    }
+    return goalSnapshot.active && Date.now() - goalSnapshot.at < 60000;
+  }
   const call = (path, body) => new Promise((res) => {
     try { chrome.runtime.sendMessage({ type: "DAEMON_CALL", path, body }, (r) => res(r || { ok: false })); }
     catch (_) { res({ ok: false }); }
@@ -99,14 +108,17 @@
     lastT = ct;
     if (played < TICK) return;
     const secs = Math.round(played); played = 0;
-    const lv = await level();
+    const configuredLevel = await level();
+    const goalAutoPrompt = configuredLevel === "watch" && await hasActiveGoal();
+    const lv = goalAutoPrompt ? "on" : configuredLevel;
+    const isPrivate = !!chrome.extension.inIncognitoContext;
     const m = meta(), F = window.__dhritiFocus, place = "YouTube video";
     const watching = !!F && !!D && await D.level("checklist_overlay") !== "off" && await D.level("springboard") !== "off";
     if (lv === "off" && !watching) return;
     if (id !== trailed.vid && watching) {   // one trail entry per video
       trailed = { vid: id, id: "" };
       F.live({ phase: "reading", place, query: m.title });
-      const a = await call("/api/focus/trail_add", { text: m.title, surface: "youtube", place, key: id });
+      const a = await call("/api/focus/trail_add", { text: m.title, surface: "youtube", place, key: id, private: isPrivate });
       trailed.id = a.entry ? a.entry.id : "";
       F.live(!a.ok ? { phase: "done", place, error: a.error || "no reply" } : a.hidden ? { phase: "done", place, hidden: true } : { phase: "checking", place, query: m.title, trail: a });
     }
@@ -116,16 +128,24 @@
       return;
     }
     last = await call("/api/focus/judge", { text: m.title + (m.channel ? " — channel: " + m.channel : ""), title: m.title,
-      kind: "youtube", surface: "youtube", seconds: secs, list_id: params().get("list") || "", trail_id: entry });
+      kind: "youtube", surface: "youtube", seconds: secs, list_id: params().get("list") || "", trail_id: entry, private: isPrivate });
     if (entry && F) F.live(last.ok ? { phase: "done", place, query: m.title, trail: last.trail, quiet: last.action === "remind" || last.granted } : { phase: "done", place, error: last.error || "no reply" });
     if (last && last.ok) current = { verdict: last.verdict, by: last.by };
     paint();
     if (lv === "on" && last && last.action === "remind" && !prompted) {
-      v.pause();
       prompted = true;
-      if (F) F.prompt({ mode: "cover", surface: "youtube", title: `${last.tracker.off_since_grant_min} minutes of off-focus YouTube (limit ${last.tracker.limit_min})`,
-        why: `Now playing: "${m.title}" (${last.why})`, suggest: m.title.slice(0, 80), onFocusHash: last.text_sha256, grantMinutes: 10,
-        backLabel: "Back", onClose: (why) => { prompted = false; if (why === "back") history.back(); } });
+      if (!goalAutoPrompt) v.pause();   // an explicit "on" setting keeps its chosen hold; goal auto-watch never pauses
+      if (F) F.prompt({
+        mode: goalAutoPrompt ? "banner" : "cover",
+        surface: "youtube",
+        title: goalAutoPrompt
+          ? "A quick check: this video is currently distant from your goal"
+          : `${last.tracker.off_since_grant_min} minutes of off-focus YouTube (limit ${last.tracker.limit_min})`,
+        why: `Now playing: "${m.title}" (${last.why})`,
+        suggest: m.title.slice(0, 80), onFocusHash: last.text_sha256, grantMinutes: 10,
+        backLabel: goalAutoPrompt ? "Dismiss" : "Back",
+        onClose: (why) => { prompted = false; if (!goalAutoPrompt && why === "back") history.back(); }
+      });
     }
   }, 1000);
 
