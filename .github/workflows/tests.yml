@@ -1,6 +1,9 @@
 name: tests
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 # Keep only the newest validation for a branch. Rapid review commits should not
 # leave dozens of obsolete six-platform matrices queued behind one another.
