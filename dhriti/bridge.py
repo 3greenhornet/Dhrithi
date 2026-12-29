@@ -2622,7 +2622,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "check_in",
                     facts,
                     env_file=env_file,
-                    allow_llm=True,
+                    allow_llm=bool(env_file) and online_ok(home),
                     category="periodic_check_in",
                     concern="A specific, useful observation from actual goals and recent activity. Speak only if a meaningful detail is present.",
                     goal=facts["goal"],
@@ -2739,7 +2739,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         env_file=env_file,
                         category="daily_summary",
                         concern="A grounded summary of the actual day; do not prescribe an exercise or imply a capability that has no action behind it.",
-                        allow_llm=True,
+                        allow_llm=bool(env_file) and online_ok(home),
                     )
                 if not remark or not remark.get("by") or not remark.get("text") or remark.get("text", "").startswith("I do not have enough context"):
                     # Local-only fallback is a statement of recorded figures, not a suggestion.
@@ -3590,7 +3590,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "check_in",
                     facts,
                     env_file=env_file,
-                    allow_llm=True,
+                    allow_llm=bool(env_file) and online_ok(home),
                     category="periodic_check_in",
                     concern="A specific, useful observation from actual goals and recent activity. Speak only if a meaningful detail is present.",
                     goal=facts["goal"],
@@ -3707,7 +3707,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         env_file=env_file,
                         category="daily_summary",
                         concern="A grounded summary of the actual day; do not prescribe an exercise or imply a capability that has no action behind it.",
-                        allow_llm=True,
+                        allow_llm=bool(env_file) and online_ok(home),
                     )
                 if not remark or not remark.get("by") or not remark.get("text") or remark.get("text", "").startswith("I do not have enough context"):
                     # Local-only fallback is a statement of recorded figures, not a suggestion.
