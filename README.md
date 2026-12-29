@@ -93,6 +93,14 @@ Everything lives under `~/.dhriti`. Meaning comparison runs locally (`classifier
 
 ## Start
 
+**Windows quick start:** after the repository and Python environment are set up,
+double-click `Dhriti.bat` in the repository root. It refreshes the native-host
+registration and starts the local app. If the browser popup later reports that
+the daemon is unavailable, choose **Repair** in the Dhriti extension popup.
+You do not need to remember the commands below for ordinary launches.
+
+Manual / development route:
+
 ```bash
 python -m dhriti.cli init                  # creates ~/.dhriti (DHRITI_HOME overrides)
 python -m dhriti.native_host --install     # lets the extension start Dhriti (Windows)
