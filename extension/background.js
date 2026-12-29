@@ -2133,7 +2133,9 @@ async function butlerDailyNotices(tester) {
 
   const isDayEnd = windowState === "ended" || windowState === "closed";
   let parkedItems = [];
-  if (isDayEnd || noticeState.dhriti_butler_parked_checked_day !== today) {
+  const shouldCheckParked = noticeState.dhriti_butler_parked_checked_day !== today ||
+    (windowState === "ended" && noticeState.dhriti_butler_workday_end_day !== today);
+  if (shouldCheckParked) {
     try {
       const parked = await butlerApi("/api/parked", null);
       parkedItems = (parked.items || []).filter((item) => item && item.text);
