@@ -243,44 +243,51 @@ class Patterns:
     @staticmethod
     def mine_sequences(sequences: List[List[str]], min_support: int = 2, min_len: int = 2,
                        limit: int = 10, closed: bool = True) -> List[dict]:
-        """Mine recurring ordered subsequences without requiring an optional package.
+        """Mine recurring ordered subsequences with a small local PrefixSpan-style search.
 
-        Support counts distinct sessions containing a subsequence, not repeated
-        occurrences inside one session. Closed mode removes a sequence only when
-        a longer sequence has exactly the same supporting sessions.
+        Support counts distinct sessions. Closed mode removes a sequence only
+        when a longer sequence has exactly the same supporting sessions.
         """
         clean = []
         for seq in sequences or []:
             row = [str(x).strip().lower() for x in (seq or []) if str(x).strip()]
             if row:
-                clean.append(row[:80])
+                clean.append(row[:100])
         if len(clean) < min_support:
             return []
 
-        def subsequences(row):
-            found = set()
-            n = len(row)
-            for mask in range(1, 1 << n):
-                if mask.bit_count() < min_len:
+        patterns = {}
+        def grow(prefix, projected):
+            if len(prefix) >= 12:
+                return
+            positions = {}
+            for session_id, suffix in projected:
+                seen = set()
+                for pos, token in enumerate(suffix):
+                    if token not in seen:
+                        positions.setdefault(token, []).append((session_id, suffix[pos + 1:]))
+                        seen.add(token)
+            for token in sorted(positions):
+                rows = positions[token]
+                support_ids = frozenset(session_id for session_id, _ in rows)
+                if len(support_ids) < min_support:
                     continue
-                found.add(tuple(row[i] for i in range(n) if mask & (1 << i)))
-            return found
+                pat = prefix + (token,)
+                patterns[pat] = support_ids
+                grow(pat, rows)
 
-        support = {}
-        for row in clean:
-            for pat in subsequences(row):
-                support[pat] = support.get(pat, 0) + 1
-        candidates = {pat: count for pat, count in support.items() if count >= min_support}
+        grow((), list(enumerate(clean)))
+        candidates = {pat: ids for pat, ids in patterns.items() if len(pat) >= min_len}
         if closed:
             candidates = {
-                pat: count for pat, count in candidates.items()
-                if not any(len(other) > len(pat) and other_count == count
+                pat: ids for pat, ids in candidates.items()
+                if not any(len(other) > len(pat) and other_ids == ids
                            and Patterns._is_subsequence(pat, other)
-                           for other, other_count in candidates.items())
+                           for other, other_ids in candidates.items())
             }
-        rows = sorted(candidates.items(), key=lambda item: (-item[1], -len(item[0]), item[0]))
-        return [{"steps": list(pat), "times": int(count), "may_be_chance": int(count) < 3}
-                for pat, count in rows[:max(0, limit)]]
+        rows = sorted(candidates.items(), key=lambda item: (-len(item[1]), -len(item[0]), item[0]))
+        return [{"steps": list(pat), "times": len(ids), "may_be_chance": len(ids) < 3}
+                for pat, ids in rows[:max(0, limit)]]
 
     @classmethod
     def discovery_cards(cls, sessions: List[dict], min_support: int = 2, min_len: int = 2, limit: int = 8) -> List[dict]:
