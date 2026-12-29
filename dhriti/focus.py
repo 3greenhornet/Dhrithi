@@ -182,7 +182,9 @@ class FocusStore:
                     try:
                         heartbeat = float(goal.get("session_heartbeat_at") or started)
                         if now_epoch - heartbeat > 180:
-                            stale_changed = self._pause_goal_session(goal, min(now_epoch, heartbeat + 180, boundary), "activity_heartbeat_lost") or stale_changed
+                            stop_at = min(now_epoch, heartbeat + 180, boundary)
+                            reason = "workday_end" if workday_state in ("ended", "closed", "past") and boundary <= heartbeat + 180 else "activity_heartbeat_lost"
+                            stale_changed = self._pause_goal_session(goal, stop_at, reason) or stale_changed
                     except (TypeError, ValueError):
                         stale_changed = self._pause_goal_session(goal, now_epoch, "activity_heartbeat_invalid") or stale_changed
                 if stale_changed:
