@@ -111,10 +111,14 @@ class GoalWorkSessions(unittest.TestCase):
     def test_dashboard_exposes_manual_timer_and_backend_routes(self):
         root = Path(__file__).resolve().parents[1]
         page = (root / "dashboard" / "goals.js").read_text(encoding="utf-8")
+        html = (root / "dashboard" / "goals.html").read_text(encoding="utf-8")
         bridge = (root / "dhriti" / "bridge.py").read_text(encoding="utf-8")
         self.assertIn("Start work timer", page)
         self.assertIn("Pause work timer", page)
         self.assertIn("Session time:", page)
+        self.assertIn("effortByGoal.get(g.id)", page)
+        self.assertIn("Tracked activity:", page)
+        self.assertIn('id="workday-days"', html)
         self.assertIn('"/api/focus/session/start"', page)
         self.assertIn('"/api/focus/session/pause"', page)
         self.assertIn('path == "/api/focus/session/start"', bridge)
