@@ -59,14 +59,19 @@
       quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
       quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })))) : [el("p", { className: "hint" }, "No goal is open. You can work without a goal, write one, or choose something from Postponed.")]));
     const postponed = D.postponed || [];
-    $("postponed").replaceChildren(...(postponed.length ? postponed.map((g) => el("div", { className: "g postponed-item" },
-      el("div", {}, el("h4", { textContent: g.text }),
-        el("p", { className: "w", textContent: ["Postponed " + (g.postponed_days === 0 ? "today" : g.postponed_days + " day(s) ago"),
-          g.resume_on ? "Planned for " + g.resume_on : "No date set",
-          g.postponed_reason ? "Reason: " + g.postponed_reason : ""].filter(Boolean).join(" · ") })),
-      chip("Add to today", turn(async () => { await post("/api/focus/resume_postponed", { id: g.id }); await goals(); note("Added to today's active goals: " + g.text); })),
-      quiet("Drop", turn(async () => { await post("/api/focus/drop_postponed", { id: g.id }); await goals(); note("Dropped: " + g.text); })),
-      quiet("Delete now", turn(async () => { if (!confirm("Delete this postponed goal immediately? This removes it from the local active store.")) return; await post("/api/focus/delete_postponed", { id: g.id }); await goals(); note("Deleted postponed goal."); })))) : [el("p", { className: "hint" }, "Nothing is postponed.")]));
+    $("postponed").replaceChildren(...(postponed.length ? postponed.map((g) => {
+      const date = el("input", { type: "date", value: g.resume_on || "", aria: { label: "Planned resume date for " + g.text } });
+      return el("div", { className: "g postponed-item" },
+        el("div", {}, el("h4", { textContent: g.text }),
+          el("p", { className: "w", textContent: ["Postponed " + (g.postponed_days === 0 ? "today" : g.postponed_days + " day(s) ago"),
+            g.resume_on ? "Planned for " + g.resume_on : "No date set",
+            g.postponed_reason ? "Reason: " + g.postponed_reason : ""].filter(Boolean).join(" · ") })),
+        el("div", { className: "postponed-schedule" }, date,
+          chip("Save date", turn(async () => { await post("/api/focus/schedule_postponed", { id: g.id, resume_on: date.value }); await goals(); note(date.value ? "Resume date saved." : "Resume date cleared."); }))),
+        chip("Add to today", turn(async () => { await post("/api/focus/resume_postponed", { id: g.id }); await goals(); note("Added to today's active goals: " + g.text); })),
+        quiet("Drop", turn(async () => { await post("/api/focus/drop_postponed", { id: g.id }); await goals(); note("Dropped: " + g.text); })),
+        quiet("Delete now", turn(async () => { if (!confirm("Delete this postponed goal from the current goal store? Any historical backup copies follow the backup-retention policy.")) return; await post("/api/focus/delete_postponed", { id: g.id }); await goals(); note("Deleted postponed goal from the current goal store."); })));
+    }) : [el("p", { className: "hint" }, "Nothing is postponed.")]));
     const s = await post("/api/screen/day", { day: "" }), f = s.finished || []; $("finsec").hidden = !f.length;
     $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
     weeks(D.matters || { goals: [], weeks: [] });
