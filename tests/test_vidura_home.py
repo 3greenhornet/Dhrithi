@@ -107,7 +107,7 @@ class TestMayPlay(unittest.TestCase):
 class TestExplainedBlocks(unittest.TestCase):
     def test_wall_says_who_and_how_to_change(self):
         html = (ROOT / "extension" / "blocked.html").read_text(encoding="utf-8")
-        for row in ("What", "Check", "Why", "Who", "When", "To change"):
+        for row in ("What I stopped", "Check applied", "Why I intervened", "Decision made by", "Evidence available", "When", "To review or change"):
             self.assertIn(f"<dt>{row}</dt>", html)
 
     def test_browser_policy_page_is_replaced(self):
