@@ -113,15 +113,14 @@ class TestTrail(TrailCase):
     def test_three_jumps_ask_with_or_without_goals_and_answering_calms(self):
         self.go("left join")
         self.go("dolphin")
-        self.go("heat movie")
         self.assertFalse(self.tr.run()["ask"])
-        self.go("biryani")
+        self.go("heat movie")
         r = self.tr.run()
         self.assertTrue(r["ask"])
-        self.assertEqual((r["jumps"], r["topics"], r["from"]["topic"]), (3, 4, "SQL databases"))
+        self.assertEqual((r["jumps"], r["topics"], r["from"]["topic"]), (2, 3, "SQL databases"))
         self.tr.calm()
         self.assertFalse(self.tr.run()["ask"])
-        self.go("ipl")
+        self.go("biryani")
         self.assertFalse(self.tr.run()["ask"])
 
     def test_waiting_for_the_goal_check_does_not_ask(self):
@@ -360,16 +359,21 @@ class TestTree(TrailCase):
         self.assertFalse(self.tr.run()["ask"])
 
     def test_answers_about_worth_move_the_reminder(self):
+        def one_jump():
+            self.t += 4 * 3600
+            for x in ("left join", "dolphin"):
+                e = self.go(x)
+            return e["id"]
         def two_jumps():
             self.t += 4 * 3600
             for x in ("left join", "dolphin", "heat movie"):
                 e = self.go(x)
             return e["id"]
         for _ in range(2):
-            i = two_jumps()
+            i = one_jump()
             self.assertFalse(self.tr.run()["ask"])
             self.tr.set_branch(i, worth="no")
-        two_jumps()
+        one_jump()
         self.assertEqual((self.tr.run()["ask"], self.tr.run()["regretted"]), (True, 2))
 
     def test_time_and_repeats_are_added_up(self):
@@ -396,7 +400,10 @@ class TestOnline(unittest.TestCase):
         llm_src = (ROOT / "dhriti" / "llm.py").read_text(encoding="utf-8")
         self.assertIn("llm.call_json(", src)
         self.assertIn("GROQ_API_KEY", llm_src)
-        self.assertNotIn("OPENROUTER_API_KEY", llm_src)
+        # trail_links calls the Groq-only call_json() switchboard (never call_multi_json).
+        self.assertNotIn("call_multi_json", (Path(__file__).resolve().parents[1] / "dhriti" / "trail_links.py").read_text(encoding="utf-8"))
+        call_json_src = llm_src.split("def call_multi_json")[0]
+        self.assertNotIn("OPENROUTER_API_KEY", call_json_src)
         self.assertNotIn("OPENAI_API_KEY", llm_src)
         from dhriti.focus import PROVIDERS
         self.assertEqual(PROVIDERS[0][0], "GROQ_API_KEY")

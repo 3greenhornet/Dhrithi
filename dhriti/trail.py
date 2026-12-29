@@ -707,7 +707,7 @@ class Trail:
         no_goal_chat = (len(stretch) >= 2 and
                         all(e["surface"] == "chat" and e["mark"] == "none" for e in stretch))
         ask, why = (1 if no_goal_chat else JUMPS), {"yes": 0, "no": 0}
-        if jumps >= 2:
+        if jumps >= 1:
             why = self.lesson(last[-1]["topic"])
             if not no_goal_chat:
                 ask += -1 if why["no"] >= 2 and why["no"] > why["yes"] else 2 if why["yes"] >= 2 and why["yes"] > why["no"] else 0
