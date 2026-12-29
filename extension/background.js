@@ -50,6 +50,7 @@ async function ensureAudioDocument() {
   return ready;
 }
 async function audioPlay(cmd, value, vol) {
+  // A test ring is deliberately immediate; an end-bell is owned by the alarm.
   if (cmd !== "stop" && await audioMuted()) return {ok:true,muted:true};
   if (!(await ensureAudioDocument())) return {ok:false,why:"offscreen audio unavailable"};
   return new Promise(resolve => chrome.runtime.sendMessage({type:"DH_AUDIO_PLAY",cmd,value,vol}, result => {
@@ -429,8 +430,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === "DH_AUDIO") {
     (async () => {
       const cmd = String(msg.cmd || "");
-      if (cmd === "noise" && msg.end) chrome.alarms.create("dhriti_audio_bell", { when: Number(msg.end) });
+      if (msg.end) chrome.alarms.create("dhriti_audio_bell", { when: Number(msg.end) });
       else if (cmd === "stop" || !msg.end) chrome.alarms.clear("dhriti_audio_bell");
+      if (msg.why === "end") { /* one end-bell; the alarm owns it when no page remains */ }
       sendResponse(await audioPlay(cmd, msg.value || "", Number(msg.vol) || 0.3));
     })().catch(e => sendResponse({ok:false,why:String(e)}));
     return true;
