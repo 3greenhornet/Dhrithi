@@ -94,7 +94,7 @@ class FocusStore:
             if expired:
                 d["finished"] = keep
                 d.setdefault("archived", []).extend(expired)
-                d["archived"] = d["archived"][-500:]
+                # Completed records are retained without an arbitrary count-based expiry.
                 d["archive_notice"] = {"date": _today(), "count": len(expired)}
                 self._save(d)
             return d
@@ -216,6 +216,13 @@ class FocusStore:
         now = time.time()
         for item in d.get("postponed", []):
             row = dict(item)
+            if not row.get("created_at"):
+                try:
+                    day = _dt.date.fromisoformat(str(row.get("since") or _today()))
+                    clock = _dt.datetime.strptime(str(row.get("added_at") or "00:00"), "%H:%M").time()
+                    row["created_at"] = _dt.datetime.combine(day, clock).isoformat(timespec="seconds")
+                except ValueError:
+                    pass
             at = row.get("postponed_at")
             row["postponed_days"] = max(0, int((now - at) // 86400)) if isinstance(at, (int, float)) else 0
             try:
@@ -388,6 +395,8 @@ class FocusStore:
             raise ValueError("enter both a start and an end time, or leave both blank")
         if start and start == end:
             raise ValueError("workday start and end cannot be the same")
+        if start and end <= start:
+            raise ValueError("workday end must be later than start; overnight windows are not supported yet")
         if working_days is None:
             working_days = self._load().get("workday", DEFAULT_WORKDAY).get("working_days", DEFAULT_WORKDAY["working_days"])
         try:
