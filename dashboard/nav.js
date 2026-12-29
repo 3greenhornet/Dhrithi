@@ -157,16 +157,16 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden) look(); });
 
   // ---------------------------------------- the timer runs on, whatever page is open
-  const sound = () => (window.DhritiAudio ? Promise.resolve() : new Promise((r) => { const s = el("script", { src: "/audio_synth.js", onload: r, onerror: r }); document.head.append(s); }));
+  const sound = () => (window.DhritiSound ? Promise.resolve() : new Promise((r) => { const s = el("script", { src: "/audio_send.js", onload: r, onerror: r }); document.head.append(s); }));
   let humOn = "";
   async function syncNoise(t) {
     const want = t && t.end > Date.now() && t.phase !== "break" ? (store("dhriti_noise") || "") : "";
     if (want === humOn) return;
     humOn = want;
     await sound();
-    if (!window.DhritiAudio) return;
-    if (want) window.DhritiAudio.startNoise(want, (store("dhriti_noise_vol") ?? 30) / 100);
-    else window.DhritiAudio.stopNoise();
+    if (!window.DhritiSound) return;
+    if (want) window.DhritiSound.noise(want, (store("dhriti_noise_vol") ?? 30) / 100, t.end);
+    else window.DhritiSound.stop();
   }
   const resumeNoise = () => { const t = store("dhriti_timer"), want = t && t.end > Date.now() && t.phase !== "break" ? (store("dhriti_noise") || "") : ""; if (want && here !== "/timer") { humOn = ""; syncNoise(t); } };
   document.addEventListener("pointerdown", resumeNoise, { once: true });
@@ -180,7 +180,7 @@
     syncNoise(null);
     if (-left > 600) return;                        // it ran out while no page was open: no bell hours later
     note(t.phase === "break" ? "The break is over." : "The time is over. A break is next."); window.dispatchEvent(new Event("dhriti-timer"));
-    await sound(); if (window.DhritiAudio && store("dhriti_bell") !== "silent") window.DhritiAudio.playProceduralAlarm(store("dhriti_bell") || "singing_bowl");
+    await sound(); if (window.DhritiSound && store("dhriti_bell") !== "silent") window.DhritiSound.bell(store("dhriti_bell") || "singing_bowl", "end");
   }
   setInterval(tick, 500); tick();
 
