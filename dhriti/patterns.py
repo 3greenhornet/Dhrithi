@@ -258,7 +258,7 @@ class Patterns:
 
         patterns = {}
         def grow(prefix, projected):
-            if len(prefix) >= 12:
+            if len(prefix) >= 12 or len(patterns) >= 5000:
                 return
             positions = {}
             for session_id, suffix in projected:
@@ -268,6 +268,8 @@ class Patterns:
                         positions.setdefault(token, []).append((session_id, suffix[pos + 1:]))
                         seen.add(token)
             for token in sorted(positions):
+                if len(patterns) >= 5000:
+                    break
                 rows = positions[token]
                 support_ids = frozenset(session_id for session_id, _ in rows)
                 if len(support_ids) < min_support:
