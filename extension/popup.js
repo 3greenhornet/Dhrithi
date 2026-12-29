@@ -32,14 +32,31 @@
   const why = (e) => (e.message === "unknown endpoint" ? "Dhriti was updated and is restarting itself, about two minutes." : e.name === "TypeError" ? "Dhriti's background program is not running." : e.message);
   const say = (id, text, ok) => { $(id).textContent = text; $(id).classList.toggle("ok", !!ok); };
   async function showButlerDelivery() {
-    const target = $("butler-delivery-state"); if (!target) return;
+    const target = $("butler-delivery-state"), list = $("butler-delivery-log"); if (!target) return;
+    const labels = {
+      carried_goal: "Carried-forward goal", no_goal_invitation: "No-goal invitation",
+      scheduled_goal_review: "Scheduled postponed-goal review", workday_ending_soon: "Workday ending soon",
+      workday_end_review: "Workday end review", parked_thought_review: "Parked-thought reminder",
+      topic_change_question: "Topic-change question", audience_nudge: "Audience reminder",
+      notification_self_test: "Notification self-test", delivery_check: "Butler delivery check",
+      parked_thought_check: "Parked-thought check", topic_change_check: "Topic-change check"
+    };
     try {
       const { dhriti_butler_delivery_log: log = [] } = await chrome.storage.local.get("dhriti_butler_delivery_log");
       const latest = log[log.length - 1];
       target.textContent = latest
         ? `Last Butler notification: ${latest.state === "accepted" ? "accepted by browser" : "failed"} · ${new Date(latest.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${latest.detail || ""}`
         : "No Butler notification attempts recorded yet.";
-    } catch (_) { target.textContent = "Butler delivery history is unavailable."; }
+      if (list) list.replaceChildren(...log.slice(-10).reverse().map((entry) => {
+        const time = new Date(entry.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+        const state = entry.state === "accepted" ? "Browser accepted" : "Failed";
+        return mk("li", {}, mk("span", { textContent: labels[entry.kind] || String(entry.kind || "Butler event").replaceAll("_", " ") }),
+          mk("span", { className: "sub", textContent: time + " · " + state + (entry.detail ? " · " + entry.detail : "") }));
+      }));
+    } catch (_) {
+      target.textContent = "Butler delivery history is unavailable.";
+      if (list) list.replaceChildren(mk("li", { className: "sub", textContent: "Could not read the extension's local delivery log." }));
+    }
   }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.dhriti_butler_delivery_log) showButlerDelivery();
