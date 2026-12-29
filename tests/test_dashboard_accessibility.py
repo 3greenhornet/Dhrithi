@@ -43,6 +43,27 @@ class TestTrailTimelineAccessibility(unittest.TestCase):
         self.assertIn('.map circle:focus-visible', css)
 
 
+class TestFirstRunGuidanceAccessibility(unittest.TestCase):
+    def test_first_run_steps_have_direct_routes_and_semantic_heading(self):
+        html = (ROOT / "dashboard" / "guide.html").read_text(encoding="utf-8")
+        self.assertIn('aria-labelledby="g-start-title"', html)
+        self.assertIn('id="g-start-title"', html)
+        for route in ("/goals", "/butler", "/parked", "/tester", "/guide#recipes", "/now", "/data"):
+            self.assertIn(f'href="{route}"', html)
+        self.assertIn("Dhriti.bat", html)
+        self.assertIn("Repair", html)
+
+    def test_workday_and_intervention_controls_keep_accessible_names(self):
+        goals = (ROOT / "dashboard" / "goals.html").read_text(encoding="utf-8")
+        receipt = (ROOT / "extension" / "blocked.html").read_text(encoding="utf-8")
+        popup = (ROOT / "extension" / "popup.html").read_text(encoding="utf-8")
+        self.assertIn("<legend>Working days</legend>", goals)
+        self.assertIn('aria-live="polite"', goals)
+        self.assertIn('aria-label="Details of this intervention"', receipt)
+        self.assertIn('aria-label="Recent Butler notification attempts"', popup)
+        self.assertIn('role="status"', popup)
+
+
 class TestActivityLanguage(unittest.TestCase):
     def test_lessons_and_structured_study_are_not_defined_as_audience(self):
         html = (ROOT / "dashboard" / "day.html").read_text(encoding="utf-8").lower()
