@@ -17,8 +17,21 @@ class TestGoalAwareMonitoring(unittest.TestCase):
         js = (ROOT / "extension" / "chatguard_content.js").read_text(encoding="utf-8")
         self.assertIn('return { level: "on", goalAuto: true };', js)
         self.assertIn('const policy = await goalAwareLevel(), lv = policy.level, goalAutoPrompt = policy.goalAuto;', js)
-        self.assertIn('if (lv === "on" && !goalAutoPrompt && node) fold(node, j);', js)
-        self.assertIn('if (F) F.prompt({ mode: "banner", surface: "chat"', js)
+        self.assertIn('if(iv.setting==="on"&&!goalAutoPrompt&&node)', js)
+        self.assertIn('fold(node,j,iv)', js.replace(" ", ""))
+        self.assertIn('streak===2&&streak<threshold', js.replace(" ", ""))
+        self.assertIn('F.butler(', js)
+        self.assertIn('Your current setting is Watch', js)
+
+    def test_goal_chat_warns_after_two_off_goal_replies_and_respects_setting(self):
+        js = (ROOT / "extension" / "chatguard_content.js").read_text(encoding="utf-8")
+        self.assertIn('streak===2&&streak<threshold', js.replace(" ", ""))
+        self.assertIn('fold(node,j,iv)', js.replace(" ", ""))
+        self.assertIn('Your current setting is Watch', js)
+        self.assertIn('Show this answer', js)
+        bridge = (ROOT / "dhriti" / "bridge.py").read_text(encoding="utf-8")
+        self.assertIn('out["intervention"]', bridge)
+        self.assertIn('stage = str(payload.get("stage")', bridge)
 
     def test_goal_presence_upgrades_search_watch_without_overriding_off(self):
         js = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")

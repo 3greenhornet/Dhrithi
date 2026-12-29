@@ -133,3 +133,14 @@ Always there, small: `This block is wrong`. If the person really wants the list 
 - What it looks like. Proposal: levels 1 and 2 stay in the pill; level 3 is one card in the same corner in Lora with two or three buttons; level 4 is the wall page as it is. No window in the middle of the screen.
 - Whether the morning greeting is a card or the opening page itself. Proposal: the opening page. It is already the first thing seen, and one popup less is one more that is read.
 - Which moments are switched on first. Proposal: only two for two weeks (first drift, ten minutes over), then look at how often a button was pressed and how often it was sent away.
+
+
+## Intervention speech and accountability
+
+The blocked page, Springboard notices, Chat Guard notices, video prompts and surface-suppression notices share one voice: Dhriti speaks in the first person, addresses the operator as Sir where natural, and remains composed, exact and courteous. Poiret One is for display headings and her signature, Lora for spoken prose, and Montserrat for technical labels and evidence.
+
+A notice states what happened, the actual rule or check, the reason returned by that check, the decision source, available evidence, the timestamp (or explicitly says when it was not supplied), the active setting, and the available way to review or recover. A model judgement is called a model judgement and is never presented as certain fact. A Windows or browser policy is attributed to Windows or the browser, not claimed as Dhriti's decision.
+
+For an AI conversation with an active goal, the first Butler notice follows two consecutive completed replies judged outside that goal. It tells the operator what the current Chat Guard setting permits next. At the configured threshold, Watch remains a reminder; On may fold that one answer only, with an explicit explanation and a way to reveal it. The conversation itself is never described as blocked when only an answer has been folded.
+
+With no goal, Springboard does not label a conversation off-focus. In one AI thread, after two completed exchanges across distinct subjects, Butler describes the observed change and says plainly that no block or judgement has been made. The person decides whether to return, continue intentionally, or park the branch.

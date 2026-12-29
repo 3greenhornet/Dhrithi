@@ -166,6 +166,18 @@
     } catch (e) {
       /* extension context gone; nothing to report to */
     }
+    const F = window.__dhritiFocus;
+    if (mode === "hide" && F && typeof F.butler === "function") {
+      F.butler("I have put this recommendation surface aside, Sir. The site itself remains available; I have hidden only the section that invites another chain of suggestions.", "butler", {
+        persistent: true,
+        details: [
+          { label: "Site", value: location.hostname },
+          { label: "Suppression rule", value: ruleId },
+          { label: "Action", value: "This page element is hidden; the website itself is not blocked." },
+          { label: "Setting", value: "Surface suppression" }
+        ]
+      });
+    }
   }
 
   function reportStale(ruleId) {

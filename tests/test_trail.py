@@ -95,6 +95,21 @@ class TestTrail(TrailCase):
         self.tr.mark(e["id"], "off", points=["Movies"])
         self.assertEqual(self.tr._get(e["id"], False)["topic"], "Movies")
 
+    def test_no_goal_chat_prompts_after_two_distinct_subject_exchanges(self):
+        first = self.go("explain a left join in detail", surface="chat", key="c1", mark="none")
+        second = self.go("do pandas have tails", surface="chat", key="c1", mark="none")
+        self.assertEqual(first["step"], "start")
+        self.assertEqual(second["step"], "jump")
+        result = self.tr.run()
+        self.assertTrue(result["no_goal_chat"])
+        self.assertTrue(result["ask"])
+        self.assertEqual(result["jumps"], 1)
+
+    def test_no_goal_chat_does_not_prompt_when_subject_is_unchanged(self):
+        self.go("explain a left join in detail", surface="chat", key="c1", mark="none")
+        self.go("show another left join example", surface="chat", key="c1", mark="none")
+        self.assertFalse(self.tr.run()["ask"])
+
     def test_three_jumps_ask_with_or_without_goals_and_answering_calms(self):
         self.go("left join")
         self.go("dolphin")

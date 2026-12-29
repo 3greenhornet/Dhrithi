@@ -138,10 +138,8 @@
       if (F) F.prompt({
         mode: goalAutoPrompt ? "banner" : "cover",
         surface: "youtube",
-        title: goalAutoPrompt
-          ? "A quick check: this video is currently distant from your goal"
-          : `${last.tracker.off_since_grant_min} minutes of off-focus YouTube (limit ${last.tracker.limit_min})`,
-        why: `Now playing: "${m.title}" (${last.why})`,
+        title: goalAutoPrompt ? "A quiet word, Sir." : "I have paused this video, Sir.",
+        why: `I assessed “${m.title}” as ${last.verdict} against your active goal or viewing limit. My check: ${last.why}. ${goalAutoPrompt ? "This is a reminder only; I have not paused playback because this prompt comes from goal-aware Watch." : `I paused playback because your YouTube setting is On and the viewing limit (${last.tracker.limit_min} minutes) was reached.`}`,
         suggest: m.title.slice(0, 80), onFocusHash: last.text_sha256, grantMinutes: 10,
         backLabel: goalAutoPrompt ? "Dismiss" : "Back",
         onClose: (why) => { prompted = false; if (!goalAutoPrompt && why === "back") history.back(); }
