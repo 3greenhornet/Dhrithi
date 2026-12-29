@@ -1747,6 +1747,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 st.acknowledge_carried(str(payload.get("id", "")))
                 log("carried_goal_acknowledged", {"id": str(payload.get("id", ""))})
                 return self._send(200, day())
+            if path == "/api/focus/delete_history":
+                item = st.delete_goal_history(str(payload.get("id", "")))
+                log("goal_history_deleted", {"id": str(payload.get("id", "")),
+                                              "text_chars": len(item.get("text", ""))})
+                return self._send(200, day())
             if path in ("/api/focus/done", "/api/focus/undone", "/api/focus/note", "/api/focus/recalled", "/api/focus/put_off", "/api/focus/due"):
                 from .my_day import MyDay
                 gid, md, pack = str(payload.get("id", ""))[:40], MyDay(home), lv.get("pack_curious", "on") == "on"
