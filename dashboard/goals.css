@@ -17,3 +17,7 @@
 #postponed .g h4 { font-size:18px; }
 #postponed .g::before { content:"POSTPONED"; flex:1 0 100%; font:500 11px/1 var(--sans); letter-spacing:.08em; color:var(--mut); }
 @media(max-width:560px) { .carry-card { align-items:stretch; } .carry-card > button { flex:1 1 auto; } }
+
+.postponed-schedule { display:flex; flex:1 1 260px; align-items:center; gap:8px; min-width:min(100%,260px); }
+.postponed-schedule input[type=date] { max-width:190px; min-width:0; }
+@media(max-width:560px) { .postponed-schedule { flex-wrap:wrap; } .postponed-schedule input[type=date] { flex:1 1 180px; } }
