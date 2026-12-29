@@ -2134,7 +2134,7 @@ async function butlerDailyNotices(tester) {
   const isDayEnd = windowState === "ended" || windowState === "closed";
   let parkedItems = [];
   const shouldCheckParked = noticeState.dhriti_butler_parked_checked_day !== today ||
-    (windowState === "ended" && noticeState.dhriti_butler_workday_end_day !== today);
+    (isDayEnd && noticeState.dhriti_butler_workday_end_day !== today);
   if (shouldCheckParked) {
     try {
       const parked = await butlerApi("/api/parked", null);
@@ -2148,7 +2148,7 @@ async function butlerDailyNotices(tester) {
     const at = Date.parse(item.at || "");
     return Number.isFinite(at) && Date.now() - at >= 24 * 60 * 60 * 1000;
   });
-  if (windowState === "ended" && noticeState.dhriti_butler_workday_end_day !== today) {
+  if (isDayEnd && noticeState.dhriti_butler_workday_end_day !== today) {
     const unfinished = (focus.goals || []).length;
     const message = `Your configured work window has ended. ${unfinished} unfinished goal(s) remain safe and will carry forward. ${parkedItems.length ? `You also have ${parkedItems.length} parked thought(s) ready for review.` : "Postponed work remains separate."}`;
     const buttons = [{ title: "Review goals" }];
