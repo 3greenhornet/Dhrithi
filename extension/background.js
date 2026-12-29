@@ -233,7 +233,7 @@ function ruleFor(domain, idx) {
       action: {
         type: "redirect",
         // \0 = the whole matched URL, so the wall can name what it blocked
-        redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + "?r=" + encodeURIComponent("today's sealed plan blocks this site") + "&u=\\0" },
+        redirect: { regexSubstitution: chrome.runtime.getURL("blocked.html") + "?f=site_blocking&src=sealed_plan&r=" + encodeURIComponent("active plan · this domain is included in its site restriction") + "&u=\\0" },
       },
       condition: {
         regexFilter: "^https?://([a-z0-9-]+\\.)*" + escaped + "(:[0-9]+)?([/?#].*)?$",

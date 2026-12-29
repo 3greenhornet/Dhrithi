@@ -9,56 +9,74 @@
 
 (function () {
   // Beta explain panel: which check stopped this, why, when; one report action.
-  const NAMES = { adult_intent: "Adult search intent", page_check: "Page check after you land", image_blur: "Explicit image blur",
-    block_list: "Your block list (sites)", word: "Your block list (words)", sink: "Your block list (sites)", image_search_block: "Image search: hard block", site_blocking: "Site blocking (today's plan)" };
-  // How each block is lifted: a fact about the switch, not a suggestion.
-  const CHANGE = {
-    image_search_block: "Locked. Switched off only on the Settings page, by typing the random text. Pause does not lift it.",
-    block_list: "Locked. Switched off only on the Settings page, by typing the random text. Pause does not lift it.",
-    word: "Locked. The words are in blocklist.txt; the switch is on the Settings page, by typing the random text. Pause does not lift it.",
-    sink: "Locked site. Typing its name under the Dhriti icon, in 'Sites that ask for time', makes it ask for minutes instead.",
-    site_blocking: "Lifts when today's plan window ends, when the plan changes, or while Dhriti is paused.",
+  const NAMES = {
+    adult_intent:"Search-intent check", page_check:"Page check after arrival", image_blur:"Image-suitability check",
+    block_list:"Your saved site list", word:"Your saved word list", sink:"Your timed-site list",
+    image_search_block:"Image-search restriction", site_blocking:"Active daily plan", promise:"A promise you created",
+    windows_policy:"Windows or browser policy"
   };
-  function explain(q, what, r) {
-    const ex = document.getElementById("explain");
-    const parts = r.split(" · ");
-    const check = (parts[0] || "site blocking (today's plan)").replace(/\s*\(switch:[^)]*\)/, "");
-    const why = parts.slice(1).join(" · ") || (what ? "this site is on today's blocked list" : "");
-    const f = q.get("f") || (r.indexOf("locked list") >= 0 ? "block_list" : r.indexOf("image search") >= 0 ? "image_search_block" : "site_blocking");
-    document.getElementById("ex-title").textContent = what ? what + " is blocked" : "This site is blocked";
-    const whatEl = document.getElementById("ex-what");
-    const typed = q.get("q");
-    whatEl.textContent = typed ? "your search (hidden; select the dots to read it) " : (what || (f === "word" ? "an address with a listed word in it (hidden)" : "a site on your locked list (name hidden)"));
-    if (typed) {
-      const hid = document.createElement("span");
-      hid.textContent = "••••••"; hid.className = "secret"; hid.title = "select to read";
-      hid.addEventListener("click", () => { hid.textContent = hid.textContent === typed ? "••••••" : typed; });
-      whatEl.append(hid);
-    }
-    document.getElementById("ex-check").textContent = check + " — switch: " + (NAMES[f] || f);
-    document.getElementById("ex-why").textContent = why || "no detail recorded";
-    const at = Number(q.get("at")) || Date.now();
-    document.getElementById("ex-when").textContent = new Date(at).toLocaleString();
-    const src = q.get("src") || "";
-    document.getElementById("ex-change").textContent = CHANGE[f] || (src === "model"
-      ? "This was a guess and can be wrong. The box below opens it."
-      : "Comes from a word on your own list. The list is in blocklist.txt; the switch is on the Settings page.");
-    const openable = src === "model" ? (q.get("o") || (/^https?:/.test(q.get("u") || "") ? q.get("u") : "")) : "";
-    const text = document.getElementById("ex-text"), send = document.getElementById("ex-send"), out = document.getElementById("ex-result");
-    send.textContent = openable ? "Wrong block: open it" : "Report wrong block";
-    text.addEventListener("input", () => { send.disabled = text.value.trim().length < 10; });
-    send.addEventListener("click", () => {
-      send.disabled = true;
-      chrome.runtime.sendMessage({ type: "WALL_REPORT", why: text.value.trim().slice(0, 600), f, r, cid: q.get("cid") || "", src, q: typed || "", open: openable }, (res) => {
-        if (res && res.open) { location.replace(res.open); return; }
-        if (!res || !res.ok) { out.textContent = "Not saved: Dhriti's background program did not answer. Use Connect / repair in the popup."; send.disabled = false; return; }
-        out.textContent = src === "list" || f === "block_list" || f === "sink" || f === "word"
-          ? "Saved as a note. Your locked list is changed only in blocklist.txt, not from here."
-          : "Saved as a note for review on the Settings page.";
-        text.disabled = true;
-      });
-    });
-    ex.hidden = false;
+  const CHANGE = {
+    image_search_block:"This follows your image-search restriction. Review its setting in Dhriti Settings; a pause may not lift a locked restriction.",
+    block_list:"This address matches your saved site list. A report records a possible mistake; it does not silently remove the list entry. Review the list in Settings.",
+    word:"This address matched a word in your saved block list. Review blocklist.txt and the related setting in Dhriti Settings.",
+    sink:"You marked this site as a timed site. Review that entry under your timed-site settings.",
+    site_blocking:"This follows the active daily plan. It ends when that plan's restriction window ends, or when you change or pause the plan.",
+    promise:"This follows the promise you created. Its end time and the way you chose to reopen it are shown above.",
+    page_check:"This came from a page check. A model-assisted judgement can be mistaken; use the report below to challenge it.",
+    adult_intent:"This came from a search-intent check. A model-assisted judgement can be mistaken; use the report below to challenge it."
+  };
+  const LEADS = {
+    adult_intent:"I have stopped this search because the search-intent check classified it as outside the boundary you enabled.",
+    page_check:"I have held this page after a page check. I will show you the judgement and its source rather than leave the reason hidden.",
+    image_blur:"I have softened this image while the image-suitability check is in effect.",
+    block_list:"I have stopped this destination because it matches a site on your saved list.",
+    word:"I have stopped this destination because its address contains a word on your saved list.",
+    sink:"I have held this destination because you marked it as a timed site.",
+    image_search_block:"I have stopped this image-search page under the image-search restriction you enabled.",
+    site_blocking:"I have stopped this page because its domain is included in your active daily plan.",
+    promise:"I am holding this site because you asked me to keep this promise.",
+    windows_policy:"The browser or Windows policy refused this page. I detected that refusal; I did not create the policy."
+  };
+  function setText(id,value){const node=document.getElementById(id);if(node)node.textContent=value==null?"":String(value);}
+  function explain(q,what,r){
+    const ex=document.getElementById("explain"),parts=String(r||"").split(" · ");
+    const f=q.get("f")||(/locked list/i.test(r)?"block_list":/image search/i.test(r)?"image_search_block":"site_blocking");
+    const src=q.get("src")||"",check=(parts[0]||NAMES[f]||"Rule source not identified").replace(/\s*\(switch:[^)]*\)/,"");
+    const why=parts.slice(1).join(" · ")||(r||"The browser supplied no detailed reason.");
+    const typed=q.get("q")||"",target=what||(f==="word"?"An address containing a listed word":"The requested page");
+    setText("ex-title","I have held this page, Sir.");
+    setText("ex-lead",LEADS[f]||"I have held this page, but the rule record does not identify the reason. I will not invent one.");
+    setText("ex-what",target);setText("ex-check",NAMES[f]||check);setText("ex-why",why);
+    let who="Dhriti's local rule engine. The exact rule owner was not included in the record.";
+    if(src==="model")who="Dhriti's model-assisted judgement. This is an inference, not a certainty, and it can be wrong.";
+    else if(src==="list"||["block_list","word","sink"].includes(f))who="Your saved list and its enabled setting. I enforced the rule you configured.";
+    else if(f==="promise")who="You created the promise; I am holding the boundary you chose.";
+    else if(f==="site_blocking"||src==="sealed_plan")who="Your active daily plan, enforced by Dhriti's browser rule.";
+    else if(f==="windows_policy"||src==="windows")who="Windows or the browser's administrator policy. I detected the refusal; I did not originate it.";
+    setText("ex-who",who);
+    const facts=[];
+    if(src)facts.push("Decision source: "+src);
+    if(q.get("cid"))facts.push("Check reference: "+q.get("cid"));
+    if(q.get("score"))facts.push("Model score supplied: "+q.get("score"));
+    if(typed)facts.push("A search phrase was supplied and is concealed until you reveal it below.");
+    if(what)facts.push("Destination identified as: "+what);
+    if(!facts.length)facts.push("No source identifier, score, or check reference accompanied this record.");
+    const evidence=document.getElementById("ex-evidence");evidence.replaceChildren();evidence.append(document.createTextNode(facts.join(" · ")));
+    if(typed){const secret=document.createElement("span");secret.className="secret";secret.textContent=" Reveal search phrase";secret.setAttribute("role","button");secret.tabIndex=0;
+      const toggle=()=>{secret.textContent=secret.textContent.includes("Reveal")?" "+typed:" Reveal search phrase";};
+      secret.addEventListener("click",toggle);secret.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle();}});evidence.append(secret);}
+    const at=Number(q.get("at"));
+    setText("ex-when",at>0?new Date(at).toLocaleString():"The blocking rule did not provide an action timestamp. This page is being shown now: "+new Date().toLocaleString());
+    setText("ex-change",CHANGE[f]||(src==="model"?"This was a model-assisted judgement and may be mistaken. Report it below; the report will preserve the reason and source.":"I do not have enough information to promise a safe way to lift this rule. Review the relevant setting or record a mistaken intervention below."));
+    const openable=src==="model"?(q.get("o")||(/^https?:/.test(q.get("u")||"")?q.get("u"):"")):"";
+    const text=document.getElementById("ex-text"),send=document.getElementById("ex-send"),result=document.getElementById("ex-result");
+    send.textContent=openable?"Report and open this page":"Record a mistaken block";
+    text.addEventListener("input",()=>{send.disabled=text.value.trim().length<10;});
+    send.addEventListener("click",()=>{send.disabled=true;chrome.runtime.sendMessage({type:"WALL_REPORT",why:text.value.trim().slice(0,600),f,r,cid:q.get("cid")||"",src,q:typed,open:openable},res=>{
+      if(res&&res.open){location.replace(res.open);return;}
+      if(!res||!res.ok){result.textContent="Not recorded: Dhriti's background service did not answer. Reconnect the extension and try again.";send.disabled=false;return;}
+      result.textContent=src==="list"||["block_list","sink","word"].includes(f)?"Recorded for review. Your saved list has not been changed.":"Recorded for review in Dhriti's activity.";text.disabled=true;});});
+    ex.hidden=false;
   }
 
   /** A promise the operator tied (dhriti/promises.py): their own words, since when, until when, and the way out they chose. */
@@ -68,8 +86,10 @@
     const text = document.getElementById("ex-text"), send = document.getElementById("ex-send"), out = document.getElementById("ex-result"), box = document.getElementById("ex-report");
     const show = (p) => {
       if (!p || !p.on || p.until * 1000 < Date.now() || p.open * 1000 > Date.now()) { if (/^https?:/.test(q.get("u") || "")) location.replace(q.get("u")); return; }
-      set("ex-title", "You said: " + p.text);
-      set("ex-what", what); set("ex-check", "A promise you tied"); set("ex-who", "You. Dhriti only holds it."); set("ex-why", (p.group_names.length ? p.group_names.join(", ") : "Sites") + " are part of it");
+      set("ex-title", "I have kept the promise you made, Sir.");
+      set("ex-lead", "You asked me to hold this site under your own promise. I am enforcing that promise, not making a new judgement about the page.");
+      set("ex-what", what); set("ex-check", "A promise you created"); set("ex-who", "You created the promise; I am keeping the boundary you chose."); set("ex-why", (p.group_names && p.group_names.length ? p.group_names.join(", ") : "The sites in your promise") + " are included in it.");
+      set("ex-evidence", `Your promise: “${p.text}”. Tied ${when(p.at)}.`);
       set("ex-when", `Tied ${when(p.at)}. Holds until ${when(p.until)}.`);
       set("ex-change", p.knot === "hold" ? "You tied it without a way out. It ends by itself." : p.opens_at ? `Asked to open. Opens at ${new Date(p.opens_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} for 30 minutes.`
         : p.knot === "wait" ? "Opens for 30 minutes, 20 minutes after you ask below." : "Opens for 30 minutes when you write why below.");
@@ -133,12 +153,10 @@
       try { what = new URL(u).hostname.replace(/^www\./, ""); } catch (_) {}
       if (u === "list") what = "";
       if (q.get("f") === "promise") promise(q, what); else explain(q, what, r);
-    } catch (_) { /* no original URL: stay silent */ }
+    } catch (_) { explain(new URLSearchParams(location.search), "", "Explanation record unavailable · the browser did not supply the rule details."); }
 
     // reveal on the dot click; clicking again hides it again
     const dot = document.getElementById("reveal-dot");
-    dot.addEventListener("click", () => {
-      line.hidden = !line.hidden;
-    });
+    dot.addEventListener("click", () => { line.hidden = !line.hidden; });
   });
 })();

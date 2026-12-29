@@ -3,52 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dhriti</title>
-<link rel="stylesheet" href="blocked.css">
+<meta name="color-scheme" content="light">
+<title>Dhriti</title><link rel="stylesheet" href="blocked.css">
 </head>
 <body>
 <main>
-  <p class="mark">Dhriti</p>
-  <!-- Wall Silence Protocol (v0.7.0 §4.12): the default state is
-       blank. The contract line appears only when the small dot in
-       the corner is clicked — the wall does not speak uninvited. -->
-  <p id="line" hidden></p>
-  <!-- §3.9: the count line. A single line of fact when the mirror is
-       enabled: not a link, not a button, not a form (L-1); a plain
-       number, not a nudge (L-2/L-7). -->
-  <p id="count" hidden></p>
-  <!-- §3.13: the emergency contacts, small text, only when a break
-       is initiated during an active session. -->
-  <p id="contacts" class="small" hidden></p>
-  <!-- Beta tester kit (OPERATOR_OVERHAUL OD-4): one plain line naming the
-       rule and the host, so a block is never a mystery. Text only. -->
-  <p id="why" class="small" hidden></p>
-  <!-- Beta explain panel (DESIGN_LAWS L-1 beta amendment, 2026-12-16): while
-       Dhriti is in testing, every block states what, which check, why and
-       when, and offers ONE action: say it was a wrong block (typed reason).
-       If a model made the call, that opens the page and it is not caught
-       again; listed words and sites stay blocked and only leave a note. Removed when the beta ends. -->
-  <section id="explain" data-beta="explain" hidden>
-    <h1 id="ex-title"></h1>
-    <dl>
-      <dt>What</dt><dd id="ex-what"></dd>
-      <dt>Check</dt><dd id="ex-check"></dd>
-      <dt>Why</dt><dd id="ex-why"></dd>
-      <dt>Who</dt><dd id="ex-who">Dhriti, on this laptop. Nobody else set or manages this.</dd>
-      <dt>When</dt><dd id="ex-when"></dd>
-      <dt>To change</dt><dd id="ex-change"></dd>
-    </dl>
-    <div id="ex-report">
-      <label for="ex-text">Wrong block? Say why this is fine (10+ characters):</label>
-      <textarea id="ex-text" rows="2" data-beta="explain"></textarea>
-      <button id="ex-send" data-beta="explain" disabled>Report wrong block</button>
-      <p id="ex-result" class="small"></p>
-    </div>
-    <p class="small">All switches and the watch log: 127.0.0.1:7311/tester</p>
+  <header class="masthead"><p class="mark">Dhriti</p><p class="kicker">A NOTE FROM YOUR STEWARD</p></header>
+  <p id="line" hidden></p><p id="count" class="small" hidden></p><p id="contacts" class="small" hidden></p>
+  <section id="explain" data-beta="explain">
+    <p class="salutation">A moment, Sir.</p>
+    <h1 id="ex-title">I have held this page.</h1>
+    <p id="ex-lead" class="lead">I have not received the rule details yet, Sir. I will not guess at the reason.</p>
+    <section class="ledger" aria-label="Details of this intervention">
+      <dl>
+        <dt>What I stopped</dt><dd id="ex-what">This page</dd>
+        <dt>Check applied</dt><dd id="ex-check">The rule source is not yet known</dd>
+        <dt>Why I intervened</dt><dd id="ex-why">The browser has not supplied a reason.</dd>
+        <dt>Decision made by</dt><dd id="ex-who">The source of this decision has not yet been identified.</dd>
+        <dt>Evidence available</dt><dd id="ex-evidence">No evidence details were supplied with this intervention.</dd>
+        <dt>When</dt><dd id="ex-when">The action time was not supplied.</dd>
+        <dt>To review or change</dt><dd id="ex-change">Review the relevant rule in Dhriti Settings. I will not guess which switch applies.</dd>
+      </dl>
+    </section>
+    <p class="signoff">I remain at your service.</p><p class="signature">— Dhriti</p>
+    <section id="ex-report" class="report">
+      <label for="ex-text">Was this intervention mistaken? Tell me what I have missed.</label>
+      <textarea id="ex-text" rows="3" data-beta="explain"></textarea>
+      <button id="ex-send" data-beta="explain" disabled>Record a mistaken block</button>
+      <p id="ex-result" class="small" role="status"></p>
+    </section>
+    <p class="footnote">The activity record and rule settings are available in Dhriti's Settings and Activity pages.</p>
   </section>
 </main>
-<button id="reveal-dot" title=""
-        aria-label="show the line"></button>
+<button id="reveal-dot" aria-label="Show your saved contract line" title="Show your saved contract line"></button>
 <script src="blocked.js"></script>
-</body>
-</html>
+</body></html>
