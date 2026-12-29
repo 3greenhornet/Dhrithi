@@ -5,11 +5,13 @@
   const chip = (t, f, c = "chip") => el("button", { type: "button", className: c, textContent: t, onclick: f }), quiet = (t, f) => chip(t, f, "link");
   const mins = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }, many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const clock = (seconds) => { seconds = Math.max(0, Math.floor(seconds)); const h = String(Math.floor(seconds / 3600)).padStart(2, "0"), m = String(Math.floor(seconds % 3600 / 60)).padStart(2, "0"), s = String(seconds % 60).padStart(2, "0"); return h + ":" + m + ":" + s; };
+  const pauseLabels = { owner_paused: "paused by you", device_locked: "paused while the device was locked", device_idle: "paused after five minutes of device idle", activity_heartbeat_lost: "paused because the activity check stopped", activity_heartbeat_invalid: "paused because the activity check was invalid", workday_end: "paused at workday end", workday_closed: "paused when you ended the workday", day_rollover: "paused at day rollover", switched_goal: "paused when another goal timer started", postponed: "paused when postponed", goal_completed: "completed", goal_removed: "paused when removed", dhriti_stopped: "paused because Dhrithi was stopped", activity_check_unavailable: "paused because idle status could not be checked" };
   function updateGoalClocks() {
     document.querySelectorAll(".goal-work-time[data-work-seconds]").forEach((node) => {
       const base = Number(node.dataset.workSeconds) || 0, started = Number(node.dataset.sessionStartedAt) || 0;
       const total = base + (started ? Math.max(0, Date.now() / 1000 - started) : 0);
-      node.textContent = "Session time: " + clock(total) + (started ? " · timer running" : " · paused");
+      const reason = node.dataset.pauseReason || "";
+      node.textContent = "Session time: " + clock(total) + (started ? " · timer running" : reason ? " · " + (pauseLabels[reason] || "paused") : base ? " · paused" : " · not started");
     });
   }
   setInterval(updateGoalClocks, 1000);
@@ -81,6 +83,7 @@
       const timer = el("p", { className: "goal-work-time", textContent: "" });
       timer.dataset.workSeconds = String(g.work_seconds || 0);
       timer.dataset.sessionStartedAt = g.session_started_at ? String(g.session_started_at) : "";
+      timer.dataset.pauseReason = g.session_pause_reason || "";
       const card = el("div", { className: "g" },
         el("div", {}, el("h4", { textContent: g.text }),
           el("p", { className: "w", textContent: (g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal") +
