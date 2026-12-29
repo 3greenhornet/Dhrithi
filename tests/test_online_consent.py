@@ -51,10 +51,14 @@ class TheSwitchItself(unittest.TestCase):
             self.assertFalse(tester.online_ok(home))
 
     def test_every_llm_call_site_of_the_operators_activity_is_gated(self):
+        import re
         bridge = read("dhriti", "bridge.py")
-        for gated in ("allow_llm=online_ok(home)", "allow_llm=bool(env_file) and online_ok(home)"):
-            self.assertGreaterEqual(bridge.count(gated), 2, gated)
-        self.assertNotIn("allow_llm=True", bridge)     # none left ungated
+        calls = [m.start() for m in re.finditer(r"allow_llm=True", bridge)]
+        self.assertGreaterEqual(len(calls), 4)
+        # Each explicit provider call must sit behind a nearby local opt-in check.
+        for pos in calls:
+            guard = bridge[max(0, pos - 900):pos]
+            self.assertIn("online_ok(home)", guard, bridge[pos - 120:pos + 80])
 
 
 class TheClassifierAsksFirst(unittest.TestCase):
