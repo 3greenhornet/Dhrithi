@@ -88,18 +88,33 @@ class TestShameSafetyExtension(unittest.TestCase):
         self.assertIn("line", html)
 
     def test_no_notification_api_anywhere(self):
-        # notifications are engagement surfaces; the wall does not talk
+        # Notifications use one gateway. The nudge cap applies to long-audience
+        # reminders; Butler event notices are separately gated and deduplicated.
         for rel in EXTENSION_SURFACES:
             text = (ROOT / rel).read_text(encoding="utf-8")
-            if rel.endswith("background.js"):       # asked for by the operator on 2026-12-24: one kind only, dhriti/nudge.py decides
+            if rel.endswith("background.js"):
                 self.assertEqual(text.count("chrome.notifications.create("), 1)
-                self.assertIn('chrome.notifications.create("nudge|"', text)
+                self.assertIn("function createButlerNotification", text)
+                self.assertIn('createButlerNotification("nudge|"', text)
+                self.assertIn('recordButlerDelivery("audience_nudge"', text)
+                self.assertIn('recordButlerDelivery("notification_self_test"', text)
                 continue
             self.assertNotIn("chrome.notifications", text)
         from dhriti.nudge import GAP, MOST
         self.assertLessEqual(max(MOST.values()), 3)     # the law's limit
         self.assertEqual(MOST[False], 1)
         self.assertGreaterEqual(GAP, 90 * 60)
+
+    def test_intervention_receipt_names_rule_source_evidence_and_recovery(self):
+        html = (ROOT / "extension" / "blocked.html").read_text(encoding="utf-8")
+        js = (ROOT / "extension" / "blocked.js").read_text(encoding="utf-8")
+        for label in ("What I stopped", "Check applied", "Why I intervened",
+                      "Decision made by", "Evidence available", "When",
+                      "To review or change"):
+            self.assertIn(label, html)
+        self.assertIn("The browser or Windows policy refused this page", js)
+        self.assertIn("I will not invent one", js)
+        self.assertIn("The blocking rule did not provide an action timestamp", js)
 
     def test_wall_count_is_a_fact_not_a_nudge(self):
         """§3.9: the count line is a plain number — not a link, not a
