@@ -45,7 +45,28 @@
   // ------------------------------------------------------------ the goals
   async function goals() {
     D = await get("/api/focus"); const again = async (p, b) => { await post("/api/focus/" + p, b); await goals(); };
-    $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text })), chip("Done", turn(async () => { await again("done", { id: g.id }); note("Finished: " + g.text, () => again("undone", { id: g.id })); })), quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })))) : [el("p", { className: "hint" }, "No goal is open. ", quiet("Take yesterday's along", turn(() => again("carry"))))]));
+    const carried = D.carry_notice || [];
+    $("carry-forward").replaceChildren(...carried.map((g) => el("div", { className: "carry-card" },
+      el("div", {}, el("strong", { textContent: "Carried forward from " + (g.carried_from || "an earlier day") }),
+        el("p", { textContent: g.text }),
+        el("p", { className: "w", textContent: "This goal remains active today unless you choose otherwise." })),
+      chip("Continue today", turn(async () => { await post("/api/focus/acknowledge_carried", { id: g.id }); await goals(); note("Kept for today: " + g.text); })),
+      quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
+      quiet("Drop", turn(async () => { await again("remove", { id: g.id }); note("Dropped: " + g.text); })))));
+    $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }),
+      el("p", { className: "w", textContent: g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal" })),
+      chip("Done", turn(async () => { await again("done", { id: g.id }); note("Finished: " + g.text, () => again("undone", { id: g.id })); })),
+      quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
+      quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })))) : [el("p", { className: "hint" }, "No goal is open. You can work without a goal, write one, or choose something from Postponed.")]));
+    const postponed = D.postponed || [];
+    $("postponed").replaceChildren(...(postponed.length ? postponed.map((g) => el("div", { className: "g postponed-item" },
+      el("div", {}, el("h4", { textContent: g.text }),
+        el("p", { className: "w", textContent: ["Postponed " + (g.postponed_days === 0 ? "today" : g.postponed_days + " day(s) ago"),
+          g.resume_on ? "Planned for " + g.resume_on : "No date set",
+          g.postponed_reason ? "Reason: " + g.postponed_reason : ""].filter(Boolean).join(" · ") })),
+      chip("Add to today", turn(async () => { await post("/api/focus/resume_postponed", { id: g.id }); await goals(); note("Added to today's active goals: " + g.text); })),
+      quiet("Drop", turn(async () => { await post("/api/focus/drop_postponed", { id: g.id }); await goals(); note("Dropped: " + g.text); })),
+      quiet("Delete now", turn(async () => { if (!confirm("Delete this postponed goal immediately? This removes it from the local active store.")) return; await post("/api/focus/delete_postponed", { id: g.id }); await goals(); note("Deleted postponed goal."); })))) : [el("p", { className: "hint" }, "Nothing is postponed.")]));
     const s = await post("/api/screen/day", { day: "" }), f = s.finished || []; $("finsec").hidden = !f.length;
     $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
     weeks(D.matters || { goals: [], weeks: [] });
