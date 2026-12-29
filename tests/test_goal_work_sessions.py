@@ -81,6 +81,16 @@ class GoalWorkSessions(unittest.TestCase):
         self.assertEqual(current["work_seconds"], 60)
         self.assertEqual(current["session_history"][-1]["reason"], "workday_closed")
 
+    def test_dropped_goal_keeps_its_work_session_history(self):
+        goal = self.add()
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F.time, "time", return_value=4500):
+            self.store.start_goal_session(goal["id"])
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F.time, "time", return_value=4515):
+            self.store.remove_goal(goal["id"])
+        dropped = self.store._load()["dropped"][-1]
+        self.assertEqual(dropped["work_seconds"], 15)
+        self.assertEqual(dropped["session_history"][-1]["reason"], "goal_removed")
+
     def test_goal_completion_closes_the_session_and_keeps_the_duration(self):
         goal = self.add()
         with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F.time, "time", return_value=5000):
