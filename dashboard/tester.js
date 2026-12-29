@@ -87,6 +87,7 @@
     "Dhriti checks itself": ["self_check"],
     "New every day": ["daily_new"],
     "Your saved videos": ["library_sort"],
+    "Privacy & AI": ["online_analysis"],
   };
   // each switch in plain words; the exact description of dhriti/tester.py stands folded under it
   const PLAIN = {
@@ -122,6 +123,7 @@
     record_history: ["The browser's own history too", "Finds searches the record missed."],
     chat_record: ["AI chats with their answers", "So that you can check how Dhriti reads them."],
     library_sort: ["Sort the saved videos", "Reads what YouTube says about each saved video and lets Groq find its shelf. Off: this laptop guesses alone."],
+    online_analysis: ["Cloud analysis of recorded activity", "When on, Dhriti may send the limited activity evidence needed for analysis to the configured online AI provider. Off by default; pausing Dhriti never turns it on."],
     daily_new: ["New every day", "A new painting, poem and sentence for the morning, the afternoon and the evening, fetched by itself."],
     self_check: ["The daily check", "Says something only when a part is broken twice in a row."],
   };
