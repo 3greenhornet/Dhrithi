@@ -19,7 +19,7 @@
   function start() { const t = get(), next = t.end ? { end: 0, left: Math.max(1, Math.ceil((t.end - Date.now()) / 1000)) } : { end: Date.now() + (t.left || whole(t)) * 1000, left: 0 }; put(next); if (S()) { if (next.end && noise) S().noise(noise, $("vol").value / 100, next.end); else if (!next.end) S().stop(); } }
   $("go").onclick = start; $("reset").onclick = () => { put({ phase: "focus", end: 0, left: 0 }); if (S()) S().stop(); };
   $("own").onsubmit = (e) => { e.preventDefault(); const n = (id, d) => Math.max(1, Math.min(240, parseInt($(id).value, 10) || d)); put({ lens: [n("f", 50), n("b", 15)], end: 0, left: 0 }); lens(); };
-  $("vol").value = store("dhriti_noise_vol") ?? 30; $("vol").oninput = () => { store("dhriti_noise_vol", +$("vol").value); if (S()) S().volume($("vol").value / 100); };
+  $("vol").value = store("dhriti_noise_vol") ?? 30; $("vol").oninput = () => { store("dhriti_noise_vol", +$("vol").value); if (S()) S().vol($("vol").value / 100); };
   document.addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !/^(INPUT|BUTTON|SELECT|TEXTAREA|A)$/.test(e.target.tagName) && !document.querySelector("dialog[open]")) { e.preventDefault(); start(); } });
   window.addEventListener("dhriti-timer", draw);
   lens(); bells(); hum(); draw(); setInterval(draw, 500);
