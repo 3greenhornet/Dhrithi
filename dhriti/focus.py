@@ -118,6 +118,7 @@ class FocusStore:
         })
         goal["session_history"] = goal["session_history"][-100:]
         goal["session_started_at"] = None
+        goal["session_heartbeat_at"] = None
         goal["session_state"] = "paused"
         return True
 
@@ -166,6 +167,26 @@ class FocusStore:
         else:
             local_time = now.strftime("%H:%M")
             workday_state = "before" if local_time < workday["start"] else ("ended" if local_time >= workday["end"] else "active")
+        if date == _today():
+            with _lock:
+                latest = self._load()
+                rows = latest.get("days", {}).get(date, {}).get("goals", [])
+                now_epoch = time.time()
+                boundary = self._workday_boundary(latest, date) if workday.get("start") and workday.get("end") else now_epoch
+                stale_changed = False
+                for goal in rows:
+                    started = goal.get("session_started_at")
+                    if not started:
+                        continue
+                    try:
+                        heartbeat = float(goal.get("session_heartbeat_at") or started)
+                        if now_epoch - heartbeat > 120:
+                            stale_changed = self._pause_goal_session(goal, min(now_epoch, heartbeat + 120, boundary), "activity_heartbeat_lost") or stale_changed
+                    except (TypeError, ValueError):
+                        stale_changed = self._pause_goal_session(goal, now_epoch, "activity_heartbeat_invalid") or stale_changed
+                if stale_changed:
+                    self._save(latest)
+                d = latest
         if workday_state in ("ended", "closed", "past"):
             with _lock:
                 latest = self._load()
@@ -259,6 +280,7 @@ class FocusStore:
                                      "added_at": time.strftime("%H:%M"),
                                      "created_at": _dt.datetime.now().isoformat(timespec="seconds"),
                                      "work_seconds": 0, "session_started_at": None,
+                                     "session_heartbeat_at": None,
                                      "session_state": "not_started", "session_history": []})
         return self._mutate(fn)
 
@@ -398,7 +420,7 @@ class FocusStore:
                     "source": "resumed", "since": item.get("since") or _today(),
                     "created_at": item.get("created_at") or _dt.datetime.now().isoformat(timespec="seconds"),
                     "work_seconds": max(0, int(item.get("work_seconds") or 0)),
-                    "session_started_at": None, "session_state": "paused",
+                    "session_started_at": None, "session_heartbeat_at": None, "session_state": "paused",
                     "session_history": item.get("session_history", []),
                     "added_at": time.strftime("%H:%M"), "resumed_from": item_id}
             day["goals"].append(goal)
@@ -526,6 +548,7 @@ class FocusStore:
                     self._pause_goal_session(other, now, "switched_goal")
             if not goal.get("session_started_at"):
                 goal["session_started_at"] = now
+                goal["session_heartbeat_at"] = now
                 goal["session_state"] = "running"
                 goal.setdefault("work_seconds", 0)
                 goal.setdefault("session_history", [])
@@ -544,6 +567,20 @@ class FocusStore:
             result.update(goal)
         self._mutate(fn)
         return result
+
+    def heartbeat_goal_session(self, goal_id: str) -> bool:
+        """Refresh the extension's active/idle lease; missing heartbeats never count as work."""
+        goal_id = str(goal_id or "")[:40]
+        changed = []
+        def fn(d):
+            rows = d.setdefault("days", {}).setdefault(_today(), {"goals": [], "grants": []})["goals"]
+            goal = next((g for g in rows if g.get("id") == goal_id), None)
+            if not goal or not goal.get("session_started_at"):
+                return
+            goal["session_heartbeat_at"] = time.time()
+            changed.append(True)
+        self._mutate(fn)
+        return bool(changed)
 
     # ------------------------------------------------- finished goals
     def goal(self, goal_id: str) -> dict:
@@ -611,7 +648,7 @@ class FocusStore:
             if not any(g["text"].lower() == r["text"].lower() for g in goals):
                 goals.append({"id": r["id"], "text": r["text"], "source": "reopened", "since": r["since"],
                               "created_at": r.get("created_at", ""), "work_seconds": int(r.get("work_seconds") or 0),
-                              "session_started_at": None, "session_state": "paused",
+                              "session_started_at": None, "session_heartbeat_at": None, "session_state": "paused",
                               "session_history": r.get("session_history", []), "added_at": time.strftime("%H:%M")})
         return self._finished(goal_id, fn)
 
