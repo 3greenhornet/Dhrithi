@@ -87,6 +87,19 @@
         quiet("Drop", turn(async () => { await post("/api/focus/drop_postponed", { id: g.id }); await goals(); note("Dropped: " + g.text); })),
         quiet("Delete now", turn(async () => { if (!confirm("Delete this postponed goal from the current goal store? Any historical backup copies follow the backup-retention policy.")) return; await post("/api/focus/delete_postponed", { id: g.id }); await goals(); note("Deleted postponed goal from the current goal store."); })));
     }) : [el("p", { className: "hint" }, "Nothing is postponed.")]));
+    const archived = D.archived || [], archiveNotice = D.archive_notice || {};
+    $("archive-sec").hidden = !archived.length;
+    $("archive-status").textContent = archiveNotice.date === D.date && archiveNotice.count
+      ? `${archiveNotice.count} completed goal(s) moved to the archive after 30 days. Their records have been kept.` : "";
+    $("archive").replaceChildren(...archived.map((g) => el("div", { className: "g" },
+      el("div", {}, el("h4", { textContent: g.text }),
+        el("p", { className: "w", textContent: "Completed " + new Date((g.at || 0) * 1000).toLocaleDateString() +
+          " · Archived after 30 days · History retained" })),
+      quiet("Delete history now", turn(async () => {
+        if (!confirm("Permanently delete this completed goal's history from the current Dhrithi store? This does not promise removal from older backups or exported copies.")) return;
+        await post("/api/focus/delete_history", { id: g.id }); await goals();
+        note("Completed goal history deleted from the current Dhrithi store.");
+      })))));
     const s = await post("/api/screen/day", { day: "" }), f = s.finished || []; $("finsec").hidden = !f.length;
     $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
     weeks(D.matters || { goals: [], weeks: [] });
