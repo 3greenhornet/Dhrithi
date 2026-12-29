@@ -92,6 +92,11 @@ class TestPostponedGoals(unittest.TestCase):
         with mock.patch.object(F, "_today", return_value="2026-12-29"):
             self.assertEqual(self.store.similar_goals("Call the electricity provider"), [])
 
+    def test_single_shared_keyword_does_not_create_a_weak_match(self):
+        self.add("Study SQL deeply")
+        with mock.patch.object(F, "_today", return_value="2026-12-29"):
+            self.assertEqual(self.store.similar_goals("Buy SQL software"), [])
+
     def test_resume_date_is_validated(self):
         goal = self.add()
         with mock.patch.object(F, "_today", return_value="2026-12-29"):
