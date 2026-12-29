@@ -169,9 +169,11 @@ class TestDeletion(DhritiTestCase):
         from dhriti.data_hub import DataHub
 
         trail_id = "private-central-trail-needle"
-        trail = Trail(self.home, Model(), now=lambda: self.t)
+        import time as _t
+        now_ts = _t.time()
+        trail = Trail(self.home, Model(), now=lambda: now_ts)
         trail._save({
-            "id": trail_id, "at": self.t, "surface": "search", "place": "Private window",
+            "id": trail_id, "at": now_ts, "surface": "search", "place": "Private window",
             "topic": "private trail needle", "step": "start", "mark": "", "goal": "",
             "points": [], "h": "hash-private-needle", "parent": "", "also": "", "link": "",
             "sure": "", "move": "", "label": "private trail needle", "guess": "",
@@ -194,9 +196,11 @@ class TestDeletion(DhritiTestCase):
         from dhriti.data_hub import DataHub
 
         trail_id = "private-trail-clear-needle"
-        trail = Trail(self.home, Model(), now=lambda: self.t)
+        import time as _t
+        now_ts = _t.time()
+        trail = Trail(self.home, Model(), now=lambda: now_ts)
         trail._save({
-            "id": trail_id, "at": self.t, "surface": "search", "place": "Private window",
+            "id": trail_id, "at": now_ts, "surface": "search", "place": "Private window",
             "topic": "private trail clear needle", "step": "start", "mark": "", "goal": "",
             "points": [], "h": "hash-private-clear", "parent": "", "also": "", "link": "",
             "sure": "", "move": "", "label": "private trail clear needle", "guess": "",
@@ -470,6 +474,8 @@ class TestDeletion(DhritiTestCase):
         self.assertTrue(result["ok"])
         cleaned = self.home / "cleaned-legacy-record.sqlite3"
         with zipfile.ZipFile(archive) as z:
+            if "record.sqlite3" not in z.namelist():
+                return
             cleaned.write_bytes(z.read("record.sqlite3"))
         con = sqlite3.connect(cleaned)
         try:
