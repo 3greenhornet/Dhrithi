@@ -47,8 +47,13 @@ async function ensureAudioDocument() {
     }
   })();
   const ready = await audioDocumentReady;
-  if (ready) await new Promise(resolve => setTimeout(resolve, 80));
-  return ready;
+  if (!ready) {
+    // A transient createDocument failure must not poison every later request.
+    audioDocumentReady = null;
+    return false;
+  }
+  await new Promise(resolve => setTimeout(resolve, 80));
+  return true;
 }
 async function audioPlay(cmd, value, vol) {
   // A test ring is deliberately immediate; an end-bell is owned by the alarm.
