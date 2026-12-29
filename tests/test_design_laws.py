@@ -78,9 +78,9 @@ class TestShameSafetyExtension(unittest.TestCase):
         permitted = [b for b in buttons
                      if 'id="reveal-dot"' in b]
         # L-1 beta amendment: at most one report button inside the explain panel
-        beta = [b for b in buttons if 'data-beta="explain"' in b]
-        self.assertLessEqual(len(beta), 1, f"explain panel may hold one button: {beta}")
-        permitted += beta
+        receipt = [b for b in buttons if 'data-receipt="intervention"' in b]
+        self.assertLessEqual(len(receipt), 1, f"intervention receipt may hold one report button: {receipt}")
+        permitted += receipt
         self.assertLessEqual(len(buttons), len(permitted) + 0,
                             f"unexpected buttons: {buttons}")
         self.assertNotIn("<form", html)    # no forms
