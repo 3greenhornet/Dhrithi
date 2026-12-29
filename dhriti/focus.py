@@ -84,7 +84,10 @@ class FocusStore:
         day = d.get("days", {}).get(date) or {"goals": [], "grants": []}
         goals = [{**g, "since": s, "days": (_dt.date.fromisoformat(date) - _dt.date.fromisoformat(s)).days + 1}
                  for g in day.get("goals", []) for s in [g.get("since") or self._since(d, g["text"], date)]]
-        return {"date": date, "goals": goals, "grants": day.get("grants", []),
+        return {"date": date, "goals": goals,
+                "carry_notice": [g for g in goals if g.get("source") == "carried" and not g.get("carry_acknowledged")],
+                "postponed": self.postponed(),
+                "grants": day.get("grants", []),
                 "playlists": d.get("playlists", []), "limits": {**DEFAULT_LIMITS, **d.get("limits", {})},
                 "corrections": d.get("corrections", []), "llm": d.get("llm", {"env_file": DEFAULT_ENV_FILE})}
 
@@ -109,7 +112,9 @@ class FocusStore:
             prev = sorted(k for k in days if k < date)
             if not prev or not days[prev[-1]].get("goals"):
                 return None
-            days[date] = {"goals": [{**g, "since": g.get("since") or self._since(d, g["text"], prev[-1]), "id": uuid.uuid4().hex[:8], "source": "carried",
+            days[date] = {"goals": [{**g, "since": g.get("since") or self._since(d, g["text"], prev[-1]),
+                                     "id": uuid.uuid4().hex[:8], "source": "carried",
+                                     "carried_from": prev[-1], "carry_acknowledged": False,
                                      "added_at": time.strftime("%H:%M")} for g in days[prev[-1]]["goals"]],
                           "grants": []}
             self._save(d)
@@ -142,6 +147,111 @@ class FocusStore:
             for g in gone:
                 d.setdefault("dropped", []).append({"text": g["text"], "at": time.time()})
             d["dropped"] = d.get("dropped", [])[-200:]
+        return self._mutate(fn)
+
+    # ----------------------------------------------------- postponed goals
+    def postponed(self) -> List[dict]:
+        """All deliberately postponed goals, across dates; separate from carried-forward work."""
+        d = self._load()
+        out = []
+        now = time.time()
+        for item in d.get("postponed", []):
+            row = dict(item)
+            at = row.get("postponed_at")
+            row["postponed_days"] = max(0, int((now - at) // 86400)) if isinstance(at, (int, float)) else 0
+            out.append(row)
+        return sorted(out, key=lambda x: (str(x.get("resume_on") or "9999-12-31"), float(x.get("postponed_at") or 0)))
+
+    def postpone_goal(self, goal_id: str, reason: str = "", resume_on: str = "") -> dict:
+        """Move one active goal to the cross-day postponed list without dropping its history."""
+        goal_id = str(goal_id or "")[:40]
+        reason = " ".join(str(reason or "").split())[:300]
+        resume_on = str(resume_on or "").strip()[:10]
+        if resume_on:
+            try:
+                _dt.date.fromisoformat(resume_on)
+            except ValueError as exc:
+                raise ValueError("resume date must be YYYY-MM-DD") from exc
+        result = {}
+        def fn(d):
+            day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            current = next((g for g in day["goals"] if g.get("id") == goal_id), None)
+            if not current:
+                raise ValueError("that active goal is no longer on today's list")
+            item = {**current, "id": uuid.uuid4().hex[:12], "source_goal_id": goal_id,
+                    "postponed_at": time.time(), "postponed_reason": reason,
+                    "resume_on": resume_on, "status": "postponed"}
+            day["goals"] = [g for g in day["goals"] if g.get("id") != goal_id]
+            d.setdefault("postponed", []).append(item)
+            d["postponed"] = d["postponed"][-500:]
+            result.update(item)
+        self._mutate(fn)
+        return result
+
+    def resume_postponed(self, item_id: str) -> dict:
+        """Put a postponed goal into today's active list by explicit owner choice."""
+        item_id = str(item_id or "")[:40]
+        result = {}
+        def fn(d):
+            rows = d.setdefault("postponed", [])
+            item = next((x for x in rows if x.get("id") == item_id), None)
+            if not item:
+                raise ValueError("that postponed goal is no longer available")
+            day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            if any(g.get("text", "").casefold() == str(item.get("text", "")).casefold() for g in day["goals"]):
+                raise ValueError("a goal with this title is already active today")
+            goal = {"id": uuid.uuid4().hex[:8], "text": item["text"],
+                    "source": "resumed", "since": item.get("since") or _today(),
+                    "added_at": time.strftime("%H:%M"), "resumed_from": item_id}
+            day["goals"].append(goal)
+            rows.remove(item)
+            result.update(goal)
+        self._mutate(fn)
+        return result
+
+    def drop_postponed(self, item_id: str, reason: str = "") -> dict:
+        """Owner drops a postponed goal; keep a compact record in dropped history."""
+        item_id = str(item_id or "")[:40]
+        reason = " ".join(str(reason or "").split())[:300]
+        result = {}
+        def fn(d):
+            rows = d.setdefault("postponed", [])
+            item = next((x for x in rows if x.get("id") == item_id), None)
+            if not item:
+                raise ValueError("that postponed goal is no longer available")
+            rows.remove(item)
+            record = {"text": item.get("text", ""), "at": time.time(),
+                      "reason": reason or item.get("postponed_reason", ""),
+                      "source": "postponed", "postponed_at": item.get("postponed_at")}
+            d.setdefault("dropped", []).append(record)
+            d["dropped"] = d["dropped"][-200:]
+            result.update(record)
+        self._mutate(fn)
+        return result
+
+    def delete_postponed(self, item_id: str) -> dict:
+        """Immediately and permanently remove a postponed item from the active store."""
+        item_id = str(item_id or "")[:40]
+        removed = {}
+        def fn(d):
+            rows = d.setdefault("postponed", [])
+            item = next((x for x in rows if x.get("id") == item_id), None)
+            if not item:
+                raise ValueError("that postponed goal is no longer available")
+            rows.remove(item)
+            removed.update(item)
+        self._mutate(fn)
+        return removed
+
+    def acknowledge_carried(self, goal_id: str) -> dict:
+        """Record that the owner has reviewed a goal carried into today."""
+        goal_id = str(goal_id or "")[:40]
+        def fn(d):
+            day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            goal = next((g for g in day["goals"] if g.get("id") == goal_id), None)
+            if not goal or goal.get("source") != "carried":
+                raise ValueError("that carried-forward goal is no longer awaiting review")
+            goal["carry_acknowledged"] = True
         return self._mutate(fn)
 
     # ------------------------------------------------- finished goals
