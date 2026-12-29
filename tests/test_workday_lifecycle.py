@@ -92,6 +92,30 @@ class TestWorkdayLifecycle(unittest.TestCase):
         self.assertEqual(goal["elapsed_days"], 0)
         self.assertIn("created_at", goal)
 
+    def test_completed_goal_is_archived_after_30_days_not_deleted(self):
+        with mock.patch.object(F, "_today", return_value="2026-12-29"):
+            goal = self.store.add_goal("Finish the report")["goals"][0]
+            self.store.finish_goal(goal["id"], {"try": 0, "read": 0})
+            data = self.store._load()
+            data["finished"][0]["at"] = F.time.time() - 31 * 86400
+            self.store._save(data)
+            day = self.store.day()
+        self.assertEqual(self.store.finished(), [])
+        self.assertEqual(day["archived"][0]["text"], "Finish the report")
+        self.assertEqual(day["archive_notice"]["count"], 1)
+
+    def test_owner_can_immediately_delete_an_archived_goal_history(self):
+        with mock.patch.object(F, "_today", return_value="2026-12-29"):
+            goal = self.store.add_goal("Finish the report")["goals"][0]
+            self.store.finish_goal(goal["id"], {"try": 0, "read": 0})
+            data = self.store._load()
+            data["finished"][0]["at"] = F.time.time() - 31 * 86400
+            self.store._save(data)
+            archived = self.store.day()["archived"][0]
+            removed = self.store.delete_goal_history(archived["id"])
+            self.assertEqual(removed["text"], "Finish the report")
+            self.assertEqual(self.store.day()["archived"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
