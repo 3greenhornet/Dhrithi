@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -158,8 +159,16 @@ class DayTestRuns(unittest.TestCase):
         self.assertFalse(day_test_runs(self.home, DAY)[0]["green"])
 
     def test_recording_needs_no_file_to_exist_first(self):
-        record_test_run(self.home, 42, True, "Dhrithi")
-        runs = day_test_runs(self.home, DAY)
+        class FixtureDateTime(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 28, 15, 2)
+
+        # The helper writes its own timestamp; freeze it to this file's fixture
+        # date so the test is repeatable on every calendar day and CI timezone.
+        with mock.patch("dhriti.agent_evidence._dt.datetime", FixtureDateTime):
+            record_test_run(self.home, 42, True, "Dhrithi")
+            runs = day_test_runs(self.home, DAY)
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0]["tests"], 42)
         self.assertTrue(runs[0]["green"])
