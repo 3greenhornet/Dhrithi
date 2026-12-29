@@ -51,6 +51,7 @@ async function ensureAudioDocument() {
 }
 async function audioPlay(cmd, value, vol) {
   // A test ring is deliberately immediate; an end-bell is owned by the alarm.
+  // A test ring is never scheduled as an end-bell.
   if (cmd !== "stop" && await audioMuted()) return {ok:true,muted:true};
   if (!(await ensureAudioDocument())) return {ok:false,why:"offscreen audio unavailable"};
   return new Promise(resolve => chrome.runtime.sendMessage({type:"DH_AUDIO_PLAY",cmd,value,vol}, result => {
@@ -432,7 +433,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const cmd = String(msg.cmd || "");
       if (msg.end) chrome.alarms.create("dhriti_audio_bell", { when: Number(msg.end) });
       else if (cmd === "stop" || !msg.end) chrome.alarms.clear("dhriti_audio_bell");
-      if (msg.why === "end") { /* one end-bell; the alarm owns it when no page remains */ }
+      if (cmd === "bell" && msg.why === "end") {
+        if (Date.now() - lastEndBell <= 2500) { sendResponse({ok:true,deduped:true}); return; }
+        lastEndBell = Date.now();
+      }
       sendResponse(await audioPlay(cmd, msg.value || "", Number(msg.vol) || 0.3));
     })().catch(e => sendResponse({ok:false,why:String(e)}));
     return true;
@@ -510,8 +514,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg && msg.type === "STOP_ALL") {
     chrome.alarms.clear("dhriti_audio_bell");
-    audioPlay("stop");
-    stopAllExtensionBlocking().then((r) => sendResponse(r)).catch((e) => sendResponse({ ok: false, error: String(e) }));
+    (async () => { await audioPlay("stop"); const r = await stopAllExtensionBlocking(); sendResponse(r); })().catch((e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
   if (msg && msg.type === "RESUME_ALL") {
