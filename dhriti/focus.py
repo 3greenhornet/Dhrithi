@@ -550,7 +550,6 @@ class FocusStore:
     def finish_goal(self, goal_id: str, stats: dict) -> dict:
         """Off today's list and into the finished ones, with what my_day.py measured."""
         g = self.goal(goal_id)
-        self._pause_goal_session(g, time.time(), "goal_completed")
         ask = stats["try"] + stats["read"] >= 600        # studied for ten minutes or more: worth a question later
         rec = {"id": g["id"], "text": g["text"], "since": g["since"], "days": g["days"],
                "created_at": g.get("created_at", ""), "completed_at": _dt.datetime.now().isoformat(timespec="seconds"),
@@ -558,7 +557,14 @@ class FocusStore:
                "at": time.time(), "note": "", "answers": [],
                "next": _plus(BACK[0]) if ask else "", "n": 0, **stats}
         def fn(d):
-            d["days"][_today()]["goals"] = [x for x in d["days"][_today()]["goals"] if x["id"] != goal_id]
+            rows = d["days"].setdefault(_today(), {"goals": [], "grants": []})["goals"]
+            current = next((x for x in rows if x.get("id") == goal_id), None)
+            if not current:
+                raise ValueError("that goal is no longer active")
+            self._pause_goal_session(current, time.time(), "goal_completed")
+            rec["work_seconds"] = int(current.get("work_seconds") or 0)
+            rec["session_history"] = current.get("session_history", [])
+            rows[:] = [x for x in rows if x["id"] != goal_id]
             d.setdefault("finished", []).append(rec)
         self._mutate(fn)
         return rec
