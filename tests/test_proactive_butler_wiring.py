@@ -53,6 +53,18 @@ class TestProactiveButlerWiring(unittest.TestCase):
         self.assertIn('path == "/api/focus/workday"', bridge)
 
 
+    def test_manual_workday_close_also_triggers_end_review(self):
+        js = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
+        self.assertIn('const isDayEnd = windowState === "ended" || windowState === "closed";', js)
+        self.assertIn('if (isDayEnd && noticeState.dhriti_butler_workday_end_day !== today)', js)
+
+    def test_topic_switch_is_a_question_not_an_automatic_off_goal_verdict(self):
+        js = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
+        self.assertIn('title: "A change of topic"', js)
+        self.assertIn("I cannot tell from a tab switch alone whether this is unrelated", js)
+        self.assertIn('buttons: [{ title: "Yes, intentional" }, { title: "Review my goal" }]', js)
+        self.assertIn('levelOf(tester, "springboard") !== "on"', js)
+
     def test_completed_goals_archive_after_30_days_and_can_be_deleted(self):
         focus = (ROOT / "dhriti" / "focus.py").read_text(encoding="utf-8")
         page = (ROOT / "dashboard" / "goals.js").read_text(encoding="utf-8")
