@@ -92,6 +92,7 @@ class Observer:
         from .blocklist import load
         from .word_rules import in_site, in_text
         with _lock:
+            tables = {r["name"] for r in self.run("SELECT name FROM sqlite_master WHERE type='table'")}
             gone = self.run(f"SELECT {COLS} FROM step WHERE at<? ORDER BY at", (old,))
             whole = self.mind()["interests"]
             real = {i["id"] for i in whole.seen(_day(self.now())) if i["stage"] != "everyday"}
