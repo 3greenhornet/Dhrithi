@@ -119,6 +119,12 @@ class GoalWorkSessions(unittest.TestCase):
         self.assertIn('"/api/focus/session/pause"', page)
         self.assertIn('path == "/api/focus/session/start"', bridge)
         self.assertIn('path == "/api/focus/session/pause"', bridge)
+        self.assertIn('path == "/api/focus/session/heartbeat"', bridge)
+        manifest = (root / "extension" / "manifest.json").read_text(encoding="utf-8")
+        background = (root / "extension" / "background.js").read_text(encoding="utf-8")
+        self.assertIn('"idle"', manifest)
+        self.assertIn("chrome.idle.queryState(300", background)
+        self.assertIn('"/api/focus/session/heartbeat"', background)
 
     def test_missing_activity_heartbeat_stops_counting_after_grace_period(self):
         goal = self.add()
