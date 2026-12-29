@@ -59,8 +59,8 @@ class TestPostponedGoals(unittest.TestCase):
             self.assertEqual(self.store.postponed(), [])
         self.assertEqual(self.store._load()["dropped"][-1]["reason"], "No longer needed")
 
-        goal = self.store.add_goal("Review the notes")["goals"][0]
         with mock.patch.object(F, "_today", return_value="2026-12-29"):
+            goal = self.store.add_goal("Review the notes")["goals"][0]
             deleted = self.store.postpone_goal(goal["id"])
             self.store.delete_postponed(deleted["id"])
         self.assertEqual(self.store.postponed(), [])
@@ -76,6 +76,27 @@ class TestPostponedGoals(unittest.TestCase):
             day = self.store.day()
         self.assertEqual(day["carry_notice"], [])
         self.assertTrue(day["goals"][0]["carry_acknowledged"])
+
+    def test_similarity_suggests_a_related_postponed_goal_without_merging(self):
+        goal = self.add("Finish the SQL assignment")
+        with mock.patch.object(F, "_today", return_value="2026-12-29"):
+            item = self.store.postpone_goal(goal["id"])
+            matches = self.store.similar_goals("Complete SQL assignment")
+        self.assertTrue(matches)
+        self.assertEqual(matches[0]["id"], item["id"])
+        self.assertEqual(matches[0]["status"], "postponed")
+        self.assertEqual(len(self.store.postponed()), 1)
+
+    def test_similarity_is_local_and_returns_no_match_for_unrelated_text(self):
+        self.add("Prepare the maths chapter")
+        with mock.patch.object(F, "_today", return_value="2026-12-29"):
+            self.assertEqual(self.store.similar_goals("Call the electricity provider"), [])
+
+    def test_resume_date_is_validated(self):
+        goal = self.add()
+        with mock.patch.object(F, "_today", return_value="2026-12-29"):
+            with self.assertRaisesRegex(ValueError, "YYYY-MM-DD"):
+                self.store.postpone_goal(goal["id"], resume_on="tomorrow")
 
     def test_resume_requires_an_existing_postponed_item(self):
         with mock.patch.object(F, "_today", return_value="2026-12-29"):
