@@ -103,6 +103,15 @@ class TestPostponedGoals(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "YYYY-MM-DD"):
                 self.store.postpone_goal(goal["id"], resume_on="tomorrow")
 
+    def test_postponed_goal_can_be_scheduled_and_rescheduled(self):
+        goal = self.add()
+        with mock.patch.object(F, "_today", return_value="2026-12-29"):
+            item = self.store.postpone_goal(goal["id"])
+            scheduled = self.store.schedule_postponed(item["id"], "2026-12-31")
+            self.assertEqual(scheduled["resume_on"], "2026-12-31")
+            cleared = self.store.schedule_postponed(item["id"], "")
+        self.assertEqual(cleared["resume_on"], "")
+
     def test_resume_requires_an_existing_postponed_item(self):
         with mock.patch.object(F, "_today", return_value="2026-12-29"):
             with self.assertRaisesRegex(ValueError, "no longer available"):
