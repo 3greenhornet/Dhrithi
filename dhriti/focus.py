@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import datetime as _dt
+import difflib
 import json
 import re
 import os
@@ -161,6 +162,38 @@ class FocusStore:
             row["postponed_days"] = max(0, int((now - at) // 86400)) if isinstance(at, (int, float)) else 0
             out.append(row)
         return sorted(out, key=lambda x: (str(x.get("resume_on") or "9999-12-31"), float(x.get("postponed_at") or 0)))
+
+    def similar_goals(self, text: str, limit: int = 3) -> List[dict]:
+        """Conservative local-only suggestions across today's and postponed goals; never merges automatically."""
+        clean = " ".join(str(text or "").casefold().split())[:200]
+        tokens = set(re.findall(r"[a-z0-9]+", clean))
+        stop = {"a", "an", "the", "to", "for", "of", "on", "in", "and", "or", "my", "with", "from", "please"}
+        tokens -= stop
+        if not clean:
+            return []
+        d = self._load()
+        today_goals = self.day().get("goals", [])
+        candidates = []
+        candidates.extend({**g, "status": "active"} for g in today_goals)
+        candidates.extend({**g, "status": "postponed"} for g in d.get("postponed", []))
+        found = []
+        seen = set()
+        for item in candidates:
+            title = " ".join(str(item.get("text") or "").casefold().split())
+            if not title or title == clean or item.get("id") in seen:
+                continue
+            other = set(re.findall(r"[a-z0-9]+", title)) - stop
+            seq = difflib.SequenceMatcher(None, clean, title).ratio()
+            overlap = len(tokens & other) / max(1, len(tokens | other))
+            containment = len(tokens & other) / max(1, min(len(tokens), len(other)))
+            score = max(seq, overlap, containment * 0.82)
+            if score >= 0.58:
+                seen.add(item.get("id"))
+                found.append({"id": item.get("id"), "text": item.get("text", ""),
+                              "status": item.get("status"), "resume_on": item.get("resume_on", ""),
+                              "score": round(score, 2)})
+        found.sort(key=lambda x: (-x["score"], x["status"] != "postponed", x["text"].casefold()))
+        return found[:max(1, min(5, int(limit)))]
 
     def postpone_goal(self, goal_id: str, reason: str = "", resume_on: str = "") -> dict:
         """Move one active goal to the cross-day postponed list without dropping its history."""
