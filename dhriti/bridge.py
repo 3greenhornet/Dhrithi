@@ -1713,6 +1713,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
                                         str(payload.get("resume_on", "")))
                 log("goal_postponed", {"id": item.get("id"), "resume_on": item.get("resume_on", "")})
                 return self._send(200, {**day(), "postponed_item": item})
+            if path == "/api/focus/schedule_postponed":
+                item = st.schedule_postponed(str(payload.get("id", "")), str(payload.get("resume_on", "")))
+                log("postponed_goal_scheduled", {"id": item.get("id"), "resume_on": item.get("resume_on", "")})
+                return self._send(200, day())
             if path == "/api/focus/resume_postponed":
                 item = st.resume_postponed(str(payload.get("id", "")))
                 log("goal_resumed_from_postponed", {"id": item.get("id")})
