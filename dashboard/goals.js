@@ -47,6 +47,8 @@
     D = await get("/api/focus"); const again = async (p, b) => { await post("/api/focus/" + p, b); await goals(); };
     const workday = D.workday || {}, ws = (D.workday_status || {}).state || "not_configured";
     $("workday-start").value = workday.start || ""; $("workday-end").value = workday.end || "";
+    const activeDays = new Set(workday.working_days || [0, 1, 2, 3, 4, 5, 6]);
+    $("workday-days").querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = activeDays.has(Number(input.value)); });
     const workdayMessage = ws === "active" ? `Work window active: ${workday.start}–${workday.end}, using this computer's local time.`
       : ws === "before" ? `Your work window begins at ${workday.start}.`
       : ws === "ended" ? `Your work window ended at ${workday.end}. Unfinished goals are still safe and will carry forward.`
@@ -166,12 +168,14 @@
   });
   $("workday-form").onsubmit = turn(async (e) => {
     e.preventDefault();
-    await post("/api/focus/workday", { start: $("workday-start").value, end: $("workday-end").value });
+    const working_days = [...$("workday-days").querySelectorAll('input[type="checkbox"]:checked')].map((input) => Number(input.value));
+    await post("/api/focus/workday", { start: $("workday-start").value, end: $("workday-end").value, working_days });
     await goals(); note("Work window saved. It uses this computer's local time.");
   });
   $("workday-clear").onclick = turn(async () => {
     $("workday-start").value = ""; $("workday-end").value = "";
-    await post("/api/focus/workday", { start: "", end: "" });
+    const working_days = [...$("workday-days").querySelectorAll('input[type="checkbox"]:checked')].map((input) => Number(input.value));
+    await post("/api/focus/workday", { start: "", end: "", working_days: working_days.length ? working_days : [0, 1, 2, 3, 4, 5, 6] });
     await goals(); note("Automatic workday timing is now disabled.");
   });
   $("workday-close").onclick = turn(async () => {
