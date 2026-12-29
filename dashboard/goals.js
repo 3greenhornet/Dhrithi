@@ -113,7 +113,24 @@
       el("p", { className: "w", textContent: g.near.length ? `${g.hours} h over ${many(ws.length, "week")}, nearest to it: ${g.near.map((p) => p.name + " (" + p.said + ")").join(", ")}` : "Nothing near it in these weeks." })),
       g.near.length ? el("table", {}, el("tr", {}, el("th", { textContent: "Piece" }), ...ws.map((w) => el("th", { textContent: w }))), ...g.near.map((p) => el("tr", {}, el("td", { textContent: `${p.name} (${p.hours} h)` }), ...ws.map((w) => el("td", { textContent: p.weeks[w] ? p.weeks[w] + " h" : "—" }))))) : "")));
   }
-  $("add").onsubmit = turn(async (e) => { e.preventDefault(); const t = $("new").value.trim(); if (!t) return; await post("/api/focus/add", { text: t, source: "page" }); $("new").value = ""; await goals(); });
+  $("add").onsubmit = turn(async (e) => {
+    e.preventDefault(); const t = $("new").value.trim(); if (!t) return;
+    const similar = await post("/api/focus/similar", { text: t });
+    const match = (similar.matches || [])[0];
+    if (match && match.status === "postponed") {
+      const resume = confirm(`I found a similar goal in Postponed: “${match.text}”. Would you like me to resume that one for today? Choose Cancel to create a separate goal instead.`);
+      if (resume) {
+        await post("/api/focus/resume_postponed", { id: match.id });
+        $("new").value = ""; await goals(); note("Resumed the existing goal: " + match.text); return;
+      }
+    } else if (match && match.status === "active" && match.score >= 0.88) {
+      const separate = confirm(`This looks very similar to an active goal: “${match.text}”. Create another separate goal anyway?`);
+      if (!separate) return;
+    } else if (match) {
+      if (!confirm(`I found a possibly related ${match.status} goal: “${match.text}”. Create this as a separate goal?`)) return;
+    }
+    await post("/api/focus/add", { text: t, source: "page" }); $("new").value = ""; await goals();
+  });
   window.addEventListener("dhriti-goals", turn(goals)); window.Dhriti.onChange(["goals"], turn(goals)); window.Dhriti.onChange(["plan"], turn(plan));
 
   // --------------------------------------------- away from the screen
