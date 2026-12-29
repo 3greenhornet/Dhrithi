@@ -2231,6 +2231,35 @@ chrome.tabs.onActivated.addListener(async (active) => {
   }
 });
 
+// ------------------------------------------------------------ explicit goal-session heartbeat
+// The session timer is not allowed to count unattended time. The browser's idle API
+// distinguishes an active device from idle/locked; missing heartbeats expire server-side.
+async function maintainGoalSession() {
+  const focus = await butlerApi("/api/focus", null);
+  const running = (focus.goals || []).find((goal) => goal && goal.session_running && goal.id);
+  if (!running) return;
+  if (await isDhritiStopped()) {
+    await butlerApi("/api/focus/session/pause", { id: running.id, reason: "dhriti_stopped" });
+    return;
+  }
+  const state = await new Promise((resolve) => {
+    try {
+      chrome.idle.queryState(300, (value) => {
+        const failure = chrome.runtime.lastError;
+        resolve(failure ? "unknown" : (value || "unknown"));
+      });
+    } catch (_) { resolve("unknown"); }
+  });
+  if (state === "active") {
+    await butlerApi("/api/focus/session/heartbeat", { id: running.id });
+  } else {
+    await butlerApi("/api/focus/session/pause", {
+      id: running.id,
+      reason: state === "locked" ? "device_locked" : state === "idle" ? "device_idle" : "activity_check_unavailable"
+    });
+  }
+}
+
 // ------------------------------------------------------------ notices from the operator's own words
 // dhriti/nudge.py decides; here only where it is shown: the pill in the tab in front, or a Windows
 // notification when that tab is full screen or cannot show the pill.
@@ -2257,8 +2286,11 @@ async function guide() {
     buttons: [{ title: "On purpose" }, { title: "Not today" }] });
 }
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === "dhriti-connect") guide().catch((error) =>
-    recordButlerDelivery("delivery_check", { ok: false, error: error && error.message || "Delivery check failed" }));
+  if (a.name === "dhriti-connect") {
+    maintainGoalSession().catch(() => {});
+    guide().catch((error) =>
+      recordButlerDelivery("delivery_check", { ok: false, error: error && error.message || "Delivery check failed" }));
+  }
 });
 chrome.notifications.onButtonClicked.addListener((id, i) => { if (id.startsWith("nudge|")) { wordPost("nudged", { id: id.slice(6), got: i ? "today" : "purpose" }).catch(() => {}); chrome.notifications.clear(id); } });
 chrome.notifications.onButtonClicked.addListener((id, index) => {
