@@ -49,6 +49,10 @@ class TheSwitchItself(unittest.TestCase):
             (home / "tester.json").write_text(
                 '{"master": "on", "features": {"online_analysis": "off"}}', encoding="utf-8")
             self.assertFalse(tester.online_ok(home))
+            # A previously enabled switch must not keep sending activity while paused.
+            (home / "tester.json").write_text(
+                '{"master": "paused", "features": {"online_analysis": "on"}}', encoding="utf-8")
+            self.assertFalse(tester.online_ok(home))
 
     def test_every_llm_call_site_of_the_operators_activity_is_gated(self):
         bridge = read("dhriti", "bridge.py")
