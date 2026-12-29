@@ -125,6 +125,8 @@ class GoalWorkSessions(unittest.TestCase):
         self.assertIn('"idle"', manifest)
         self.assertIn("chrome.idle.queryState(300", background)
         self.assertIn('"/api/focus/session/heartbeat"', background)
+        self.assertIn('if (await isDhritiStopped())', background)
+        self.assertIn('node.dataset.pauseReason', page)
 
     def test_missing_activity_heartbeat_stops_counting_after_grace_period(self):
         goal = self.add()
