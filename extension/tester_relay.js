@@ -42,9 +42,9 @@
     const d = e.data;
     if (!d || d.source !== "dhriti-audio") return;
     try {
-      chrome.runtime.sendMessage({type:"DH_AUDIO",cmd:d.cmd,value:d.value,vol:d.vol,end:d.end}, result => {
+      chrome.runtime.sendMessage({type:"DH_AUDIO",cmd:d.cmd,value:d.value,vol:d.vol,end:d.end,why:d.why}, result => {
         void chrome.runtime.lastError;
-        window.postMessage({source:"dhriti-audio-reply",id:d.id,result:result||{ok:false}},window.location.origin);
+        window.postMessage({source:"dhriti-audio-reply",id:d.id,ok:!!(result&&result.ok),why:result&&result.why},window.location.origin);
       });
     } catch (_) {
       window.postMessage({source:"dhriti-audio-reply",id:d.id,result:{ok:false}},window.location.origin);
