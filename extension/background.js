@@ -2137,3 +2137,38 @@ async function resumeDhritiBlocking() {
   await applyPromises().catch(() => {});
   return { ok: true };
 }
+
+
+// ----------------------------------------------------------- Butler delivery self-test
+// This tests the extension -> browser/OS notification path. It does not claim
+// that a person saw the toast, or that a goal/focus event was evaluated.
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || msg.type !== "TEST_BUTLER_NOTIFICATION") return false;
+  const ownExtension = sender.url && sender.url.startsWith(chrome.runtime.getURL(""));
+  if (!ownExtension || !sender.url.endsWith("/popup.html")) {
+    reply({ ok: false, error: "Open the Dhriti extension popup to run this test." });
+    return false;
+  }
+  if (chrome.extension.inIncognitoContext) {
+    reply({ ok: false, error: "Notification self-test is unavailable in a private window." });
+    return false;
+  }
+  const id = "butler-test|" + Date.now();
+  chrome.notifications.create(id, {
+    type: "basic",
+    iconUrl: chrome.runtime.getURL("notice.png"),
+    title: "A word from Butler",
+    message: "This is a delivery test. The browser accepted a Dhriti notification request. No goal or focus judgement was made."
+  }, (created) => {
+    const failure = chrome.runtime.lastError;
+    reply(failure
+      ? { ok: false, error: failure.message || "The browser refused the notification." }
+      : { ok: true, id: created || id });
+  });
+  return true;
+});
+chrome.notifications.onClicked.addListener((id) => {
+  if (!id.startsWith("butler-test|")) return;
+  chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/butler" });
+  chrome.notifications.clear(id);
+});
