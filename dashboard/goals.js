@@ -4,6 +4,15 @@
   const $ = (id) => document.getElementById(id), { el, get, post, note, say, store } = window.Dhriti;
   const chip = (t, f, c = "chip") => el("button", { type: "button", className: c, textContent: t, onclick: f }), quiet = (t, f) => chip(t, f, "link");
   const mins = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }, many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const clock = (seconds) => { seconds = Math.max(0, Math.floor(seconds)); const h = String(Math.floor(seconds / 3600)).padStart(2, "0"), m = String(Math.floor(seconds % 3600 / 60)).padStart(2, "0"), s = String(seconds % 60).padStart(2, "0"); return h + ":" + m + ":" + s; };
+  function updateGoalClocks() {
+    document.querySelectorAll(".goal-work-time[data-work-seconds]").forEach((node) => {
+      const base = Number(node.dataset.workSeconds) || 0, started = Number(node.dataset.sessionStartedAt) || 0;
+      const total = base + (started ? Math.max(0, Date.now() / 1000 - started) : 0);
+      node.textContent = "Active work time: " + clock(total) + (started ? " · timer running" : " · paused");
+    });
+  }
+  setInterval(updateGoalClocks, 1000);
   const tell = (e) => { $("msg").textContent = say(e); $("msg").scrollIntoView({ block: "center" }); };
   let R = {}, D = {};
   const turn = (f) => async (...a) => { try { $("msg").textContent = ""; await f(...a); } catch (e) { tell(e); } };
@@ -68,12 +77,25 @@
       chip("Continue today", turn(async () => { await post("/api/focus/acknowledge_carried", { id: g.id }); await goals(); note("Kept for today: " + g.text); })),
       quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
       quiet("Drop", turn(async () => { await again("remove", { id: g.id }); note("Dropped: " + g.text); })))));
-    $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }),
-      el("p", { className: "w", textContent: (g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal") +
-        (Number.isFinite(g.elapsed_total_hours) ? ` · Open ${Math.floor(g.elapsed_total_hours / 24)}d ${g.elapsed_total_hours % 24}h elapsed (not active work time)` : "") })),
-      chip("Done", turn(async () => { await again("done", { id: g.id }); note("Finished: " + g.text, () => again("undone", { id: g.id })); })),
-      quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
-      quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })))) : [el("p", { className: "hint" }, "No goal is open. You can work without a goal, write one, or choose something from Postponed.")]));
+    $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => {
+      const timer = el("p", { className: "goal-work-time", textContent: "" });
+      timer.dataset.workSeconds = String(g.work_seconds || 0);
+      timer.dataset.sessionStartedAt = g.session_started_at ? String(g.session_started_at) : "";
+      const card = el("div", { className: "g" },
+        el("div", {}, el("h4", { textContent: g.text }),
+          el("p", { className: "w", textContent: (g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal") +
+            (Number.isFinite(g.elapsed_total_hours) ? ` · Open ${Math.floor(g.elapsed_total_hours / 24)}d ${g.elapsed_total_hours % 24}h elapsed (not active work time)` : "") }),
+          timer),
+        chip(g.session_running ? "Pause work timer" : "Start work timer", turn(async () => {
+          await post(g.session_running ? "/api/focus/session/pause" : "/api/focus/session/start", { id: g.id });
+          await goals(); note(g.session_running ? "Work timer paused." : "Work timer started for: " + g.text);
+        })),
+        chip("Done", turn(async () => { await again("done", { id: g.id }); note("Finished: " + g.text, () => again("undone", { id: g.id })); })),
+        quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
+        quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })));
+      return card;
+    }) : [el("p", { className: "hint" }, "No goal is open. You can work without a goal, write one, or choose something from Postponed.")]));
+    updateGoalClocks();
     const postponed = D.postponed || [];
     $("postponed").replaceChildren(...(postponed.length ? postponed.map((g) => {
       const date = el("input", { type: "date", value: g.resume_on || "", aria: { label: "Planned resume date for " + g.text } });
