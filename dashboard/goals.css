@@ -28,3 +28,8 @@
 #workday-form label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--mut); }
 #workday-form input[type=time] { min-width:135px; }
 #workday-status { min-height:1.4em; }
+
+.workday-days { display:flex; flex-wrap:wrap; gap:8px 12px; border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
+.workday-days legend { color:var(--mut); font-size:12px; padding:0 4px; }
+.workday-days label { display:inline-flex; align-items:center; gap:4px; font-size:13px; color:var(--ink); }
+.workday-days input { accent-color:var(--accent); }
