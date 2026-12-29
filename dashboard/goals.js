@@ -9,7 +9,7 @@
     document.querySelectorAll(".goal-work-time[data-work-seconds]").forEach((node) => {
       const base = Number(node.dataset.workSeconds) || 0, started = Number(node.dataset.sessionStartedAt) || 0;
       const total = base + (started ? Math.max(0, Date.now() / 1000 - started) : 0);
-      node.textContent = "Active work time: " + clock(total) + (started ? " · timer running" : " · paused");
+      node.textContent = "Session time: " + clock(total) + (started ? " · timer running" : " · paused");
     });
   }
   setInterval(updateGoalClocks, 1000);
