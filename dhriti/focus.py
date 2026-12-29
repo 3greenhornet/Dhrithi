@@ -224,6 +224,25 @@ class FocusStore:
         self._mutate(fn)
         return result
 
+    def schedule_postponed(self, item_id: str, resume_on: str = "") -> dict:
+        """Set or clear the intended resume date; the owner still chooses when to activate it."""
+        item_id = str(item_id or "")[:40]
+        resume_on = str(resume_on or "").strip()[:10]
+        if resume_on:
+            try:
+                _dt.date.fromisoformat(resume_on)
+            except ValueError as exc:
+                raise ValueError("resume date must be YYYY-MM-DD") from exc
+        result = {}
+        def fn(d):
+            item = next((x for x in d.setdefault("postponed", []) if x.get("id") == item_id), None)
+            if not item:
+                raise ValueError("that postponed goal is no longer available")
+            item["resume_on"] = resume_on
+            result.update(item)
+        self._mutate(fn)
+        return result
+
     def resume_postponed(self, item_id: str) -> dict:
         """Put a postponed goal into today's active list by explicit owner choice."""
         item_id = str(item_id or "")[:40]
