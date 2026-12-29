@@ -36,8 +36,9 @@ a judgement about the current page.
 ## 4. Verify notification delivery
 
 Open the Dhriti extension popup and choose **Test notification**. The
-popup reports whether the browser accepted or refused the request and
-shows the latest Butler delivery result. Browser acceptance is not proof
+popup reports whether the browser accepted or refused the request,
+shows the latest result, and keeps the ten most recent Butler delivery
+attempts for inspection. Browser acceptance is not proof
 that Windows displayed a toast; Focus Assist, notification settings, and
 Windows policy may still affect visibility.
 
