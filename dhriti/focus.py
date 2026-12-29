@@ -296,7 +296,8 @@ class FocusStore:
             for g in gone:
                 self._pause_goal_session(g, time.time(), "goal_removed")
                 d.setdefault("dropped", []).append({"text": g["text"], "at": time.time(),
-                                                   "work_seconds": int(g.get("work_seconds") or 0)})
+                                                   "work_seconds": int(g.get("work_seconds") or 0),
+                                                   "session_history": g.get("session_history", [])})
             day["goals"] = [g for g in day["goals"] if g["id"] != goal_id]
             d["dropped"] = d.get("dropped", [])[-200:]
         return self._mutate(fn)
@@ -447,7 +448,9 @@ class FocusStore:
             rows.remove(item)
             record = {"text": item.get("text", ""), "at": time.time(),
                       "reason": reason or item.get("postponed_reason", ""),
-                      "source": "postponed", "postponed_at": item.get("postponed_at")}
+                      "source": "postponed", "postponed_at": item.get("postponed_at"),
+                      "work_seconds": int(item.get("work_seconds") or 0),
+                      "session_history": item.get("session_history", [])}
             d.setdefault("dropped", []).append(record)
             d["dropped"] = d["dropped"][-200:]
             result.update(record)
