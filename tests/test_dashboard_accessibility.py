@@ -29,7 +29,7 @@ class TestGuideSearchAccessibility(unittest.TestCase):
         self.assertIn('role: "button"', js)
         self.assertIn('tabIndex: 0', js)
         self.assertIn('e.key === "Enter" || e.key === " "', js)
-        self.assertIn('aria-label: `Open ${h.title}`', js)
+        self.assertIn('aria: { label: `Open ${h.title}` }', js)
 
 
 class TestTrailTimelineAccessibility(unittest.TestCase):
