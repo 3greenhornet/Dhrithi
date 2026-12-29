@@ -144,4 +144,4 @@ docs/              PLAN.md, WORK_LEFT.md, IDEAS.md, SWITCHES.md,
 sync_playlist.py   YouTube Liked / Watch Later / named playlist importer
 ```
 
-Version history: [CHANGELOG.md](CHANGELOG.md) · Engineering log & benchmarks: [docs/ENGINEERING_NOTES_2026_12_26.md](docs/ENGINEERING_NOTES_2026_12_26.md).
+Product completion contract: [docs/PRODUCT_COMPLETION_BLUEPRINT.md](docs/PRODUCT_COMPLETION_BLUEPRINT.md) · Version history: [CHANGELOG.md](CHANGELOG.md) · Engineering log & benchmarks: [docs/ENGINEERING_NOTES_2026_12_26.md](docs/ENGINEERING_NOTES_2026_12_26.md).
