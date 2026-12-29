@@ -78,8 +78,29 @@ class FocusStore:
         tmp.write_text(json.dumps(d, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)
 
+    def _archive_expired_finished(self) -> dict:
+        """Move completed goals older than 30 days to a retained archive, never delete them."""
+        with _lock:
+            d = self._load()
+            cutoff = time.time() - 30 * 86400
+            keep, expired = [], []
+            for row in d.get("finished", []):
+                stamp = row.get("at")
+                if isinstance(stamp, (int, float)) and stamp <= cutoff:
+                    expired.append({**row, "archived_at": time.time(),
+                                    "archive_reason": "Completed more than 30 days ago"})
+                else:
+                    keep.append(row)
+            if expired:
+                d["finished"] = keep
+                d.setdefault("archived", []).extend(expired)
+                d["archived"] = d["archived"][-500:]
+                d["archive_notice"] = {"date": _today(), "count": len(expired)}
+                self._save(d)
+            return d
+
     def day(self, date: Optional[str] = None) -> dict:
-        d = self._load()
+        d = self._archive_expired_finished()
         date = date or _today()
         if date == _today() and date not in d.get("days", {}):
             d = self._carry_forward(date) or d
@@ -119,6 +140,8 @@ class FocusStore:
         return {"date": date, "goals": goals,
                 "carry_notice": [g for g in goals if g.get("source") == "carried" and not g.get("carry_acknowledged")],
                 "postponed": self.postponed(),
+                "archived": d.get("archived", [])[-100:],
+                "archive_notice": d.get("archive_notice", {}),
                 "workday": workday,
                 "workday_status": {"state": workday_state, "closed_at": close.get("closed_at", "") if close else "",
                                    "active_goals": len(goals), "date": date},
@@ -427,6 +450,22 @@ class FocusStore:
 
     def finished(self) -> List[dict]:
         return self._load().get("finished", [])
+
+    def delete_goal_history(self, goal_id: str) -> dict:
+        """Immediately remove one completed or archived goal after explicit owner confirmation."""
+        goal_id = str(goal_id or "")[:40]
+        removed = {}
+        def fn(d):
+            for bucket in ("finished", "archived"):
+                rows = d.setdefault(bucket, [])
+                item = next((row for row in rows if str(row.get("id")) == goal_id), None)
+                if item:
+                    rows.remove(item)
+                    removed.update(item)
+                    return
+            raise ValueError("that completed or archived goal is no longer available")
+        self._mutate(fn)
+        return removed
 
     def _finished(self, goal_id: str, fn) -> dict:
         out = {}
