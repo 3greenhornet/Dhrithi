@@ -2240,7 +2240,7 @@ async function maintainGoalSession() {
   if (!running) return;
   const state = await new Promise((resolve) => {
     try {
-      chrome.idle.queryState(60, (value) => {
+      chrome.idle.queryState(300, (value) => {
         const failure = chrome.runtime.lastError;
         resolve(failure ? "unknown" : (value || "unknown"));
       });
