@@ -112,7 +112,8 @@ class Observer:
             self.run("DELETE FROM step WHERE at<?", (old,))
             self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
-            self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
+            if "reading" in tables:
+                self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM llm_checked WHERE step NOT IN (SELECT id FROM step)")
             self._pieces()
             _mind.pop(str(self.path), None)
@@ -318,7 +319,9 @@ class Observer:
             count = self.run("SELECT COUNT(*) AS n FROM thought WHERE line=?", (line,))[0]["n"]
             self.run("PRAGMA secure_delete=ON")
             self.run("DELETE FROM thought WHERE line=?", (line,))
-            self.run("DELETE FROM reading WHERE line=?", (line,))
+            tables = {r["name"] for r in self.run("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "reading" in tables:
+                self.run("DELETE FROM reading WHERE line=?", (line,))
             _mind.pop(str(self.path), None)
             return int(count)
 
