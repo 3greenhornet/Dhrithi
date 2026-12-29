@@ -180,7 +180,7 @@ class FocusStore:
         seen = set()
         for item in candidates:
             title = " ".join(str(item.get("text") or "").casefold().split())
-            if not title or title == clean or item.get("id") in seen:
+            if not title or item.get("id") in seen:
                 continue
             other = set(re.findall(r"[a-z0-9]+", title)) - stop
             seq = difflib.SequenceMatcher(None, clean, title).ratio()
