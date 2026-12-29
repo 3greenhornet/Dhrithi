@@ -68,6 +68,10 @@ class TheWorkerKeepsOneDoor(unittest.TestCase):
         self.assertIn("audioDocumentReady = null", self.bg)
         self.assertIn("no audio reply", self.bg)
 
+    def test_failed_document_creation_does_not_poison_future_attempts(self):
+        self.assertIn("if (!ready)", self.bg)
+        self.assertIn("transient createDocument failure", self.bg)
+
     def test_every_command_passes_the_worker_and_the_mute_is_decided_there(self):
         for needle in ('msg.type === "DH_AUDIO"', 'msg.type === "DH_AUDIO_MUTE"',
                        'msg.type === "DH_AUDIO_STATE"'):
