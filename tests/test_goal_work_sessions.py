@@ -30,7 +30,7 @@ class GoalWorkSessions(unittest.TestCase):
 
     def add(self, text="Build the feature"):
         with mock.patch.object(F, "_today", return_value="2026-12-29"):
-            return self.store.add_goal(text)["goals"][0]
+            return self.store.add_goal(text)["goals"][-1]
 
     def test_owner_can_start_and_pause_a_session_and_time_is_persisted(self):
         goal = self.add()
@@ -48,9 +48,9 @@ class GoalWorkSessions(unittest.TestCase):
     def test_only_one_goal_session_runs_at_a_time(self):
         first = self.add("Write the tests")
         second = self.add("Review the UI")
-        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F.time, "time", return_value=2000):
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F._dt, "datetime", DuringWorkday), mock.patch.object(F.time, "time", return_value=2000):
             self.store.start_goal_session(first["id"])
-        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F.time, "time", return_value=2030):
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F._dt, "datetime", DuringWorkday), mock.patch.object(F.time, "time", return_value=2030):
             self.store.start_goal_session(second["id"])
             rows = {g["id"]: g for g in self.store.day()["goals"]}
         self.assertFalse(rows[first["id"]]["session_running"])
