@@ -13,7 +13,7 @@ class TestGoalWorkdayUI(unittest.TestCase):
         self.assertIn('aria-label="Working days"', html)
         for day in range(7):
             self.assertIn(f'value="{day}"', html)
-        self.assertIn('[data-workday-day]', js)
+        self.assertIn('$("workday-days").querySelectorAll', js)
         self.assertIn('working_days });', js)
 
     def test_active_goal_time_comes_from_myday_and_is_not_claimed_as_a_stopwatch(self):
