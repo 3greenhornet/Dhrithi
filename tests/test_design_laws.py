@@ -116,6 +116,15 @@ class TestShameSafetyExtension(unittest.TestCase):
         self.assertIn("I will not invent one", js)
         self.assertIn("The blocking rule did not provide an action timestamp", js)
 
+    def test_popup_exposes_recent_butler_delivery_attempts_truthfully(self):
+        html = (ROOT / "extension" / "popup.html").read_text(encoding="utf-8")
+        js = (ROOT / "extension" / "popup.js").read_text(encoding="utf-8")
+        self.assertIn("Recent Butler delivery attempts", html)
+        self.assertIn('aria-label="Recent Butler notification attempts"', html)
+        self.assertIn("slice(-10).reverse()", js)
+        self.assertIn("Browser accepted", js)
+        self.assertIn("does not prove Windows displayed a toast", html)
+
     def test_wall_count_is_a_fact_not_a_nudge(self):
         """§3.9: the count line is a plain number — not a link, not a
         button, not a form (L-1), and its wording passes the
