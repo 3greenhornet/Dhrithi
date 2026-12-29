@@ -98,8 +98,12 @@ class TestThePopupsExamButton(unittest.TestCase):
         self.assertIn("Press again for the exam", self.js)
 
     def test_stops_the_daemon_the_clean_way_and_says_the_windows_lock(self):
-        self.assertIn('/api/daemon/stop', self.js)
+        self.assertIn('ask({ type: "STOP_ALL" })', self.js)
         self.assertIn("images_policy", self.js)      # asks the guard is installed before stopping
+        background = read("extension", "background.js")
+        self.assertIn('msg.type === "STOP_ALL"', background)
+        self.assertIn("stopAllExtensionBlocking()", background)
+        self.assertIn('"/api/daemon/stop"', background)  # the worker performs the clean daemon stop
         self.assertIn("Exam-Mode.bat", self.js)
         self.assertIn("Exam-Over.bat", self.js)
 

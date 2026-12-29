@@ -49,6 +49,7 @@
     goal_return: "on",
     daily_new: "on",
     library_sort: "off",
+    online_analysis: "off",
   };
 
   // Watching, not blocking: a pause leaves these running (dhriti/tester.py THROUGH_PAUSE).

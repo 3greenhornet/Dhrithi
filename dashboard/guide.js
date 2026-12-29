@@ -207,7 +207,7 @@
             className: "g-hit",
             role: "button",
             tabIndex: 0,
-            "aria-label": `Open ${h.title}`,
+            aria: { label: `Open ${h.title}` },
             onclick: open,
             onkeydown: (e) => {
               if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }

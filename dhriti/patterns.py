@@ -233,24 +233,63 @@ class Patterns:
         return out
 
     # ------------------------------------------------------------ general sequence mining (PrefixSpan)
+
+    @staticmethod
+    def _is_subsequence(needle, haystack) -> bool:
+        it = iter(haystack)
+        return all(any(value == candidate for candidate in it) for value in needle)
+
+
     @staticmethod
     def mine_sequences(sequences: List[List[str]], min_support: int = 2, min_len: int = 2,
                        limit: int = 10, closed: bool = True) -> List[dict]:
-        """Discover recurring multi-step orders across days/sessions via PrefixSpan + BIDE (MIT).
-        closed=True drops redundant sub-sequences (e.g. emits ['sql','docs','youtube'] without
-        also emitting ['sql','docs'], ['sql','youtube'], ['docs','youtube'])."""
-        clean = [[str(x).strip().lower() for x in seq if x] for seq in (sequences or []) if len(seq) >= min_len]
+        """Mine recurring ordered subsequences with a small local PrefixSpan-style search.
+
+        Support counts distinct sessions. Closed mode removes a sequence only
+        when a longer sequence has exactly the same supporting sessions.
+        """
+        clean = []
+        for seq in sequences or []:
+            row = [str(x).strip().lower() for x in (seq or []) if str(x).strip()]
+            if row:
+                clean.append(row[:100])
         if len(clean) < min_support:
             return []
-        try:
-            from prefixspan import PrefixSpan
-            ps = PrefixSpan(clean)
-            ps.minlen = min_len
-            rows = ps.frequent(min_support, closed=closed)
-        except Exception:
-            return []
-        rows.sort(key=lambda r: (-r[0], -len(r[1]), r[1]))
-        return [{"steps": list(seq), "times": int(n), "may_be_chance": int(n) < 3} for n, seq in rows[:limit]]
+
+        patterns = {}
+        def grow(prefix, projected):
+            if len(prefix) >= 12 or len(patterns) >= 5000:
+                return
+            positions = {}
+            for session_id, suffix in projected:
+                seen = set()
+                for pos, token in enumerate(suffix):
+                    if token not in seen:
+                        positions.setdefault(token, []).append((session_id, suffix[pos + 1:]))
+                        seen.add(token)
+            for token in sorted(positions):
+                if len(patterns) >= 5000:
+                    break
+                rows = positions[token]
+                support_ids = frozenset(session_id for session_id, _ in rows)
+                if len(support_ids) < min_support:
+                    continue
+                pat = prefix + (token,)
+                patterns[pat] = support_ids
+                grow(pat, rows)
+
+        grow((), list(enumerate(clean)))
+        candidates = {pat: ids for pat, ids in patterns.items() if len(pat) >= min_len}
+        if closed:
+            candidates = {
+                pat: ids for pat, ids in candidates.items()
+                if not any(len(other) > len(pat) and other_ids == ids
+                           and Patterns._is_subsequence(pat, other)
+                           for other, other_ids in candidates.items())
+            }
+        rows = sorted(candidates.items(), key=lambda item: (-len(item[1]), -len(item[0]), item[0]))
+        return [{"steps": list(pat), "times": len(ids), "may_be_chance": len(ids) < 3}
+                for pat, ids in rows[:max(0, limit)]]
 
     @classmethod
     def discovery_cards(cls, sessions: List[dict], min_support: int = 2, min_len: int = 2, limit: int = 8) -> List[dict]:
@@ -300,18 +339,30 @@ class Patterns:
     # ------------------------------------------------------------ local topic shifts (ruptures)
     @staticmethod
     def topic_shifts(vectors: List[List[float]], pen: float = 1.0) -> List[int]:
-        """Offline change-point detection (ruptures, BSD-2) over consecutive normalized embeddings.
-        Returns 0-based indices where the topic likely shifted — 100% local, zero LLM call."""
+        """Find sharp adjacent embedding changes locally, without optional dependencies.
+
+        The penalty is a cosine-distance threshold. No model or network call is made.
+        """
         if not vectors or len(vectors) < 4:
             return []
-        try:
-            import numpy as np
-            import ruptures as rpt
-            arr = np.asarray(vectors, dtype=float)
-            pts = rpt.Pelt(model="rbf", min_size=2, jump=1).fit(arr).predict(pen=pen)
-            return [int(i) for i in pts if 0 < i < len(vectors)]
-        except Exception:
-            return []
+        import math
+        shifts = []
+        for i in range(1, len(vectors)):
+            left, right = vectors[i - 1], vectors[i]
+            if not left or len(left) != len(right):
+                continue
+            try:
+                dot = sum(float(a) * float(b) for a, b in zip(left, right))
+                nl = math.sqrt(sum(float(a) ** 2 for a in left))
+                nr = math.sqrt(sum(float(b) ** 2 for b in right))
+                if not nl or not nr:
+                    continue
+                distance = 1.0 - max(-1.0, min(1.0, dot / (nl * nr)))
+                if distance >= max(0.0, min(2.0, float(pen))):
+                    shifts.append(i)
+            except (TypeError, ValueError, OverflowError):
+                continue
+        return shifts
 
     # ------------------------------------------------------------ the page
     def page(self, kinds: Optional[List[str]] = None) -> List[dict]:

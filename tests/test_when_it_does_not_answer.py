@@ -93,7 +93,7 @@ class TestTheManualAnswersHim(unittest.TestCase):
 
 class TestTheInterviewDocument(unittest.TestCase):
     def setUp(self):
-        self.doc = read("docs", "INTERVIEW_STORIES.md")
+        self.doc = read("docs", "design", "INTERVIEW_STORIES.md")
 
     def test_thirteen_stories(self):
         for story in ("The greeting that summoned", "A greeting was judged",

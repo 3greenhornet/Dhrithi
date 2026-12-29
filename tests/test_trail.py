@@ -395,9 +395,12 @@ class TestOnline(unittest.TestCase):
         src = (ROOT / "dhriti" / "trail_links.py").read_text(encoding="utf-8")
         llm_src = (ROOT / "dhriti" / "llm.py").read_text(encoding="utf-8")
         self.assertIn("llm.call_json(", src)
-        self.assertIn("GROQ_API_KEY", llm_src)
-        self.assertNotIn("OPENROUTER_API_KEY", llm_src)
-        self.assertNotIn("OPENAI_API_KEY", llm_src)
+        # Trail calls the Groq-only call_json path. llm.py also contains a
+        # separate multi-provider path for other, explicitly enabled features.
+        groq_only = llm_src.split("# Multi-provider OpenAI/REST endpoints", 1)[0]
+        self.assertIn("GROQ_API_KEY", groq_only)
+        self.assertNotIn("OPENROUTER_API_KEY", groq_only)
+        self.assertNotIn("OPENAI_API_KEY", groq_only)
         from dhriti.focus import PROVIDERS
         self.assertEqual(PROVIDERS[0][0], "GROQ_API_KEY")
         self.assertEqual(PROVIDERS[0][0], "GROQ_API_KEY")

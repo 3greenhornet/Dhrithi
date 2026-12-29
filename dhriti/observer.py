@@ -92,6 +92,7 @@ class Observer:
         from .blocklist import load
         from .word_rules import in_site, in_text
         with _lock:
+            tables = {r["name"] for r in self.run("SELECT name FROM sqlite_master WHERE type='table'")}
             gone = self.run(f"SELECT {COLS} FROM step WHERE at<? ORDER BY at", (old,))
             whole = self.mind()["interests"]
             real = {i["id"] for i in whole.seen(_day(self.now())) if i["stage"] != "everyday"}
@@ -112,7 +113,8 @@ class Observer:
             self.run("DELETE FROM step WHERE at<?", (old,))
             self.run("DELETE FROM was WHERE step NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
-            self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
+            if "reading" in tables:
+                self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM llm_checked WHERE step NOT IN (SELECT id FROM step)")
             self._pieces()
             _mind.pop(str(self.path), None)
@@ -267,7 +269,8 @@ class Observer:
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
             if sid:                                 # a sentence made with a step that is gone goes too
                 self.run("DELETE FROM thought WHERE steps LIKE ?", (f'%"{sid}"%',))
-            self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
+            if "reading" in tables:
+                self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM llm_checked WHERE step NOT IN (SELECT id FROM step)")
             if all_:
                 self.run("DELETE FROM kept")
@@ -318,7 +321,9 @@ class Observer:
             count = self.run("SELECT COUNT(*) AS n FROM thought WHERE line=?", (line,))[0]["n"]
             self.run("PRAGMA secure_delete=ON")
             self.run("DELETE FROM thought WHERE line=?", (line,))
-            self.run("DELETE FROM reading WHERE line=?", (line,))
+            tables = {r["name"] for r in self.run("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "reading" in tables:
+                self.run("DELETE FROM reading WHERE line=?", (line,))
             _mind.pop(str(self.path), None)
             return int(count)
 

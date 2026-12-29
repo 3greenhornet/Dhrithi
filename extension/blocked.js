@@ -41,19 +41,20 @@
   function setText(id,value){const node=document.getElementById(id);if(node)node.textContent=value==null?"":String(value);}
   function explain(q,what,r){
     const ex=document.getElementById("explain"),parts=String(r||"").split(" · ");
-    const f=q.get("f")||(/locked list/i.test(r)?"block_list":/image search/i.test(r)?"image_search_block":"site_blocking");
+    const f=q.get("f")||(/locked list/i.test(r)?"block_list":/image search/i.test(r)?"image_search_block":"");
     const src=q.get("src")||"",check=(parts[0]||NAMES[f]||"Rule source not identified").replace(/\s*\(switch:[^)]*\)/,"");
     const why=parts.slice(1).join(" · ")||(r||"The browser supplied no detailed reason.");
     const typed=q.get("q")||"",target=what||(f==="word"?"An address containing a listed word":"The requested page");
     setText("ex-title","I have held this page, Sir.");
     setText("ex-lead",LEADS[f]||"I have held this page, but the rule record does not identify the reason. I will not invent one.");
     setText("ex-what",target);setText("ex-check",NAMES[f]||check);setText("ex-why",why);
-    let who="Dhriti's local rule engine. The exact rule owner was not included in the record.";
+    let who="Decision source not identified. The record does not say whether Dhriti, the browser, Windows, or another policy made this decision.";
     if(src==="model")who="Dhriti's model-assisted judgement. This is an inference, not a certainty, and it can be wrong.";
-    else if(src==="list"||["block_list","word","sink"].includes(f))who="Your saved list and its enabled setting. I enforced the rule you configured.";
-    else if(f==="promise")who="You created the promise; I am holding the boundary you chose.";
-    else if(f==="site_blocking"||src==="sealed_plan")who="Your active daily plan, enforced by Dhriti's browser rule.";
-    else if(f==="windows_policy"||src==="windows")who="Windows or the browser's administrator policy. I detected the refusal; I did not originate it.";
+    else if(src==="list")who="Your saved list and its enabled setting. I enforced the rule you configured.";
+    else if(src==="promise")who="You created the promise; I am holding the boundary you chose.";
+    else if(src==="sealed_plan")who="Your active daily plan, enforced by Dhriti's browser rule.";
+    else if(src==="windows")who="Windows or the browser's administrator policy. I detected the refusal; I did not originate it.";
+    else if(src)who="The record identifies source '"+src+"', but does not identify the actor responsible for the decision.";
     setText("ex-who",who);
     const facts=[];
     if(src)facts.push("Decision source: "+src);

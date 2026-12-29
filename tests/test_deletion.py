@@ -168,6 +168,8 @@ class TestDeletion(DhritiTestCase):
     def test_private_memory_only_trail_is_findable_and_individually_deletable(self):
         from dhriti.data_hub import DataHub
 
+        import time
+        self.t = time.time()  # private Trail entries expire after one hour; keep this fixture live
         trail_id = "private-central-trail-needle"
         trail = Trail(self.home, Model(), now=lambda: self.t)
         trail._save({
@@ -468,16 +470,12 @@ class TestDeletion(DhritiTestCase):
         result = DataHub(self.home).delete("all", "all")
 
         self.assertTrue(result["ok"])
-        cleaned = self.home / "cleaned-legacy-record.sqlite3"
+        # Delete-all removes the legacy recorder database from old archives entirely;
+        # retaining an empty copy is unnecessary and would increase privacy risk.
         with zipfile.ZipFile(archive) as z:
-            cleaned.write_bytes(z.read("record.sqlite3"))
-        con = sqlite3.connect(cleaned)
-        try:
-            self.assertEqual(0, con.execute("SELECT COUNT(*) FROM item WHERE id=?", (item_id,)).fetchone()[0])
-            self.assertEqual(0, con.execute("SELECT COUNT(*) FROM history WHERE id=?", (history_id,)).fetchone()[0])
-            self.assertEqual("ok", con.execute("PRAGMA integrity_check").fetchone()[0])
-        finally:
-            con.close()
+            self.assertNotIn("record.sqlite3", z.namelist())
+            for name in z.namelist():
+                self.assertNotIn(phrase.encode(), z.read(name).lower())
 
 
     def test_data_hub_finds_and_deletes_observer_interpretation_without_source(self):
