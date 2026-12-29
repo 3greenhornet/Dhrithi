@@ -1,14 +1,15 @@
-// blocked.js — renders the user's own contract line on the wall page.
-// Reads the cached policy from local storage. If the daemon has not
-// been seen yet, shows a neutral placeholder. No messages, no tips.
+// blocked.js — renders the quiet wall and the factual receipt for an intervention.
+// The contract line remains hidden until the operator reveals it. When a
+// rule redirects a page, the receipt names the check, reason, source,
+// evidence, time (or its absence), and the relevant review or recovery path.
+// It does not invent provenance or offer unrelated next steps.
 //
-// Wall Silence Protocol (v0.7.0 §4.12): the line is hidden until the
-// small dot in the corner is clicked. The count line (§3.9) is a
-// single line of fact when the mirror is enabled — not a link, not a
-// button, not a form (L-1), a plain number, not a nudge (L-2/L-7).
+// Wall principle: no unsolicited conversation. Accountability is not silence;
+// the one report action records a possible mistake without silently changing
+// a user-owned list or promise.
 
 (function () {
-  // Beta explain panel: which check stopped this, why, when; one report action.
+  // Intervention receipt: which check acted, why, who/what made the decision, and when.
   const NAMES = {
     adult_intent:"Search-intent check", page_check:"Page check after arrival", image_blur:"Image-suitability check",
     block_list:"Your saved site list", word:"Your saved word list", sink:"Your timed-site list",
