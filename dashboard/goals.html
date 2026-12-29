@@ -23,6 +23,12 @@
       <p><button class="chip main" id="seal">Seal the plan</button></p></form></section>
   <section><h2>Goals</h2><p class="hint">Searches, chats and videos are measured against these. They need no plan.</p><div id="carry-forward" aria-live="polite"></div><div id="goals"></div><form id="add" class="row"><input id="new" maxlength="200" placeholder="Add a goal" aria-label="Add a goal" autocomplete="off"><button class="chip">Add</button></form></section>
   <section id="postponed-sec"><h2>Postponed work</h2><p class="hint">These goals are set aside and do not compete with today's active goals. Bring one back when you are ready.</p><div id="postponed" aria-live="polite"></div></section>
+  <section id="archive-sec" aria-labelledby="archive-title">
+    <h2 id="archive-title">Archived goals</h2>
+    <p class="hint">Completed goals move here after 30 days. Their history is kept; nothing in this archive is deleted automatically. You can remove an item immediately from this device.</p>
+    <p id="archive-status" class="w" role="status" aria-live="polite"></p>
+    <div id="archive" aria-live="polite"></div>
+  </section>
   <section id="workday" aria-labelledby="workday-title">
     <h2 id="workday-title">Today's work window</h2>
     <p class="hint">Set the hours you want Dhrithi to treat as your workday. These times use this computer's local clock. An unset window never guesses when your day should end.</p>
