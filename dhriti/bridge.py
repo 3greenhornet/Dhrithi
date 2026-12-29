@@ -1716,6 +1716,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 changed = st.reopen_workday()
                 log("workday_reopened", {"changed": changed})
                 return self._send(200, {**day(), "workday_reopened": changed})
+            if path == "/api/focus/session/start":
+                item = st.start_goal_session(str(payload.get("id", "")))
+                log("goal_session_started", {"id": item.get("id")})
+                return self._send(200, day())
+            if path == "/api/focus/session/pause":
+                item = st.pause_goal_session(str(payload.get("id", "")))
+                log("goal_session_paused", {"id": item.get("id"), "work_seconds": item.get("work_seconds", 0)})
+                return self._send(200, day())
             if path == "/api/focus/add":
                 st.add_goal(payload.get("text", ""), src); log("goal_added", {"chars": len(str(payload.get("text", "")))})
                 return self._send(200, day())
