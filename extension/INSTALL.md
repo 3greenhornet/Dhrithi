@@ -8,12 +8,20 @@ receipt explains the decision rather than hiding the reason.
 
 ## 1. Start the local app
 
-On Windows, use the repository's Dhriti launcher if it is already set up.
-The command-line route is documented in the root README under **Start**.
+On Windows, double-click `Dhriti.bat` in the repository root. It
+registers the native browser launcher and starts the local app for you.
 The local bridge listens on `http://127.0.0.1:7311`.
 
-If the native host has not been installed yet, install it once from the
-repository root:
+If the app is already installed but the browser popup says the daemon is
+not running, open the Dhriti extension popup and choose **Repair**. It
+asks the registered native launcher to reconnect and rechecks the local
+service; it does not change your goals or policy settings.
+
+`Launch-Dhriti-App.bat` is an alternative console launcher. Unlike
+`Dhriti.bat`, it does not install or refresh the native-host registration.
+
+If the native-host registration itself failed, the one-time fallback
+from the repository root is:
 
 ```powershell
 python -m dhriti.native_host --install
