@@ -2176,6 +2176,58 @@ async function butlerDailyNotices(tester) {
   }
 }
 
+// ------------------------------------------------------------ topic-change check
+// This is a question, not a relevance verdict: the evidence is only the visible tab title/host change.
+function topicLabel(tab) {
+  try {
+    const u = new URL(tab.url || "");
+    if (!/^https?:$/.test(u.protocol)) return "";
+    const host = u.hostname.replace(/^www\./, "");
+    const title = String(tab.title || "").replace(/\s+/g, " ").trim().slice(0, 100);
+    return { host, title, label: title || host };
+  } catch (_) { return ""; }
+}
+let topicSwitchBusy = false;
+chrome.tabs.onActivated.addListener(async (active) => {
+  if (topicSwitchBusy) return;
+  topicSwitchBusy = true;
+  try {
+    const tab = await chrome.tabs.get(active.tabId);
+    if (!tab || tab.incognito) return;
+    const current = topicLabel(tab);
+    if (!current) return;
+    const { dhriti_butler_foreground_topic: previous, dhriti_butler_topic_notice: lastNotice } =
+      await chrome.storage.local.get(["dhriti_butler_foreground_topic", "dhriti_butler_topic_notice"]);
+    await chrome.storage.local.set({ dhriti_butler_foreground_topic: { ...current, at: Date.now() } });
+    if (!previous || !previous.label || previous.label === current.label) return;
+    if (Date.now() - Number(previous.at || 0) < 1500) return;
+    if (lastNotice && lastNotice.key === previous.label + "=>" + current.label &&
+        Date.now() - Number(lastNotice.at || 0) < 30 * 60 * 1000) return;
+    const tester = await getTester();
+    if (levelOf(tester, "springboard") !== "on") return;
+    const duty = await butlerApi("/api/now/butler", { status: true });
+    if (!duty.enabled) return;
+    const focus = await butlerApi("/api/focus", null);
+    if (!(focus.goals || []).length) return;
+    const from = String(previous.label).slice(0, 55), to = String(current.label).slice(0, 65);
+    const id = "butler-topic|" + Date.now();
+    const result = await createButlerNotification(id, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "A change of topic",
+      message: `Your active tab changed from “${from}” to “${to}”. I cannot tell from a tab switch alone whether this is unrelated. Was the change intentional?`,
+      buttons: [{ title: "Yes, intentional" }, { title: "Review my goal" }]
+    });
+    await recordButlerDelivery("topic_change_question", result, "Asked about a visible tab-title change; no relevance decision was made.");
+    if (result.ok) await chrome.storage.local.set({
+      dhriti_butler_topic_notice: { key: previous.label + "=>" + current.label, at: Date.now(), id }
+    });
+  } catch (error) {
+    await recordButlerDelivery("topic_change_check", { ok: false, error: error && error.message || "Topic change check failed" });
+  } finally {
+    topicSwitchBusy = false;
+  }
+});
+
 // ------------------------------------------------------------ notices from the operator's own words
 // dhriti/nudge.py decides; here only where it is shown: the pill in the tab in front, or a Windows
 // notification when that tab is full screen or cannot show the pill.
@@ -2207,7 +2259,13 @@ chrome.alarms.onAlarm.addListener((a) => {
 });
 chrome.notifications.onButtonClicked.addListener((id, i) => { if (id.startsWith("nudge|")) { wordPost("nudged", { id: id.slice(6), got: i ? "today" : "purpose" }).catch(() => {}); chrome.notifications.clear(id); } });
 chrome.notifications.onButtonClicked.addListener((id, index) => {
-  if (id.startsWith("butler-parked|") || (id.startsWith("butler-workday-end|") && index === 1)) {
+  if (id.startsWith("butler-topic|") && index === 0) {
+    chrome.storage.local.set({ dhriti_butler_topic_intentional_at: Date.now() });
+    chrome.notifications.clear(id);
+  } else if (id.startsWith("butler-topic|") && index === 1) {
+    chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/goals" });
+    chrome.notifications.clear(id);
+  } else if (id.startsWith("butler-parked|") || (id.startsWith("butler-workday-end|") && index === 1)) {
     chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/parked" });
   } else if (id.startsWith("butler-carried|") || id.startsWith("butler-due|") ||
              id.startsWith("butler-workday-soon|") || id.startsWith("butler-workday-end|") ||
@@ -2223,7 +2281,7 @@ chrome.notifications.onClicked.addListener((id) => {
   if (id.startsWith("nudge|")) { chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" }); chrome.notifications.clear(id); }
   else if (id.startsWith("butler-parked|")) {
     chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/parked" }); chrome.notifications.clear(id);
-  } else if (id.startsWith("butler-carried|") || id.startsWith("butler-no-goal|") || id.startsWith("butler-due|") ||
+  } else if (id.startsWith("butler-topic|") || id.startsWith("butler-carried|") || id.startsWith("butler-no-goal|") || id.startsWith("butler-due|") ||
              id.startsWith("butler-workday-soon|") || id.startsWith("butler-workday-end|")) {
     chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/goals" });
     chrome.notifications.clear(id);
