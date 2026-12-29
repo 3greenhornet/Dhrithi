@@ -7,7 +7,8 @@
  *   - Redirected navigations land on blocked.html, which shows ONLY the
  *     user's own contract line. No reasons, no copy, no engagement.
  *   - Posts navigation events to the daemon (observation, not judgement).
- *   - No badge text, no notifications, no sounds, nothing to argue with.
+ *   - No badge text. Butler notices are gated and deduplicated; timer audio
+ *     is user-selected and handled by the offscreen player when available.
  *
  * Fail-safe design:
  *   - No cached policy -> dormant (fail-open outside enforcement).
@@ -56,7 +57,13 @@ async function audioPlay(cmd, value, vol) {
   if (!(await ensureAudioDocument())) return {ok:false,why:"offscreen audio unavailable"};
   return new Promise(resolve => chrome.runtime.sendMessage({type:"DH_AUDIO_PLAY",cmd,value,vol}, result => {
     const err = chrome.runtime.lastError;
-    resolve(err ? {ok:false,why:err.message} : (result || {ok:false,why:"no audio reply"}));
+    if (err) {
+      // A closed/crashed offscreen page must not poison the cached readiness promise.
+      audioDocumentReady = null;
+      resolve({ok:false,why:err.message});
+      return;
+    }
+    resolve(result || {ok:false,why:"no audio reply"});
   }));
 }
 
