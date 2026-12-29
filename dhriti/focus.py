@@ -183,9 +183,12 @@ class FocusStore:
             if not title or item.get("id") in seen:
                 continue
             other = set(re.findall(r"[a-z0-9]+", title)) - stop
+            shared = len(tokens & other)
             seq = difflib.SequenceMatcher(None, clean, title).ratio()
-            overlap = len(tokens & other) / max(1, len(tokens | other))
-            containment = len(tokens & other) / max(1, min(len(tokens), len(other)))
+            if title != clean and shared < 2 and seq < 0.82:
+                continue
+            overlap = shared / max(1, len(tokens | other))
+            containment = shared / max(1, min(len(tokens), len(other)))
             score = max(seq, overlap, containment * 0.82)
             if score >= 0.58:
                 seen.add(item.get("id"))
