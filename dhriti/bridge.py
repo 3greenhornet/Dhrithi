@@ -1702,6 +1702,20 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/api/focus/similar":
                 matches = st.similar_goals(str(payload.get("text", "")))
                 return self._send(200, {"ok": True, "matches": matches})
+            if path == "/api/focus/workday":
+                config = st.set_workday(str(payload.get("start", "")), str(payload.get("end", "")),
+                                        payload.get("working_days"))
+                log("workday_window_changed", {"start": config["start"], "end": config["end"],
+                                               "working_days": config["working_days"]})
+                return self._send(200, {**day(), "workday_saved": True})
+            if path == "/api/focus/end_workday":
+                result = st.close_workday()
+                log("workday_closed", {"unfinished_count": result.get("unfinished_count", 0)})
+                return self._send(200, {**day(), "workday_close": result})
+            if path == "/api/focus/reopen_workday":
+                changed = st.reopen_workday()
+                log("workday_reopened", {"changed": changed})
+                return self._send(200, {**day(), "workday_reopened": changed})
             if path == "/api/focus/add":
                 st.add_goal(payload.get("text", ""), src); log("goal_added", {"chars": len(str(payload.get("text", "")))})
                 return self._send(200, day())
