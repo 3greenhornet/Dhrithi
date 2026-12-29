@@ -1703,6 +1703,27 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if path == "/api/focus/remove":
                 st.remove_goal(str(payload.get("id", ""))); log("goal_removed", {"id": str(payload.get("id", ""))})
                 return self._send(200, day())
+            if path == "/api/focus/postpone":
+                item = st.postpone_goal(str(payload.get("id", "")), str(payload.get("reason", "")),
+                                        str(payload.get("resume_on", "")))
+                log("goal_postponed", {"id": item.get("id"), "resume_on": item.get("resume_on", "")})
+                return self._send(200, {**day(), "postponed_item": item})
+            if path == "/api/focus/resume_postponed":
+                item = st.resume_postponed(str(payload.get("id", "")))
+                log("goal_resumed_from_postponed", {"id": item.get("id")})
+                return self._send(200, {**day(), "resumed_goal": item})
+            if path == "/api/focus/drop_postponed":
+                item = st.drop_postponed(str(payload.get("id", "")), str(payload.get("reason", "")))
+                log("postponed_goal_dropped", {"text_chars": len(item.get("text", ""))})
+                return self._send(200, day())
+            if path == "/api/focus/delete_postponed":
+                item = st.delete_postponed(str(payload.get("id", "")))
+                log("postponed_goal_deleted", {"text_chars": len(item.get("text", ""))})
+                return self._send(200, day())
+            if path == "/api/focus/acknowledge_carried":
+                st.acknowledge_carried(str(payload.get("id", "")))
+                log("carried_goal_acknowledged", {"id": str(payload.get("id", ""))})
+                return self._send(200, day())
             if path in ("/api/focus/done", "/api/focus/undone", "/api/focus/note", "/api/focus/recalled", "/api/focus/put_off", "/api/focus/due"):
                 from .my_day import MyDay
                 gid, md, pack = str(payload.get("id", ""))[:40], MyDay(home), lv.get("pack_curious", "on") == "on"
