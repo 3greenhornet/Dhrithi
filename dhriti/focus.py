@@ -108,6 +108,7 @@ class FocusStore:
             start = float(started)
         except (TypeError, ValueError):
             goal["session_started_at"] = None
+            goal["session_heartbeat_at"] = None
             goal["session_state"] = "paused"
             return True
         end = max(start, min(float(stop_at), time.time()))
@@ -180,8 +181,8 @@ class FocusStore:
                         continue
                     try:
                         heartbeat = float(goal.get("session_heartbeat_at") or started)
-                        if now_epoch - heartbeat > 120:
-                            stale_changed = self._pause_goal_session(goal, min(now_epoch, heartbeat + 120, boundary), "activity_heartbeat_lost") or stale_changed
+                        if now_epoch - heartbeat > 180:
+                            stale_changed = self._pause_goal_session(goal, min(now_epoch, heartbeat + 180, boundary), "activity_heartbeat_lost") or stale_changed
                     except (TypeError, ValueError):
                         stale_changed = self._pause_goal_session(goal, now_epoch, "activity_heartbeat_invalid") or stale_changed
                 if stale_changed:
