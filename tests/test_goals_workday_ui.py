@@ -32,7 +32,6 @@ class TestSpringboardThreshold(unittest.TestCase):
         focus_bar = (ROOT / "extension" / "focus_bar.js").read_text(encoding="utf-8")
         self.assertIn("JUMPS = 2", trail)
         self.assertIn("jumps >= ask", trail)
-        self.assertIn("not_goal_chat", trail) if False else None
         self.assertIn("no_goal_chat", trail)
         self.assertIn("I cannot call this off-course", focus_bar)
 
