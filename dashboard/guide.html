@@ -32,6 +32,15 @@
   .g-rcard h3{margin:0 0 4px;font-size:1em}
   .g-rcard p{margin:0 0 8px;font-size:.88em;opacity:.85}
   .g-rhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:6px 0 10px}
+  .g-start{margin:18px 0 24px;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+  .g-start h2{margin:0 0 6px;border:0;padding:0}
+  .g-start-list{padding-left:22px;margin:12px 0}
+  .g-start-list li{padding:8px 0;border-top:1px solid var(--line)}
+  .g-start-list li:first-child{border-top:0}
+  .g-start-list p{margin:3px 0 6px;color:var(--soft)}
+  .g-start-list a{display:inline-block;margin-right:8px}
+  .g-start :focus-visible{outline:2px solid var(--acc,#8b78f6);outline-offset:3px;border-radius:4px}
+
 </style>
 </head>
 <body>
@@ -40,6 +49,19 @@
 </header>
 <main class="wide">
   <p class="hint">Bookmark this page: plain-English help, recipes, privacy &amp; modes, troubleshooting, honest limits, and surviving project plans—all in one searchable place.</p>
+  <section class="g-start" aria-labelledby="g-start-title">
+    <h2 id="g-start-title">Start here</h2>
+    <p class="hint">You do not need to remember commands or hunt through folders for everyday tasks. Use these direct doors; the extension popup also has a Repair action if the local app is not answering.</p>
+    <ol class="g-start-list">
+      <li><strong>Start Dhriti</strong><p>On Windows, double-click <code>Dhriti.bat</code> in the repository folder. It registers the browser launcher and starts the local app. If the browser says the daemon is not running, open the Dhriti extension popup and choose <strong>Repair</strong>.</p></li>
+      <li><strong>Set today's goals and work window</strong><p>Choose your goals, select the days you work, and set your local start and end time.</p><a class="link" href="/goals">Open Plan and goals</a></li>
+      <li><strong>Choose what Butler may do</strong><p>Open the extension popup, switch Butler messages on, and use <strong>Test notification</strong>. The popup keeps recent delivery attempts; browser acceptance does not guarantee Windows showed a toast.</p><a class="link" href="/butler">Talk to Butler</a></li>
+      <li><strong>Park a thought instead of losing it</strong><p>Write it down and choose when to bring it back. Parked thoughts stay separate from today's active goals.</p><a class="link" href="/parked">Open Parked</a></li>
+      <li><strong>Find a setting or learn a task</strong><p>Use the settings page for switches and the recipes section here for reversible one-click configurations.</p><a class="link" href="/tester">Open Settings</a> · <a class="link" href="/guide#recipes">One-click recipes</a></li>
+      <li><strong>Understand what happened</strong><p>When a rule intervenes, read its receipt for the check, reason, decision source, evidence, timestamp, and review path. If a field is unknown, Dhriti should say so.</p><a class="link" href="/now">Open At work now</a> · <a class="link" href="/data">Activity and deletion</a></li>
+    </ol>
+    <p class="hint" id="g-start-note" role="status">If a page is unavailable, the popup's Repair action checks the local connection; it does not change your goals or policy settings.</p>
+  </section>
   <form id="gsearch" class="row" style="margin:12px 0 18px">
     <input id="gq" type="search" style="flex:1;min-width:260px" placeholder="Search glossary, recipes, privacy, exam mode, limits, plans…" aria-label="Search guide" autocomplete="off">
     <button class="chip" type="submit">Search</button>
