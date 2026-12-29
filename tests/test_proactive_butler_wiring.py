@@ -31,6 +31,27 @@ class TestProactiveButlerWiring(unittest.TestCase):
         self.assertIn('if p.get("status"):', bridge)
         self.assertIn('{"ok": True, "enabled": bool(b._mind().get("enabled", True))}', bridge)
 
+    def test_event_notices_are_not_disabled_by_the_separate_guidance_switch(self):
+        js = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
+        notices = js.index("await butlerDailyNotices(tester);")
+        guidance = js.index('if (levelOf(tester, "guidance") === "off") return;', notices)
+        self.assertLess(notices, guidance)
+
+    def test_due_postponed_work_is_a_reminder_not_an_automatic_goal(self):
+        js = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
+        self.assertIn('g.resume_on <= today', js)
+        self.assertIn("They remain postponed until you choose to bring one back", js)
+        self.assertIn('"/api/parked"', js)
+
+    def test_workday_end_and_parked_thoughts_have_live_destinations(self):
+        js = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
+        self.assertIn('title: "Your work window has ended"', js)
+        self.assertIn('title: "A parked thought is waiting"', js)
+        self.assertIn(' + "/parked"', js)
+        bridge = (ROOT / "dhriti" / "bridge.py").read_text(encoding="utf-8")
+        self.assertIn('path == "/api/focus/end_workday"', bridge)
+        self.assertIn('path == "/api/focus/workday"', bridge)
+
 
 if __name__ == "__main__":
     unittest.main()
