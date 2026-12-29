@@ -1313,6 +1313,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .butler import Butler
                 p = p or {}
                 b = Butler(home)
+                if p.get("status"):
+                    return self._send(200, {"ok": True, "enabled": bool(b._mind().get("enabled", True))})
                 def _on_shift_greeting(butler):
                     import datetime as _dt
                     return "Butler is enabled. I will speak only when there is something relevant and grounded to say."
@@ -1697,11 +1699,58 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, **out}) if out is not None else self._send(404, {"error": "unknown endpoint"})
             if (method == "GET" and path == "/api/focus") or path == "/api/focus/get":
                 return self._send(200, day())
+            if path == "/api/focus/similar":
+                matches = st.similar_goals(str(payload.get("text", "")))
+                return self._send(200, {"ok": True, "matches": matches})
+            if path == "/api/focus/workday":
+                config = st.set_workday(str(payload.get("start", "")), str(payload.get("end", "")),
+                                        payload.get("working_days"))
+                log("workday_window_changed", {"start": config["start"], "end": config["end"],
+                                               "working_days": config["working_days"]})
+                return self._send(200, {**day(), "workday_saved": True})
+            if path == "/api/focus/end_workday":
+                result = st.close_workday()
+                log("workday_closed", {"unfinished_count": result.get("unfinished_count", 0)})
+                return self._send(200, {**day(), "workday_close": result})
+            if path == "/api/focus/reopen_workday":
+                changed = st.reopen_workday()
+                log("workday_reopened", {"changed": changed})
+                return self._send(200, {**day(), "workday_reopened": changed})
             if path == "/api/focus/add":
                 st.add_goal(payload.get("text", ""), src); log("goal_added", {"chars": len(str(payload.get("text", "")))})
                 return self._send(200, day())
             if path == "/api/focus/remove":
                 st.remove_goal(str(payload.get("id", ""))); log("goal_removed", {"id": str(payload.get("id", ""))})
+                return self._send(200, day())
+            if path == "/api/focus/postpone":
+                item = st.postpone_goal(str(payload.get("id", "")), str(payload.get("reason", "")),
+                                        str(payload.get("resume_on", "")))
+                log("goal_postponed", {"id": item.get("id"), "resume_on": item.get("resume_on", "")})
+                return self._send(200, {**day(), "postponed_item": item})
+            if path == "/api/focus/schedule_postponed":
+                item = st.schedule_postponed(str(payload.get("id", "")), str(payload.get("resume_on", "")))
+                log("postponed_goal_scheduled", {"id": item.get("id"), "resume_on": item.get("resume_on", "")})
+                return self._send(200, day())
+            if path == "/api/focus/resume_postponed":
+                item = st.resume_postponed(str(payload.get("id", "")))
+                log("goal_resumed_from_postponed", {"id": item.get("id")})
+                return self._send(200, {**day(), "resumed_goal": item})
+            if path == "/api/focus/drop_postponed":
+                item = st.drop_postponed(str(payload.get("id", "")), str(payload.get("reason", "")))
+                log("postponed_goal_dropped", {"text_chars": len(item.get("text", ""))})
+                return self._send(200, day())
+            if path == "/api/focus/delete_postponed":
+                item = st.delete_postponed(str(payload.get("id", "")))
+                log("postponed_goal_deleted", {"text_chars": len(item.get("text", ""))})
+                return self._send(200, day())
+            if path == "/api/focus/acknowledge_carried":
+                st.acknowledge_carried(str(payload.get("id", "")))
+                log("carried_goal_acknowledged", {"id": str(payload.get("id", ""))})
+                return self._send(200, day())
+            if path == "/api/focus/delete_history":
+                item = st.delete_goal_history(str(payload.get("id", "")))
+                log("goal_history_deleted", {"id": str(payload.get("id", "")),
+                                              "text_chars": len(item.get("text", ""))})
                 return self._send(200, day())
             if path in ("/api/focus/done", "/api/focus/undone", "/api/focus/note", "/api/focus/recalled", "/api/focus/put_off", "/api/focus/due"):
                 from .my_day import MyDay

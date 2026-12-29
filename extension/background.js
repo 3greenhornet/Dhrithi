@@ -2029,12 +2029,216 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return true;
 });
 
+// ------------------------------------------------------------ Butler notices and delivery checks
+// The extension polls the local daemon; notification copy is kept short and never
+// describes an absent goal as a violation. OS acceptance is not proof the person saw it.
+async function butlerApi(path, body) {
+  const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+  const options = body === null
+    ? { cache: "no-store", signal: AbortSignal.timeout(10000) }
+    : { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}), cache: "no-store", signal: AbortSignal.timeout(10000) };
+  const r = await fetch(base + path, options);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "Dhriti did not answer");
+  return data;
+}
+function createButlerNotification(id, details) {
+  return new Promise((resolve) => {
+    chrome.notifications.create(id, details, (created) => {
+      const failure = chrome.runtime.lastError;
+      resolve(failure ? { ok: false, error: failure.message || "The browser refused the notification." }
+        : { ok: true, id: created || id });
+    });
+  });
+}
+async function recordButlerDelivery(kind, result, detail) {
+  try {
+    const { dhriti_butler_delivery_log: old = [] } = await chrome.storage.local.get("dhriti_butler_delivery_log");
+    const log = [...old, { kind, at: Date.now(), state: result.ok ? "accepted" : "failed",
+      detail: String(result.ok ? detail || "Browser accepted notification request." : result.error || "Unknown delivery error").slice(0, 240) }].slice(-100);
+    await chrome.storage.local.set({ dhriti_butler_delivery_log: log });
+  } catch (_) { /* notification still reports its actual result */ }
+}
+function localWorkDate() {
+  const d = new Date();
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+}
+async function butlerDailyNotices(tester) {
+  const focus = await butlerApi("/api/focus", null);
+  const today = focus.date || localWorkDate();
+  const carry = (focus.carry_notice || []).filter((g) => g && g.id && g.text);
+  const state = await chrome.storage.local.get(["dhriti_butler_carry_ids", "dhriti_butler_no_goal_day"]);
+  const known = new Set(state.dhriti_butler_carry_ids || []);
+  const pending = carry.filter((g) => !known.has(g.id));
+  if (pending.length) {
+    const names = pending.slice(0, 3).map((g) => "“" + String(g.text).slice(0, 90) + "”").join("; ");
+    const more = pending.length > 3 ? ` and ${pending.length - 3} more` : "";
+    const result = await createButlerNotification("butler-carried|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "A goal has been carried forward",
+      message: `I brought ${pending.length} unfinished goal(s) from an earlier day into today: ${names}${more}. Please review what should remain active.`,
+      buttons: [{ title: "Review today's goals" }]
+    });
+    await recordButlerDelivery("carried_goal", result, "Carried-forward goal notice");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_carry_ids: [...known, ...pending.map((g) => g.id)].slice(-500) });
+  }
+  const noGoal = !(focus.goals || []).length && levelOf(tester, "springboard") === "on";
+  if (noGoal && state.dhriti_butler_no_goal_day !== today) {
+    const result = await createButlerNotification("butler-no-goal|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "Shall we set a goal?",
+      message: "There is no active goal for today. Nothing is being blocked or judged. Would you like to set one, or work freely today?",
+      buttons: [{ title: "Set a goal" }, { title: "Work freely" }]
+    });
+    await recordButlerDelivery("no_goal_invitation", result, "No-goal invitation");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_no_goal_day: today });
+  }
+
+  // A scheduled postponed goal is a reminder, never an automatic promotion into today's goals.
+  const due = (focus.postponed || []).filter((g) => g && g.id && g.text && g.resume_on && g.resume_on <= today);
+  const dueState = await chrome.storage.local.get("dhriti_butler_due_notice_day");
+  if (due.length && dueState.dhriti_butler_due_notice_day !== today) {
+    const names = due.slice(0, 3).map((g) => "“" + String(g.text).slice(0, 90) + "”").join("; ");
+    const result = await createButlerNotification("butler-due|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "A postponed goal is due for review",
+      message: `${due.length} postponed goal(s) have a planned date of today or earlier: ${names}. They remain postponed until you choose to bring one back.`,
+      buttons: [{ title: "Review postponed work" }]
+    });
+    await recordButlerDelivery("scheduled_goal_review", result, "Scheduled postponed goal review");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_due_notice_day: today });
+  }
+
+  const windowInfo = focus.workday || {}, windowState = (focus.workday_status || {}).state;
+  let nearEnd = false;
+  if (windowInfo.end && windowState === "active") {
+    const bits = String(windowInfo.end).split(":").map(Number);
+    if (bits.length === 2 && bits.every(Number.isFinite)) {
+      const now = new Date(), remaining = bits[0] * 60 + bits[1] - (now.getHours() * 60 + now.getMinutes());
+      nearEnd = remaining > 0 && remaining <= 15;
+    }
+  }
+  const noticeState = await chrome.storage.local.get(["dhriti_butler_workday_soon_day", "dhriti_butler_workday_end_day", "dhriti_butler_parked_review_day", "dhriti_butler_parked_checked_day"]);
+  if (nearEnd && noticeState.dhriti_butler_workday_soon_day !== today) {
+    const result = await createButlerNotification("butler-workday-soon|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "Your work window is nearly over",
+      message: `Your configured workday ends at ${windowInfo.end}. You have ${(focus.goals || []).length} active goal(s); nothing will be deleted when the window ends.`,
+      buttons: [{ title: "Review today's goals" }]
+    });
+    await recordButlerDelivery("workday_ending_soon", result, "Workday ending soon");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_workday_soon_day: today });
+  }
+
+  const isDayEnd = windowState === "ended" || windowState === "closed";
+  let parkedItems = [];
+  const shouldCheckParked = noticeState.dhriti_butler_parked_checked_day !== today ||
+    (isDayEnd && noticeState.dhriti_butler_workday_end_day !== today);
+  if (shouldCheckParked) {
+    try {
+      const parked = await butlerApi("/api/parked", null);
+      parkedItems = (parked.items || []).filter((item) => item && item.text);
+      await chrome.storage.local.set({ dhriti_butler_parked_checked_day: today });
+    } catch (error) {
+      await recordButlerDelivery("parked_thought_check", { ok: false, error: error && error.message || "Parked thought check failed" });
+    }
+  }
+  const hasOlderThought = parkedItems.some((item) => {
+    const at = Date.parse(item.at || "");
+    return Number.isFinite(at) && Date.now() - at >= 24 * 60 * 60 * 1000;
+  });
+  if (isDayEnd && noticeState.dhriti_butler_workday_end_day !== today) {
+    const unfinished = (focus.goals || []).length;
+    const message = `Your configured work window has ended. ${unfinished} unfinished goal(s) remain safe and will carry forward. ${parkedItems.length ? `You also have ${parkedItems.length} parked thought(s) ready for review.` : "Postponed work remains separate."}`;
+    const buttons = [{ title: "Review goals" }];
+    if (parkedItems.length) buttons.push({ title: "Review parked thoughts" });
+    const result = await createButlerNotification("butler-workday-end|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "Your work window has ended",
+      message, buttons
+    });
+    await recordButlerDelivery("workday_end_review", result, "Workday end review");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_workday_end_day: today });
+  } else if (hasOlderThought && noticeState.dhriti_butler_parked_review_day !== today) {
+    const names = parkedItems.filter((item) => {
+      const at = Date.parse(item.at || "");
+      return Number.isFinite(at) && Date.now() - at >= 24 * 60 * 60 * 1000;
+    }).slice(0, 2).map((item) => "“" + String(item.text).slice(0, 90) + "”").join("; ");
+    const result = await createButlerNotification("butler-parked|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "A parked thought is waiting",
+      message: `These thoughts are still safely parked: ${names}. They have not been made into goals or discarded.`,
+      buttons: [{ title: "Review parked thoughts" }]
+    });
+    await recordButlerDelivery("parked_thought_review", result, "Older parked thought review");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_parked_review_day: today });
+  }
+}
+
+// ------------------------------------------------------------ topic-change check
+// This is a question, not a relevance verdict: the evidence is only the visible tab title/host change.
+function topicLabel(tab) {
+  try {
+    const u = new URL(tab.url || "");
+    if (!/^https?:$/.test(u.protocol)) return "";
+    const host = u.hostname.replace(/^www\./, "");
+    const title = String(tab.title || "").replace(/\s+/g, " ").trim().slice(0, 100);
+    return { host, title, label: title || host };
+  } catch (_) { return ""; }
+}
+let topicSwitchBusy = false;
+chrome.tabs.onActivated.addListener(async (active) => {
+  if (topicSwitchBusy) return;
+  topicSwitchBusy = true;
+  try {
+    const tab = await chrome.tabs.get(active.tabId);
+    if (!tab || tab.incognito) return;
+    const current = topicLabel(tab);
+    if (!current) return;
+    const { dhriti_butler_foreground_topic: previous, dhriti_butler_topic_notice: lastNotice } =
+      await chrome.storage.local.get(["dhriti_butler_foreground_topic", "dhriti_butler_topic_notice"]);
+    await chrome.storage.local.set({ dhriti_butler_foreground_topic: { ...current, at: Date.now() } });
+    if (!previous || !previous.label || previous.label === current.label) return;
+    if (Date.now() - Number(previous.at || 0) < 1500) return;
+    if (lastNotice && lastNotice.key === previous.label + "=>" + current.label &&
+        Date.now() - Number(lastNotice.at || 0) < 30 * 60 * 1000) return;
+    const tester = await getTester();
+    if (levelOf(tester, "springboard") !== "on") return;
+    const duty = await butlerApi("/api/now/butler", { status: true });
+    if (!duty.enabled) return;
+    const focus = await butlerApi("/api/focus", null);
+    if (!(focus.goals || []).length) return;
+    const from = String(previous.label).slice(0, 55), to = String(current.label).slice(0, 65);
+    const id = "butler-topic|" + Date.now();
+    const result = await createButlerNotification(id, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "A change of topic",
+      message: `Your active tab changed from “${from}” to “${to}”. I cannot tell from a tab switch alone whether this is unrelated. Was the change intentional?`,
+      buttons: [{ title: "Yes, intentional" }, { title: "Review my goal" }]
+    });
+    await recordButlerDelivery("topic_change_question", result, "Asked about a visible tab-title change; no relevance decision was made.");
+    if (result.ok) await chrome.storage.local.set({
+      dhriti_butler_topic_notice: { key: previous.label + "=>" + current.label, at: Date.now(), id }
+    });
+  } catch (error) {
+    await recordButlerDelivery("topic_change_check", { ok: false, error: error && error.message || "Topic change check failed" });
+  } finally {
+    topicSwitchBusy = false;
+  }
+});
+
 // ------------------------------------------------------------ notices from the operator's own words
 // dhriti/nudge.py decides; here only where it is shown: the pill in the tab in front, or a Windows
 // notification when that tab is full screen or cannot show the pill.
 async function guide() {
   if (await isDhritiStopped()) return;
-  if (levelOf(await getTester(), "guidance") === "off") return;
+  const tester = await getTester();
+  const duty = await butlerApi("/api/now/butler", { status: true });
+  if (!duty.enabled) return;
+  // Event notices are Butler's own duty. The separate guidance switch only controls audience nudges.
+  await butlerDailyNotices(tester);
+  if (levelOf(tester, "guidance") === "off") return;
   const has = (await wordPost("nudge")).nudge; if (!has) return;
   // every open browser asks: the one in front shows it, and only when none is in front (a film player) any one may
   const front = await chrome.windows.getLastFocused().then((w) => w.focused, () => false);
@@ -2049,9 +2253,40 @@ async function guide() {
     message: [nudge.words ? (nudge.from === "goal" ? "Today's goal: " : "Your words: ") + nudge.words : "", nudge.step].filter(Boolean).join("\n") || "Since " + new Date(nudge.since * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     buttons: [{ title: "On purpose" }, { title: "Not today" }] });
 }
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") guide().catch(() => {}); });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "dhriti-connect") guide().catch((error) =>
+    recordButlerDelivery("delivery_check", { ok: false, error: error && error.message || "Delivery check failed" }));
+});
 chrome.notifications.onButtonClicked.addListener((id, i) => { if (id.startsWith("nudge|")) { wordPost("nudged", { id: id.slice(6), got: i ? "today" : "purpose" }).catch(() => {}); chrome.notifications.clear(id); } });
-chrome.notifications.onClicked.addListener((id) => { if (id.startsWith("nudge|")) { chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" }); chrome.notifications.clear(id); } });
+chrome.notifications.onButtonClicked.addListener((id, index) => {
+  if (id.startsWith("butler-topic|") && index === 0) {
+    chrome.storage.local.set({ dhriti_butler_topic_intentional_at: Date.now() });
+    chrome.notifications.clear(id);
+  } else if (id.startsWith("butler-topic|") && index === 1) {
+    chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/goals" });
+    chrome.notifications.clear(id);
+  } else if (id.startsWith("butler-parked|") || (id.startsWith("butler-workday-end|") && index === 1)) {
+    chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/parked" });
+  } else if (id.startsWith("butler-carried|") || id.startsWith("butler-due|") ||
+             id.startsWith("butler-workday-soon|") || id.startsWith("butler-workday-end|") ||
+             (id.startsWith("butler-no-goal|") && index === 0)) {
+    chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/goals" });
+  } else if (id.startsWith("butler-no-goal|") && index === 1) {
+    chrome.storage.local.set({ dhriti_butler_no_goal_choice: { day: id.slice("butler-no-goal|".length), choice: "work_freely" } });
+  }
+  if (id.startsWith("butler-carried|") || id.startsWith("butler-no-goal|") || id.startsWith("butler-due|") ||
+      id.startsWith("butler-workday-soon|") || id.startsWith("butler-workday-end|") || id.startsWith("butler-parked|")) chrome.notifications.clear(id);
+});
+chrome.notifications.onClicked.addListener((id) => {
+  if (id.startsWith("nudge|")) { chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" }); chrome.notifications.clear(id); }
+  else if (id.startsWith("butler-parked|")) {
+    chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/parked" }); chrome.notifications.clear(id);
+  } else if (id.startsWith("butler-topic|") || id.startsWith("butler-carried|") || id.startsWith("butler-no-goal|") || id.startsWith("butler-due|") ||
+             id.startsWith("butler-workday-soon|") || id.startsWith("butler-workday-end|")) {
+    chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/goals" });
+    chrome.notifications.clear(id);
+  }
+});
 
 // ------------------------------------------------ Dynamic Logo / Toolbar Icon
 const DHRITI_ICON_LOGOS = ["bird-d", "wing-d", "monogram-d", "ribbon-d"];
@@ -2137,3 +2372,38 @@ async function resumeDhritiBlocking() {
   await applyPromises().catch(() => {});
   return { ok: true };
 }
+
+
+// ----------------------------------------------------------- Butler delivery self-test
+// This tests the extension -> browser/OS notification path. It does not claim
+// that a person saw the toast, or that a goal/focus event was evaluated.
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!msg || msg.type !== "TEST_BUTLER_NOTIFICATION") return false;
+  const ownExtension = sender.url && sender.url.startsWith(chrome.runtime.getURL(""));
+  if (!ownExtension || !sender.url.endsWith("/popup.html")) {
+    reply({ ok: false, error: "Open the Dhriti extension popup to run this test." });
+    return false;
+  }
+  if (chrome.extension.inIncognitoContext) {
+    reply({ ok: false, error: "Notification self-test is unavailable in a private window." });
+    return false;
+  }
+  const id = "butler-test|" + Date.now();
+  chrome.notifications.create(id, {
+    type: "basic",
+    iconUrl: chrome.runtime.getURL("notice.png"),
+    title: "A word from Butler",
+    message: "This is a delivery test. The browser accepted a Dhriti notification request. No goal or focus judgement was made."
+  }, (created) => {
+    const failure = chrome.runtime.lastError;
+    reply(failure
+      ? { ok: false, error: failure.message || "The browser refused the notification." }
+      : { ok: true, id: created || id });
+  });
+  return true;
+});
+chrome.notifications.onClicked.addListener((id) => {
+  if (!id.startsWith("butler-test|")) return;
+  chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/butler" });
+  chrome.notifications.clear(id);
+});

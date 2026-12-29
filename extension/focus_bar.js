@@ -530,12 +530,13 @@
     if (!fresh && t && t.id !== shownId) { shownId = t.id; track.classList.remove("slide"); void track.offsetWidth; track.classList.add("slide"); }
     const run = (trail && trail.run) || {}, ask = st.phase === "done" && !st.quiet && !st.error && run.ask;
     if (ask) {
-      const branchId = String((t && t.id) || (h.path && h.path.length && h.path[h.path.length - 1].id) || "");
+      const trailPath = h && Array.isArray(h.path) ? h.path : [];
+      const branchId = String((t && t.id) || (trailPath.length && trailPath[trailPath.length - 1].id) || "");
       if (branchId && branchId !== lastButlerTrailNotice) {
         lastButlerTrailNotice = branchId;
         const goals = goalList(), goal = goals[0] || "";
         const fromName = (run.from && run.from.name) || "the opening subject";
-        const toName = (h.path && h.path.length ? h.path[h.path.length - 1].name : "") || (t && t.name) || "a different subject";
+        const toName = (trailPath.length ? trailPath[trailPath.length - 1].name : "") || (t && t.name) || "a different subject";
         const message = run.no_goal_chat
           ? `I have followed this conversation from ${fromName} to ${toName}, Sir. Two exchanges have brought two distinct subjects into the same thread. As you have set no goal today, I cannot call this off-course; I am simply showing you the change. I have not hidden or blocked anything.`
           : goal

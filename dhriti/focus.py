@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import datetime as _dt
+import difflib
 import json
 import re
 import os
@@ -40,6 +41,7 @@ from .trail_topics import TOPICS
 ON, OFF = 0.58, 0.48          # bge-base, evaluated 2026-12-09 on on/off-plan prompts
 GOAL_V = "2026-12-25"         # version of the goal check's prompt; a new one invalidates the cached answers
 DEFAULT_LIMITS = {"chat_in_a_row": 3, "search_in_a_row": 3, "youtube_minutes": 3, "grant_minutes": 10, "grants_per_day": 2}
+DEFAULT_WORKDAY = {"start": "", "end": "", "working_days": [0, 1, 2, 3, 4, 5, 6]}
 DEFAULT_ENV_FILE = str(DEFAULT_HOME / ".env")      # keys of its own, outside the repo and never in the daily copy
 _lock = threading.Lock()
 _vec_cache: Dict[str, list] = {}
@@ -76,15 +78,74 @@ class FocusStore:
         tmp.write_text(json.dumps(d, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)
 
+    def _archive_expired_finished(self) -> dict:
+        """Move completed goals older than 30 days to a retained archive, never delete them."""
+        with _lock:
+            d = self._load()
+            cutoff = time.time() - 30 * 86400
+            keep, expired = [], []
+            for row in d.get("finished", []):
+                stamp = row.get("at")
+                if isinstance(stamp, (int, float)) and stamp <= cutoff:
+                    expired.append({**row, "archived_at": time.time(),
+                                    "archive_reason": "Completed more than 30 days ago"})
+                else:
+                    keep.append(row)
+            if expired:
+                d["finished"] = keep
+                d.setdefault("archived", []).extend(expired)
+                # Completed records are retained without an arbitrary count-based expiry.
+                d["archive_notice"] = {"date": _today(), "count": len(expired)}
+                self._save(d)
+            return d
+
     def day(self, date: Optional[str] = None) -> dict:
-        d = self._load()
+        d = self._archive_expired_finished()
         date = date or _today()
         if date == _today() and date not in d.get("days", {}):
             d = self._carry_forward(date) or d
         day = d.get("days", {}).get(date) or {"goals": [], "grants": []}
-        goals = [{**g, "since": s, "days": (_dt.date.fromisoformat(date) - _dt.date.fromisoformat(s)).days + 1}
-                 for g in day.get("goals", []) for s in [g.get("since") or self._since(d, g["text"], date)]]
-        return {"date": date, "goals": goals, "grants": day.get("grants", []),
+        now = _dt.datetime.now()
+        goals = []
+        for g in day.get("goals", []):
+            since = g.get("since") or self._since(d, g["text"], date)
+            created = None
+            try:
+                created = _dt.datetime.fromisoformat(str(g.get("created_at") or ""))
+            except ValueError:
+                try:
+                    created = _dt.datetime.combine(_dt.date.fromisoformat(since),
+                                                   _dt.datetime.strptime(str(g.get("added_at") or "00:00"), "%H:%M").time())
+                except ValueError:
+                    created = _dt.datetime.combine(_dt.date.fromisoformat(since), _dt.time.min)
+            elapsed = max(0, int((now - created).total_seconds() // 3600))
+            goals.append({**g, "since": since,
+                          "days": (_dt.date.fromisoformat(date) - _dt.date.fromisoformat(since)).days + 1,
+                          "elapsed_total_hours": elapsed,
+                          "elapsed_days": elapsed // 24})
+        workday = {**DEFAULT_WORKDAY, **d.get("workday", {})}
+        close = d.get("workday_closes", {}).get(date)
+        workday_state = "not_configured"
+        if close:
+            workday_state = "closed"
+        elif date != _today():
+            workday_state = "past" if date < _today() else "future"
+        elif not workday.get("start") or not workday.get("end"):
+            workday_state = "not_configured"
+        elif _dt.date.fromisoformat(date).weekday() not in workday.get("working_days", []):
+            workday_state = "non_working_day"
+        else:
+            local_time = now.strftime("%H:%M")
+            workday_state = "before" if local_time < workday["start"] else ("ended" if local_time >= workday["end"] else "active")
+        return {"date": date, "goals": goals,
+                "carry_notice": [g for g in goals if g.get("source") == "carried" and not g.get("carry_acknowledged")],
+                "postponed": self.postponed(),
+                "archived": d.get("archived", [])[-100:],
+                "archive_notice": d.get("archive_notice", {}),
+                "workday": workday,
+                "workday_status": {"state": workday_state, "closed_at": close.get("closed_at", "") if close else "",
+                                   "active_goals": len(goals), "date": date},
+                "grants": day.get("grants", []),
                 "playlists": d.get("playlists", []), "limits": {**DEFAULT_LIMITS, **d.get("limits", {})},
                 "corrections": d.get("corrections", []), "llm": d.get("llm", {"env_file": DEFAULT_ENV_FILE})}
 
@@ -109,7 +170,9 @@ class FocusStore:
             prev = sorted(k for k in days if k < date)
             if not prev or not days[prev[-1]].get("goals"):
                 return None
-            days[date] = {"goals": [{**g, "since": g.get("since") or self._since(d, g["text"], prev[-1]), "id": uuid.uuid4().hex[:8], "source": "carried",
+            days[date] = {"goals": [{**g, "since": g.get("since") or self._since(d, g["text"], prev[-1]),
+                                     "id": uuid.uuid4().hex[:8], "source": "carried",
+                                     "carried_from": prev[-1], "carry_acknowledged": False,
                                      "added_at": time.strftime("%H:%M")} for g in days[prev[-1]]["goals"]],
                           "grants": []}
             self._save(d)
@@ -131,7 +194,8 @@ class FocusStore:
             day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
             if not any(g["text"].lower() == text.lower() for g in day["goals"]):
                 day["goals"].append({"id": uuid.uuid4().hex[:8], "text": text, "source": source, "since": _today(),
-                                     "added_at": time.strftime("%H:%M")})
+                                     "added_at": time.strftime("%H:%M"),
+                                     "created_at": _dt.datetime.now().isoformat(timespec="seconds")})
         return self._mutate(fn)
 
     def remove_goal(self, goal_id: str) -> dict:
@@ -144,6 +208,235 @@ class FocusStore:
             d["dropped"] = d.get("dropped", [])[-200:]
         return self._mutate(fn)
 
+    # ----------------------------------------------------- postponed goals
+    def postponed(self) -> List[dict]:
+        """All deliberately postponed goals, across dates; separate from carried-forward work."""
+        d = self._load()
+        out = []
+        now = time.time()
+        for item in d.get("postponed", []):
+            row = dict(item)
+            if not row.get("created_at"):
+                try:
+                    day = _dt.date.fromisoformat(str(row.get("since") or _today()))
+                    clock = _dt.datetime.strptime(str(row.get("added_at") or "00:00"), "%H:%M").time()
+                    row["created_at"] = _dt.datetime.combine(day, clock).isoformat(timespec="seconds")
+                except ValueError:
+                    pass
+            at = row.get("postponed_at")
+            row["postponed_days"] = max(0, int((now - at) // 86400)) if isinstance(at, (int, float)) else 0
+            try:
+                created = _dt.datetime.fromisoformat(str(row.get("created_at") or ""))
+            except ValueError:
+                created = None
+            if created is not None:
+                clock_now = _dt.datetime.now(created.tzinfo) if created.tzinfo else _dt.datetime.now()
+                row["elapsed_total_hours"] = max(0, int((clock_now - created).total_seconds() // 3600))
+            out.append(row)
+        return sorted(out, key=lambda x: (str(x.get("resume_on") or "9999-12-31"), float(x.get("postponed_at") or 0)))
+
+    def similar_goals(self, text: str, limit: int = 3) -> List[dict]:
+        """Conservative local-only suggestions across today's and postponed goals; never merges automatically."""
+        clean = " ".join(str(text or "").casefold().split())[:200]
+        tokens = set(re.findall(r"[a-z0-9]+", clean))
+        stop = {"a", "an", "the", "to", "for", "of", "on", "in", "and", "or", "my", "with", "from", "please"}
+        tokens -= stop
+        if not clean:
+            return []
+        d = self._load()
+        today_goals = self.day().get("goals", [])
+        candidates = []
+        candidates.extend({**g, "status": "active"} for g in today_goals)
+        candidates.extend({**g, "status": "postponed"} for g in d.get("postponed", []))
+        found = []
+        seen = set()
+        for item in candidates:
+            title = " ".join(str(item.get("text") or "").casefold().split())
+            if not title or item.get("id") in seen:
+                continue
+            other = set(re.findall(r"[a-z0-9]+", title)) - stop
+            shared = len(tokens & other)
+            seq = difflib.SequenceMatcher(None, clean, title).ratio()
+            if title != clean and shared < 2 and seq < 0.82:
+                continue
+            overlap = shared / max(1, len(tokens | other))
+            containment = shared / max(1, min(len(tokens), len(other)))
+            score = max(seq, overlap, containment * 0.82)
+            if score >= 0.58:
+                seen.add(item.get("id"))
+                found.append({"id": item.get("id"), "text": item.get("text", ""),
+                              "status": item.get("status"), "resume_on": item.get("resume_on", ""),
+                              "score": round(score, 2)})
+        found.sort(key=lambda x: (-x["score"], x["status"] != "postponed", x["text"].casefold()))
+        return found[:max(1, min(5, int(limit)))]
+
+    def postpone_goal(self, goal_id: str, reason: str = "", resume_on: str = "") -> dict:
+        """Move one active goal to the cross-day postponed list without dropping its history."""
+        goal_id = str(goal_id or "")[:40]
+        reason = " ".join(str(reason or "").split())[:300]
+        resume_on = str(resume_on or "").strip()[:10]
+        if resume_on:
+            try:
+                _dt.date.fromisoformat(resume_on)
+            except ValueError as exc:
+                raise ValueError("resume date must be YYYY-MM-DD") from exc
+        result = {}
+        def fn(d):
+            day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            current = next((g for g in day["goals"] if g.get("id") == goal_id), None)
+            if not current:
+                raise ValueError("that active goal is no longer on today's list")
+            item = {**current, "id": uuid.uuid4().hex[:12], "source_goal_id": goal_id,
+                    "postponed_at": time.time(), "postponed_reason": reason,
+                    "resume_on": resume_on, "status": "postponed"}
+            day["goals"] = [g for g in day["goals"] if g.get("id") != goal_id]
+            d.setdefault("postponed", []).append(item)
+            d["postponed"] = d["postponed"][-500:]
+            result.update(item)
+        self._mutate(fn)
+        return result
+
+    def schedule_postponed(self, item_id: str, resume_on: str = "") -> dict:
+        """Set or clear the intended resume date; the owner still chooses when to activate it."""
+        item_id = str(item_id or "")[:40]
+        resume_on = str(resume_on or "").strip()[:10]
+        if resume_on:
+            try:
+                _dt.date.fromisoformat(resume_on)
+            except ValueError as exc:
+                raise ValueError("resume date must be YYYY-MM-DD") from exc
+        result = {}
+        def fn(d):
+            item = next((x for x in d.setdefault("postponed", []) if x.get("id") == item_id), None)
+            if not item:
+                raise ValueError("that postponed goal is no longer available")
+            item["resume_on"] = resume_on
+            result.update(item)
+        self._mutate(fn)
+        return result
+
+    def resume_postponed(self, item_id: str) -> dict:
+        """Put a postponed goal into today's active list by explicit owner choice."""
+        item_id = str(item_id or "")[:40]
+        result = {}
+        def fn(d):
+            rows = d.setdefault("postponed", [])
+            item = next((x for x in rows if x.get("id") == item_id), None)
+            if not item:
+                raise ValueError("that postponed goal is no longer available")
+            day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            if any(g.get("text", "").casefold() == str(item.get("text", "")).casefold() for g in day["goals"]):
+                raise ValueError("a goal with this title is already active today")
+            goal = {"id": uuid.uuid4().hex[:8], "text": item["text"],
+                    "source": "resumed", "since": item.get("since") or _today(),
+                    "created_at": item.get("created_at") or _dt.datetime.now().isoformat(timespec="seconds"),
+                    "added_at": time.strftime("%H:%M"), "resumed_from": item_id}
+            day["goals"].append(goal)
+            rows.remove(item)
+            result.update(goal)
+        self._mutate(fn)
+        return result
+
+    def drop_postponed(self, item_id: str, reason: str = "") -> dict:
+        """Owner drops a postponed goal; keep a compact record in dropped history."""
+        item_id = str(item_id or "")[:40]
+        reason = " ".join(str(reason or "").split())[:300]
+        result = {}
+        def fn(d):
+            rows = d.setdefault("postponed", [])
+            item = next((x for x in rows if x.get("id") == item_id), None)
+            if not item:
+                raise ValueError("that postponed goal is no longer available")
+            rows.remove(item)
+            record = {"text": item.get("text", ""), "at": time.time(),
+                      "reason": reason or item.get("postponed_reason", ""),
+                      "source": "postponed", "postponed_at": item.get("postponed_at")}
+            d.setdefault("dropped", []).append(record)
+            d["dropped"] = d["dropped"][-200:]
+            result.update(record)
+        self._mutate(fn)
+        return result
+
+    def delete_postponed(self, item_id: str) -> dict:
+        """Immediately and permanently remove a postponed item from the active store."""
+        item_id = str(item_id or "")[:40]
+        removed = {}
+        def fn(d):
+            rows = d.setdefault("postponed", [])
+            item = next((x for x in rows if x.get("id") == item_id), None)
+            if not item:
+                raise ValueError("that postponed goal is no longer available")
+            rows.remove(item)
+            removed.update(item)
+        self._mutate(fn)
+        return removed
+
+    def acknowledge_carried(self, goal_id: str) -> dict:
+        """Record that the owner has reviewed a goal carried into today."""
+        goal_id = str(goal_id or "")[:40]
+        def fn(d):
+            day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
+            goal = next((g for g in day["goals"] if g.get("id") == goal_id), None)
+            if not goal or goal.get("source") != "carried":
+                raise ValueError("that carried-forward goal is no longer awaiting review")
+            goal["carry_acknowledged"] = True
+        return self._mutate(fn)
+
+    # ------------------------------------------------- workday window
+    def set_workday(self, start: str = "", end: str = "", working_days=None) -> dict:
+        """Save the owner's local-time work window. Empty start and end disable automatic timing."""
+        start, end = str(start or "").strip(), str(end or "").strip()
+        for label, value in (("start", start), ("end", end)):
+            if value:
+                try:
+                    _dt.datetime.strptime(value, "%H:%M")
+                except ValueError as exc:
+                    raise ValueError(f"workday {label} must use HH:MM") from exc
+        if bool(start) != bool(end):
+            raise ValueError("enter both a start and an end time, or leave both blank")
+        if start and start == end:
+            raise ValueError("workday start and end cannot be the same")
+        if start and end <= start:
+            raise ValueError("workday end must be later than start; overnight windows are not supported yet")
+        if working_days is None:
+            working_days = self._load().get("workday", DEFAULT_WORKDAY).get("working_days", DEFAULT_WORKDAY["working_days"])
+        try:
+            days = sorted(set(int(x) for x in working_days))
+        except (TypeError, ValueError):
+            raise ValueError("working days must be numbers from 0 (Monday) to 6 (Sunday)")
+        if not days or any(x < 0 or x > 6 for x in days):
+            raise ValueError("choose at least one working day from Monday to Sunday")
+        config = {"start": start, "end": end, "working_days": days, "clock": "computer local time"}
+        def fn(d):
+            d["workday"] = config
+        self._mutate(fn)
+        return config
+
+    def close_workday(self) -> dict:
+        """Record an explicit end-of-day review without dropping unfinished goals."""
+        result = {}
+        def fn(d):
+            date = _today()
+            rows = d.setdefault("days", {}).setdefault(date, {"goals": [], "grants": []}).get("goals", [])
+            closes = d.setdefault("workday_closes", {})
+            if date in closes:
+                result.update(closes[date])
+                return
+            record = {"closed_at": _dt.datetime.now().isoformat(timespec="seconds"),
+                      "unfinished_count": len(rows), "unfinished_goal_ids": [g.get("id", "") for g in rows]}
+            closes[date] = record
+            result.update(record)
+        self._mutate(fn)
+        return result
+
+    def reopen_workday(self) -> bool:
+        """Undo today's explicit close when the owner reopens the workday."""
+        removed = []
+        def fn(d):
+            removed.append(d.setdefault("workday_closes", {}).pop(_today(), None))
+        self._mutate(fn)
+        return bool(removed and removed[0])
+
     # ------------------------------------------------- finished goals
     def goal(self, goal_id: str) -> dict:
         g = next((g for g in self.day()["goals"] if g["id"] == goal_id), None)
@@ -155,7 +448,9 @@ class FocusStore:
         """Off today's list and into the finished ones, with what my_day.py measured."""
         g = self.goal(goal_id)
         ask = stats["try"] + stats["read"] >= 600        # studied for ten minutes or more: worth a question later
-        rec = {"id": g["id"], "text": g["text"], "since": g["since"], "days": g["days"], "at": time.time(), "note": "", "answers": [],
+        rec = {"id": g["id"], "text": g["text"], "since": g["since"], "days": g["days"],
+               "created_at": g.get("created_at", ""), "completed_at": _dt.datetime.now().isoformat(timespec="seconds"),
+               "at": time.time(), "note": "", "answers": [],
                "next": _plus(BACK[0]) if ask else "", "n": 0, **stats}
         def fn(d):
             d["days"][_today()]["goals"] = [x for x in d["days"][_today()]["goals"] if x["id"] != goal_id]
@@ -165,6 +460,22 @@ class FocusStore:
 
     def finished(self) -> List[dict]:
         return self._load().get("finished", [])
+
+    def delete_goal_history(self, goal_id: str) -> dict:
+        """Immediately remove one completed or archived goal after explicit owner confirmation."""
+        goal_id = str(goal_id or "")[:40]
+        removed = {}
+        def fn(d):
+            for bucket in ("finished", "archived"):
+                rows = d.setdefault(bucket, [])
+                item = next((row for row in rows if str(row.get("id")) == goal_id), None)
+                if item:
+                    rows.remove(item)
+                    removed.update(item)
+                    return
+            raise ValueError("that completed or archived goal is no longer available")
+        self._mutate(fn)
+        return removed
 
     def _finished(self, goal_id: str, fn) -> dict:
         out = {}
