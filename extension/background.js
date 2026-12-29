@@ -2034,10 +2034,11 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 // describes an absent goal as a violation. OS acceptance is not proof the person saw it.
 async function butlerApi(path, body) {
   const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
-  const r = await fetch(base + path, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body || {}), cache: "no-store", signal: AbortSignal.timeout(10000)
-  });
+  const options = body === null
+    ? { cache: "no-store", signal: AbortSignal.timeout(10000) }
+    : { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}), cache: "no-store", signal: AbortSignal.timeout(10000) };
+  const r = await fetch(base + path, options);
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || "Dhriti did not answer");
   return data;
@@ -2064,7 +2065,7 @@ function localWorkDate() {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 }
 async function butlerDailyNotices(tester) {
-  const focus = await butlerApi("/api/focus", {});
+  const focus = await butlerApi("/api/focus", null);
   const today = focus.date || localWorkDate();
   const carry = (focus.carry_notice || []).filter((g) => g && g.id && g.text);
   const state = await chrome.storage.local.get(["dhriti_butler_carry_ids", "dhriti_butler_no_goal_day"]);
