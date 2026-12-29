@@ -195,6 +195,12 @@ class FocusStore:
             row = dict(item)
             at = row.get("postponed_at")
             row["postponed_days"] = max(0, int((now - at) // 86400)) if isinstance(at, (int, float)) else 0
+            try:
+                created = _dt.datetime.fromisoformat(str(row.get("created_at") or ""))
+            except ValueError:
+                created = None
+            if created is not None:
+                row["elapsed_total_hours"] = max(0, int((_dt.datetime.now() - created).total_seconds() // 3600))
             out.append(row)
         return sorted(out, key=lambda x: (str(x.get("resume_on") or "9999-12-31"), float(x.get("postponed_at") or 0)))
 
