@@ -268,7 +268,8 @@ class Observer:
             self.run("DELETE FROM thought WHERE line NOT IN (SELECT id FROM step)")
             if sid:                                 # a sentence made with a step that is gone goes too
                 self.run("DELETE FROM thought WHERE steps LIKE ?", (f'%"{sid}"%',))
-            self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
+            if "reading" in tables:
+                self.run("DELETE FROM reading WHERE line NOT IN (SELECT id FROM step)")
             self.run("DELETE FROM llm_checked WHERE step NOT IN (SELECT id FROM step)")
             if all_:
                 self.run("DELETE FROM kept")
