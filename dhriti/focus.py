@@ -230,7 +230,8 @@ class FocusStore:
             except ValueError:
                 created = None
             if created is not None:
-                row["elapsed_total_hours"] = max(0, int((_dt.datetime.now() - created).total_seconds() // 3600))
+                clock_now = _dt.datetime.now(created.tzinfo) if created.tzinfo else _dt.datetime.now()
+                row["elapsed_total_hours"] = max(0, int((clock_now - created).total_seconds() // 3600))
             out.append(row)
         return sorted(out, key=lambda x: (str(x.get("resume_on") or "9999-12-31"), float(x.get("postponed_at") or 0)))
 
