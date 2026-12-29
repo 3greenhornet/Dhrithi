@@ -1697,6 +1697,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, **out}) if out is not None else self._send(404, {"error": "unknown endpoint"})
             if (method == "GET" and path == "/api/focus") or path == "/api/focus/get":
                 return self._send(200, day())
+            if path == "/api/focus/similar":
+                matches = st.similar_goals(str(payload.get("text", "")))
+                return self._send(200, {"ok": True, "matches": matches})
             if path == "/api/focus/add":
                 st.add_goal(payload.get("text", ""), src); log("goal_added", {"chars": len(str(payload.get("text", "")))})
                 return self._send(200, day())
