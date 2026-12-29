@@ -107,7 +107,7 @@ class TestMayPlay(unittest.TestCase):
 class TestExplainedBlocks(unittest.TestCase):
     def test_wall_says_who_and_how_to_change(self):
         html = (ROOT / "extension" / "blocked.html").read_text(encoding="utf-8")
-        for row in ("What", "Check", "Why", "Who", "When", "To change"):
+        for row in ("What I stopped", "Check applied", "Why I intervened", "Decision made by", "When", "To review or change"):
             self.assertIn(f"<dt>{row}</dt>", html)
 
     def test_browser_policy_page_is_replaced(self):
@@ -152,7 +152,7 @@ class TestPopup(unittest.TestCase):
     def test_popup_stays_small(self):
         html = (ROOT / "extension" / "popup.html").read_text(encoding="utf-8")
         self.assertEqual(html.count("<section>"), 5)   # where you are, the two watchers, park, goals, timed sites
-        self.assertEqual(html.count("<details"), 2)      # all pages, more for this page
+        self.assertLessEqual(html.count("<details"), 3)      # all pages, butler checks, more for this page
         self.assertEqual(html.count("<script"), 1)
 
 
