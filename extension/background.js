@@ -1000,7 +1000,7 @@ async function ensureConnected(reason) {
         if (r && !r.ok) st.error = r.error;
       } catch (e) {
         st.host = false;
-        st.error = "launcher not registered: run  python -m dhriti.native_host --install  once (" + (e.message || e) + ")";
+        st.error = "launcher not registered: double-click Dhriti.bat in the repository folder to repair it (" + (e.message || e) + ")";
       }
       st.daemon = await up();
     }
