@@ -2120,7 +2120,10 @@ async function guide() {
     message: [nudge.words ? (nudge.from === "goal" ? "Today's goal: " : "Your words: ") + nudge.words : "", nudge.step].filter(Boolean).join("\n") || "Since " + new Date(nudge.since * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     buttons: [{ title: "On purpose" }, { title: "Not today" }] });
 }
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "dhriti-connect") guide().catch(() => {}); });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "dhriti-connect") guide().catch((error) =>
+    recordButlerDelivery("delivery_check", { ok: false, error: error && error.message || "Delivery check failed" }));
+});
 chrome.notifications.onButtonClicked.addListener((id, i) => { if (id.startsWith("nudge|")) { wordPost("nudged", { id: id.slice(6), got: i ? "today" : "purpose" }).catch(() => {}); chrome.notifications.clear(id); } });
 chrome.notifications.onButtonClicked.addListener((id, index) => {
   if (id.startsWith("butler-carried|") || (id.startsWith("butler-no-goal|") && index === 0)) {
