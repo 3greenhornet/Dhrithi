@@ -14,6 +14,12 @@ class AfterWorkday(F._dt.datetime):
         return cls(2026, 12, 29, 18, 0)
 
 
+class DuringWorkday(F._dt.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 12, 29, 16, 30)
+
+
 class GoalWorkSessions(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="dhriti-goal-session-")
@@ -74,6 +80,42 @@ class GoalWorkSessions(unittest.TestCase):
         self.assertFalse(current["session_running"])
         self.assertEqual(current["work_seconds"], 60)
         self.assertEqual(current["session_history"][-1]["reason"], "workday_closed")
+
+    def test_goal_completion_closes_the_session_and_keeps_the_duration(self):
+        goal = self.add()
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F.time, "time", return_value=5000):
+            self.store.start_goal_session(goal["id"])
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F.time, "time", return_value=5012):
+            finished = self.store.finish_goal(goal["id"], {"try": 0, "read": 0})
+        self.assertEqual(finished["work_seconds"], 12)
+        self.assertEqual(finished["session_history"][-1]["reason"], "goal_completed")
+
+    def test_natural_workday_end_caps_a_running_session_at_the_configured_end(self):
+        goal = self.add()
+        start = F._dt.datetime(2026, 12, 29, 16, 30).timestamp()
+        end = F._dt.datetime(2026, 12, 29, 18, 0).timestamp()
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), \
+             mock.patch.object(F._dt, "datetime", DuringWorkday), mock.patch.object(F.time, "time", return_value=start):
+            self.store.set_workday("09:00", "17:00", [1])
+            self.store.start_goal_session(goal["id"])
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), \
+             mock.patch.object(F._dt, "datetime", AfterWorkday), mock.patch.object(F.time, "time", return_value=end):
+            current = self.store.day()["goals"][0]
+        self.assertFalse(current["session_running"])
+        self.assertEqual(current["work_seconds"], 30 * 60)
+        self.assertEqual(current["session_history"][-1]["reason"], "workday_end")
+
+    def test_dashboard_exposes_manual_timer_and_backend_routes(self):
+        root = Path(__file__).resolve().parents[1]
+        page = (root / "dashboard" / "goals.js").read_text(encoding="utf-8")
+        bridge = (root / "dhriti" / "bridge.py").read_text(encoding="utf-8")
+        self.assertIn("Start work timer", page)
+        self.assertIn("Pause work timer", page)
+        self.assertIn("Session time:", page)
+        self.assertIn('"/api/focus/session/start"', page)
+        self.assertIn('"/api/focus/session/pause"', page)
+        self.assertIn('path == "/api/focus/session/start"', bridge)
+        self.assertIn('path == "/api/focus/session/pause"', bridge)
 
     def test_session_start_is_refused_after_a_configured_workday(self):
         goal = self.add()
