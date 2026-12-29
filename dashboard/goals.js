@@ -45,8 +45,13 @@
   // ------------------------------------------------------------ the goals
   async function goals() {
     D = await get("/api/focus"); const again = async (p, b) => { await post("/api/focus/" + p, b); await goals(); };
+    let screen = {};
+    try { screen = await post("/api/screen/day", { day: "" }); } catch (_) { screen = {}; }
+    const effortByGoal = new Map((screen.goals || []).map((g) => [g.id, g]));
     const workday = D.workday || {}, ws = (D.workday_status || {}).state || "not_configured";
     $("workday-start").value = workday.start || ""; $("workday-end").value = workday.end || "";
+    const chosenDays = Array.isArray(workday.working_days) ? workday.working_days.map(Number) : [0, 1, 2, 3, 4, 5, 6];
+    document.querySelectorAll("[data-workday-day]").forEach((box) => { box.checked = chosenDays.includes(Number(box.value)); });
     const workdayMessage = ws === "active" ? `Work window active: ${workday.start}–${workday.end}, using this computer's local time.`
       : ws === "before" ? `Your work window begins at ${workday.start}.`
       : ws === "ended" ? `Your work window ended at ${workday.end}. Unfinished goals are still safe and will carry forward.`
@@ -67,8 +72,15 @@
       quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
       quiet("Drop", turn(async () => { await again("remove", { id: g.id }); note("Dropped: " + g.text); })))));
     $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }),
-      el("p", { className: "w", textContent: (g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal") +
-        (Number.isFinite(g.elapsed_total_hours) ? ` · Open ${Math.floor(g.elapsed_total_hours / 24)}d ${g.elapsed_total_hours % 24}h elapsed (not active work time)` : "") })),
+      el("p", { className: "w", textContent: (() => {
+        const tracked = effortByGoal.get(g.id), seconds = tracked ? Number(tracked.try || 0) + Number(tracked.read || 0) : 0;
+        const effort = !screen.ok ? "Tracked effort unavailable right now" : seconds > 0
+          ? `Tracked activity: ${mins(seconds)} (goal-linked browsing, practice or study; not a stopwatch)`
+          : "No goal-linked activity recorded yet";
+        return (g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal") +
+          (Number.isFinite(g.elapsed_total_hours) ? ` · Open ${Math.floor(g.elapsed_total_hours / 24)}d ${g.elapsed_total_hours % 24}h elapsed` : "") +
+          " · " + effort;
+      })() })),
       chip("Done", turn(async () => { await again("done", { id: g.id }); note("Finished: " + g.text, () => again("undone", { id: g.id })); })),
       quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
       quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })))) : [el("p", { className: "hint" }, "No goal is open. You can work without a goal, write one, or choose something from Postponed.")]));
@@ -100,7 +112,7 @@
         await post("/api/focus/delete_history", { id: g.id }); await goals();
         note("Completed goal history deleted from the current Dhrithi store.");
       })))));
-    const s = await post("/api/screen/day", { day: "" }), f = s.finished || []; $("finsec").hidden = !f.length;
+    const s = screen, f = s.finished || []; $("finsec").hidden = !f.length;
     $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
     weeks(D.matters || { goals: [], weeks: [] });
     commitments();
@@ -166,7 +178,9 @@
   });
   $("workday-form").onsubmit = turn(async (e) => {
     e.preventDefault();
-    await post("/api/focus/workday", { start: $("workday-start").value, end: $("workday-end").value });
+    const working_days = [...document.querySelectorAll("[data-workday-day]:checked")].map((box) => Number(box.value));
+    if (!working_days.length) throw new Error("Choose at least one working day, or clear the work window.");
+    await post("/api/focus/workday", { start: $("workday-start").value, end: $("workday-end").value, working_days });
     await goals(); note("Work window saved. It uses this computer's local time.");
   });
   $("workday-clear").onclick = turn(async () => {
