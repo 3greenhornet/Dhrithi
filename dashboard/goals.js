@@ -220,6 +220,8 @@
     await goals(); note("Today's workday is open again.");
   });
   window.addEventListener("dhriti-goals", turn(goals)); window.Dhriti.onChange(["goals"], turn(goals)); window.Dhriti.onChange(["plan"], turn(plan));
+  window.addEventListener("focus", turn(goals));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) turn(goals)(); });
 
   // --------------------------------------------- away from the screen
   async function life() {
