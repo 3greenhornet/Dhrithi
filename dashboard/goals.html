@@ -35,6 +35,16 @@
     <form id="workday-form" class="row">
       <label for="workday-start">Starts <input id="workday-start" type="time" aria-label="Workday start time"></label>
       <label for="workday-end">Ends <input id="workday-end" type="time" aria-label="Workday end time"></label>
+      <fieldset id="workday-days" class="workday-days" aria-label="Working days">
+        <legend>Working days</legend>
+        <label><input type="checkbox" data-workday-day value="0"> Mon</label>
+        <label><input type="checkbox" data-workday-day value="1"> Tue</label>
+        <label><input type="checkbox" data-workday-day value="2"> Wed</label>
+        <label><input type="checkbox" data-workday-day value="3"> Thu</label>
+        <label><input type="checkbox" data-workday-day value="4"> Fri</label>
+        <label><input type="checkbox" data-workday-day value="5"> Sat</label>
+        <label><input type="checkbox" data-workday-day value="6"> Sun</label>
+      </fieldset>
       <button type="submit" class="chip main">Save work window</button>
       <button type="button" class="link" id="workday-clear">Clear window</button>
     </form>
