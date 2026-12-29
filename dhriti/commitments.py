@@ -41,6 +41,8 @@ PAST_DONE = re.compile(r"\b(was|had|gave|took|attended|passed|wrote)\s+(my|the|a
 DAY_WORDS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
 ISO_DAY = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 IN_DAYS = re.compile(r"\bin\s+(\d{1,2})\s+(day|days|week|weeks)\b")
+IN_WORD_DAYS = re.compile(r"\bin\s+(a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+(day|days|week|weeks)\b")
+NUMBER_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 NUM_DAY = re.compile(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b")
 DAY_MONTH = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.I)
 MONTH_DAY = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b", re.I)
@@ -73,7 +75,6 @@ def _day_from(text: str, today: str) -> Optional[str]:
         )
         if hits:
             return _iso(hits[0][1].date())
-        return None
     except Exception:
         pass
     if re.search(r"\btomorrow\b", s):
@@ -83,6 +84,10 @@ def _day_from(text: str, today: str) -> Optional[str]:
     m = IN_DAYS.search(s)
     if m:
         n, unit = int(m.group(1)), m.group(2)
+        return _iso(t + _dt.timedelta(days=n * (7 if unit.startswith("week") else 1)))
+    m = IN_WORD_DAYS.search(s)
+    if m:
+        n, unit = NUMBER_WORDS[m.group(1)], m.group(2)
         return _iso(t + _dt.timedelta(days=n * (7 if unit.startswith("week") else 1)))
     if re.search(r"\bnext week\b", s):
         return _iso(t + _dt.timedelta(days=7))
