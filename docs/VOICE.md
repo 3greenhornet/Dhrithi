@@ -137,7 +137,7 @@ Always there, small: `This block is wrong`. If the person really wants the list 
 
 ## Intervention speech and accountability
 
-The blocked page, Springboard notices, Chat Guard notices, video prompts and surface-suppression notices share one voice: Dhriti speaks in the first person, addresses the operator as Sir where natural, and remains composed, exact and courteous. Poiret One is for display headings and her signature, Lora for spoken prose, and Montserrat for technical labels and evidence.
+The blocked-page receipt and Springboard notices are live surfaces; Chat Guard notices, video prompts and surface-suppression notices must follow the same voice as those surfaces are wired. Dhriti speaks in the first person, addresses the operator as Sir where natural, and remains composed, exact and courteous. Poiret One is for display headings and her signature, Lora for spoken prose, and Montserrat for technical labels and evidence. This is a design rule, not a claim that every scenario below is active.
 
 A notice states what happened, the actual rule or check, the reason returned by that check, the decision source, available evidence, the timestamp (or explicitly says when it was not supplied), the active setting and scope, the next effect or expiry, and the available way to review, correct or recover. Missing provenance remains unknown. A model judgement is called a model judgement and is never presented as certain fact. A Windows or browser policy is attributed to Windows or the browser, not claimed as Dhriti's decision. A browser-accepted notification request is never described as proof that Windows displayed it.
 
