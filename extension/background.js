@@ -27,6 +27,36 @@ const MAX_RULES = 500;          // DNR dynamic rule cap safety
 const QUEUE_KEY = "eventQueue";
 const MAX_QUEUE = 200;
 const POLICY_KEY = "cachedPolicy";
+let audioDocumentReady = null;
+let lastEndBell = 0;
+async function audioMuted() {
+  const state = await chrome.storage.local.get("dhriti_audio_muted");
+  return !!state.dhriti_audio_muted;
+}
+async function ensureAudioDocument() {
+  if (!chrome.offscreen) return false;
+  if (!audioDocumentReady) audioDocumentReady = (async () => {
+    try {
+      if (chrome.offscreen.hasDocument && await chrome.offscreen.hasDocument()) return true;
+      await chrome.offscreen.createDocument({url:"offscreen_audio.html",reasons:["AUDIO_PLAYBACK"],justification:"Keep the chosen timer sound playing after the timer page closes."});
+      return true;
+    } catch (_) {
+      try { return !!(chrome.offscreen.hasDocument && await chrome.offscreen.hasDocument()); }
+      catch (_) { return false; }
+    }
+  })();
+  const ready = await audioDocumentReady;
+  if (ready) await new Promise(resolve => setTimeout(resolve, 80));
+  return ready;
+}
+async function audioPlay(cmd, value, vol) {
+  if (cmd !== "stop" && await audioMuted()) return {ok:true,muted:true};
+  if (!(await ensureAudioDocument())) return {ok:false,why:"offscreen audio unavailable"};
+  return new Promise(resolve => chrome.runtime.sendMessage({type:"DH_AUDIO_PLAY",cmd,value,vol}, result => {
+    const err = chrome.runtime.lastError;
+    resolve(err ? {ok:false,why:err.message} : (result || {ok:false,why:"no audio reply"}));
+  }));
+}
 
 let currentRuleIds = [];
 
@@ -396,6 +426,27 @@ async function closeBlockedTabs(policy) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "DH_AUDIO") {
+    (async () => {
+      const cmd = String(msg.cmd || "");
+      if (cmd === "noise" && msg.end) chrome.alarms.create("dhriti_audio_bell", { when: Number(msg.end) });
+      else if (cmd === "stop" || !msg.end) chrome.alarms.clear("dhriti_audio_bell");
+      sendResponse(await audioPlay(cmd, msg.value || "", Number(msg.vol) || 0.3));
+    })().catch(e => sendResponse({ok:false,why:String(e)}));
+    return true;
+  }
+  if (msg && msg.type === "DH_AUDIO_MUTE") {
+    (async () => {
+      await chrome.storage.local.set({dhriti_audio_muted:!!msg.on});
+      if (msg.on) { lastEndBell = 0; await audioPlay("stop"); }
+      sendResponse({ok:true,muted:!!msg.on});
+    })().catch(() => sendResponse({ok:false}));
+    return true;
+  }
+  if (msg && msg.type === "DH_AUDIO_STATE") {
+    audioMuted().then(muted => sendResponse({ok:true,muted})).catch(() => sendResponse({ok:false}));
+    return true;
+  }
   if (msg && msg.type === "DAEMON_CALL" && (["/api/youtube/hop", "/api/intent/label", "/api/timer/state", "/api/butler/pulse", "/api/goals/rollover_action"].includes(msg.path) || /^\/api\/(focus\/[a-z_]+|screen\/resumed?)$/.test(msg.path || ""))) {
     (async () => {
       const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
@@ -456,6 +507,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg && msg.type === "STOP_ALL") {
+    chrome.alarms.clear("dhriti_audio_bell");
+    audioPlay("stop");
     stopAllExtensionBlocking().then((r) => sendResponse(r)).catch((e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
@@ -2440,4 +2493,14 @@ chrome.notifications.onClicked.addListener((id) => {
   if (!id.startsWith("butler-test|")) return;
   chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/butler" });
   chrome.notifications.clear(id);
+});
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm && alarm.name === "dhriti_audio_bell") {
+    const now = Date.now();
+    if (now - lastEndBell > 2500) {
+      lastEndBell = now;
+      chrome.storage.local.get("dhriti_bell").then(state => audioPlay("bell", state.dhriti_bell || "singing_bowl"));
+    }
+  }
 });
