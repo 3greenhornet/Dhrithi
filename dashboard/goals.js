@@ -4,6 +4,17 @@
   const $ = (id) => document.getElementById(id), { el, get, post, note, say, store } = window.Dhriti;
   const chip = (t, f, c = "chip") => el("button", { type: "button", className: c, textContent: t, onclick: f }), quiet = (t, f) => chip(t, f, "link");
   const mins = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }, many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const clock = (seconds) => { seconds = Math.max(0, Math.floor(seconds)); const h = String(Math.floor(seconds / 3600)).padStart(2, "0"), m = String(Math.floor(seconds % 3600 / 60)).padStart(2, "0"), s = String(seconds % 60).padStart(2, "0"); return h + ":" + m + ":" + s; };
+  const pauseLabels = { owner_paused: "paused by you", device_locked: "paused while the device was locked", device_idle: "paused after five minutes of device idle", activity_heartbeat_lost: "paused because the activity check stopped", activity_heartbeat_invalid: "paused because the activity check was invalid", workday_end: "paused at workday end", workday_closed: "paused when you ended the workday", day_rollover: "paused at day rollover", switched_goal: "paused when another goal timer started", postponed: "paused when postponed", goal_completed: "completed", goal_removed: "paused when removed", dhriti_stopped: "paused because Dhrithi was stopped", activity_check_unavailable: "paused because idle status could not be checked" };
+  function updateGoalClocks() {
+    document.querySelectorAll(".goal-work-time[data-work-seconds]").forEach((node) => {
+      const base = Number(node.dataset.workSeconds) || 0, started = Number(node.dataset.sessionStartedAt) || 0;
+      const total = base + (started ? Math.max(0, Date.now() / 1000 - started) : 0);
+      const reason = node.dataset.pauseReason || "";
+      node.textContent = "Session time: " + clock(total) + (started ? " · timer running" : reason ? " · " + (pauseLabels[reason] || "paused") : base ? " · paused" : " · not started");
+    });
+  }
+  setInterval(updateGoalClocks, 1000);
   const tell = (e) => { $("msg").textContent = say(e); $("msg").scrollIntoView({ block: "center" }); };
   let R = {}, D = {};
   const turn = (f) => async (...a) => { try { $("msg").textContent = ""; await f(...a); } catch (e) { tell(e); } };
@@ -71,19 +82,29 @@
       chip("Continue today", turn(async () => { await post("/api/focus/acknowledge_carried", { id: g.id }); await goals(); note("Kept for today: " + g.text); })),
       quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
       quiet("Drop", turn(async () => { await again("remove", { id: g.id }); note("Dropped: " + g.text); })))));
-    $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }),
-      el("p", { className: "w", textContent: (() => {
-        const tracked = effortByGoal.get(g.id), seconds = tracked ? Number(tracked.try || 0) + Number(tracked.read || 0) : 0;
-        const effort = !screen.ok ? "Tracked effort unavailable right now" : seconds > 0
-          ? `Tracked activity: ${mins(seconds)} (goal-linked browsing, practice or study; not a stopwatch)`
-          : "No goal-linked activity recorded yet";
-        return (g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal") +
-          (Number.isFinite(g.elapsed_total_hours) ? ` · Open ${Math.floor(g.elapsed_total_hours / 24)}d ${g.elapsed_total_hours % 24}h elapsed` : "") +
-          " · " + effort;
-      })() })),
-      chip("Done", turn(async () => { await again("done", { id: g.id }); note("Finished: " + g.text, () => again("undone", { id: g.id })); })),
-      quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
-      quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })))) : [el("p", { className: "hint" }, "No goal is open. You can work without a goal, write one, or choose something from Postponed.")]));
+    $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => {
+      const tracked = effortByGoal.get(g.id), seconds = tracked ? Number(tracked.try || 0) + Number(tracked.read || 0) : 0;
+      const effort = !screen.ok ? "Tracked effort unavailable right now" : seconds > 0
+        ? `Tracked activity: ${mins(seconds)} (goal-linked browsing, practice or study; not a stopwatch)`
+        : "No goal-linked activity recorded yet";
+      const timer = el("p", { className: "goal-work-time", textContent: "" });
+      timer.dataset.workSeconds = String(g.work_seconds || 0);
+      timer.dataset.sessionStartedAt = g.session_started_at ? String(g.session_started_at) : "";
+      timer.dataset.pauseReason = g.session_pause_reason || "";
+      const card = el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }),
+        el("p", { className: "w", textContent: (g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal") +
+          (Number.isFinite(g.elapsed_total_hours) ? ` · Open ${Math.floor(g.elapsed_total_hours / 24)}d ${g.elapsed_total_hours % 24}h elapsed` : "") + " · " + effort }),
+        timer),
+        chip(g.session_running ? "Pause work timer" : "Start work timer", turn(async () => {
+          await post(g.session_running ? "/api/focus/session/pause" : "/api/focus/session/start", { id: g.id });
+          await goals(); note(g.session_running ? "Work timer paused." : "Work timer started for: " + g.text);
+        })),
+        chip("Done", turn(async () => { await again("done", { id: g.id }); note("Finished: " + g.text, () => again("undone", { id: g.id })); })),
+        quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
+        quiet("Not doing this", turn(async () => { await again("remove", { id: g.id }); note("Taken off the list.", () => again("add", { text: g.text })); })));
+      return card;
+    }) : [el("p", { className: "hint" }, "No goal is open. You can work without a goal, write one, or choose something from Postponed.")]));
+    updateGoalClocks();
     const postponed = D.postponed || [];
     $("postponed").replaceChildren(...(postponed.length ? postponed.map((g) => {
       const date = el("input", { type: "date", value: g.resume_on || "", aria: { label: "Planned resume date for " + g.text } });
@@ -92,7 +113,8 @@
           el("p", { className: "w", textContent: ["Postponed " + (g.postponed_days === 0 ? "today" : g.postponed_days + " day(s) ago"),
             g.resume_on ? "Planned for " + g.resume_on : "No date set",
             g.postponed_reason ? "Reason: " + g.postponed_reason : "",
-            Number.isFinite(g.elapsed_total_hours) ? `Open ${Math.floor(g.elapsed_total_hours / 24)}d ${g.elapsed_total_hours % 24}h elapsed` : ""].filter(Boolean).join(" · ") })),
+            Number.isFinite(g.elapsed_total_hours) ? `Open ${Math.floor(g.elapsed_total_hours / 24)}d ${g.elapsed_total_hours % 24}h elapsed` : "",
+            g.work_seconds ? "Tracked session " + mins(g.work_seconds) : ""].filter(Boolean).join(" · ") })),
         el("div", { className: "postponed-schedule" }, date,
           chip("Save date", turn(async () => { await post("/api/focus/schedule_postponed", { id: g.id, resume_on: date.value }); await goals(); note(date.value ? "Resume date saved." : "Resume date cleared."); }))),
         chip("Add to today", turn(async () => { await post("/api/focus/resume_postponed", { id: g.id }); await goals(); note("Added to today's active goals: " + g.text); })),
@@ -113,7 +135,7 @@
         note("Completed goal history deleted from the current Dhrithi store.");
       })))));
     const s = screen, f = s.finished || []; $("finsec").hidden = !f.length;
-    $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
+    $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.work_seconds ? "Session " + mins(g.work_seconds) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
     weeks(D.matters || { goals: [], weeks: [] });
     commitments();
   }
@@ -198,6 +220,8 @@
     await goals(); note("Today's workday is open again.");
   });
   window.addEventListener("dhriti-goals", turn(goals)); window.Dhriti.onChange(["goals"], turn(goals)); window.Dhriti.onChange(["plan"], turn(plan));
+  window.addEventListener("focus", turn(goals));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) turn(goals)(); });
 
   // --------------------------------------------- away from the screen
   async function life() {
