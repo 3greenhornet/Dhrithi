@@ -23,6 +23,22 @@
       <p><button class="chip main" id="seal">Seal the plan</button></p></form></section>
   <section><h2>Goals</h2><p class="hint">Searches, chats and videos are measured against these. They need no plan.</p><div id="carry-forward" aria-live="polite"></div><div id="goals"></div><form id="add" class="row"><input id="new" maxlength="200" placeholder="Add a goal" aria-label="Add a goal" autocomplete="off"><button class="chip">Add</button></form></section>
   <section id="postponed-sec"><h2>Postponed work</h2><p class="hint">These goals are set aside and do not compete with today's active goals. Bring one back when you are ready.</p><div id="postponed" aria-live="polite"></div></section>
+  <section id="workday" aria-labelledby="workday-title">
+    <h2 id="workday-title">Today's work window</h2>
+    <p class="hint">Set the hours you want Dhrithi to treat as your workday. These times use this computer's local clock. An unset window never guesses when your day should end.</p>
+    <form id="workday-form" class="row">
+      <label for="workday-start">Starts <input id="workday-start" type="time" aria-label="Workday start time"></label>
+      <label for="workday-end">Ends <input id="workday-end" type="time" aria-label="Workday end time"></label>
+      <button type="submit" class="chip main">Save work window</button>
+      <button type="button" class="link" id="workday-clear">Clear window</button>
+    </form>
+    <p id="workday-status" class="w" role="status" aria-live="polite"></p>
+    <p class="hint">At the end of the window Butler will invite you to review the day. Unfinished active goals are kept and carried forward; postponed goals stay in their separate list. Parked thoughts remain available for review.</p>
+    <div class="row">
+      <button type="button" class="chip" id="workday-close">End workday and review</button>
+      <button type="button" class="link" id="workday-reopen" hidden>Reopen today's workday</button>
+    </div>
+  </section>
   <section id="bal-sec"><h2>Performer target</h2>
     <p class="hint">How much of your tracked time you want as <strong>Performer</strong> (<code>Doing &amp; studying</code> — active coding, compilers, SQL/Java/project study) vs <strong>Audience &amp; AI</strong> (<code>Delegated to AI</code>, <code>Asking &amp; talking</code>, and <code>Audience</code>). <strong>Today</strong> overrides <strong>This week</strong>, which overrides your <strong>Everyday default</strong>. Quiet for the first 60 min each day.</p>
     <p id="bal-status" class="w" role="status"></p>
