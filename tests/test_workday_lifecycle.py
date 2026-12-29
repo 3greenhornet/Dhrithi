@@ -51,6 +51,8 @@ class TestWorkdayLifecycle(unittest.TestCase):
             self.store.set_workday("9am", "17:00")
         with self.assertRaisesRegex(ValueError, "cannot be the same"):
             self.store.set_workday("09:00", "09:00")
+        with self.assertRaisesRegex(ValueError, "overnight windows"):
+            self.store.set_workday("22:00", "06:00")
         with self.assertRaisesRegex(ValueError, "at least one working day"):
             self.store.set_workday("09:00", "17:00", [])
 
