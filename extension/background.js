@@ -2119,7 +2119,7 @@ async function butlerDailyNotices(tester) {
       nearEnd = remaining > 0 && remaining <= 15;
     }
   }
-  const noticeState = await chrome.storage.local.get(["dhriti_butler_workday_soon_day", "dhriti_butler_workday_end_day", "dhriti_butler_parked_review_day"]);
+  const noticeState = await chrome.storage.local.get(["dhriti_butler_workday_soon_day", "dhriti_butler_workday_end_day", "dhriti_butler_parked_review_day", "dhriti_butler_parked_checked_day"]);
   if (nearEnd && noticeState.dhriti_butler_workday_soon_day !== today) {
     const result = await createButlerNotification("butler-workday-soon|" + today, {
       type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
@@ -2133,10 +2133,11 @@ async function butlerDailyNotices(tester) {
 
   const isDayEnd = windowState === "ended" || windowState === "closed";
   let parkedItems = [];
-  if (isDayEnd || noticeState.dhriti_butler_parked_review_day !== today) {
+  if (isDayEnd || noticeState.dhriti_butler_parked_checked_day !== today) {
     try {
       const parked = await butlerApi("/api/parked", null);
       parkedItems = (parked.items || []).filter((item) => item && item.text);
+      await chrome.storage.local.set({ dhriti_butler_parked_checked_day: today });
     } catch (error) {
       await recordButlerDelivery("parked_thought_check", { ok: false, error: error && error.message || "Parked thought check failed" });
     }
@@ -2145,7 +2146,7 @@ async function butlerDailyNotices(tester) {
     const at = Date.parse(item.at || "");
     return Number.isFinite(at) && Date.now() - at >= 24 * 60 * 60 * 1000;
   });
-  if (isDayEnd && noticeState.dhriti_butler_workday_end_day !== today) {
+  if (windowState === "ended" && noticeState.dhriti_butler_workday_end_day !== today) {
     const unfinished = (focus.goals || []).length;
     const message = `Your configured work window has ended. ${unfinished} unfinished goal(s) remain safe and will carry forward. ${parkedItems.length ? `You also have ${parkedItems.length} parked thought(s) ready for review.` : "Postponed work remains separate."}`;
     const buttons = [{ title: "Review goals" }];
