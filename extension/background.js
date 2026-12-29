@@ -2238,6 +2238,10 @@ async function maintainGoalSession() {
   const focus = await butlerApi("/api/focus", null);
   const running = (focus.goals || []).find((goal) => goal && goal.session_running && goal.id);
   if (!running) return;
+  if (await isDhritiStopped()) {
+    await butlerApi("/api/focus/session/pause", { id: running.id, reason: "dhriti_stopped" });
+    return;
+  }
   const state = await new Promise((resolve) => {
     try {
       chrome.idle.queryState(300, (value) => {
