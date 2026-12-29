@@ -53,5 +53,12 @@ class TestProactiveButlerWiring(unittest.TestCase):
         self.assertIn('path == "/api/focus/workday"', bridge)
 
 
+    def test_completed_goals_archive_after_30_days_and_can_be_deleted(self):
+        focus = (ROOT / "dhriti" / "focus.py").read_text(encoding="utf-8")
+        page = (ROOT / "dashboard" / "goals.js").read_text(encoding="utf-8")
+        self.assertIn("30 * 86400", focus)
+        self.assertIn('d.setdefault("archived", [])', focus)
+        self.assertIn('"/api/focus/delete_history"', page)
+
 if __name__ == "__main__":
     unittest.main()
