@@ -99,6 +99,9 @@ class GoalWorkSessions(unittest.TestCase):
             self.store.set_workday("09:00", "17:00", [1])
             self.store.start_goal_session(goal["id"])
         with mock.patch.object(F, "_today", return_value="2026-12-29"), \
+             mock.patch.object(F._dt, "datetime", DuringWorkday), mock.patch.object(F.time, "time", return_value=F._dt.datetime(2026, 12, 29, 16, 59).timestamp()):
+            self.store.heartbeat_goal_session(goal["id"])
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), \
              mock.patch.object(F._dt, "datetime", AfterWorkday), mock.patch.object(F.time, "time", return_value=end):
             current = self.store.day()["goals"][0]
         self.assertFalse(current["session_running"])
@@ -116,6 +119,16 @@ class GoalWorkSessions(unittest.TestCase):
         self.assertIn('"/api/focus/session/pause"', page)
         self.assertIn('path == "/api/focus/session/start"', bridge)
         self.assertIn('path == "/api/focus/session/pause"', bridge)
+
+    def test_missing_activity_heartbeat_stops_counting_after_grace_period(self):
+        goal = self.add()
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F.time, "time", return_value=7000):
+            self.store.start_goal_session(goal["id"])
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), mock.patch.object(F.time, "time", return_value=7300):
+            current = self.store.day()["goals"][0]
+        self.assertFalse(current["session_running"])
+        self.assertEqual(current["work_seconds"], 180)
+        self.assertEqual(current["session_history"][-1]["reason"], "activity_heartbeat_lost")
 
     def test_session_start_is_refused_after_a_configured_workday(self):
         goal = self.add()
