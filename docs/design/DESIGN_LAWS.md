@@ -13,44 +13,62 @@ the evidence for every one of them.
 
 ---
 
-## L-1. The Wall Principle (never respond, explain, or engage)
+## L-1. The Quiet Wall and Intervention Receipt Principle
 
-The software does not argue, persuade, console, or entertain — during
-a session. The only voice on any enforcement surface is the user's own
-contract line, written cold. Specimen 001 proof: the AI's eloquent
-refusals ("Your mind is incredibly artistic...") were consumed as
-content; even a moralistic refusal is an affordance. **No Dhriti
-surface may end an interaction by proposing the next one.**
+The ordinary wall remains quiet: it does not argue, persuade, console, entertain,
+or invent a next interaction. The operator's contract line is revealed only by
+the operator's deliberate action. A consequential intervention is different:
+**it must explain itself. Silence about a decision is not accountability.**
+
+Every block, hold, fold, or other consequential intervention must carry a factual
+receipt with the fields available for that decision:
+
+1. What was affected (page, search, image, answer, or other item).
+2. The actual check or rule that acted, and the reason that check returned.
+3. Who or what made the decision (Dhriti rule, user-owned list/promise, model
+   inference, browser, Windows, or another source).
+4. The evidence available to Dhriti at the time, without exposing concealed
+   content until the operator chooses to reveal it.
+5. The action time; if the source supplied no timestamp, say that plainly.
+6. The active setting and scope, the next effect or expiry, and the relevant
+   way to review, correct, or recover.
+
+Unknown provenance stays unknown. A model judgement is labelled an inference
+and can be challenged. A Windows or browser policy is attributed to Windows or
+the browser; Dhriti must never claim to have created an external policy. A
+receipt offers only actions relevant to the rule that acted. It is an account of
+what happened, not a conversational prompt or a new enforcement decision.
 
 *§1.3 Sovereign Interstitial & Bounded Alerts Amendment (v0.7.0+):*
 A surface, interstitial, or sticky overlay may state neutral factual context
 regarding today's declared targets, relevance score, or a held attempt, offering
 bounded sovereign actions: [Back to Target], [Add as Today's Topic / Pivot], or
-[Park for 20:00]. It never lectures, shames, or congratulates. Bounded desktop
-notifications (maximum 3/day) are permitted strictly for: day-open ritual reminders,
-overdue commitments, or daemon health alerts.
+[Park for 20:00]. It never lectures, shames, or congratulates.
 
-**Amendment (2026-12-24, operator request).** One more kind: a notice after a long stretch as audience
-(`dhriti/nudge.py`): the recorded numbers, the operator's own sentence, one small thing to make. At most 3 a
-day with goals and 1 without, 90 minutes apart, shown in the pill and as a Windows notification only when the
-pill cannot be seen. No other code may call the notification API.
+**Audience-nudge amendment (2026-12-24, operator request).** A notice after a
+long stretch as audience (dhriti/nudge.py) may state the recorded numbers,
+the operator's own sentence, and one small thing to make. It is capped at 3/day
+with goals and 1/day without, with a 90-minute gap. This cap applies to
+audience nudges, not to separately gated Butler event notices.
 
-*Tests:* `tests/test_design_laws.py` — the wall page carries no links,
-no buttons, no forms; no surface text contains engagement phrases.
+**Butler event-notice amendment (2026-12-29).** When Butler is on duty, it may
+notify about a carried goal, a no-goal invitation when Springboard is enabled,
+a due postponed goal, a workday boundary, an older parked thought, or a
+goal-aware topic change. Each event must have an explicit trigger and
+deduplication rule. A topic change is a question, never proof of irrelevance.
+All notification creation goes through the single createButlerNotification
+gateway and records whether the browser accepted or refused the request.
+Browser acceptance is not proof that Windows displayed a toast. The extension
+popup's self-test reports that distinction honestly.
 
+*Tests:* tests/test_design_laws.py lints the surfaces for shame and praise,
+checks the quiet wall's limited controls, and checks that intervention receipts
+name the rule, decision source, evidence, time, and recovery path. The ordinary
+wall has no outbound links or unrelated calls to action; the intervention receipt
+may contain its one report action.
 
-**Beta amendment (2026-12-16, operator request).** While Dhriti is in
-beta testing the wall carries an explain panel (`data-beta="explain"`):
-what was blocked, which check and switch, the check's stated reason, and
-when. It holds exactly one action, "wrong block", which needs a typed
-reason. When a model made the call (a guess), it opens the page and the
-same thing is not caught again (operator request, 2026-12-22: a false
-positive must never trap them). Words and sites from the operator's own
-block list are not guesses: there it only leaves a note.
-`extension/timegate.html` is not a wall: it asks how many minutes for a
-timed site and may be switched off per site.
-The panel states facts; L-2/L-7 phrase rules still apply. Remove the
-panel and this amendment when the beta ends.
+extension/timegate.html is not a wall: it asks how many minutes for a timed
+site and may be switched off per site.
 
 ## L-2. Honest metrics (was Shame-safety, D-052)
 
