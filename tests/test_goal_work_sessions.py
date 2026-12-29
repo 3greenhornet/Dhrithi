@@ -8,6 +8,12 @@ from unittest import mock
 from dhriti import focus as F
 
 
+class AfterWorkday(F._dt.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 12, 29, 18, 0)
+
+
 class GoalWorkSessions(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="dhriti-goal-session-")
@@ -71,17 +77,11 @@ class GoalWorkSessions(unittest.TestCase):
 
     def test_session_start_is_refused_after_a_configured_workday(self):
         goal = self.add()
-        with mock.patch.object(F, "_today", return_value="2026-12-29"):
+        with mock.patch.object(F, "_today", return_value="2026-12-29"), \
+             mock.patch.object(F._dt, "datetime", AfterWorkday):
             self.store.set_workday("09:00", "17:00", [1])
-            with mock.patch.object(F._dt, "datetime") as dt:
-                dt.now.return_value = F._dt.datetime(2026, 12, 29, 18, 0)
-                dt.strptime = F._dt.datetime.strptime
-                dt.fromisoformat = F._dt.datetime.fromisoformat
-                dt.combine = F._dt.datetime.combine
-                dt.time = F._dt.time
-                dt.date = F._dt.date
-                with self.assertRaisesRegex(ValueError, "open workday"):
-                    self.store.start_goal_session(goal["id"])
+            with self.assertRaisesRegex(ValueError, "open workday"):
+                self.store.start_goal_session(goal["id"])
 
 
 if __name__ == "__main__":
