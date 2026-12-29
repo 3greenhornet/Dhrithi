@@ -31,6 +31,19 @@
   };
   const why = (e) => (e.message === "unknown endpoint" ? "Dhriti was updated and is restarting itself, about two minutes." : e.name === "TypeError" ? "Dhriti's background program is not running." : e.message);
   const say = (id, text, ok) => { $(id).textContent = text; $(id).classList.toggle("ok", !!ok); };
+  async function showButlerDelivery() {
+    const target = $("butler-delivery-state"); if (!target) return;
+    try {
+      const { dhriti_butler_delivery_log: log = [] } = await chrome.storage.local.get("dhriti_butler_delivery_log");
+      const latest = log[log.length - 1];
+      target.textContent = latest
+        ? `Last Butler notification: ${latest.state === "accepted" ? "accepted by browser" : "failed"} · ${new Date(latest.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${latest.detail || ""}`
+        : "No Butler notification attempts recorded yet.";
+    } catch (_) { target.textContent = "Butler delivery history is unavailable."; }
+  }
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.dhriti_butler_delivery_log) showButlerDelivery();
+  });
   const show = (url) => { chrome.tabs.create({ url }); window.close(); };
 
   // ------------------------------------------------------------- on / paused
@@ -113,6 +126,7 @@
 
   // ------------------------------------------------- the two that only watch
   async function watching() {
+    await showButlerDelivery();
     let st; try { st = await api("/api/tester/state"); } catch (e) { return say("sw-msg", why(e)); }
     testing(st.settings.features.mark_only === "on", false);
     $("rec").hidden = st.settings.features.full_record !== "on";
