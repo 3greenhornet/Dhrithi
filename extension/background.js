@@ -2094,6 +2094,83 @@ async function butlerDailyNotices(tester) {
     await recordButlerDelivery("no_goal_invitation", result, "No-goal invitation");
     if (result.ok) await chrome.storage.local.set({ dhriti_butler_no_goal_day: today });
   }
+
+  // A scheduled postponed goal is a reminder, never an automatic promotion into today's goals.
+  const due = (focus.postponed || []).filter((g) => g && g.id && g.text && g.resume_on && g.resume_on <= today);
+  const dueState = await chrome.storage.local.get("dhriti_butler_due_notice_day");
+  if (due.length && dueState.dhriti_butler_due_notice_day !== today) {
+    const names = due.slice(0, 3).map((g) => "“" + String(g.text).slice(0, 90) + "”").join("; ");
+    const result = await createButlerNotification("butler-due|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "A postponed goal is due for review",
+      message: `${due.length} postponed goal(s) have a planned date of today or earlier: ${names}. They remain postponed until you choose to bring one back.`,
+      buttons: [{ title: "Review postponed work" }]
+    });
+    await recordButlerDelivery("scheduled_goal_review", result, "Scheduled postponed goal review");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_due_notice_day: today });
+  }
+
+  const windowInfo = focus.workday || {}, windowState = (focus.workday_status || {}).state;
+  let nearEnd = false;
+  if (windowInfo.end && windowState === "active") {
+    const bits = String(windowInfo.end).split(":").map(Number);
+    if (bits.length === 2 && bits.every(Number.isFinite)) {
+      const now = new Date(), remaining = bits[0] * 60 + bits[1] - (now.getHours() * 60 + now.getMinutes());
+      nearEnd = remaining > 0 && remaining <= 15;
+    }
+  }
+  const noticeState = await chrome.storage.local.get(["dhriti_butler_workday_soon_day", "dhriti_butler_workday_end_day", "dhriti_butler_parked_review_day"]);
+  if (nearEnd && noticeState.dhriti_butler_workday_soon_day !== today) {
+    const result = await createButlerNotification("butler-workday-soon|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "Your work window is nearly over",
+      message: `Your configured workday ends at ${windowInfo.end}. You have ${(focus.goals || []).length} active goal(s); nothing will be deleted when the window ends.`,
+      buttons: [{ title: "Review today's goals" }]
+    });
+    await recordButlerDelivery("workday_ending_soon", result, "Workday ending soon");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_workday_soon_day: today });
+  }
+
+  const isDayEnd = windowState === "ended" || windowState === "closed";
+  let parkedItems = [];
+  if (isDayEnd || noticeState.dhriti_butler_parked_review_day !== today) {
+    try {
+      const parked = await butlerApi("/api/parked", null);
+      parkedItems = (parked.items || []).filter((item) => item && item.text);
+    } catch (error) {
+      await recordButlerDelivery("parked_thought_check", { ok: false, error: error && error.message || "Parked thought check failed" });
+    }
+  }
+  const hasOlderThought = parkedItems.some((item) => {
+    const at = Date.parse(item.at || "");
+    return Number.isFinite(at) && Date.now() - at >= 24 * 60 * 60 * 1000;
+  });
+  if (isDayEnd && noticeState.dhriti_butler_workday_end_day !== today) {
+    const unfinished = (focus.goals || []).length;
+    const message = `Your configured work window has ended. ${unfinished} unfinished goal(s) remain safe and will carry forward. ${parkedItems.length ? `You also have ${parkedItems.length} parked thought(s) ready for review.` : "Postponed work remains separate."}`;
+    const buttons = [{ title: "Review goals" }];
+    if (parkedItems.length) buttons.push({ title: "Review parked thoughts" });
+    const result = await createButlerNotification("butler-workday-end|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "Your work window has ended",
+      message, buttons
+    });
+    await recordButlerDelivery("workday_end_review", result, "Workday end review");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_workday_end_day: today });
+  } else if (hasOlderThought && noticeState.dhriti_butler_parked_review_day !== today) {
+    const names = parkedItems.filter((item) => {
+      const at = Date.parse(item.at || "");
+      return Number.isFinite(at) && Date.now() - at >= 24 * 60 * 60 * 1000;
+    }).slice(0, 2).map((item) => "“" + String(item.text).slice(0, 90) + "”").join("; ");
+    const result = await createButlerNotification("butler-parked|" + today, {
+      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
+      title: "A parked thought is waiting",
+      message: `These thoughts are still safely parked: ${names}. They have not been made into goals or discarded.`,
+      buttons: [{ title: "Review parked thoughts" }]
+    });
+    await recordButlerDelivery("parked_thought_review", result, "Older parked thought review");
+    if (result.ok) await chrome.storage.local.set({ dhriti_butler_parked_review_day: today });
+  }
 }
 
 // ------------------------------------------------------------ notices from the operator's own words
@@ -2102,10 +2179,11 @@ async function butlerDailyNotices(tester) {
 async function guide() {
   if (await isDhritiStopped()) return;
   const tester = await getTester();
-  if (levelOf(tester, "guidance") === "off") return;
   const duty = await butlerApi("/api/now/butler", { status: true });
   if (!duty.enabled) return;
+  // Event notices are Butler's own duty. The separate guidance switch only controls audience nudges.
   await butlerDailyNotices(tester);
+  if (levelOf(tester, "guidance") === "off") return;
   const has = (await wordPost("nudge")).nudge; if (!has) return;
   // every open browser asks: the one in front shows it, and only when none is in front (a film player) any one may
   const front = await chrome.windows.getLastFocused().then((w) => w.focused, () => false);
@@ -2126,16 +2204,24 @@ chrome.alarms.onAlarm.addListener((a) => {
 });
 chrome.notifications.onButtonClicked.addListener((id, i) => { if (id.startsWith("nudge|")) { wordPost("nudged", { id: id.slice(6), got: i ? "today" : "purpose" }).catch(() => {}); chrome.notifications.clear(id); } });
 chrome.notifications.onButtonClicked.addListener((id, index) => {
-  if (id.startsWith("butler-carried|") || (id.startsWith("butler-no-goal|") && index === 0)) {
+  if (id.startsWith("butler-parked|") || (id.startsWith("butler-workday-end|") && index === 1)) {
+    chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/parked" });
+  } else if (id.startsWith("butler-carried|") || id.startsWith("butler-due|") ||
+             id.startsWith("butler-workday-soon|") || id.startsWith("butler-workday-end|") ||
+             (id.startsWith("butler-no-goal|") && index === 0)) {
     chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/goals" });
   } else if (id.startsWith("butler-no-goal|") && index === 1) {
     chrome.storage.local.set({ dhriti_butler_no_goal_choice: { day: id.slice("butler-no-goal|".length), choice: "work_freely" } });
   }
-  if (id.startsWith("butler-carried|") || id.startsWith("butler-no-goal|")) chrome.notifications.clear(id);
+  if (id.startsWith("butler-carried|") || id.startsWith("butler-no-goal|") || id.startsWith("butler-due|") ||
+      id.startsWith("butler-workday-soon|") || id.startsWith("butler-workday-end|") || id.startsWith("butler-parked|")) chrome.notifications.clear(id);
 });
 chrome.notifications.onClicked.addListener((id) => {
   if (id.startsWith("nudge|")) { chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/day" }); chrome.notifications.clear(id); }
-  else if (id.startsWith("butler-carried|") || id.startsWith("butler-no-goal|")) {
+  else if (id.startsWith("butler-parked|")) {
+    chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/parked" }); chrome.notifications.clear(id);
+  } else if (id.startsWith("butler-carried|") || id.startsWith("butler-no-goal|") || id.startsWith("butler-due|") ||
+             id.startsWith("butler-workday-soon|") || id.startsWith("butler-workday-end|")) {
     chrome.tabs.create({ url: ((self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311") + "/goals" });
     chrome.notifications.clear(id);
   }
