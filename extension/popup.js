@@ -394,6 +394,18 @@
       };
       const bNow = $("btn-butler-now");
       if (bNow) bNow.onclick = () => show(BASE + "/butler");
+      const bTest = $("btn-butler-test");
+      if (bTest) bTest.onclick = async () => {
+        bTest.disabled = true;
+        say("butler-test-msg", "Sending a test notification…");
+        try {
+          const result = await ask({ type: "TEST_BUTLER_NOTIFICATION" });
+          if (!result.ok) throw new Error(result.error || "The extension could not create the notification.");
+          say("butler-test-msg", "The browser accepted the notification request. Check Windows notifications if no toast appeared; Focus Assist may hide it.", true);
+        } catch (e) {
+          say("butler-test-msg", "Not delivered: " + why(e));
+        } finally { bTest.disabled = false; }
+      };
     }
     if (sbSw) {
       try {
