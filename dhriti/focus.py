@@ -99,13 +99,79 @@ class FocusStore:
                 self._save(d)
             return d
 
+    @staticmethod
+    def _pause_goal_session(goal: dict, stop_at: float, reason: str) -> bool:
+        started = goal.get("session_started_at")
+        if not started:
+            return False
+        try:
+            start = float(started)
+        except (TypeError, ValueError):
+            goal["session_started_at"] = None
+            goal["session_state"] = "paused"
+            return True
+        end = max(start, min(float(stop_at), time.time()))
+        seconds = max(0, int(end - start))
+        goal["work_seconds"] = max(0, int(goal.get("work_seconds") or 0)) + seconds
+        goal.setdefault("session_history", []).append({
+            "started_at": start, "ended_at": end, "seconds": seconds, "reason": reason
+        })
+        goal["session_history"] = goal["session_history"][-100:]
+        goal["session_started_at"] = None
+        goal["session_state"] = "paused"
+        return True
+
+    @staticmethod
+    def _workday_boundary(d: dict, date: str) -> float:
+        close = d.get("workday_closes", {}).get(date)
+        if close and close.get("closed_at"):
+            try:
+                return _dt.datetime.fromisoformat(close["closed_at"]).timestamp()
+            except (TypeError, ValueError):
+                pass
+        workday = {**DEFAULT_WORKDAY, **d.get("workday", {})}
+        try:
+            day = _dt.date.fromisoformat(date)
+            if workday.get("start") and workday.get("end") and day.weekday() in workday.get("working_days", []):
+                end = _dt.datetime.strptime(workday["end"], "%H:%M").time()
+                return _dt.datetime.combine(day, end).timestamp()
+            return _dt.datetime.combine(day + _dt.timedelta(days=1), _dt.time.min).timestamp()
+        except (TypeError, ValueError):
+            return _dt.datetime.combine(_dt.date.fromisoformat(date) + _dt.timedelta(days=1), _dt.time.min).timestamp()
+
+    def _pause_day_sessions(self, d: dict, date: str, stop_at: float, reason: str) -> bool:
+        rows = d.get("days", {}).get(date, {}).get("goals", [])
+        changed = False
+        for goal in rows:
+            changed = self._pause_goal_session(goal, stop_at, reason) or changed
+        return changed
+
     def day(self, date: Optional[str] = None) -> dict:
         d = self._archive_expired_finished()
         date = date or _today()
         if date == _today() and date not in d.get("days", {}):
             d = self._carry_forward(date) or d
-        day = d.get("days", {}).get(date) or {"goals": [], "grants": []}
+        workday = {**DEFAULT_WORKDAY, **d.get("workday", {})}
+        close = d.get("workday_closes", {}).get(date)
         now = _dt.datetime.now()
+        workday_state = "not_configured"
+        if close:
+            workday_state = "closed"
+        elif date != _today():
+            workday_state = "past" if date < _today() else "future"
+        elif not workday.get("start") or not workday.get("end"):
+            workday_state = "not_configured"
+        elif _dt.date.fromisoformat(date).weekday() not in workday.get("working_days", []):
+            workday_state = "non_working_day"
+        else:
+            local_time = now.strftime("%H:%M")
+            workday_state = "before" if local_time < workday["start"] else ("ended" if local_time >= workday["end"] else "active")
+        if workday_state in ("ended", "closed", "past"):
+            stop_at = self._workday_boundary(d, date) if workday_state != "closed" else (
+                _dt.datetime.fromisoformat(close["closed_at"]).timestamp() if close and close.get("closed_at") else time.time())
+            if self._pause_day_sessions(d, date, stop_at, "workday_end"):
+                self._save(d)
+        day = d.get("days", {}).get(date) or {"goals": [], "grants": []}
         goals = []
         for g in day.get("goals", []):
             since = g.get("since") or self._since(d, g["text"], date)
@@ -122,21 +188,9 @@ class FocusStore:
             goals.append({**g, "since": since,
                           "days": (_dt.date.fromisoformat(date) - _dt.date.fromisoformat(since)).days + 1,
                           "elapsed_total_hours": elapsed,
-                          "elapsed_days": elapsed // 24})
-        workday = {**DEFAULT_WORKDAY, **d.get("workday", {})}
-        close = d.get("workday_closes", {}).get(date)
-        workday_state = "not_configured"
-        if close:
-            workday_state = "closed"
-        elif date != _today():
-            workday_state = "past" if date < _today() else "future"
-        elif not workday.get("start") or not workday.get("end"):
-            workday_state = "not_configured"
-        elif _dt.date.fromisoformat(date).weekday() not in workday.get("working_days", []):
-            workday_state = "non_working_day"
-        else:
-            local_time = now.strftime("%H:%M")
-            workday_state = "before" if local_time < workday["start"] else ("ended" if local_time >= workday["end"] else "active")
+                          "elapsed_days": elapsed // 24,
+                          "work_seconds": max(0, int(g.get("work_seconds") or 0)),
+                          "session_running": bool(g.get("session_started_at"))})
         return {"date": date, "goals": goals,
                 "carry_notice": [g for g in goals if g.get("source") == "carried" and not g.get("carry_acknowledged")],
                 "postponed": self.postponed(),
@@ -170,7 +224,10 @@ class FocusStore:
             prev = sorted(k for k in days if k < date)
             if not prev or not days[prev[-1]].get("goals"):
                 return None
-            days[date] = {"goals": [{**g, "since": g.get("since") or self._since(d, g["text"], prev[-1]),
+            previous_date = prev[-1]
+            if self._pause_day_sessions(d, previous_date, self._workday_boundary(d, previous_date), "day_rollover"):
+                pass
+            days[date] = {"goals": [{**g, "since": g.get("since") or self._since(d, g["text"], previous_date),
                                      "id": uuid.uuid4().hex[:8], "source": "carried",
                                      "carried_from": prev[-1], "carry_acknowledged": False,
                                      "added_at": time.strftime("%H:%M")} for g in days[prev[-1]]["goals"]],
@@ -195,16 +252,20 @@ class FocusStore:
             if not any(g["text"].lower() == text.lower() for g in day["goals"]):
                 day["goals"].append({"id": uuid.uuid4().hex[:8], "text": text, "source": source, "since": _today(),
                                      "added_at": time.strftime("%H:%M"),
-                                     "created_at": _dt.datetime.now().isoformat(timespec="seconds")})
+                                     "created_at": _dt.datetime.now().isoformat(timespec="seconds"),
+                                     "work_seconds": 0, "session_started_at": None,
+                                     "session_state": "not_started", "session_history": []})
         return self._mutate(fn)
 
     def remove_goal(self, goal_id: str) -> dict:
         def fn(d):
             day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
             gone = [g for g in day["goals"] if g["id"] == goal_id]
-            day["goals"] = [g for g in day["goals"] if g["id"] != goal_id]
             for g in gone:
-                d.setdefault("dropped", []).append({"text": g["text"], "at": time.time()})
+                self._pause_goal_session(g, time.time(), "goal_removed")
+                d.setdefault("dropped", []).append({"text": g["text"], "at": time.time(),
+                                                   "work_seconds": int(g.get("work_seconds") or 0)})
+            day["goals"] = [g for g in day["goals"] if g["id"] != goal_id]
             d["dropped"] = d.get("dropped", [])[-200:]
         return self._mutate(fn)
 
