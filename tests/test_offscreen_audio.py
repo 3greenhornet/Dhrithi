@@ -132,6 +132,11 @@ class ThePagesSayWhatIsTrue(unittest.TestCase):
         js = read("dashboard", "timer.js")
         self.assertIn('S().bell(k, "test")', js)
 
+    def test_ambient_noise_uses_the_same_extension_relay(self):
+        js = read("dashboard", "timer.js")
+        self.assertIn('S().noise(k, $("vol").value / 100, get().end || 0)', js)
+        self.assertNotIn("A()", js)
+
 
 class ThePillKeepsTheMute(unittest.TestCase):
     def setUp(self):
