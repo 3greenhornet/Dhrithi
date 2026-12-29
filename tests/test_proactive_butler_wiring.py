@@ -53,6 +53,20 @@ class TestProactiveButlerWiring(unittest.TestCase):
         self.assertIn('path == "/api/focus/workday"', bridge)
 
 
+    def test_workday_ui_persists_selected_weekdays(self):
+        html = (ROOT / "dashboard" / "goals.html").read_text(encoding="utf-8")
+        js = (ROOT / "dashboard" / "goals.js").read_text(encoding="utf-8")
+        self.assertIn('id="workday-days"', html)
+        for day in range(7):
+            self.assertIn(f'value="{day}"', html)
+        self.assertIn('querySelectorAll(\'input[type="checkbox"]:checked\')', js)
+        self.assertIn('working_days });', js)
+
+    def test_topic_comparison_does_not_survive_a_browser_restart(self):
+        js = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
+        self.assertIn('chrome.storage.session.get("dhriti_butler_foreground_topic")', js)
+        self.assertIn('chrome.storage.session.set({ dhriti_butler_foreground_topic:', js)
+
     def test_manual_workday_close_also_triggers_end_review(self):
         js = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
         self.assertIn('const isDayEnd = windowState === "ended" || windowState === "closed";', js)

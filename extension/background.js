@@ -2196,9 +2196,12 @@ chrome.tabs.onActivated.addListener(async (active) => {
     if (!tab || tab.incognito) return;
     const current = topicLabel(tab);
     if (!current) return;
-    const { dhriti_butler_foreground_topic: previous, dhriti_butler_topic_notice: lastNotice } =
-      await chrome.storage.local.get(["dhriti_butler_foreground_topic", "dhriti_butler_topic_notice"]);
-    await chrome.storage.local.set({ dhriti_butler_foreground_topic: { ...current, at: Date.now() } });
+    const [{ dhriti_butler_foreground_topic: previous }, { dhriti_butler_topic_notice: lastNotice }] =
+      await Promise.all([
+        chrome.storage.session.get("dhriti_butler_foreground_topic"),
+        chrome.storage.local.get("dhriti_butler_topic_notice")
+      ]);
+    await chrome.storage.session.set({ dhriti_butler_foreground_topic: { ...current, at: Date.now() } });
     if (!previous || !previous.label || previous.label === current.label) return;
     if (Date.now() - Number(previous.at || 0) < 1500) return;
     if (lastNotice && lastNotice.key === previous.label + "=>" + current.label &&
