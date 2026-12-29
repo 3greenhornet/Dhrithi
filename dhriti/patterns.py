@@ -234,9 +234,10 @@ class Patterns:
 
     # ------------------------------------------------------------ general sequence mining (PrefixSpan)
 
-def _is_subsequence(needle, haystack) -> bool:
-    it = iter(haystack)
-    return all(any(value == candidate for candidate in it) for value in needle)
+    @staticmethod
+    def _is_subsequence(needle, haystack) -> bool:
+        it = iter(haystack)
+        return all(any(value == candidate for candidate in it) for value in needle)
 
 
     @staticmethod
@@ -274,7 +275,7 @@ def _is_subsequence(needle, haystack) -> bool:
             candidates = {
                 pat: count for pat, count in candidates.items()
                 if not any(len(other) > len(pat) and other_count == count
-                           and _is_subsequence(pat, other)
+                           and Patterns._is_subsequence(pat, other)
                            for other, other_count in candidates.items())
             }
         rows = sorted(candidates.items(), key=lambda item: (-item[1], -len(item[0]), item[0]))
