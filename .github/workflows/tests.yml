@@ -2,6 +2,12 @@ name: tests
 
 on: [push, pull_request]
 
+# Keep only the newest validation for a branch. Rapid review commits should not
+# leave dozens of obsolete six-platform matrices queued behind one another.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   suite:
     strategy:
