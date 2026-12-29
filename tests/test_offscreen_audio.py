@@ -64,6 +64,10 @@ class TheWorkerKeepsOneDoor(unittest.TestCase):
         self.assertIn('"AUDIO_PLAYBACK"', self.bg)
         self.assertIn("offscreen_audio.html", self.bg)
 
+    def test_failed_offscreen_message_allows_a_later_reconnect(self):
+        self.assertIn("audioDocumentReady = null", self.bg)
+        self.assertIn("no audio reply", self.bg)
+
     def test_every_command_passes_the_worker_and_the_mute_is_decided_there(self):
         for needle in ('msg.type === "DH_AUDIO"', 'msg.type === "DH_AUDIO_MUTE"',
                        'msg.type === "DH_AUDIO_STATE"'):
