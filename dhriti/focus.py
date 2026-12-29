@@ -41,6 +41,7 @@ from .trail_topics import TOPICS
 ON, OFF = 0.58, 0.48          # bge-base, evaluated 2026-12-09 on on/off-plan prompts
 GOAL_V = "2026-12-25"         # version of the goal check's prompt; a new one invalidates the cached answers
 DEFAULT_LIMITS = {"chat_in_a_row": 3, "search_in_a_row": 3, "youtube_minutes": 3, "grant_minutes": 10, "grants_per_day": 2}
+DEFAULT_WORKDAY = {"start": "", "end": "", "working_days": [0, 1, 2, 3, 4, 5, 6]}
 DEFAULT_ENV_FILE = str(DEFAULT_HOME / ".env")      # keys of its own, outside the repo and never in the daily copy
 _lock = threading.Lock()
 _vec_cache: Dict[str, list] = {}
@@ -83,11 +84,44 @@ class FocusStore:
         if date == _today() and date not in d.get("days", {}):
             d = self._carry_forward(date) or d
         day = d.get("days", {}).get(date) or {"goals": [], "grants": []}
-        goals = [{**g, "since": s, "days": (_dt.date.fromisoformat(date) - _dt.date.fromisoformat(s)).days + 1}
-                 for g in day.get("goals", []) for s in [g.get("since") or self._since(d, g["text"], date)]]
+        now = _dt.datetime.now()
+        goals = []
+        for g in day.get("goals", []):
+            since = g.get("since") or self._since(d, g["text"], date)
+            created = None
+            try:
+                created = _dt.datetime.fromisoformat(str(g.get("created_at") or ""))
+            except ValueError:
+                try:
+                    created = _dt.datetime.combine(_dt.date.fromisoformat(since),
+                                                   _dt.datetime.strptime(str(g.get("added_at") or "00:00"), "%H:%M").time())
+                except ValueError:
+                    created = _dt.datetime.combine(_dt.date.fromisoformat(since), _dt.time.min)
+            elapsed = max(0, int((now - created).total_seconds() // 3600))
+            goals.append({**g, "since": since,
+                          "days": (_dt.date.fromisoformat(date) - _dt.date.fromisoformat(since)).days + 1,
+                          "elapsed_total_hours": elapsed,
+                          "elapsed_days": elapsed // 24})
+        workday = {**DEFAULT_WORKDAY, **d.get("workday", {})}
+        close = d.get("workday_closes", {}).get(date)
+        workday_state = "not_configured"
+        if close:
+            workday_state = "closed"
+        elif date != _today():
+            workday_state = "past" if date < _today() else "future"
+        elif not workday.get("start") or not workday.get("end"):
+            workday_state = "not_configured"
+        elif _dt.date.fromisoformat(date).weekday() not in workday.get("working_days", []):
+            workday_state = "non_working_day"
+        else:
+            local_time = now.strftime("%H:%M")
+            workday_state = "before" if local_time < workday["start"] else ("ended" if local_time >= workday["end"] else "active")
         return {"date": date, "goals": goals,
                 "carry_notice": [g for g in goals if g.get("source") == "carried" and not g.get("carry_acknowledged")],
                 "postponed": self.postponed(),
+                "workday": workday,
+                "workday_status": {"state": workday_state, "closed_at": close.get("closed_at", "") if close else "",
+                                   "active_goals": len(goals), "date": date},
                 "grants": day.get("grants", []),
                 "playlists": d.get("playlists", []), "limits": {**DEFAULT_LIMITS, **d.get("limits", {})},
                 "corrections": d.get("corrections", []), "llm": d.get("llm", {"env_file": DEFAULT_ENV_FILE})}
@@ -137,7 +171,8 @@ class FocusStore:
             day = d["days"].setdefault(_today(), {"goals": [], "grants": []})
             if not any(g["text"].lower() == text.lower() for g in day["goals"]):
                 day["goals"].append({"id": uuid.uuid4().hex[:8], "text": text, "source": source, "since": _today(),
-                                     "added_at": time.strftime("%H:%M")})
+                                     "added_at": time.strftime("%H:%M"),
+                                     "created_at": _dt.datetime.now().isoformat(timespec="seconds")})
         return self._mutate(fn)
 
     def remove_goal(self, goal_id: str) -> dict:
@@ -257,6 +292,7 @@ class FocusStore:
                 raise ValueError("a goal with this title is already active today")
             goal = {"id": uuid.uuid4().hex[:8], "text": item["text"],
                     "source": "resumed", "since": item.get("since") or _today(),
+                    "created_at": item.get("created_at") or _dt.datetime.now().isoformat(timespec="seconds"),
                     "added_at": time.strftime("%H:%M"), "resumed_from": item_id}
             day["goals"].append(goal)
             rows.remove(item)
@@ -309,6 +345,59 @@ class FocusStore:
             goal["carry_acknowledged"] = True
         return self._mutate(fn)
 
+    # ------------------------------------------------- workday window
+    def set_workday(self, start: str = "", end: str = "", working_days=None) -> dict:
+        """Save the owner's local-time work window. Empty start and end disable automatic timing."""
+        start, end = str(start or "").strip(), str(end or "").strip()
+        for label, value in (("start", start), ("end", end)):
+            if value:
+                try:
+                    _dt.datetime.strptime(value, "%H:%M")
+                except ValueError as exc:
+                    raise ValueError(f"workday {label} must use HH:MM") from exc
+        if bool(start) != bool(end):
+            raise ValueError("enter both a start and an end time, or leave both blank")
+        if start and start == end:
+            raise ValueError("workday start and end cannot be the same")
+        if working_days is None:
+            working_days = self._load().get("workday", DEFAULT_WORKDAY).get("working_days", DEFAULT_WORKDAY["working_days"])
+        try:
+            days = sorted(set(int(x) for x in working_days))
+        except (TypeError, ValueError):
+            raise ValueError("working days must be numbers from 0 (Monday) to 6 (Sunday)")
+        if not days or any(x < 0 or x > 6 for x in days):
+            raise ValueError("choose at least one working day from Monday to Sunday")
+        config = {"start": start, "end": end, "working_days": days, "clock": "computer local time"}
+        def fn(d):
+            d["workday"] = config
+        self._mutate(fn)
+        return config
+
+    def close_workday(self) -> dict:
+        """Record an explicit end-of-day review without dropping unfinished goals."""
+        result = {}
+        def fn(d):
+            date = _today()
+            rows = d.setdefault("days", {}).setdefault(date, {"goals": [], "grants": []}).get("goals", [])
+            closes = d.setdefault("workday_closes", {})
+            if date in closes:
+                result.update(closes[date])
+                return
+            record = {"closed_at": _dt.datetime.now().isoformat(timespec="seconds"),
+                      "unfinished_count": len(rows), "unfinished_goal_ids": [g.get("id", "") for g in rows]}
+            closes[date] = record
+            result.update(record)
+        self._mutate(fn)
+        return result
+
+    def reopen_workday(self) -> bool:
+        """Undo today's explicit close when the owner reopens the workday."""
+        removed = []
+        def fn(d):
+            removed.append(d.setdefault("workday_closes", {}).pop(_today(), None))
+        self._mutate(fn)
+        return bool(removed and removed[0])
+
     # ------------------------------------------------- finished goals
     def goal(self, goal_id: str) -> dict:
         g = next((g for g in self.day()["goals"] if g["id"] == goal_id), None)
@@ -320,7 +409,9 @@ class FocusStore:
         """Off today's list and into the finished ones, with what my_day.py measured."""
         g = self.goal(goal_id)
         ask = stats["try"] + stats["read"] >= 600        # studied for ten minutes or more: worth a question later
-        rec = {"id": g["id"], "text": g["text"], "since": g["since"], "days": g["days"], "at": time.time(), "note": "", "answers": [],
+        rec = {"id": g["id"], "text": g["text"], "since": g["since"], "days": g["days"],
+               "created_at": g.get("created_at", ""), "completed_at": _dt.datetime.now().isoformat(timespec="seconds"),
+               "at": time.time(), "note": "", "answers": [],
                "next": _plus(BACK[0]) if ask else "", "n": 0, **stats}
         def fn(d):
             d["days"][_today()]["goals"] = [x for x in d["days"][_today()]["goals"] if x["id"] != goal_id]
