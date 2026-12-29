@@ -233,24 +233,53 @@ class Patterns:
         return out
 
     # ------------------------------------------------------------ general sequence mining (PrefixSpan)
+
+def _is_subsequence(needle, haystack) -> bool:
+    it = iter(haystack)
+    return all(any(value == candidate for candidate in it) for value in needle)
+
+
     @staticmethod
     def mine_sequences(sequences: List[List[str]], min_support: int = 2, min_len: int = 2,
                        limit: int = 10, closed: bool = True) -> List[dict]:
-        """Discover recurring multi-step orders across days/sessions via PrefixSpan + BIDE (MIT).
-        closed=True drops redundant sub-sequences (e.g. emits ['sql','docs','youtube'] without
-        also emitting ['sql','docs'], ['sql','youtube'], ['docs','youtube'])."""
-        clean = [[str(x).strip().lower() for x in seq if x] for seq in (sequences or []) if len(seq) >= min_len]
+        """Mine recurring ordered subsequences without requiring an optional package.
+
+        Support counts distinct sessions containing a subsequence, not repeated
+        occurrences inside one session. Closed mode removes a sequence only when
+        a longer sequence has exactly the same supporting sessions.
+        """
+        clean = []
+        for seq in sequences or []:
+            row = [str(x).strip().lower() for x in (seq or []) if str(x).strip()]
+            if row:
+                clean.append(row[:80])
         if len(clean) < min_support:
             return []
-        try:
-            from prefixspan import PrefixSpan
-            ps = PrefixSpan(clean)
-            ps.minlen = min_len
-            rows = ps.frequent(min_support, closed=closed)
-        except Exception:
-            return []
-        rows.sort(key=lambda r: (-r[0], -len(r[1]), r[1]))
-        return [{"steps": list(seq), "times": int(n), "may_be_chance": int(n) < 3} for n, seq in rows[:limit]]
+
+        def subsequences(row):
+            found = set()
+            n = len(row)
+            for mask in range(1, 1 << n):
+                if mask.bit_count() < min_len:
+                    continue
+                found.add(tuple(row[i] for i in range(n) if mask & (1 << i)))
+            return found
+
+        support = {}
+        for row in clean:
+            for pat in subsequences(row):
+                support[pat] = support.get(pat, 0) + 1
+        candidates = {pat: count for pat, count in support.items() if count >= min_support}
+        if closed:
+            candidates = {
+                pat: count for pat, count in candidates.items()
+                if not any(len(other) > len(pat) and other_count == count
+                           and _is_subsequence(pat, other)
+                           for other, other_count in candidates.items())
+            }
+        rows = sorted(candidates.items(), key=lambda item: (-item[1], -len(item[0]), item[0]))
+        return [{"steps": list(pat), "times": int(count), "may_be_chance": int(count) < 3}
+                for pat, count in rows[:max(0, limit)]]
 
     @classmethod
     def discovery_cards(cls, sessions: List[dict], min_support: int = 2, min_len: int = 2, limit: int = 8) -> List[dict]:
@@ -300,18 +329,30 @@ class Patterns:
     # ------------------------------------------------------------ local topic shifts (ruptures)
     @staticmethod
     def topic_shifts(vectors: List[List[float]], pen: float = 1.0) -> List[int]:
-        """Offline change-point detection (ruptures, BSD-2) over consecutive normalized embeddings.
-        Returns 0-based indices where the topic likely shifted — 100% local, zero LLM call."""
+        """Find sharp adjacent embedding changes locally, without optional dependencies.
+
+        The penalty is a cosine-distance threshold. No model or network call is made.
+        """
         if not vectors or len(vectors) < 4:
             return []
-        try:
-            import numpy as np
-            import ruptures as rpt
-            arr = np.asarray(vectors, dtype=float)
-            pts = rpt.Pelt(model="rbf", min_size=2, jump=1).fit(arr).predict(pen=pen)
-            return [int(i) for i in pts if 0 < i < len(vectors)]
-        except Exception:
-            return []
+        import math
+        shifts = []
+        for i in range(1, len(vectors)):
+            left, right = vectors[i - 1], vectors[i]
+            if not left or len(left) != len(right):
+                continue
+            try:
+                dot = sum(float(a) * float(b) for a, b in zip(left, right))
+                nl = math.sqrt(sum(float(a) ** 2 for a in left))
+                nr = math.sqrt(sum(float(b) ** 2 for b in right))
+                if not nl or not nr:
+                    continue
+                distance = 1.0 - max(-1.0, min(1.0, dot / (nl * nr)))
+                if distance >= max(0.0, min(2.0, float(pen))):
+                    shifts.append(i)
+            except (TypeError, ValueError, OverflowError):
+                continue
+        return shifts
 
     # ------------------------------------------------------------ the page
     def page(self, kinds: Optional[List[str]] = None) -> List[dict]:
