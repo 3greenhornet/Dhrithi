@@ -167,10 +167,15 @@ class FocusStore:
             local_time = now.strftime("%H:%M")
             workday_state = "before" if local_time < workday["start"] else ("ended" if local_time >= workday["end"] else "active")
         if workday_state in ("ended", "closed", "past"):
-            stop_at = self._workday_boundary(d, date) if workday_state != "closed" else (
-                _dt.datetime.fromisoformat(close["closed_at"]).timestamp() if close and close.get("closed_at") else time.time())
-            if self._pause_day_sessions(d, date, stop_at, "workday_end"):
-                self._save(d)
+            with _lock:
+                latest = self._load()
+                latest_close = latest.get("workday_closes", {}).get(date)
+                stop_at = self._workday_boundary(latest, date) if workday_state != "closed" else (
+                    _dt.datetime.fromisoformat(latest_close["closed_at"]).timestamp()
+                    if latest_close and latest_close.get("closed_at") else time.time())
+                if self._pause_day_sessions(latest, date, stop_at, "workday_end"):
+                    self._save(latest)
+                d = latest
         day = d.get("days", {}).get(date) or {"goals": [], "grants": []}
         goals = []
         for g in day.get("goals", []):
