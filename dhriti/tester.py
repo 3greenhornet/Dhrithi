@@ -457,7 +457,9 @@ FEATURE_IDS = [f["id"] for f in FEATURES]
 def online_ok(home) -> bool:
     """The one consent gate for every cloud analysis of recorded activity."""
     try:
-        return TesterStore(Path(home)).load()["features"].get("online_analysis", "off") == "on"
+        settings = TesterStore(Path(home)).load()
+        return (settings.get("master", "on") == "on"
+                and settings["features"].get("online_analysis", "off") == "on")
     except Exception:
         return False
 NOTE_KINDS = ("bug", "annoying", "idea", "works", "question")
