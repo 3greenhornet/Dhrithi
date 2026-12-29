@@ -114,6 +114,8 @@ class TestShameSafetyExtension(unittest.TestCase):
             self.assertIn(label, html)
         self.assertIn("The browser or Windows policy refused this page", js)
         self.assertIn("I will not invent one", js)
+        self.assertIn("Decision source not identified", js)
+        self.assertIn("The record does not say whether Dhriti", js)
         self.assertIn("The blocking rule did not provide an action timestamp", js)
 
     def test_popup_exposes_recent_butler_delivery_attempts_truthfully(self):
