@@ -113,21 +113,23 @@
       }, 700);
     });
   }
-  function fold(n, res) {
-    if (n.dataset.dhritiFolded) return;
-    n.dataset.dhritiFolded = "1";
-    const card = document.createElement("div");
-    card.style.cssText = "margin:8px 0;padding:10px 14px;border:1px dashed rgba(139,120,246,.6);border-radius:10px;" +
-      "font:13px system-ui,sans-serif;color:inherit;display:flex;gap:12px;align-items:center;justify-content:space-between";
-    const txt = document.createElement("span");
-    txt.textContent = `Answer folded: ${res.tracker ? res.tracker.off_in_a_row : "several"} replies in a row off today's focus (${res.why || "off focus"}).`;
-    const btn = document.createElement("button");
-    btn.textContent = "Show answer";
-    btn.style.cssText = "font:inherit;cursor:pointer;padding:4px 10px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit";
-    const prev = n.style.display;
-    btn.onclick = () => { n.style.display = prev; card.remove(); };
-    n.style.display = "none";
-    n.parentNode.insertBefore(card, n);
+  function fold(n,res,iv) {
+    if(n.dataset.dhritiFolded)return;n.dataset.dhritiFolded="1";iv=iv||{};
+    const card=document.createElement("section");card.className="dhriti-butler-fold";card.style.cssText="margin:12px 0;padding:13px 16px;border:1px solid #cbbd9f;border-left:4px solid #a47b3f;border-radius:5px;background:#f4f0e6;color:#21392f;font:15px/1.55 'Lora',Georgia,serif;box-shadow:0 5px 18px rgba(20,34,27,.1);";
+    const title=document.createElement("div");title.textContent="I have folded this one answer from view, Sir.";title.style.cssText="color:#244b3d;font:400 21px/1.25 'Poiret One',Georgia,serif;margin-bottom:5px;";
+    const reason=document.createElement("p");reason.textContent="The answer was judged outside the active goal. I have not blocked the chat or removed the answer; you may read it below.";reason.style.cssText="margin:0;color:#45564a;";
+    const detail=document.createElement("details");detail.style.cssText="margin-top:10px;padding-top:8px;border-top:1px solid #d8c9aa;";
+    const summary=document.createElement("summary");summary.textContent="Why I intervened";summary.style.cssText="cursor:pointer;color:#244b3d;font:600 10px/1.5 Montserrat,sans-serif;letter-spacing:.08em;";
+    const list=document.createElement("dl");list.style.cssText="display:grid;grid-template-columns:120px minmax(0,1fr);gap:5px 9px;margin:9px 0 0;font:12px/1.5 Montserrat,sans-serif;";
+    const facts=[["Active goal",iv.goal||res.closest_goal||"No named goal supplied"],["Assessment",iv.reason||res.why||"No further reason was returned."],
+      ["Decision source",iv.decision_source||res.by||"Focus Judge"],["Consecutive replies",String((iv.streak||(res.tracker||{}).off_in_a_row)||"—")],["Setting",iv.setting||"On"]];
+    facts.forEach(([label,value])=>{const dt=document.createElement("dt");dt.textContent=label;dt.style.cssText="margin:0;color:#7a776a;font-weight:600;";const dd=document.createElement("dd");dd.textContent=String(value);dd.style.cssText="margin:0;color:#34483b;overflow-wrap:anywhere;";list.append(dt,dd);});
+    detail.append(summary,list);const btn=document.createElement("button");btn.type="button";btn.textContent="Show this answer";btn.style.cssText="margin-top:12px;background:#244b3d;color:#f8f4e9;border:1px solid #244b3d;border-radius:4px;padding:7px 12px;font:600 11px/1.4 Montserrat,sans-serif;cursor:pointer;";
+    const previous=n.style.display;btn.onclick=()=>{n.style.display=previous;card.remove();if(!chrome.extension.inIncognitoContext)chrome.runtime.sendMessage({type:"DAEMON_CALL",path:"/api/focus/intervention",body:{stage:"revealed",surface:"chat",setting:iv.setting||"on",private:false}},()=>void chrome.runtime.lastError);};
+    card.append(title,reason,detail,btn);if(n.parentNode)n.parentNode.insertBefore(card,n);n.style.display="none";
+    if(!chrome.extension.inIncognitoContext)chrome.runtime.sendMessage({type:"DAEMON_CALL",path:"/api/focus/intervention",body:{stage:"folded",surface:"chat",prompt_sha256:res.text_sha256||"",streak:(res.tracker||{}).off_in_a_row||0,
+      threshold:iv.threshold||3,setting:iv.setting||"on",decision_source:iv.decision_source||res.by||"focus judge",reason:iv.reason||res.why||"",
+      confidence:iv.confidence==null?res.score:iv.confidence,private:false}},()=>void chrome.runtime.lastError);
   }
 
   // ------------------------------------------------ the chat so far
@@ -213,15 +215,28 @@
     if (id) live(j.ok ? { phase: "done", trail: j.trail, quiet: j.action === "remind" || j.granted }
       : { phase: "done", error: j.error, trail: await daemon("/api/focus/trail_none", { id }) });
     if (lv === "off" || !j || !j.ok) return;
-    if (j.meta_prompt && F) {
-      F.prompt({ mode: "banner", surface: "chat", title: "Butler noticed a self-analysis / meta loop",
-        why: j.meta_prompt, onFocusHash: j.text_sha256, grantMinutes: 20, backLabel: "Keep going" });
-      return;
+    const iv=j.intervention||{setting:lv,goal:j.closest_goal||"",reason:j.why||"",decision_source:j.by||"Focus Judge",confidence:j.score,streak:(j.tracker||{}).off_in_a_row||0,threshold:(j.limits||{}).chat_in_a_row||3};
+    const streak=Number((j.tracker||{}).off_in_a_row||0),threshold=Number(iv.threshold||3);
+    const salutation=(iv.address||"sir").toLowerCase()==="sir"?"Sir,":(iv.address||"Sir")+",";
+    const details=[{label:"Conversation",value:PLACE},{label:"Completed replies",value:streak+" consecutive replies judged outside the goal"},
+      {label:"Active goal",value:iv.goal||j.closest_goal||"No goal was supplied to this check."},{label:"Assessment",value:iv.reason||j.why||"No further reason was returned."},
+      {label:"Decision source",value:iv.decision_source||j.by||"Focus Judge"},{label:"Confidence score",value:iv.confidence==null?(j.score==null?"Not supplied":String(j.score)):String(iv.confidence)}];
+    const report=stage=>{if(chrome.extension.inIncognitoContext)return;try{chrome.runtime.sendMessage({type:"DAEMON_CALL",path:"/api/focus/intervention",body:{
+      stage,surface:"chat",prompt_sha256:j.text_sha256||"",streak,threshold,setting:iv.setting||lv,decision_source:iv.decision_source||j.by||"focus judge",
+      reason:iv.reason||j.why||"",confidence:iv.confidence==null?j.score:iv.confidence,private:false}},()=>void chrome.runtime.lastError);}catch(_){}};
+    if(j.meta_prompt&&F&&F.butler){F.butler(j.meta_prompt,"butler",{persistent:true,details:[{label:"Kind",value:"Self-analysis loop notice"},{label:"Decision source",value:"Dhriti's conversation-pattern observer"}]});report("meta_notice");return;}
+    if(j.verdict==="off"&&streak===2&&streak<threshold&&F&&F.butler){
+      const remaining=threshold-streak,canFold=iv.setting==="on"&&!goalAutoPrompt&&iv.fold_allowed!==false;
+      const next=canFold?(remaining===1?"If the next completed reply also falls outside this goal, your On setting allows me to fold that one answer from view. I will not close the conversation, and you can reveal the answer.":`Your On setting permits me to fold only the particular answer if ${remaining} more consecutive replies fall outside this goal. The conversation itself remains open.`)
+        :"Your current setting is Watch. I will not fold an answer or stop this conversation. At the attention threshold I shall remind you, leaving every reply available.";
+      F.butler(`${salutation} I have now seen two completed replies in this conversation that do not appear to serve “${iv.goal||j.closest_goal||"the active goal"}”. This is my assessment, not a certainty. ${next}`,"butler",
+        {persistent:true,correctHash:chrome.extension.inIncognitoContext?"":j.text_sha256,details:[...details,{label:"Threshold",value:String(threshold)+" consecutive off-goal replies"},{label:"What happens next",value:next}]});
+      report("warning_shown");
     }
-    if (j.action !== "remind") return;
-    if (lv === "on" && !goalAutoPrompt && node) fold(node, j);
-    if (F) F.prompt({ mode: "banner", surface: "chat", title: `${j.tracker.off_in_a_row} answers in a row, not about your goals`,
-      why: "The chat is not blocked.", onFocusHash: j.text_sha256, grantMinutes: 20, backLabel: "Dismiss" });
+    if(j.action!=="remind")return;
+    if(iv.setting==="on"&&!goalAutoPrompt&&node){fold(node,j,iv);return;}
+    if(F&&F.butler){const msg=`${salutation} I have reached the ${streak}-reply attention threshold for this goal. Your setting is Watch, so this is a reminder only: I have not hidden an answer or blocked the conversation.`;
+      F.butler(msg,"butler",{persistent:true,correctHash:chrome.extension.inIncognitoContext?"":j.text_sha256,details:[...details,{label:"Action taken",value:"Reminder only; the chat and all replies remain available."}]});report("reminder_shown");}
   }
 
   // 1) Rendered user messages (most reliable where selectors are known).

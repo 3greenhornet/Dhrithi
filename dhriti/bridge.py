@@ -1738,6 +1738,29 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(200, day())
             if path == "/api/focus/limits":
                 st.set_limits(payload.get("limits") or {}); return self._send(200, day())
+            if path == "/api/focus/intervention":
+                stage = str(payload.get("stage") or "")[:32]
+                allowed = {"warning_shown", "reminder_shown", "folded", "revealed", "corrected",
+                           "springboard_notice", "meta_notice", "video_paused", "surface_hidden"}
+                if stage not in allowed:
+                    return self._send(400, {"ok": False, "error": "unknown intervention stage"})
+                if payload.get("private"):
+                    return self._send(200, {"ok": True, "recorded": False})
+                recorded = False
+                if self.ledger is not None:
+                    self.ledger.record("focus_intervention", source_adapter="extension", observed={
+                        "stage": stage, "surface": str(payload.get("surface") or "chat")[:20],
+                        "prompt_sha256": str(payload.get("prompt_sha256") or "")[:64],
+                        "consecutive_off_focus": int(payload.get("streak") or 0),
+                        "threshold": int(payload.get("threshold") or 0),
+                        "setting": str(payload.get("setting") or "")[:12],
+                        "decision_source": str(payload.get("decision_source") or "")[:80],
+                        "reason": str(payload.get("reason") or "")[:240],
+                        "confidence": payload.get("confidence"),
+                        "branch_basis": str(payload.get("branch_basis") or "")[:40],
+                    }, action_taken=stage)
+                    recorded = True
+                return self._send(200, {"ok": True, "recorded": recorded})
             if path == "/api/focus/llm":
                 st.set_llm(payload.get("env_file", "")); return self._send(200, day())
             if path == "/api/focus/correct":
@@ -1783,6 +1806,23 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 out = {"ok": True, "trail_goals": [g["text"] for g in st.day()["goals"]], **res}
                 if path.endswith("judge") and surface in ("chat", "search", "youtube"):
                     out.update(judge.track(surface, res, key=str(payload.get("key", ""))[:200], seconds=int(payload.get("seconds") or 0)))
+                if path.endswith("judge") and surface == "chat":
+                    from .butler import Butler
+                    address = Butler(home).form_of()
+                    if address == "you":
+                        address = "sir"
+                    configured = str(lv.get("chat_guard", "watch"))
+                    out["intervention"] = {
+                        "surface": "chat", "setting": configured, "address": address,
+                        "reason": str(res.get("why") or ""),
+                        "decision_source": str(res.get("by") or "focus judge"),
+                        "goal": str(res.get("closest_goal") or ""), "confidence": res.get("score"),
+                        "streak": int((out.get("tracker") or {}).get("off_in_a_row") or 0),
+                        "threshold": int((out.get("limits") or {}).get("chat_in_a_row") or 3),
+                        "action": str(out.get("action") or "none"),
+                        "goal_present": bool(st.day().get("goals")),
+                        "fold_allowed": configured == "on" and bool(st.day().get("goals")),
+                    }
                 if payload.get("trail_id"):
                     from .intent import IntentService
                     from .trail import Trail

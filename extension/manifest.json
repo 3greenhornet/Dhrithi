@@ -203,7 +203,8 @@
         "blocked.html",
         "timegate.html",
         "blocked.js",
-        "blocked.css"
+        "blocked.css",
+        "fonts/*.woff2"
       ],
       "matches": [
         "<all_urls>"

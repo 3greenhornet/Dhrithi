@@ -700,17 +700,25 @@ class Trail:
     def run(self, private: bool = False) -> dict:
         """The unbroken row of jumps that ends at the newest entry."""
         last, first, jumps, topics = self._stretch(private)
-        ask, why = JUMPS, {"yes": 0, "no": 0}
+        stretch = [e for e in last if first and e["at"] >= first["at"]]
+        # With no goal, "off-focus" is not a valid verdict. In one AI chat,
+        # two completed exchanges across distinct subjects are enough to show
+        # the Springboard path and ask whether the change was intentional.
+        no_goal_chat = (len(stretch) >= 2 and
+                        all(e["surface"] == "chat" and e["mark"] == "none" for e in stretch))
+        ask, why = (1 if no_goal_chat else JUMPS), {"yes": 0, "no": 0}
         if jumps >= 2:
             why = self.lesson(last[-1]["topic"])
-            ask += -1 if why["no"] >= 2 and why["no"] > why["yes"] else 2 if why["yes"] >= 2 and why["yes"] > why["no"] else 0
+            if not no_goal_chat:
+                ask += -1 if why["no"] >= 2 and why["no"] > why["yes"] else 2 if why["yes"] >= 2 and why["yes"] > why["no"] else 0
         waiting = bool(last) and last[-1]["id"] in _queue and self.now() >= _wait["until"]
         calm = bool(last) and self.path_to(last[-1], private)[0]["flag"] == "purpose"
         return {"jumps": jumps, "topics": len(topics), "minutes": round((last[-1]["at"] - first["at"]) / 60) if first else 0,
                 "from": {"id": first["id"], "topic": first["topic"], "name": name(first)} if first else None,
+                "no_goal_chat": no_goal_chat,
                 "ask": jumps >= ask and last[-1]["mark"] != "pending" and not waiting and not calm
                         and (private or self._may_ask(first, last[-1]["at"], self.now())),
-                "regretted": why["no"] if ask < JUMPS else 0}
+                "regretted": why["no"] if ask < JUMPS and not no_goal_chat else 0}
 
     def state(self, private: bool = False) -> dict:
         last = [e for e in self._last(private, 12) if self.now() - e["at"] < 3 * 3600]

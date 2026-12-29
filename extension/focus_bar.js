@@ -491,7 +491,7 @@
     return [a, b, c, d].filter(Boolean).join(" ");
   }
   /** st: {phase: reading|answer|checking|linking|done, place, query, trail, hidden, error, quiet, at} */
-  let shownId = null, asked = 0;
+  let shownId = null, asked = 0, lastButlerTrailNotice = "";
   // The path of the branch, at most four names: its start, then the newest. Not linked: the one before, then this.
   function steps(fresh) {
     const h = here(), r = (trail && trail.recent) || [];
@@ -529,10 +529,29 @@
     if (fresh) { if (items.length) track.append(line("start")); track.append(el("span", "tp now wait")); }
     if (!fresh && t && t.id !== shownId) { shownId = t.id; track.classList.remove("slide"); void track.offsetWidth; track.classList.add("slide"); }
     const run = (trail && trail.run) || {}, ask = st.phase === "done" && !st.quiet && !st.error && run.ask;
+    if (ask) {
+      const branchId = String((t && t.id) || (h.path && h.path.length && h.path[h.path.length - 1].id) || "");
+      if (branchId && branchId !== lastButlerTrailNotice) {
+        lastButlerTrailNotice = branchId;
+        const goals = goalList(), goal = goals[0] || "";
+        const fromName = (run.from && run.from.name) || "the opening subject";
+        const toName = (h.path && h.path.length ? h.path[h.path.length - 1].name : "") || (t && t.name) || "a different subject";
+        const message = run.no_goal_chat
+          ? `I have followed this conversation from ${fromName} to ${toName}, Sir. Two exchanges have brought two distinct subjects into the same thread. As you have set no goal today, I cannot call this off-course; I am simply showing you the change. I have not hidden or blocked anything.`
+          : goal
+            ? `Sir, I have followed this branch through ${run.topics} topics and ${run.jumps} changes of subject without a confirmed return to “${goal}”. This is an observation, not a verdict. I have not blocked anything; your Springboard choices remain available.`
+            : `Sir, I have followed this line through ${run.topics} topics and ${run.jumps} changes of subject. No goal is set today, so I am showing you the path rather than judging it. I have not blocked anything.`;
+        showButlerToast(message, "butler", {persistent:true,details:[
+          {label:"Observed path",value:fromName+" → "+toName},{label:"Distinct topics",value:String(run.topics)},
+          {label:"Subject changes",value:String(run.jumps)},{label:"Goal",value:goal||"No goal set today; no off-focus verdict is being made."},
+          {label:"Action taken",value:"No block, pause, or answer-folding action. Springboard is showing the path for your decision."}
+        ]});
+        if (!(chrome.extension && chrome.extension.inIncognitoContext))
+          call("/api/focus/intervention",{stage:"springboard_notice",surface:"chat",branch_basis:run.no_goal_chat?"no_goal_chat":"springboard",setting:"springboard_watch"});
+      }
+    }
     $(".say").textContent = st.error ? "Not checked: " + st.error + "." : st.hidden ? "Not kept in the trail." : fresh || !t ? ""
-      : ask ? `You may be branching away — ${run.topics} topics in ${run.minutes < 1 ? "under a minute" : run.minutes + " min"}, the subject changed ${run.jumps} times${goalList().length ? ", none on a goal" : ""}.`
-        + (run.regretted ? ` You marked ${run.regretted} earlier branches like this as not worth it.` : "")
-        + (goalList().length ? " None of it goes away tonight." : "") : sentence(t);
+      : ask ? "" : sentence(t);
     const acts = $(".live .acts"); acts.replaceChildren();
     if (ask) {
       const calm = () => call("/api/focus/trail_calm", {});
@@ -627,67 +646,30 @@
     shown = box;
   }
 
-  window.__dhritiFocus = { prompt, refresh, call, live, get day() { return day; } };
+  window.__dhritiFocus = { prompt, refresh, call, live, butler: showButlerToast, get day() { return day; } };
   if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) addEventListener("dhriti-promises", () => send({ type: "PROMISE_SYNC" }));     // tied on /word: hold it now, not in a minute
   function showButlerToast(text, by, meta) {
     if (isStopped || !text || !document.body) return;
-    meta = meta || {};
-    let host = document.getElementById("dhriti-butler-toast");
-    if (host) host.remove();
-    host = document.createElement("div");
-    host.id = "dhriti-butler-toast";
-    host.setAttribute("role", "status");
-    host.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:2147483647;max-width:380px;background:rgba(20,21,30,.96);color:#f3f2f7;border:1px solid rgba(255,255,255,.14);border-left:3px solid #e6b873;border-radius:12px;padding:13px 15px;box-shadow:0 12px 32px rgba(0,0,0,.42);font:14px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;backdrop-filter:blur(8px);";
-    const hdr = document.createElement("div");
-    hdr.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#e6b873;font-weight:600;";
-    const lbl = document.createElement("span");
-    lbl.textContent = "Butler" + (by && by !== "local" && by !== "butler" ? " · " + by.split(":")[0] : "");
-    const x = document.createElement("button");
-    x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Dismiss Butler message");
-    x.style.cssText = "background:none;border:0;color:#b8b7c7;font-size:17px;line-height:1;cursor:pointer;padding:0 2px;";
-    x.onclick = () => host.remove();
-    hdr.append(lbl, x);
-    const body = document.createElement("div");
-    body.style.cssText = "color:#f3f2f7;font-size:14px;line-height:1.45;";
-    body.textContent = text;
-    host.append(hdr, body);
-    const acts = Array.isArray(meta.actions) ? meta.actions : [];
-    if (acts.length && meta.goal_id) {
-      const row = document.createElement("div");
-      row.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;";
-      acts.forEach((a, idx) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.textContent = a.label;
-        btn.style.cssText = idx === 0
-          ? "background:#e6b873;color:#14151e;border:0;border-radius:7px;padding:5px 11px;font:600 12.5px/1.2 inherit;cursor:pointer;"
-          : "background:rgba(255,255,255,.08);color:#f3f2f7;border:1px solid rgba(255,255,255,.18);border-radius:7px;padding:5px 11px;font:500 12.5px/1.2 inherit;cursor:pointer;";
-        btn.onclick = async () => {
-          btn.disabled = true;
-          try {
-            const res = await new Promise((r) => chrome.runtime.sendMessage({ type: "DAEMON_CALL", path: "/api/goals/rollover_action", body: { goal_id: meta.goal_id, action: a.id } }, (v) => r(v || {})));
-            body.textContent = res.message || "Saved.";
-            row.remove();
-            setTimeout(() => { if (host.isConnected) host.remove(); }, 2500);
-          } catch (_) {
-            btn.disabled = false;
-          }
-        };
-        row.append(btn);
-      });
-      host.append(row);
-    }
-    if (!(chrome.extension && chrome.extension.inIncognitoContext)) {
-      const talk = document.createElement("a");
-      talk.href = "http://127.0.0.1:7311/butler";
-      talk.target = "_blank";
-      talk.rel = "noreferrer";
-      talk.textContent = "Talk to Butler";
-      talk.style.cssText = "display:inline-block;margin-top:10px;color:#e6b873;font-size:12px;text-decoration:underline;";
-      host.append(talk);
-    }
-    document.body.append(host);
-    if (!acts.length) setTimeout(() => { if (host.isConnected) host.remove(); }, 16000);
+    meta=meta||{};let host=document.getElementById("dhriti-butler-toast");if(host)host.remove();
+    host=document.createElement("div");host.id="dhriti-butler-toast";host.setAttribute("role","status");
+    host.style.cssText="position:fixed;right:18px;bottom:18px;z-index:2147483647;max-width:min(430px,calc(100vw - 24px));background:#f4f0e6;color:#21392f;border:1px solid #cbbd9f;border-left:4px solid #a47b3f;border-radius:5px;padding:15px 17px;box-shadow:0 14px 36px rgba(20,34,27,.24);font:15px/1.55 'Lora',Georgia,serif;";
+    const style=document.createElement("style");style.textContent=`@font-face{font-family:'Lora';src:url('${chrome.runtime.getURL("fonts/lora.woff2")}') format('woff2');font-display:swap}
+      @font-face{font-family:'Montserrat';src:url('${chrome.runtime.getURL("fonts/montserrat.woff2")}') format('woff2');font-display:swap}
+      @font-face{font-family:'Poiret One';src:url('${chrome.runtime.getURL("fonts/poiret-one-400.woff2")}') format('woff2');font-display:swap}`;host.append(style);
+    const hdr=document.createElement("div");hdr.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;";
+    const lbl=document.createElement("span");lbl.textContent="Dhriti · Butler";lbl.style.cssText="color:#8a6734;font:600 10px/1.4 Montserrat,sans-serif;letter-spacing:.16em;text-transform:uppercase;";
+    const x=document.createElement("button");x.type="button";x.textContent="×";x.setAttribute("aria-label","Dismiss Butler message");x.style.cssText="background:none;border:0;color:#58695d;font-size:19px;cursor:pointer;padding:0 2px;";x.onclick=()=>host.remove();hdr.append(lbl,x);
+    const body=document.createElement("div");body.textContent=text;body.style.cssText="color:#21392f;font:400 15px/1.6 Lora,Georgia,serif;";host.append(hdr,body);
+    const details=Array.isArray(meta.details)?meta.details.filter(d=>d&&d.label&&d.value!=null):[];
+    if(details.length){const box=document.createElement("details");box.style.cssText="margin-top:11px;padding-top:8px;border-top:1px solid #d8c9aa;color:#45564a;";
+      const summary=document.createElement("summary");summary.textContent="The particulars";summary.style.cssText="cursor:pointer;color:#244b3d;font:600 10px/1.5 Montserrat,sans-serif;letter-spacing:.08em;";
+      const list=document.createElement("dl");list.style.cssText="display:grid;grid-template-columns:105px minmax(0,1fr);gap:5px 9px;margin:9px 0 0;font:12px/1.5 Montserrat,sans-serif;";
+      details.forEach(d=>{const dt=document.createElement("dt");dt.textContent=d.label;dt.style.cssText="margin:0;color:#7a776a;font-weight:600;";const dd=document.createElement("dd");dd.textContent=String(d.value);dd.style.cssText="margin:0;color:#34483b;overflow-wrap:anywhere;";list.append(dt,dd);});box.append(summary,list);host.append(box);}
+    if(meta.correctHash&&!(chrome.extension&&chrome.extension.inIncognitoContext)){const correct=document.createElement("button");correct.type="button";correct.textContent="This belongs to my goal";
+      correct.style.cssText="margin-top:11px;background:#244b3d;color:#f8f4e9;border:1px solid #244b3d;border-radius:4px;padding:7px 10px;font:600 10px/1.4 Montserrat,sans-serif;cursor:pointer;";
+      correct.onclick=async()=>{correct.disabled=true;const r=await call("/api/focus/correct",{text_sha256:meta.correctHash,on_focus:true,source:"butler_intervention"});body.textContent=r&&r.ok?"Thank you, Sir. I have corrected this judgement in the record.":"I could not save that correction. Please try again from the Focus bar.";correct.remove();};host.append(correct);}
+    if(!(chrome.extension&&chrome.extension.inIncognitoContext)){const talk=document.createElement("a");talk.href="http://127.0.0.1:7311/butler";talk.target="_blank";talk.rel="noreferrer";talk.textContent="Continue the conversation";talk.style.cssText="display:inline-block;margin-top:11px;color:#76562d;font:600 10px/1.4 Montserrat,sans-serif;text-decoration:underline;";host.append(talk);}
+    document.body.append(host);if(!meta.persistent)setTimeout(()=>{if(host.isConnected)host.remove();},16000);
   }
   async function checkButler() {
     if (document.hidden || !chrome.runtime || !chrome.runtime.id) return;
