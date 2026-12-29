@@ -219,7 +219,9 @@ class FocusStore:
                           "elapsed_total_hours": elapsed,
                           "elapsed_days": elapsed // 24,
                           "work_seconds": max(0, int(g.get("work_seconds") or 0)),
-                          "session_running": bool(g.get("session_started_at"))})
+                          "session_running": bool(g.get("session_started_at")),
+                          "session_pause_reason": ((g.get("session_history") or [])[-1].get("reason", "")
+                                                   if not g.get("session_started_at") and g.get("session_history") else "")})
         return {"date": date, "goals": goals,
                 "carry_notice": [g for g in goals if g.get("source") == "carried" and not g.get("carry_acknowledged")],
                 "postponed": self.postponed(),
