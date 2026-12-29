@@ -1313,6 +1313,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 from .butler import Butler
                 p = p or {}
                 b = Butler(home)
+                if p.get("status"):
+                    return self._send(200, {"ok": True, "enabled": bool(b._mind().get("enabled", True))})
                 def _on_shift_greeting(butler):
                     import datetime as _dt
                     return "Butler is enabled. I will speak only when there is something relevant and grounded to say."
