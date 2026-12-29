@@ -1,51 +1,71 @@
-# Dhriti Wall — Install (one manual step)
+# Dhriti browser extension — install and verify
 
-A Manifest V3 Chrome/Edge/Brave extension. The boring wall: it blocks
-what the daemon says to block and shows your own contract line. Nothing
-else. No popup, no options page, no counts, no reasons.
+The Manifest V3 extension for Chrome, Edge and Brave works with the local
+Dhriti daemon. It includes the quiet wall, goal-aware Focus Bar, Butler
+event notices, an intervention explanation page, and a popup delivery
+self-test. The wall is quiet by default; when a rule intervenes, the
+receipt explains the decision rather than hiding the reason.
 
-## 1. Start the daemon first
+## 1. Start the local app
 
+On Windows, use the repository's Dhriti launcher if it is already set up.
+The command-line route is documented in the root README under **Start**.
+The local bridge listens on `http://127.0.0.1:7311`.
+
+If the native host has not been installed yet, install it once from the
+repository root:
+
+```powershell
+python -m dhriti.native_host --install
 ```
-python -m dhriti.cli daemon
-```
 
-The daemon listens on `http://127.0.0.1:7311` and creates a token file
-at `~/.dhriti/bridge_token` (or `$DHRITI_HOME/bridge_token`).
+## 2. Configure the local bridge
 
-## 2. Paste the bridge token
-
-Open `extension/config.js` and replace `PASTE_BRIDGE_TOKEN_HERE` with
-the contents of the token file. Keep the quotes.
+The daemon creates a token at `~/.dhriti/bridge_token` (or under
+`$DHRITI_HOME/bridge_token`). Configure the extension with that local
+token as described in `extension/config.js`. Do not share or publish it.
 
 ## 3. Load the extension
 
-Chrome/Edge/Brave → `chrome://extensions` → enable **Developer mode** →
-**Load unpacked** → select this `extension/` folder.
+Chrome / Edge / Brave → `chrome://extensions` → enable **Developer mode** →
+**Load unpacked** → select this repository's `extension/` folder.
 
-Done. The badge shows `D` while the wall is up (state, not judgement)
-and nothing while dormant.
+The extension badge indicates its current state; a dormant badge is not
+a judgement about the current page.
 
-## How it behaves
+## 4. Verify notification delivery
 
-| Situation | Behaviour |
-|---|---|
-| Day OPEN, daemon alive | blocks blocked_domains; redirects to the wall page |
-| Day OPEN, daemon dead | keeps enforcing from cache **until the policy TTL expires** |
-| Policy TTL expired | stops enforcing (a dead daemon can never lock you out forever) |
-| No day OPEN | dormant — nothing is blocked |
-| Extension removed | the daemon records the absence (tamper-evident, not tamper-proof) |
+Open the Dhriti extension popup and choose **Test notification**. The
+popup reports whether the browser accepted or refused the request,
+shows the latest result, and keeps the ten most recent Butler delivery
+attempts for inspection. Browser acceptance is not proof
+that Windows displayed a toast; Focus Assist, notification settings, and
+Windows policy may still affect visibility.
 
-## What it does NOT do
+Butler event notices are gated by Butler's on-duty setting and their
+specific event conditions. Audience nudges have their own frequency
+limits. A notification attempt is recorded as accepted or failed; it is
+never reported as seen unless that is actually known.
 
-- No reason strings on the wall page (Wall Principle).
-- No break-glass button here — the toll lives in the CLI
-  (`dhriti break-glass`), not in the browser.
-- No content inspection, no keylogging, no history scraping beyond
-  navigation events posted to your own local daemon.
+## What an intervention page explains
 
-## Lineage
+When Dhriti's browser rule redirects a page, the receipt identifies the
+affected item, the check or rule, the reason supplied, the decision
+source, available evidence, and the action time (or says when no time was
+supplied). It also names the relevant setting and review or recovery path.
+If Windows or the browser refused the page, Dhriti says that it detected
+the refusal rather than claiming to have created the external policy.
 
-This replaces the earlier "Intent Lock" prototype (PDF section 4): same
-default-deny idea, now contract-driven, day-window aware, fail-safe,
-and silent. `declarativeNetRequest` is actually used this time.
+A report records a possible mistake. It does not silently remove a
+user-owned list entry or change a promise.
+
+## Boundaries
+
+- No OS-wide keylogging.
+- Browser capture is limited to enabled surfaces and follows the
+  selective-capture and privacy rules documented in the root README.
+- The extension cannot override Windows administrator policy, Focus
+  Assist, or browser-managed policy.
+- A missing goal is not, by itself, a reason to block or label activity
+  off-focus.
+

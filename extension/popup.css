@@ -48,3 +48,8 @@ footer { display: block; } #pics { margin-top: 6px; }
 @keyframes beat { 50% { opacity:.25; transform:scale(.7); } } @media (prefers-reduced-motion:reduce) { .busy .dot { animation:none; } }
 #doing-last { margin:6px 0 4px; font-size:13px; color:var(--soft); } #doing-last li { min-height:26px; align-items:baseline; } #doing-last .at { flex:none; } #doing-last .sub { display:inline; }
 #doing .link + .link { margin-left:16px; }
+
+#butler-delivery-history { margin:8px 0 10px 40px; }
+#butler-delivery-history ol { margin:6px 0 0; padding:0; max-height:180px; overflow:auto; }
+#butler-delivery-history li { display:block; padding:6px 0; border-top:1px solid var(--line); min-height:0; }
+#butler-delivery-history li .sub { display:block; overflow-wrap:anywhere; margin-top:2px; }

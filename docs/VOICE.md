@@ -1,6 +1,6 @@
 # How Dhriti speaks
 
-A draft of 2026-12-25 for the operator to read, strike and change. **None of these lines is shown anywhere yet.** The operator's own lines in their own
+A proposed scenario library, dated 2026-12-25, for the operator to read, strike and change. The exact lines below are not a complete inventory of runtime speech and are not all wired as templates. Live intervention and Springboard wording currently lives separately in `extension/blocked.js` and `extension/focus_bar.js`; Butler event-notification wording lives in `extension/background.js`. A scenario appearing here is not proof that it is active. The operator's own lines in their own
 language are private, stay in their home folder and are used word for word or not at all; no AI imitates them.
 
 ## The character
@@ -137,9 +137,9 @@ Always there, small: `This block is wrong`. If the person really wants the list 
 
 ## Intervention speech and accountability
 
-The blocked page, Springboard notices, Chat Guard notices, video prompts and surface-suppression notices share one voice: Dhriti speaks in the first person, addresses the operator as Sir where natural, and remains composed, exact and courteous. Poiret One is for display headings and her signature, Lora for spoken prose, and Montserrat for technical labels and evidence.
+The blocked-page receipt and Springboard notices are live surfaces; Chat Guard notices, video prompts and surface-suppression notices must follow the same voice as those surfaces are wired. Dhriti speaks in the first person, addresses the operator as Sir where natural, and remains composed, exact and courteous. Poiret One is for display headings and her signature, Lora for spoken prose, and Montserrat for technical labels and evidence. This is a design rule, not a claim that every scenario below is active.
 
-A notice states what happened, the actual rule or check, the reason returned by that check, the decision source, available evidence, the timestamp (or explicitly says when it was not supplied), the active setting, and the available way to review or recover. A model judgement is called a model judgement and is never presented as certain fact. A Windows or browser policy is attributed to Windows or the browser, not claimed as Dhriti's decision.
+A notice states what happened, the actual rule or check, the reason returned by that check, the decision source, available evidence, the timestamp (or explicitly says when it was not supplied), the active setting and scope, the next effect or expiry, and the available way to review, correct or recover. Missing provenance remains unknown. A model judgement is called a model judgement and is never presented as certain fact. A Windows or browser policy is attributed to Windows or the browser, not claimed as Dhriti's decision. A browser-accepted notification request is never described as proof that Windows displayed it.
 
 For an AI conversation with an active goal, the first Butler notice follows two consecutive completed replies judged outside that goal. It tells the operator what the current Chat Guard setting permits next. At the configured threshold, Watch remains a reminder; On may fold that one answer only, with an explicit explanation and a way to reveal it. The conversation itself is never described as blocked when only an answer has been folded.
 

@@ -2281,9 +2281,10 @@ async function guide() {
   const seen = tab && await chrome.tabs.sendMessage(tab.id, { type: "NUDGE", nudge }).catch(() => null);
   if (seen && seen.ok) return;
   const h = (s) => { const m = Math.round(s / 60); return m < 60 ? m + " min" : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
-  chrome.notifications.create("nudge|" + nudge.id, { type: "basic", iconUrl: chrome.runtime.getURL("notice.png"), title: `${h(nudge.secs)} as audience, ${nudge.made >= 60 ? h(nudge.made) : "nothing"} made`,
+  const result = await createButlerNotification("nudge|" + nudge.id, { type: "basic", iconUrl: chrome.runtime.getURL("notice.png"), title: `${h(nudge.secs)} as audience, ${nudge.made >= 60 ? h(nudge.made) : "nothing"} made`,
     message: [nudge.words ? (nudge.from === "goal" ? "Today's goal: " : "Your words: ") + nudge.words : "", nudge.step].filter(Boolean).join("\n") || "Since " + new Date(nudge.since * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     buttons: [{ title: "On purpose" }, { title: "Not today" }] });
+  await recordButlerDelivery("audience_nudge", result, "Long-audience reminder");
 }
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "dhriti-connect") {
@@ -2424,16 +2425,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     return false;
   }
   const id = "butler-test|" + Date.now();
-  chrome.notifications.create(id, {
+  createButlerNotification(id, {
     type: "basic",
     iconUrl: chrome.runtime.getURL("notice.png"),
     title: "A word from Butler",
     message: "This is a delivery test. The browser accepted a Dhriti notification request. No goal or focus judgement was made."
-  }, (created) => {
-    const failure = chrome.runtime.lastError;
-    reply(failure
-      ? { ok: false, error: failure.message || "The browser refused the notification." }
-      : { ok: true, id: created || id });
+  }).then(async (result) => {
+    await recordButlerDelivery("notification_self_test", result, "Popup-triggered notification self-test");
+    reply(result.ok ? { ok: true, id: result.id } : { ok: false, error: result.error });
   });
   return true;
 });
