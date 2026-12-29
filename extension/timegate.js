@@ -58,7 +58,7 @@
     document.querySelector("label").hidden = true; $("min").hidden = true; $("min").required = false;
     const b = $("go"); b.type = "button";
     if (row && row.waiting && !testing) {
-      $("fact").textContent = "Dhriti's lock in Windows still holds this site from before it was moved to the sites that ask for time.";
+      $("fact").textContent = "I cannot release this site just yet, Sir. The timed restriction you set is still active, and Windows is enforcing the existing rule.";
       b.textContent = "Release it";
       b.onclick = async () => {
         $("msg").textContent = "Windows asks for permission. Yes releases the site.";
@@ -73,9 +73,9 @@
       };
       return;
     }
-    $("fact").textContent = (testing ? "Testing: Dhriti only marks this site, and noted it. " : "Dhriti does not block this site. ") + "The browser still uses an older copy of the Windows rules, which it renews about every 15 minutes. This page goes on by itself once the site is allowed.";
+    $("fact").textContent = (testing ? "I am only marking this site for testing, Sir. " : "I am not blocking this site, Sir. ") + "The browser still has an older copy of the Windows rules. I am checking whether that earlier policy copy still refuses the address; this is a browser-policy delay, not a new decision by me.";
     $("msg").classList.add("plain");
-    $("msg").textContent = "To renew it now: open the browser's rules page and press \"Reload policies\" there.";
+    $("msg").textContent = "The refusal belongs to the browser's policy, not to a new decision by me. To refresh it now, open the browser's policy page and press \"Reload policies\" there.";
     b.textContent = "Open the rules page";
     b.onclick = () => chrome.tabs.create({ url: "chrome://policy" });
     (async function watch() {

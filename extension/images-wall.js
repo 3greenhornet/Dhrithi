@@ -66,6 +66,9 @@
     const style = document.createElement('style');
     style.id = 'dhriti-vision-styles';
     style.textContent = `
+      @font-face { font-family:"Lora"; src:url("${chrome.runtime.getURL("fonts/lora.woff2")}") format("woff2"); font-display:swap; }
+      @font-face { font-family:"Montserrat"; src:url("${chrome.runtime.getURL("fonts/montserrat.woff2")}") format("woff2"); font-display:swap; }
+      @font-face { font-family:"Poiret One"; src:url("${chrome.runtime.getURL("fonts/poiret-one-400.woff2")}") format("woff2"); font-display:swap; }
       /* Adult Section Suppression */
       .dhriti-suppress-adult-images {
         display: none !important;
@@ -88,20 +91,20 @@
         width: 100%;
         margin: 28px 0;
         padding: 16px 20px;
-        background: #12151b;
-        border: 1px solid #2a313d;
+        background: #f4f0e6;
+        border: 1px solid #cbbd9f;
         border-radius: 10px;
-        color: #9da7b3;
-        font: 13.5px/1.5 system-ui, -apple-system, sans-serif;
+        color: #45564a;
+        font: 14px/1.6 "Lora", Georgia, serif;
         text-align: center;
         box-sizing: border-box;
       }
       .dhriti-visual-boundary strong {
-        color: #e2e8f0;
+        color: #244b3d;
       }
       .dhriti-visual-boundary .sub {
         font-size: 12px;
-        color: #64748b;
+        color: #72796e;
         margin-top: 4px;
       }
 
@@ -111,18 +114,18 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #0f1217;
-        color: #e2e8f0;
-        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: #f4f0e6;
+        color: #21392f;
+        font-family: "Lora", Georgia, serif;
         padding: 20px;
       }
       #dhriti-safe-guard-card .card {
         max-width: 32rem;
         padding: 2.25rem 2.5rem;
-        background: #151921;
-        border: 1px solid #28303d;
+        background: #ebe4d4;
+        border: 1px solid #cbbd9f;
         border-radius: 12px;
-        box-shadow: 0 12px 36px rgba(0,0,0,0.5);
+        box-shadow: 0 12px 36px rgba(33,57,47,0.12);
       }
       #dhriti-safe-guard-card .badge {
         display: inline-block;
@@ -132,21 +135,21 @@
         letter-spacing: 0.04em;
         text-transform: uppercase;
         border-radius: 4px;
-        background: #3b2024;
-        color: #f87171;
-        border: 1px solid #ef444455;
+        background: #efe5d3;
+        color: #8a6734;
+        border: 1px solid #cbbd9f;
         margin-bottom: 1rem;
       }
       #dhriti-safe-guard-card h1 {
         font-size: 1.15rem;
         font-weight: 600;
         margin: 0 0 0.75rem;
-        color: #f1f5f9;
+        color: #244b3d;
       }
       #dhriti-safe-guard-card p {
         font-size: 0.9rem;
         line-height: 1.55;
-        color: #94a3b8;
+        color: #45564a;
         margin: 0 0 1.5rem;
       }
       #dhriti-safe-guard-card .btn-group {
@@ -163,20 +166,20 @@
         transition: all 0.15s ease;
       }
       #dhriti-safe-guard-card .btn-primary {
-        background: #2563eb;
-        color: #ffffff;
-        border: 1px solid #3b82f6;
+        background: #244b3d;
+        color: #f8f4e9;
+        border: 1px solid #244b3d;
       }
       #dhriti-safe-guard-card .btn-primary:hover {
-        background: #1d4ed8;
+        background: #183b30;
       }
       #dhriti-safe-guard-card .btn-secondary {
-        background: #1e2430;
-        color: #cbd5e1;
-        border: 1px solid #334155;
+        background: #f4f0e6;
+        color: #244b3d;
+        border: 1px solid #cbbd9f;
       }
       #dhriti-safe-guard-card .btn-secondary:hover {
-        background: #283142;
+        background: #e5dcc8;
       }
     `;
     (document.head || document.documentElement).appendChild(style);
@@ -219,12 +222,12 @@
         card.id = 'dhriti-safe-guard-card';
         card.innerHTML = `
           <div class="card">
-            <div class="badge">Dhriti Safe Guard · L-9r</div>
-            <h1>18+ / Adult Image Grid Suppressed</h1>
-            <p>Your search query matches adult or explicit visual media. The visual image grid has been suppressed to protect your study focus and environment.</p>
+            <div class="badge">A NOTE FROM DHRITI</div>
+            <h1>I have held this image grid, Sir.</h1>
+            <p>Your search matched the local visual-safety check used by your adult-image setting. I have hidden the image grid; the text-search page itself remains available. This is a match against the selected rule, not a judgement about you.</p>
             <div class="btn-group">
               <button id="dhriti-guard-back" class="btn-primary">Return to Safe Search</button>
-              <button id="dhriti-guard-park" class="btn-secondary">Park this Urge</button>
+              <button id="dhriti-guard-park" class="btn-secondary">Save this for later</button>
             </div>
           </div>
         `;
@@ -289,8 +292,8 @@
       const banner = document.createElement('div');
       banner.className = 'dhriti-visual-boundary';
       banner.innerHTML = `
-        <div><strong>Dhriti Visual Focus Boundary:</strong> 16 thumbnails visible to prevent springboarding.</div>
-        <div class="sub">Need more for research? Pivot your study target or return to core focus.</div>
+        <div><strong>A note from Dhriti:</strong> I have limited this image grid to 16 thumbnails under your visual-focus setting, Sir.</div>
+        <div class="sub">The remaining thumbnails are hidden; the search page itself is still available.</div>
       `;
       cutoffEl.parentNode.insertBefore(banner, cutoffEl.nextSibling);
     }
@@ -310,7 +313,7 @@
 
       if (LOCAL_ADULT_RX.test(text)) {
         img.classList.add('dhriti-blurred-img');
-        img.title = '18+ Sensitive Visual (Blurred by Dhriti)';
+        img.title = 'I have softened this image because its description matched your local visual-safety check, Sir.';
       }
     });
   }
