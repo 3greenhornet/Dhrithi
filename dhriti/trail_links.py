@@ -42,9 +42,16 @@ def scrub(text: str) -> str:
     return text[:MAX_TEXT]
 
 
-def prompt(earlier: List[dict], new: List[dict], said: Dict[int, str], topics: Optional[List[str]] = None) -> str:
+def prompt(earlier: List[dict], new: List[dict], said: Dict[int, str], topics: Optional[List[str]] = None,
+           domains: Optional[List[str]] = None) -> str:
     """earlier/new: {"n", "text", "kind", "from"}; said: what the operator wrote about a line."""
     row = lambda e: f'{e["n"]}: ({e["kind"]}) {json.dumps(e["text"], ensure_ascii=False)}' + (f' [came from {e["from"]}]' if e.get("from") else "")
+    domain_note = (
+        f' "domain": "exact best coarse shelf from {json.dumps(domains, ensure_ascii=False)}", '
+        ' "project": "open-ended ongoing project/arc name if this clearly belongs to one (2-4 words, e.g. a repo, app, exam, or creative piece); empty string if standalone. '
+        'If a metaphor or example (like shoe repair or a gamer belief) is used inside a project discussion, keep project and domain on the REAL underlying project, never the literal metaphor", '
+        if domains else ""
+    )
     topic_note = (
         f' "topic": "exact best match from {json.dumps(topics, ensure_ascii=False)}, or \\"Other topic\\" if none clearly fits; '
         'use EARLIER entries to disambiguate short words like font names, acronyms, or project jargon", '
@@ -59,6 +66,7 @@ def prompt(earlier: List[dict], new: List[dict], said: Dict[int, str], topics: O
         + ("\nThe person described these lines themselves:\n" + "\n".join(f"{n}: {json.dumps(t, ensure_ascii=False)}" for n, t in said.items()) + "\n" if said else "")
         + '\nReply with JSON only, the fields in this order: {"items": [{"n": number of the new entry, '
         '"label": "name of its subject, 2 or 3 words", '
+        + domain_note
         + topic_note
         + '"link": "the fact that connects it to an earlier entry, at most 6 words, for example: the river flows through that city; empty if there is none", '
         '"parent": the smaller number that fact is about, or 0, '

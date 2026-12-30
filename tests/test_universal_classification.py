@@ -80,15 +80,24 @@ class UniversalClassificationTests(unittest.TestCase):
         c.commit()
         c.close()
 
-        self.tr.link_waiting(lambda p: [{"n": 1, "parent": 0, "sure": "high", "label": "Inter font", "topic": "Design"}])
+        self.tr.link_waiting(lambda p: [{"n": 1, "parent": 0, "sure": "high", "label": "Inter font", "topic": "Design", "domain": "Design & Media", "project": "Typography system"}])
         updated = self.tr._get(eid, False)
         self.assertEqual(updated["topic"], "Design")
+        self.assertEqual(updated["domain"], "Design & Media")
+        self.assertEqual(updated["project"], "Typography system")
         self.assertTrue(_live[eid].get("llm_topic"))
 
         c = sqlite3.connect(sp)
         span_topic = c.execute("SELECT topic FROM span WHERE entry=?", (eid,)).fetchone()[0]
         c.close()
         self.assertEqual(span_topic, "Design")
+
+    def test_links_prompt_includes_open_project_and_metaphor_rule(self):
+        p = links_prompt([], [{"n": 1, "text": "Butler shoe repair metaphor", "kind": "asked an AI"}], {},
+                         topics=["Home and repair", "AI tools"], domains=["Software & AI", "Personal & Life"])
+        self.assertIn('"domain"', p)
+        self.assertIn('"project"', p)
+        self.assertIn("metaphor", p.lower())
 
 
 if __name__ == "__main__":

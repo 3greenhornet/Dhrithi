@@ -65,8 +65,19 @@ _hushed: Dict[str, float] = {}    # hashes of blocked texts; memory only
 _calm: Dict[bool, float] = {}     # private? -> when the operator answered the last reminder
 # "explain that again", "why?", "give an example": about whatever the chat was about
 FOLLOW_UP = re.compile(r"\b(it|this|that|these|those|above|again|more|examples?|continue|simpler|shorter|longer|next|yes|no|ok|okay|why|mean)\b", re.I)
-FIELDS = "id, at, surface, place, topic, step, mark, goal, points, h, parent, also, link, sure, move, label, guess, secs, flag, said, worth, kind, ask, title, chat"
-ADDED = {"secs": "REAL DEFAULT 0", **{k: "TEXT DEFAULT ''" for k in ("parent", "also", "link", "sure", "move", "label", "guess", "flag", "said", "worth", "kind", "ask", "title", "chat")}}
+DOMAINS = (
+    "Software & AI",
+    "Design & Media",
+    "Fiction & Entertainment",
+    "Knowledge & Science",
+    "Philosophy & Religion",
+    "Career & Work",
+    "Personal & Life",
+    "Learning",
+    "Other",
+)
+FIELDS = "id, at, surface, place, topic, step, mark, goal, points, h, parent, also, link, sure, move, label, guess, secs, flag, said, worth, kind, ask, title, chat, domain, project"
+ADDED = {"secs": "REAL DEFAULT 0", **{k: "TEXT DEFAULT ''" for k in ("parent", "also", "link", "sure", "move", "label", "guess", "flag", "said", "worth", "kind", "ask", "title", "chat", "domain", "project")}}
 _ready: set = set()               # database files whose columns were checked
 
 
@@ -223,7 +234,7 @@ class Trail:
             e = {"id": uuid.uuid4().hex[:12], "at": now, "surface": str(surface)[:20], "place": str(place)[:60], "topic": topic,
                  "step": "back" if again else self._step(topic, vec, prev, now), "mark": "pending", "goal": "", "points": [], "h": "",
                  "parent": "", "also": "", "link": "", "sure": "", "move": "", "label": "", "guess": "", "secs": 0, "flag": "", "said": "", "worth": "",
-                 "kind": kind, "ask": "", "title": "", "chat": chat}
+                 "kind": kind, "ask": "", "title": "", "chat": chat, "domain": "", "project": ""}
             if surface == "youtube":
                 e["label"] = short_title(text)
                 if score < SURE_FROM:
@@ -369,7 +380,7 @@ class Trail:
             said = {num[r["id"]]: r["said"] for r in old if r["said"]}
             key = lambda r: num[r["id"]]
             try:
-                items = ask(prompt([row(r) for r in sorted(old, key=key)], [row(r) for r in sorted(new, key=key)], said, topics=list(TOPICS)))
+                items = ask(prompt([row(r) for r in sorted(old, key=key)], [row(r) for r in sorted(new, key=key)], said, topics=list(TOPICS), domains=list(DOMAINS)))
             except Busy as b:
                 _wait["until"] = self.now() + b.wait
                 return {"wait": round(b.wait)}
@@ -438,7 +449,13 @@ class Trail:
             e["guess"] = ""         # nothing led here, so there is no line to tell
         a = older(i.get("also"))
         e["also"] = a if a and a != e["parent"] else ""
-        # Context-aware LLM topic replaces the zero-context local embedding guess when confident.
+        # Open-vocabulary dynamic identity: domain (coarse shelf) + project (free-form, never closed-list) + topic (legacy compat).
+        d_cand = str(i.get("domain") or "").strip()
+        if d_cand in DOMAINS and i.get("sure") in ("high", "medium"):
+            e["domain"] = d_cand
+        p_cand = tidy(i.get("project"), 5, 40)
+        if p_cand and clean(p_cand) and i.get("sure") in ("high", "medium"):
+            e["project"] = p_cand
         t_cand = str(i.get("topic") or "").strip()
         if e["sure"] != "you" and i.get("sure") in ("high", "medium") and (t_cand in TOPICS or t_cand == OTHER):
             if t_cand != e["topic"]:
