@@ -42,9 +42,14 @@ def scrub(text: str) -> str:
     return text[:MAX_TEXT]
 
 
-def prompt(earlier: List[dict], new: List[dict], said: Dict[int, str]) -> str:
+def prompt(earlier: List[dict], new: List[dict], said: Dict[int, str], topics: Optional[List[str]] = None) -> str:
     """earlier/new: {"n", "text", "kind", "from"}; said: what the operator wrote about a line."""
     row = lambda e: f'{e["n"]}: ({e["kind"]}) {json.dumps(e["text"], ensure_ascii=False)}' + (f' [came from {e["from"]}]' if e.get("from") else "")
+    topic_note = (
+        f' "topic": "exact best match from {json.dumps(topics, ensure_ascii=False)}, or \\"Other topic\\" if none clearly fits; '
+        'use EARLIER entries to disambiguate short words like font names, acronyms, or project jargon", '
+        if topics else ""
+    )
     return (
         "Someone is searching the web and asking an AI. For each NEW entry, work out which entry with a SMALLER number most plausibly led to it. "
         "Use general knowledge, not just shared words: who acted in it, what else they are known for, where it grows, is made, was filmed or happened, "
@@ -54,7 +59,8 @@ def prompt(earlier: List[dict], new: List[dict], said: Dict[int, str]) -> str:
         + ("\nThe person described these lines themselves:\n" + "\n".join(f"{n}: {json.dumps(t, ensure_ascii=False)}" for n, t in said.items()) + "\n" if said else "")
         + '\nReply with JSON only, the fields in this order: {"items": [{"n": number of the new entry, '
         '"label": "name of its subject, 2 or 3 words", '
-        '"link": "the fact that connects it to an earlier entry, at most 6 words, for example: the river flows through that city; empty if there is none", '
+        + topic_note
+        + '"link": "the fact that connects it to an earlier entry, at most 6 words, for example: the river flows through that city; empty if there is none", '
         '"parent": the smaller number that fact is about, or 0, '
         '"also": the number of a second entry it clearly connects to as well, or 0, '
         '"sure": "high|medium|low", '

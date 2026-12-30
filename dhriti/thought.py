@@ -37,7 +37,8 @@ def prompt(lines: List[dict]) -> str:
         + "\n\n".join(out)
         + "\n\nFor each line: what does the person seem to be trying to find out or get done? Look for what holds the steps together, also a quality they share "
           "(a mood of films, a kind of place) or a decision they are preparing, using what you know about the names. Say where it has got to if it moved on. "
-          "If something is not working for the person, name that problem. Say planning, buying or organizing only when a step shows it; looking something up is no plan. "
+          "If something is not working for the person, name that problem. Say planning, buying, scripting, media access, or organizing only when a step explicitly names it; looking something up is no plan. "
+          "Never invent a format (like video script, blog post, or app build) that is not stated in the steps. "
           "Prefer the names in the steps to general words. Do not list the steps. Do not say why the person wants it, and nothing about their character, feelings, health or habits. No advice. "
           "If the steps have nothing in common beyond following each other, say so by leaving \"seems\" empty.\n"
           'Reply with JSON only: {"items": [{"line": number, "rests_on": [numbers of the steps that show it, at least two], '

@@ -45,6 +45,8 @@ OTHER = "Other topic"
 NAME_GAP, NAME_SURE = 0.03, 0.65     # a name of a person or a film lies a little near everything ("Physics 57, Biology 56"): then it is no subject.
                                      # 25 ordinary searches and 20 names, 2026-12-24: nonsense 14 -> 2, wrong 3 -> 0, right stays 22
 NAME_FROM = 0.55        # below this the local model is guessing (50 sample searches, 2026-12-23)
+SHORT_FROM = 0.68       # 1-2 word bare strings ("Inter", "Merriweather") are ambiguous; abstain unless very clear
+CHAT_DUP_WINDOW = 900   # identical chat prompt re-captured on tab refocus/scroll within 15 min is one capture
 SURE_FROM = 0.60        # from here the online answer may not rename it: knowing the goal, it called panda tails "Data analysis"
 VIDEO_FROM = 0.58       # titles say more than searches: 17 of 22 related pairs, the strangers it joined were two coding courses (2026-12-24)
 CLOSE_FROM = 0.62       # "pandas have tails" / "pandas groupby" is 0.60 and is a jump
@@ -122,14 +124,17 @@ class Trail:
         return {**rows[0], "points": json.loads(rows[0]["points"] or "[]")} if rows else None
 
     # ------------------------------------------------------------ naming
-    def _name(self, vecs: List[list]) -> List[tuple]:
+    def _name(self, vecs: List[list], texts: Optional[List[str]] = None) -> List[tuple]:
         with _naming:       # two requests at once must not both fill the list
             if not _topic_vecs:
                 _topic_vecs.extend(self._topics())
         names, out = list(TOPICS), []
-        for v in vecs:
+        for idx, v in enumerate(vecs):
             (score, i), *rest = sorted(((dot(v, t), i) for i, t in enumerate(_topic_vecs)), reverse=True)[:2]
-            clear = score >= NAME_FROM and (score >= NAME_SURE or not rest or score - rest[0][0] >= NAME_GAP)
+            raw = texts[idx] if texts and idx < len(texts) else ""
+            short = bool(raw) and len(str(raw).split()) <= 2
+            floor = SHORT_FROM if short else NAME_FROM
+            clear = score >= floor and (score >= NAME_SURE or not rest or score - rest[0][0] >= NAME_GAP)
             out.append((names[i] if clear else OTHER, score))
         return out
 
@@ -179,14 +184,14 @@ class Trail:
             _hushed.pop(k)
         if h in _hushed:
             return {"entry": None, "hidden": True}
-        recent = [e for e in self._last(private) if now - e["at"] < 600]
+        recent = [e for e in self._last(private) if now - e["at"] < CHAT_DUP_WINDOW]
         again = next((e for e in reversed(recent) if (_live.get(e["id"]) or {}).get("h") == h and e["surface"] == surface), None)
-        if again and again["id"] == recent[-1]["id"]:
-            return {"entry": again, "hidden": False}      # the same page reloaded
+        if again and (again["id"] == recent[-1]["id"] or (surface == "chat" and again["place"] == str(place)[:60])):
+            return {"entry": again, "hidden": False}      # the same page reloaded or chat tab refocused
         vec = normalize(self.client.embed([text], kind="plain")[0])
         if hidden and hidden(text, vec):
             return {"entry": None, "hidden": True}
-        topic, score = self._name([vec])[0]
+        topic, score = self._name([vec], texts=[text])[0]
         try:
             kind = HAND if surface == "chat" and handed(text) else kind_of(self.client, vec, text, "" if topic == OTHER else topic, self.home)
         except Exception:               # the examples are still being prepared: not clear, the entry stays
@@ -291,9 +296,10 @@ class Trail:
                 if not e:
                     continue
                 back = u["line"] in last_of
-                if u["line"] in topics:
+                llm_fixed = bool((_live.get(e["id"]) or {}).get("llm_topic"))
+                if u["line"] in topics and not llm_fixed and e["sure"] != "you":
                     e["topic"] = topics[u["line"]]
-                elif back:                          # not read yet: the subject of its line, never one of 84 guessed from a short remark
+                elif back and e["topic"] == OTHER and not llm_fixed:
                     e["topic"] = rows[last_of[u["line"]]]["topic"]
                 e["label"] = u["about"] or e["label"]
                 e["guess"] = l["aim"] and (l["aim"][:1].upper() + l["aim"][1:])
@@ -363,7 +369,7 @@ class Trail:
             said = {num[r["id"]]: r["said"] for r in old if r["said"]}
             key = lambda r: num[r["id"]]
             try:
-                items = ask(prompt([row(r) for r in sorted(old, key=key)], [row(r) for r in sorted(new, key=key)], said))
+                items = ask(prompt([row(r) for r in sorted(old, key=key)], [row(r) for r in sorted(new, key=key)], said, topics=list(TOPICS)))
             except Busy as b:
                 _wait["until"] = self.now() + b.wait
                 return {"wait": round(b.wait)}
@@ -432,9 +438,33 @@ class Trail:
             e["guess"] = ""         # nothing led here, so there is no line to tell
         a = older(i.get("also"))
         e["also"] = a if a and a != e["parent"] else ""
+        # Context-aware LLM topic replaces the zero-context local embedding guess when confident.
+        t_cand = str(i.get("topic") or "").strip()
+        if e["sure"] != "you" and i.get("sure") in ("high", "medium") and (t_cand in TOPICS or t_cand == OTHER):
+            if t_cand != e["topic"]:
+                e["topic"] = t_cand
+                self._sync_screen_topic(eid, t_cand)
+            if eid in _live:
+                _live[eid]["llm_topic"] = True
+                _live[eid]["sure"] = i.get("sure") == "high"
         if not (_live.get(eid) or {}).get("fixed"):
             self._restep(e)
         self._save(e, False)
+
+    def _sync_screen_topic(self, eid: str, topic: str) -> None:
+        """Keep screen.sqlite3 span topic aligned with the resolved trail entry topic."""
+        sp = self.home / "screen.sqlite3"
+        if not eid or not sp.exists():
+            return
+        try:
+            sc = sqlite3.connect(sp, timeout=5)
+            try:
+                sc.execute("UPDATE span SET topic=? WHERE entry=?", (topic, eid))
+                sc.commit()
+            finally:
+                sc.close()
+        except Exception:
+            pass
 
     def _restep(self, e: dict) -> None:
         """A link says more than the distance between two fixed topics."""
@@ -567,6 +597,8 @@ class Trail:
                 e["points"] = [p for p in e["points"] if p != (topic or e["topic"])]
             if topic in TOPICS and topic != e["topic"]:
                 e["topic"] = topic
+                if not private:
+                    self._sync_screen_topic(eid, topic)
                 if (_live.get(eid) or {}).get("fixed") or e["step"] == "back" or e["label"] or e["sure"] in ("fact", "you"):
                     return self._save(e, private)
                 before = [x for x in self._last(private) if x["at"] < e["at"] and x["id"] != eid]
