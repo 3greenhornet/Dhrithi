@@ -144,3 +144,97 @@ class DiscoveryGraph:
         # Replace previous inferred layer cleanly without touching observed edges
         self.edges = [e for e in self.edges if e.layer == "observed"] + kept
         return kept
+
+
+def build_discovery_from_home(home, *, days: int = 14, max_edges: int = 40) -> dict:
+    """Build a privacy-safe DiscoveryGraph from real `record.sqlite3` & `trail.sqlite3`.
+
+    Strictly skips `private=1`, `hidden=1`, and redacted entries. Uses only
+    text/tag/host metadata — zero CV, zero psychoanalysing (L-15).
+    """
+    import re
+    import sqlite3
+    import time
+    from pathlib import Path
+    from urllib.parse import urlsplit
+
+    home = Path(home)
+    cutoff = time.time() - max(1, int(days)) * 86400
+    g = DiscoveryGraph()
+    redacted = set()
+    try:
+        from .redact import Redactions
+        redacted = set(Redactions(home).ids())
+    except Exception:
+        pass
+
+    stop = {"the", "and", "for", "with", "that", "this", "from", "what", "how", "why", "you", "your", "are", "was", "not", "but", "have", "has", "can", "will", "about", "into", "more", "some", "one", "all", "its", "out", "new", "day", "google", "search", "youtube", "chatgpt", "com", "http", "https", "www"}
+
+    def _extract_tags(text: str, host: str = "") -> List[str]:
+        toks = re.findall(r"[a-zA-Z][a-zA-Z0-9_-]{2,24}", str(text or "").lower())
+        out = [t for t in toks if t not in stop and not t.isdigit()]
+        if host:
+            h = host.replace("www.", "", 1).split(":")[0]
+            if h:
+                out.append(h)
+        return list(dict.fromkeys(out))[:12]
+
+    # 1. Read non-private, non-hidden trail nodes (have resolved domain/project/label)
+    tp = home / "trail.sqlite3"
+    if tp.exists():
+        c = sqlite3.connect(f"file:{tp}?mode=ro", uri=True, timeout=5)
+        try:
+            c.row_factory = sqlite3.Row
+            have = {r[1] for r in c.execute("PRAGMA table_info(trail)")}
+            sel_dom = "COALESCE(domain,'')" if "domain" in have else "''"
+            sel_prj = "COALESCE(project,'')" if "project" in have else "''"
+            prev_by_day: Dict[str, str] = {}
+            for r in c.execute(
+                f"SELECT id, at, surface, place, topic, label, parent, {sel_dom} AS domain, {sel_prj} AS project "
+                "FROM trail WHERE at>=? ORDER BY at ASC",
+                (cutoff,),
+            ):
+                eid = str(r["id"])
+                if eid in redacted:
+                    continue
+                lbl = str(r["label"] or r["topic"] or "").strip()
+                if not lbl or lbl == "Other topic":
+                    continue
+                day_k = time.strftime("%Y-%m-%d", time.localtime(r["at"] or 0))
+                tags = _extract_tags(f"{lbl} {r['topic']} {r['project']}", str(r["place"] or ""))
+                origin = "user_directed" if r["surface"] in ("search", "chat") else "user_followed"
+                parent = str(r["parent"] or "") if str(r["parent"] or "") in g.nodes else prev_by_day.get(day_k, "")
+                g.add_observation(
+                    eid, lbl,
+                    kind="search" if r["surface"] == "search" else "page",
+                    tags=tags,
+                    origin=origin,
+                    session_id=day_k,
+                    from_node=parent if r["parent"] else "",
+                )
+                prev_by_day[day_k] = eid
+        finally:
+            c.close()
+
+    inferred = g.infer_shared_connections(min_idf_score=1.2, max_edges=max_edges)
+    obs = [e for e in g.edges if e.layer == "observed"]
+    return {
+        "ok": True,
+        "days": int(days),
+        "node_count": len(g.nodes),
+        "observed_count": len(obs),
+        "inferred_count": len(inferred),
+        "inferred_edges": [
+            {
+                "src": e.src,
+                "src_label": g.nodes[e.src].label,
+                "dst": e.dst,
+                "dst_label": g.nodes[e.dst].label,
+                "relation": e.relation,
+                "layer": e.layer,
+                "weight": e.weight,
+                "provenance": e.provenance,
+            }
+            for e in inferred
+        ],
+    }

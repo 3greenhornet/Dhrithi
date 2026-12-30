@@ -161,6 +161,18 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
             remember_url(x["private"], x["url"], s)
         elif x["how"] == "clicked" and x["id"] not in of_row:
             of_row[x["id"]] = find_url(x["private"], x["came"] or x["url"], allow_prior=False)
+    for s in out:                           # classify environmental vs. deliberate origin (L-14)
+        from .event_model import classify_origin
+        dwell = max(0.0, float(s.get("last", s["at"]) - s["at"]))
+        origin, outcome, conf = classify_origin(
+            typed_query=s["kind"] in ("search", "ask") and not s.get("self"),
+            clicked_link=bool(s.get("led")) and not s.get("self"),
+            from_recommendation=bool(s.get("self")),
+            auto_redirect=bool(s.get("how") == "redirect") if "how" in s else False,
+            closed_quickly_and_returned=dwell < 10.0 and not s.get("again") and bool(s.get("self")),
+            dwell_secs=dwell,
+        )
+        s["origin"], s["outcome"], s["origin_confidence"] = origin, outcome, conf
     for s in out:                           # what was said in one chat belongs to one chat; a new one gets its address a little later
         if s["kind"] in ("ask", "chat"):
             k = chat_of(s["url"])

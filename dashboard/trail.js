@@ -62,7 +62,10 @@
   function node(n) {
     const hideBtn = mk("button", { type: "button", className: "link", textContent: n.redacted ? "Restore" : "Hide (keep time)",
       onclick: async () => { try { await fetch("/api/entry/redact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: n.id, action: n.redacted ? "restore" : "redact" }) }); await load(); } catch (x) { fail(x); } } });
-    const line = mk("div", { className: "node" + (editing === n.id ? " edit" : "") }, mk("div", { className: "nm" }, mk("b", { textContent: n.name, style: n.redacted ? "font-style:italic;color:var(--mut)" : "" }), mark(n), mk("span", { className: "w", textContent: facts(clock(n.at), n.place || n.surface, took(n.secs)) }),
+    const metaBadges = [];
+    if (n.project && !n.redacted) metaBadges.push(mk("span", { className: "chip-mini prj", textContent: n.project, title: "Discovered project / arc" }));
+    if (n.domain && !n.redacted) metaBadges.push(mk("span", { className: "chip-mini dom", textContent: n.domain, title: "Coarse domain" }));
+    const line = mk("div", { className: "node" + (editing === n.id ? " edit" : "") }, mk("div", { className: "nm" }, mk("b", { textContent: n.name, style: n.redacted ? "font-style:italic;color:var(--mut)" : "" }), mark(n), ...metaBadges, mk("span", { className: "w", textContent: facts(clock(n.at), n.place || n.surface, took(n.secs)) }),
         mk("button", { type: "button", className: "link ed", textContent: "Edit", title: "Change what led here, hide for showcase, or delete", onclick: () => { editing = editing === n.id ? "" : n.id; draw(); } })),
       n.redacted ? mk("p", { className: "prov", textContent: "Hidden by you — timestamp, app and duration are kept honest." }) : prov(n),
       how(n) ? mk("p", { textContent: how(n) }) : null, n.points.length && !n.redacted ? mk("p", { textContent: "The answer covers: " + n.points.join(", ") }) : null,

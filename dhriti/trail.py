@@ -119,7 +119,7 @@ class Trail:
             _private.sort(key=lambda x: x["at"])
         else:
             self._run(f"INSERT OR REPLACE INTO trail ({FIELDS}) VALUES ({','.join('?' * len(FIELDS.split(', ')))})",
-                      [json.dumps(e[k]) if k == "points" else e[k] for k in FIELDS.split(", ")])
+                      [json.dumps(e[k]) if k == "points" else e.get(k, "") for k in FIELDS.split(", ")])
 
     def _last(self, private: bool, n: int = 40) -> List[dict]:
         """Newest last."""
@@ -917,6 +917,8 @@ class Trail:
             if r["id"] in redacted_ids:
                 r["label"] = placeholder(r.get("surface", ""), r.get("place", ""))
                 r["topic"] = r["label"]
+                r["domain"] = ""
+                r["project"] = ""
                 r["detail"] = ""
                 r["url"] = ""
                 r["redacted"] = True
@@ -950,6 +952,7 @@ class Trail:
                 n["secs"], n["times"], n["end"] = n["secs"] + (r["secs"] or 0), n["times"] + 1, r["at"]
                 continue
             nodes[r["id"]] = {**{k: r[k] for k in ("id", "at", "surface", "place", "topic", "mark", "goal", "points", "h", "link", "sure", "move", "secs", "kind")},
+                              "domain": r.get("domain", ""), "project": r.get("project", ""),
                               "name": name(r), "detail": r.get("detail", ""), "url": r.get("url", ""),
                               "redacted": bool(r.get("redacted")),
                               "end": r["at"], "times": 1, "steps": 0, "children": [], "also": "", "from": ""}

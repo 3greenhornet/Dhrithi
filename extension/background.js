@@ -2124,13 +2124,21 @@ async function recordButlerDelivery(kind, result, detail) {
     await chrome.storage.local.set({ dhriti_butler_delivery_log: log });
   } catch (_) { /* notification still reports its actual result */ }
 }
-function localWorkDate() {
+function localWorkDate(tz) {
   const d = new Date();
+  if (tz) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+      const get = (t) => (parts.find((p) => p.type === t) || {}).value || "";
+      const y = get("year"), m = get("month"), day = get("day");
+      if (y && m && day) return `${y}-${m}-${day}`;
+    } catch (_) { /* fall through to browser local clock */ }
+  }
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 }
 async function butlerDailyNotices(tester) {
   const focus = await butlerApi("/api/focus", null);
-  const today = focus.date || localWorkDate();
+  const today = focus.date || localWorkDate(focus.timezone || "");
   const carry = (focus.carry_notice || []).filter((g) => g && g.id && g.text);
   const state = await chrome.storage.local.get(["dhriti_butler_carry_ids", "dhriti_butler_no_goal_day"]);
   const known = new Set(state.dhriti_butler_carry_ids || []);
