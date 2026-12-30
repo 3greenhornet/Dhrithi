@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "dhriti"
 version = "0.7.0"
 description = "Dhriti - local-first commitment-enforcement experiment (externalized will, not a coach)"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 # Core is pure standard library so enforcement never breaks if dependencies fail (fail-proof rule).
 dependencies = []
 

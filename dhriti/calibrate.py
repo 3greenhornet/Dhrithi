@@ -1,5 +1,10 @@
 """Sparse threshold calibration (Learn-then-Test + deadband + hysteresis).
 
+NOTE (statistical honesty): the Wilson upper confidence bound is a nominal
+binomial approximation when applied to time-decayed or fractional weights.
+Always evaluate chosen thresholds on held-out sessions separate from tuning,
+and track raw unweighted click counts alongside effective weight.
+
 Designed for Dhriti's knobs (`readings.FIT`, `patterns.SHIFT_PEN`,
 `compares` margin): learns safely from 10-20 sparse Right/Wrong clicks
 without oscillating on a single misclick. Every grid, cost, and guard is

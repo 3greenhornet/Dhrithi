@@ -289,7 +289,11 @@ async function postEvent(url, title, tabId) {
   const cfg = self.DHRITI_CONFIG;
   const stored = await chrome.storage.local.get(QUEUE_KEY);
   const queue = stored[QUEUE_KEY] || [];
+  const eid = (typeof crypto !== "undefined" && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   queue.push({
+    event_id: eid,
     url, title, tabId, ts: new Date().toISOString(),
     ext_version: chrome.runtime.getManifest().version,
   });
@@ -306,7 +310,18 @@ async function postEvent(url, title, tabId) {
       body: JSON.stringify({ events: trimmed }),
     });
     if (!resp.ok) throw new Error("status " + resp.status);
-    await chrome.storage.local.set({ [QUEUE_KEY]: [] });
+    let data = null;
+    try { data = await resp.json(); } catch (_) { data = null; }
+    if (data && Array.isArray(data.acked) && data.acked.length > 0) {
+      const ackSet = new Set(data.acked.map(String));
+      const remaining = trimmed.filter((e) => !e.event_id || !ackSet.has(String(e.event_id)));
+      await chrome.storage.local.set({ [QUEUE_KEY]: remaining });
+    } else if (data && Array.isArray(data.acked) && trimmed.length > 0) {
+      // Server explicitly returned an empty ack list — keep events queued so nothing is lost
+      await chrome.storage.local.set({ [QUEUE_KEY]: trimmed });
+    } else {
+      await chrome.storage.local.set({ [QUEUE_KEY]: [] });
+    }
   } catch (err) {
     await chrome.storage.local.set({ [QUEUE_KEY]: trimmed });
   }

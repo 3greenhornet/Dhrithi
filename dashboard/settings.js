@@ -180,6 +180,60 @@
   $("qadd").onsubmit = (e) => { e.preventDefault(); const text = $("qtext").value.trim(); if (!text) return; store("dhriti_quotes_own", [...(store("dhriti_quotes_own") || []), { text, author: $("qby").value.trim() }]); $("qtext").value = $("qby").value = ""; quotes(); };
   look(); icons(); arts(); window.Dhriti.onChange(["fresh"], arts);
 
+  // ------------------------------------------------------------- recipes
+  let armedRecipe = "";
+  const recipes = safe(async () => {
+    const listEl = $("recipes-list"), undoEl = $("recipes-undo");
+    if (!listEl) return;
+    const r = await get("/api/tester/recipes");
+    const items = r.recipes || [], undo = r.undo;
+    if (undoEl) {
+      undoEl.replaceChildren(undo
+        ? el("button", {
+            type: "button", className: "chip",
+            textContent: `Undo “${undo.label}”`,
+            onclick: safe(async () => {
+              const res = await post("/api/tester/recipe", { undo: true });
+              note(`Restored ${(res.restored || []).length} switch(es).`);
+              await recipes();
+            }),
+          })
+        : el("span", { className: "hint", textContent: "Undo appears here after you apply a recipe." }));
+    }
+    listEl.replaceChildren(...items.map((rec) => {
+      const changes = Object.entries(rec.set || {}).map(([k, v]) => `${k}: ${(rec.current || {})[k] || "off"} → ${v}`).join(" · ");
+      const applies = rec.applies || "immediate";
+      const armed = armedRecipe === rec.id;
+      const warn = (rec.conflicts || []).map((msg) => el("p", { className: "hint", style: "color:var(--warn, #e3b341)", textContent: "Conflict: " + msg }));
+      return el("div", { className: "g-rcard" + (rec.active ? " on" : "") },
+        el("h3", { textContent: rec.title + (rec.active ? " · active" : "") }),
+        el("p", { textContent: rec.desc }),
+        el("p", { className: "hint", textContent: `Applies: ${applies} · ${changes}` }),
+        ...warn,
+        el("button", {
+          type: "button",
+          className: "chip" + (rec.active ? "" : " main"),
+          textContent: rec.active ? "Already active" : armed ? "Press again to turn blocking ON" : "Apply",
+          disabled: rec.active,
+          onclick: safe(async () => {
+            if (rec.confirm && armedRecipe !== rec.id) {
+              armedRecipe = rec.id;
+              await recipes();
+              return;
+            }
+            armedRecipe = "";
+            const res = await post("/api/tester/recipe", { id: rec.id });
+            const skip = res.skipped && res.skipped.length ? ` (${res.skipped.join(", ")} kept locked)` : "";
+            note(`Applied “${rec.title}”${skip}.`);
+            await recipes();
+          }),
+        })
+      );
+    }));
+  });
+  addEventListener("dhriti-part", (e) => { if (e.detail === "recipes") recipes(); });
+  recipes();
+
   // ---------------------------------------------------------------- help
   $("keys").onclick = () => window.Dhriti.keys();
   $("restart").onclick = safe(async () => { const r = await post("/api/tester/restart", { force: true }); note(r.restarting ? "Dhriti starts again. That takes about a minute." : "Not now: a work session is running."); });

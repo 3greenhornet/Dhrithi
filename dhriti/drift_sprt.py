@@ -1,4 +1,10 @@
-"""Asymmetric Wald SPRT detector: settled rest vs. compulsive rabbit-hole spiral.
+"""Sequential behavioural evidence score (SPRT-inspired): settled rest vs. spiral.
+
+NOTE (statistical honesty): `_step_increment()` currently uses manually chosen
+heuristic weights rather than likelihood ratios estimated from labelled
+distributions. Treat this as a **sequential behavioural evidence score**, NOT a
+formally validated Wald SPRT with proven alpha/beta error-rate guarantees, until
+calibrated and evaluated on held-out ordinary sessions.
 
 Synthesizes four cross-domain mechanisms using ONLY local behavioral timing,
 provenance, similarity scores, and timer state (zero screenshots, zero LLM calls):

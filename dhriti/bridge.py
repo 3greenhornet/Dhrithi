@@ -265,7 +265,8 @@ RECIPES = (
         "title": "Maximum privacy",
         "desc": "Turns off raw text recording and all optional online helpers (local only).",
         "confirm": False,
-        "set": {"full_record": "off", "record_history": "off", "record_private": "off", "chat_record": "off", "trail_links": "off", "llm_judge": "off", "library_sort": "off"},
+        "applies": "immediate",
+        "set": {"full_record": "off", "record_history": "off", "record_private": "off", "chat_record": "off", "trail_links": "off", "llm_judge": "off", "library_sort": "off", "online_analysis": "off"},
     },
     {
         "id": "hide_pill",
@@ -1954,7 +1955,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         path = urlparse(self.path).path
-        if path.startswith(("/api/chats/", "/api/record/", "/api/observer/", "/api/word/", "/api/now", "/api/find", "/api/parked", "/api/focus", "/api/screen/", "/api/tester/", "/api/data-hub/", "/api/butler/")) and self._foreign():
+        # Localhost is NOT trusted: any foreign Host/Origin is refused on EVERY API / state-changing route.
+        protected_prefixes = (
+            "/api/", "/events", "/proof", "/break-glass/", "/pivot/",
+            "/ritual/", "/targets", "/guard/", "/parking/", "/life/",
+            "/decompression/", "/ledger/", "/stats/",
+        )
+        if path.startswith(protected_prefixes) and self._foreign():
             return False
         token_param = parse_qs(urlparse(self.path).query).get("token", [""])[0]
         ok = (self.headers.get("X-Dhriti-Token") == self.token) or (token_param == self.token)
@@ -2058,7 +2065,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
             out = []
             for r in RECIPES:
                 matches = all(cur_f.get(fid) == lvl for fid, lvl in r["set"].items())
-                out.append({**r, "active": matches, "current": {fid: cur_f.get(fid, "off") for fid in r["set"]}})
+                conflicts = []
+                if r["set"].get("mark_only") == "on" and any(cur_f.get(k) == "on" and k not in r["set"] for k in ("site_blocking", "block_list", "close_blocked_tabs", "incognito_close")):
+                    conflicts.append("Mark-only pauses enforcement on other blocking switches currently ON.")
+                if r["set"].get("site_blocking") == "on" and cur_f.get("mark_only") == "on" and r["set"].get("mark_only") != "off":
+                    conflicts.append("mark_only is currently ON and will suppress real blocking.")
+                locked_hits = [fid for fid, lvl in r["set"].items() if fid in T.LOCKED_OFF and lvl != "on" and cur_f.get(fid) == "on"]
+                if locked_hits:
+                    conflicts.append(f"Locked switch(es) stay ON unless unlocked: {', '.join(locked_hits)}.")
+                out.append({
+                    **r,
+                    "applies": r.get("applies", "immediate"),
+                    "conflicts": conflicts,
+                    "active": matches,
+                    "current": {fid: cur_f.get(fid, "off") for fid in r["set"]},
+                })
             self._send(200, {"ok": True, "recipes": out, "undo": undo_info})
         else:
             self._send(404, {"error": "unknown tester endpoint"})
@@ -3146,7 +3167,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self._send(500, {"error": str(e)})
             return
         elif path in ("/api/daemon/stop", "/api/system/shutdown"):
-            self._handle_shutdown()
+            self._send(405, {"error": "POST required for shutdown"})
             return
         elif GuardRoutes.dispatch(self, "GET", path, None):
             return
@@ -4194,14 +4215,35 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
         elif path == "/events" and self.on_event is not None:
             events = payload.get("events", [payload])
-            ingested, errors = 0, []
-            for event in events[:100]:
+            if not isinstance(events, list):
+                events = [payload]
+            max_batch = 200
+            seen = getattr(type(self), "_seen_event_ids", None)
+            if seen is None:
+                from collections import deque
+                type(self)._seen_event_ids = set()
+                type(self)._seen_event_order = deque(maxlen=5000)
+                seen = type(self)._seen_event_ids
+            order = type(self)._seen_event_order
+            ingested, duplicates, acked, errors = 0, 0, [], []
+            for event in events[:max_batch]:
+                eid = str(event.get("event_id") or "") if isinstance(event, dict) else ""
+                if eid and eid in seen:
+                    duplicates += 1
+                    acked.append(eid)
+                    continue
                 try:
                     self.on_event(self.ledger, event)
                     ingested += 1
+                    if eid:
+                        if len(order) == order.maxlen:
+                            seen.discard(order[0])
+                        order.append(eid)
+                        seen.add(eid)
+                        acked.append(eid)
                 except Exception as exc:  # report, never silently fake
                     errors.append(str(exc)[:200])
-            self._send(200, {"ingested": ingested, "errors": errors})
+            self._send(200, {"ingested": ingested, "duplicates": duplicates, "acked": acked, "errors": errors})
         elif path == "/proof" and self.on_event is not None:
             self.on_event(self.ledger, {"type": "browser_proof", **payload})
             self._send(200, {"accepted": True})
