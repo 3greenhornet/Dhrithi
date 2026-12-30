@@ -2062,8 +2062,17 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     undo_info = {"label": u.get("label", ""), "at": u.get("at", 0)}
                 except Exception:
                     undo_info = None
+            custom_path = store.home / "recipes_custom.json"
+            custom = []
+            if custom_path.exists():
+                try:
+                    raw_c = json.loads(custom_path.read_text(encoding="utf-8"))
+                    if isinstance(raw_c, list):
+                        custom = [x for x in raw_c if isinstance(x, dict) and x.get("id") and isinstance(x.get("set"), dict)]
+                except Exception:
+                    custom = []
             out = []
-            for r in RECIPES:
+            for r in list(RECIPES) + custom:
                 matches = all(cur_f.get(fid) == lvl for fid, lvl in r["set"].items())
                 conflicts = []
                 if r["set"].get("mark_only") == "on" and any(cur_f.get(k) == "on" and k not in r["set"] for k in ("site_blocking", "block_list", "close_blocked_tabs", "incognito_close")):
@@ -2075,6 +2084,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     conflicts.append(f"Locked switch(es) stay ON unless unlocked: {', '.join(locked_hits)}.")
                 out.append({
                     **r,
+                    "custom": bool(r.get("custom")),
                     "applies": r.get("applies", "immediate"),
                     "conflicts": conflicts,
                     "active": matches,
@@ -2123,8 +2133,52 @@ class BridgeHandler(BaseHTTPRequestHandler):
                             pass
                         self._send(200, {"ok": True, "restored": restored, "skipped": skipped, "label": snap.get("label", "")})
                 else:
+                    action = str(payload.get("action") or "")
+                    custom_path = store.home / "recipes_custom.json"
+                    def _load_custom():
+                        try:
+                            d = json.loads(custom_path.read_text(encoding="utf-8"))
+                            return [x for x in d if isinstance(x, dict) and x.get("id") and isinstance(x.get("set"), dict)] if isinstance(d, list) else []
+                        except Exception:
+                            return []
+                    def _save_custom(items):
+                        custom_path.parent.mkdir(parents=True, exist_ok=True)
+                        tmp = custom_path.with_suffix(".tmp")
+                        tmp.write_text(json.dumps(items, indent=2), encoding="utf-8")
+                        os.replace(tmp, custom_path)
+                    if action == "save":
+                        import re as _re
+                        title = " ".join(str(payload.get("title") or "").split())[:60]
+                        if not title:
+                            self._send(400, {"ok": False, "error": "recipe title is required"})
+                            return
+                        custom = _load_custom()
+                        all_rec = {r["id"]: r for r in list(RECIPES) + custom}
+                        merged_set = {}
+                        if isinstance(payload.get("combine_ids"), list) and payload["combine_ids"]:
+                            for cid in payload["combine_ids"]:
+                                if cid in all_rec:
+                                    merged_set.update(all_rec[cid]["set"])
+                        elif isinstance(payload.get("set"), dict) and payload["set"]:
+                            merged_set = {str(k): str(v) for k, v in payload["set"].items()}
+                        else:
+                            merged_set = dict(store.load()["features"])
+                        slug = _re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:32] or "custom"
+                        rid = f"custom_{slug}"
+                        rec_obj = {"id": rid, "title": title, "desc": str(payload.get("desc") or "Custom saved preset.")[:160], "confirm": False, "custom": True, "applies": "immediate", "set": merged_set}
+                        custom = [x for x in custom if x["id"] != rid] + [rec_obj]
+                        _save_custom(custom)
+                        self._send(200, {"ok": True, "recipe": rec_obj})
+                        return
+                    if action == "delete":
+                        rid = str(payload.get("id") or "")
+                        custom = [x for x in _load_custom() if x["id"] != rid]
+                        _save_custom(custom)
+                        self._send(200, {"ok": True, "deleted": rid})
+                        return
                     rid = str(payload.get("id", ""))
-                    rec = next((r for r in RECIPES if r["id"] == rid), None)
+                    custom = _load_custom()
+                    rec = next((r for r in list(RECIPES) + custom if r["id"] == rid), None)
                     if rec is None:
                         self._send(404, {"ok": False, "error": "unknown recipe"})
                     else:

@@ -176,7 +176,33 @@
     if (!confirm(`Delete all ${data.entries.length} entries of this day? This cannot be undone.`)) return;
     try { await api("trail_clear", { day }); await load(); } catch (e) { fail(e); }
   };
+  let discoveryLoaded = false;
+  async function loadDiscovery() {
+    if (discoveryLoaded) return;
+    const box = $("discovery"), list = $("discovery-list");
+    if (!box || !list) return;
+    discoveryLoaded = true;
+    try {
+      const r = await fetch("/api/discovery/graph?days=14");
+      if (!r.ok) return;
+      const g = await r.json();
+      const edges = g.inferred_edges || [], concepts = g.concepts || [];
+      if (!edges.length && !concepts.length) return;
+      box.hidden = false;
+      const items = [];
+      if (g.story) items.push(mk("p", { className: "prov", textContent: g.story }));
+      if (concepts.length) {
+        items.push(mk("h3", { textContent: "Emergent clusters" }));
+        items.push(...concepts.slice(0, 6).map((c) => mk("p", { className: "prov", textContent: `${c.name} — ${(c.members || []).slice(0, 4).join(", ")} (${(c.sessions || []).length} day(s))` })));
+      }
+      if (edges.length) {
+        items.push(mk("h3", { textContent: `Inferred links (${edges.length})` }));
+        items.push(...edges.slice(0, 10).map((e) => mk("p", { className: "prov", textContent: `${e.src_label} ↔ ${e.dst_label} · ${e.provenance}` })));
+      }
+      list.replaceChildren(...items);
+    } catch (_) { /* optional panel */ }
+  }
   // entries that waited for Groq's limit are linked when the page opens
-  load().then(() => api("trail_link")).then((r) => { if (r.linked) load(true); }).catch(() => {});
+  load().then(() => { loadDiscovery(); return api("trail_link"); }).then((r) => { if (r && r.linked) load(true); }).catch(() => {});
   setInterval(() => { if (!document.hidden && day === today) load(true); }, 20000);
 })();

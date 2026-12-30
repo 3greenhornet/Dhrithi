@@ -188,17 +188,31 @@
     const r = await get("/api/tester/recipes");
     const items = r.recipes || [], undo = r.undo;
     if (undoEl) {
-      undoEl.replaceChildren(undo
-        ? el("button", {
-            type: "button", className: "chip",
-            textContent: `Undo “${undo.label}”`,
-            onclick: safe(async () => {
-              const res = await post("/api/tester/recipe", { undo: true });
-              note(`Restored ${(res.restored || []).length} switch(es).`);
-              await recipes();
-            }),
-          })
-        : el("span", { className: "hint", textContent: "Undo appears here after you apply a recipe." }));
+      const saveBtn = el("button", {
+        type: "button", className: "chip",
+        textContent: "Save current setup as recipe",
+        onclick: safe(async () => {
+          const title = (prompt("Name for this custom recipe:") || "").trim();
+          if (!title) return;
+          await post("/api/tester/recipe", { action: "save", title });
+          note(`Saved custom recipe “${title}”.`);
+          await recipes();
+        }),
+      });
+      undoEl.replaceChildren(
+        saveBtn,
+        undo
+          ? el("button", {
+              type: "button", className: "chip",
+              textContent: `Undo “${undo.label}”`,
+              onclick: safe(async () => {
+                const res = await post("/api/tester/recipe", { undo: true });
+                note(`Restored ${(res.restored || []).length} switch(es).`);
+                await recipes();
+              }),
+            })
+          : el("span", { className: "hint", textContent: "Undo appears here after you apply a recipe." })
+      );
     }
     listEl.replaceChildren(...items.map((rec) => {
       const changes = Object.entries(rec.set || {}).map(([k, v]) => `${k}: ${(rec.current || {})[k] || "off"} → ${v}`).join(" · ");
@@ -206,28 +220,39 @@
       const armed = armedRecipe === rec.id;
       const warn = (rec.conflicts || []).map((msg) => el("p", { className: "hint", style: "color:var(--warn, #e3b341)", textContent: "Conflict: " + msg }));
       return el("div", { className: "g-rcard" + (rec.active ? " on" : "") },
-        el("h3", { textContent: rec.title + (rec.active ? " · active" : "") }),
+        el("h3", { textContent: rec.title + (rec.active ? " · active" : "") + (rec.custom ? " · custom" : "") }),
         el("p", { textContent: rec.desc }),
         el("p", { className: "hint", textContent: `Applies: ${applies} · ${changes}` }),
         ...warn,
-        el("button", {
-          type: "button",
-          className: "chip" + (rec.active ? "" : " main"),
-          textContent: rec.active ? "Already active" : armed ? "Press again to turn blocking ON" : "Apply",
-          disabled: rec.active,
-          onclick: safe(async () => {
-            if (rec.confirm && armedRecipe !== rec.id) {
-              armedRecipe = rec.id;
+        el("div", { className: "chips" },
+          el("button", {
+            type: "button",
+            className: "chip" + (rec.active ? "" : " main"),
+            textContent: rec.active ? "Already active" : armed ? "Press again to turn blocking ON" : "Apply",
+            disabled: rec.active,
+            onclick: safe(async () => {
+              if (rec.confirm && armedRecipe !== rec.id) {
+                armedRecipe = rec.id;
+                await recipes();
+                return;
+              }
+              armedRecipe = "";
+              const res = await post("/api/tester/recipe", { id: rec.id });
+              const skip = res.skipped && res.skipped.length ? ` (${res.skipped.join(", ")} kept locked)` : "";
+              note(`Applied “${rec.title}”${skip}.`);
               await recipes();
-              return;
-            }
-            armedRecipe = "";
-            const res = await post("/api/tester/recipe", { id: rec.id });
-            const skip = res.skipped && res.skipped.length ? ` (${res.skipped.join(", ")} kept locked)` : "";
-            note(`Applied “${rec.title}”${skip}.`);
-            await recipes();
+            }),
           }),
-        })
+          rec.custom ? el("button", {
+            type: "button", className: "chip",
+            textContent: "Delete",
+            onclick: safe(async () => {
+              await post("/api/tester/recipe", { action: "delete", id: rec.id });
+              note(`Deleted custom recipe “${rec.title}”.`);
+              await recipes();
+            }),
+          }) : null
+        )
       );
     }));
   });

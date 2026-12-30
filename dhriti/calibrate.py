@@ -187,3 +187,40 @@ def evaluate_knob(state: KnobState, now_days: float) -> CalibResult:
     state.pending_count = 0
     verb = "tightened" if direction > 0 else "loosened"
     return CalibResult(state.value, True, direction, round(eff_w, 3), cert_idx, f"{verb} 1 grid step to {state.value}")
+
+
+def split_evaluate(
+    events: Sequence[FeedbackEvent],
+    cfg: CalibConfig = CalibConfig(),
+    *,
+    holdout_fraction: float = 0.3,
+) -> dict:
+    """Honest chronological train/holdout evaluation reporting raw unweighted counts.
+
+    Prevents evaluating a threshold on the same events that selected it:
+    selects on the earlier `(1 - holdout_fraction)` observations, then reports
+    unweighted false-positive / surfaced counts on the held-out tail.
+    """
+    ordered = sorted(events, key=lambda e: e.at_days)
+    n = len(ordered)
+    if n < 4:
+        return {"ok": False, "reason": "need at least 4 events for chronological split", "raw_total": n}
+    cut = max(2, min(n - 2, int(round(n * (1.0 - holdout_fraction)))))
+    train, test = ordered[:cut], ordered[cut:]
+    state = KnobState(config=cfg, events=list(train))
+    res = evaluate_knob(state, now_days=train[-1].at_days)
+    theta = res.value
+    surf = sum(1 for e in test if e.score >= theta)
+    fp = sum(1 for e in test if e.score >= theta and not e.is_right)
+    tp = sum(1 for e in test if e.score >= theta and e.is_right)
+    return {
+        "ok": True,
+        "selected_threshold": theta,
+        "train_raw_n": len(train),
+        "holdout_raw_n": len(test),
+        "holdout_surfaced": surf,
+        "holdout_tp": tp,
+        "holdout_fp": fp,
+        "holdout_fp_rate": round(fp / surf, 3) if surf > 0 else None,
+        "holdout_wilson_upper": round(wilson_upper(fp, surf), 3) if surf > 0 else None,
+    }

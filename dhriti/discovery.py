@@ -218,12 +218,30 @@ def build_discovery_from_home(home, *, days: int = 14, max_edges: int = 40) -> d
 
     inferred = g.infer_shared_connections(min_idf_score=1.2, max_edges=max_edges)
     obs = [e for e in g.edges if e.layer == "observed"]
+    from .concepts import discover_concepts
+    from .investigation import investigate
+    concepts = discover_concepts(g, min_members=2, max_concepts=15)
+    inv = investigate(g)
     return {
         "ok": True,
         "days": int(days),
         "node_count": len(g.nodes),
         "observed_count": len(obs),
         "inferred_count": len(inferred),
+        "story": inv["story"],
+        "investigation": inv,
+        "concepts": [
+            {
+                "id": c.concept_id,
+                "name": c.name,
+                "members": c.member_labels,
+                "shared_tags": c.shared_tags,
+                "sessions": c.sessions,
+                "strength": c.strength,
+                "state": c.state,
+            }
+            for c in concepts
+        ],
         "inferred_edges": [
             {
                 "src": e.src,

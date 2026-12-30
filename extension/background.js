@@ -285,7 +285,7 @@ async function applyPolicy(policy) {
   currentRuleIds = wanted.map((r) => r.id);
 }
 
-async function postEvent(url, title, tabId) {
+async function postEvent(url, title, tabId, meta) {
   const cfg = self.DHRITI_CONFIG;
   const stored = await chrome.storage.local.get(QUEUE_KEY);
   const queue = stored[QUEUE_KEY] || [];
@@ -296,6 +296,7 @@ async function postEvent(url, title, tabId) {
     event_id: eid,
     url, title, tabId, ts: new Date().toISOString(),
     ext_version: chrome.runtime.getManifest().version,
+    ...(meta && typeof meta === "object" ? meta : {}),
   });
   // cap the queue: a dead daemon must not grow memory forever
   const trimmed = queue.slice(-MAX_QUEUE);

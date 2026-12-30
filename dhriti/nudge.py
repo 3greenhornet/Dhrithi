@@ -20,13 +20,14 @@ from pathlib import Path
 from typing import List, Optional
 
 from .beliefs import Beliefs
-from .doing import JOIN, MAKE, WATCH
+from .doing import HAND, JOIN, MAKE, WATCH
 from .my_day import MyDay
 from .trail import OTHER, _bounds
 
 GAP, REST = 90 * 60, 2 * 3600
 STRETCH = {True: 60 * 60, False: 100 * 60}          # audience within the last two hours: with goals, without
 HALF = {True: 2 * 3600, False: 3 * 3600}            # audience since the morning, over four hours or more
+SUBSTITUTION = 45 * 60                              # JOIN + HAND in the last 2h with < LITTLE making while a goal is declared
 MOST = {True: 3, False: 1}
 LITTLE = 10 * 60                                    # this much making in that time: nothing to say
 CODE = {"SQL databases", "Python coding", "Data analysis", "JavaScript coding", "Web pages", "Java coding", "C coding", "Coding puzzles", "Machine learning", "Computer basics", "Git and GitHub"}
@@ -71,8 +72,9 @@ class Nudges:
         if now < d["until"] or len(mine) >= MOST[has] or (d["log"] and now - d["log"][-1]["at"] < GAP):
             return None
         rows = self.day.rows(a, now + 1)
-        if not rows or now - rows[-1]["end"] > 300 or rows[-1]["r"] != WATCH:         # only while it is going on
+        if not rows or now - rows[-1]["end"] > 300:         # only while it is going on
             return None
+        last_r = rows[-1]["r"]
         cut = lambda since: [{**r, "secs": r["end"] - max(r["start"], since)} for r in rows if r["end"] > since]
         two, all_ = self.day.parts(cut(now - 7200)), self.day.parts(rows)
         flags = {t["id"]: t["flag"] for t in self.day.threads(today, rows)}
@@ -80,13 +82,20 @@ class Nudges:
         if here and flags.get(here["id"]) == "purpose":
             return None
         kinds = {x["kind"] for x in mine}
-        if "half" not in kinds and now - rows[0]["start"] >= 4 * 3600 and all_[WATCH] >= HALF[has] and all_[MAKE] < LITTLE:
+        # Competence-preserving substitution (strict): when a goal is declared, heavy JOIN+HAND
+        # with near-zero independent MAKE is surfaced honestly — never credited as studying.
+        sub_secs = two.get(JOIN, 0) + two.get(HAND, 0)
+        if has and "substitution" not in kinds and last_r in (JOIN, HAND) and sub_secs >= SUBSTITUTION and two[MAKE] < LITTLE:
+            kind, secs, made, since = "substitution", sub_secs, two[MAKE], max(rows[0]["start"], now - 7200)
+        elif last_r != WATCH:
+            return None
+        elif "half" not in kinds and now - rows[0]["start"] >= 4 * 3600 and all_[WATCH] >= HALF[has] and all_[MAKE] < LITTLE:
             kind, secs, made, since = "half", all_[WATCH], all_[MAKE], rows[0]["start"]
         elif "stretch" not in kinds and two[WATCH] >= STRETCH[has] and two[MAKE] < LITTLE:
             kind, secs, made, since = "stretch", two[WATCH], two[MAKE], max(rows[0]["start"], now - 7200)
         else:
             return None
-        return {"kind": kind, "app": rows[-1]["app"], "secs": secs, "made": made, "joined": (all_ if kind == "half" else two)[JOIN], "since": since, **self._words(goals), **self._from(rows, since)}
+        return {"kind": kind, "app": rows[-1]["app"], "secs": secs, "made": made, "joined": (all_ if kind == "half" else two)[JOIN], "handed": (all_ if kind == "half" else two).get(HAND, 0), "since": since, **self._words(goals), **self._from(rows, since)}
 
     def _ids(self, root: str) -> set:
         return {r["id"] for r in self.day.trail.branch(root)}
