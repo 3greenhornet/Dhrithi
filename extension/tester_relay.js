@@ -37,4 +37,19 @@
       } catch (_) { /* extension reloaded */ }
     }
   });
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || e.origin !== window.location.origin) return;
+    const d = e.data;
+    if (!d || d.source !== "dhriti-audio" || !d.type) return;
+    const reply = (ok) => {
+      try {
+        window.postMessage({ source: "dhriti-audio-reply", id: d.id, ok }, window.location.origin);
+      } catch (_) { /* page went away */ }
+    };
+    try {
+      chrome.runtime.sendMessage(
+        { type: "DH_AUDIO", cmd: d.cmd, value: d.value, vol: d.vol, end: d.end, why: d.why },
+        (r) => { void chrome.runtime.lastError; reply(!!(r && r.ok)); });
+    } catch (_) { reply(false); }
+  });
 })();

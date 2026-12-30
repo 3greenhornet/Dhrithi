@@ -88,6 +88,9 @@
       .gear{display:none;animation:turn 1.6s linear infinite}.busy .gear{display:block}.busy .dot{display:none}
       @keyframes turn{to{transform:rotate(360deg)}}
       .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+      .tmr{flex:0 0 auto;font-variant-numeric:tabular-nums;color:#c5b8f8;font-size:12.5px}
+      .snd{flex:0 0 auto;border:0;background:none;color:inherit;font:600 12px/1 system-ui,sans-serif;cursor:pointer;padding:1px 3px;opacity:.85}
+      .snd.off{opacity:.45;text-decoration:line-through}
       .cur{display:flex;gap:6px;align-items:center;white-space:nowrap;color:#d3cedb;padding-left:9px;border-left:1px solid #45445a}.cur:empty{display:none}
       .up .cur{display:none}
       .grip{margin-left:auto;color:#7e86a8;cursor:grab;padding:6px 6px}
@@ -138,7 +141,7 @@
         <div class="foot"><span class="yt"></span><span><button type="button" class="link readp" hidden>Read this whole chat</button> &nbsp; <button type="button" class="link chatp" hidden>Chats</button> &nbsp; <button type="button" class="link trailp">Trail</button> &nbsp; <button type="button" class="link dayp">Today</button> &nbsp; <button type="button" class="link datap">Activity &amp; deletion</button> &nbsp; <button type="button" class="link hidetab" title="Hide bar on this tab until reload (for screen sharing)">Hide tab</button> &nbsp; <button type="button" class="link hidehr" title="Hide bar everywhere for 1 hour (for presentations)">Hide 1 hr</button></span></div>
       </div></div></div>
       <div class="fold live"><div><div class="pad"><div class="place"></div><div class="track"></div><div class="guess"></div><div class="say" role="status"></div><div class="acts"></div></div></div></div>
-      <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
+      <div class="head" role="button" tabindex="0" aria-label="Dhriti: open goals and notes"><span class="lead"><span class="dot"></span>${GEAR}</span><span class="lbl">Focus</span><span class="tmr"></span><button type="button" class="snd" hidden aria-label="Mute the timer’s sound">♪</button><span class="cur"></span><span class="grip" title="Drag to move">⠿</span></div>
     </div>`;
     // the page must not react to what is typed here (YouTube shortcuts, chat boxes)
     for (const k of ["keydown", "keyup", "keypress"]) root.addEventListener(k, (e) => e.stopPropagation());
@@ -256,6 +259,35 @@
   pullTimer();
   setInterval(pullTimer, 10000);
   setInterval(() => { if (timerState && timerState.end > Date.now()) render(); }, 1000);
+
+  let sndMuted = false, sndAsked = false;
+  function paintSnd() {
+    const b = $(".snd");
+    if (!b) return;
+    b.hidden = !fmtTimer(timerState);
+    b.setAttribute("aria-pressed", String(sndMuted));
+    b.classList.toggle("off", sndMuted);
+    b.title = sndMuted ? "The timer’s sound is muted" : "Mute the timer’s sound";
+  }
+  document.addEventListener("pointerdown", (e) => { if (e.target.closest && e.target.closest(".snd")) e.stopPropagation(); }, true);
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest(".snd");
+    if (!b) return;
+    e.stopPropagation(); e.preventDefault();
+    sndMuted = !sndMuted;
+    paintSnd();
+    try { chrome.runtime.sendMessage({ type: "DH_AUDIO_MUTE", on: sndMuted }, () => void chrome.runtime.lastError); } catch (_) {}
+  }, true);
+  const sndAsk = () => {
+    if (sndAsked) return;
+    sndAsked = true;
+    try {
+      chrome.runtime.sendMessage({ type: "DH_AUDIO_STATE" }, (r) => {
+        void chrome.runtime.lastError;
+        if (r && r.ok && r.mute) { sndMuted = true; paintSnd(); }
+      });
+    } catch (_) {}
+  };
 
   function render() {
     ensure();

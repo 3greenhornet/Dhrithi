@@ -456,7 +456,56 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg && msg.type === "STOP_ALL") {
-    stopAllExtensionBlocking().then((r) => sendResponse(r)).catch((e) => sendResponse({ ok: false, error: String(e) }));
+    (async () => {
+      try {
+        const r = await stopAllExtensionBlocking();
+        try { chrome.alarms.clear("dhriti_audio_bell"); } catch (_) {}
+        try { await audioPlay("stop"); } catch (_) {}
+        sendResponse(r);
+      } catch (e) { sendResponse({ ok: false, error: String(e) }); }
+    })();
+    return true;
+  }
+  if (msg && msg.type === "DH_AUDIO") {
+    (async () => {
+      try {
+        if (msg.cmd === "noise") {
+          if (msg.value) {
+            await audioPlay("noise", msg.value, msg.vol);
+            if (msg.end) chrome.alarms.create("dhriti_audio_bell", { when: msg.end });
+            else chrome.alarms.clear("dhriti_audio_bell");
+          } else {
+            chrome.alarms.clear("dhriti_audio_bell");
+            await audioPlay("stop");
+          }
+          sendResponse({ ok: true });
+        } else if (msg.cmd === "bell") {
+          if (msg.value) { try { await chrome.storage.local.set({ [AUDIO_BELL_KEY]: msg.value }); } catch (_) {} }
+          sendResponse(await audioPlay("bell", msg.value || "singing_bowl", undefined, msg.why || "test"));
+        } else if (msg.cmd === "vol") {
+          sendResponse(await audioPlay("vol", null, msg.vol));
+        } else if (msg.cmd === "stop") {
+          chrome.alarms.clear("dhriti_audio_bell");
+          sendResponse(await audioPlay("stop"));
+        } else {
+          sendResponse({ ok: false });
+        }
+      } catch (e) { sendResponse({ ok: false, error: e.message }); }
+    })();
+    return true;
+  }
+  if (msg && msg.type === "DH_AUDIO_MUTE") {
+    (async () => {
+      try {
+        await chrome.storage.local.set({ [AUDIO_MUTE_KEY]: !!msg.on });
+        if (msg.on) { lastEndBell = 0; await audioPlay("stop"); }
+      } catch (_) {}
+      sendResponse({ ok: true, on: !!msg.on });
+    })();
+    return true;
+  }
+  if (msg && msg.type === "DH_AUDIO_STATE") {
+    (async () => { sendResponse({ ok: true, mute: await audioMuted() }); })();
     return true;
   }
   if (msg && msg.type === "RESUME_ALL") {
@@ -2355,6 +2404,58 @@ async function restoreDhritiIcon() {
 chrome.runtime.onStartup.addListener(() => { restoreDhritiIcon(); });
 chrome.runtime.onInstalled.addListener(() => { restoreDhritiIcon(); });
 restoreDhritiIcon();
+
+// ------------------------------------------------ Offscreen Ambient Audio
+const AUDIO_MUTE_KEY = "dhriti_audio_mute";
+const AUDIO_BELL_KEY = "dhriti_bell_choice";
+let lastEndBell = 0;
+async function audioMuted() {
+  try { const s = await chrome.storage.local.get(AUDIO_MUTE_KEY); return !!s[AUDIO_MUTE_KEY]; } catch (_) { return false; }
+}
+async function ensureAudioOffscreen() {
+  try {
+    const had = await (chrome.runtime.getContexts
+      ? chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })
+      : Promise.resolve([]));
+    if (had && had.length) return true;
+    await chrome.offscreen.createDocument({
+      url: "offscreen_audio.html",
+      reasons: ["AUDIO_PLAYBACK"],
+      justification: "Dhriti's timer: the focus noise and the bell go on while the timer page is closed",
+    });
+    return true;
+  } catch (e) {
+    if (/single offscreen document/i.test(String(e && e.message || e))) return true;
+    return false;
+  }
+}
+async function audioPlay(cmd, value, vol, why) {
+  if (cmd !== "stop" && await audioMuted()) return { ok: false, why: "muted" };
+  if (!(await ensureAudioOffscreen())) return { ok: false };
+  // A test ring is deliberately immediate; an end-bell is debounced (45 s).
+  if (cmd === "bell" && why === "end") {
+    if (Date.now() - lastEndBell < 45000) return { ok: true, held: true };
+    lastEndBell = Date.now();
+  }
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage({ type: "DH_AUDIO_PLAY", cmd, value, vol }, (r) => {
+        void chrome.runtime.lastError;
+        resolve(r && typeof r === "object" ? r : { ok: false });
+      });
+    } catch (_) { resolve({ ok: false }); }
+  });
+}
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name !== "dhriti_audio_bell") return;
+  (async () => {
+    try {
+      const s = await chrome.storage.local.get(AUDIO_BELL_KEY);
+      await audioPlay("bell", s[AUDIO_BELL_KEY] || "singing_bowl", undefined, "end");
+      await audioPlay("stop");
+    } catch (_) {}
+  })();
+});
 
 // ------------------------------------------------ True Kill Switch (Stop / Resume)
 async function isDhritiStopped() {
