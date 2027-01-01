@@ -95,7 +95,7 @@ class Nudges:
             kind, secs, made, since = "stretch", two[WATCH], two[MAKE], max(rows[0]["start"], now - 7200)
         else:
             return None
-        return {"kind": kind, "app": rows[-1]["app"], "secs": secs, "made": made, "joined": (all_ if kind == "half" else two)[JOIN], "handed": (all_ if kind == "half" else two).get(HAND, 0), "since": since, **self._words(goals), **self._from(rows, since)}
+        return {"kind": kind, "app": rows[-1]["app"], "secs": secs, "made": made, "joined": (all_ if kind == "half" else two)[JOIN], "handed": (all_ if kind == "half" else two).get(HAND, 0), "since": since, **self._words(goals), **self._from(rows, since, kind=kind, goal=goals[0] if goals else "")}
 
     def _ids(self, root: str) -> set:
         return {r["id"] for r in self.day.trail.branch(root)}
@@ -107,13 +107,16 @@ class Nudges:
         bs = sorted((b for b in self.beliefs.active() if b["toward"] in (MAKE, "less")), key=lambda b: b["shown"])
         return {"words": bs[0]["text"], "from": bs[0]["said"], "belief": bs[0]["id"]} if bs else {"words": "", "from": "", "belief": ""}
 
-    def _from(self, rows, since) -> dict:
-        """The subject most time went to in that stretch, and a small step out of it."""
+    def _from(self, rows, since, kind: str = "", goal: str = "") -> dict:
+        """The subject most time went to in that stretch, and a concrete small step out of it."""
+        roles = (JOIN, HAND) if kind == "substitution" else (WATCH,)
         t = {}
         for r in rows:
-            if r["end"] > since and r["r"] == WATCH and r["topic"] not in ("", OTHER, "Small talk"):
+            if r["end"] > since and r["r"] in roles and r["topic"] not in ("", OTHER, "Small talk"):
                 t[r["topic"]] = t.get(r["topic"], 0) + r["secs"]
         top = max(t, key=t.get) if t else ""
+        if kind == "substitution" and goal:
+            return {"topic": top or goal, "step": f"Return to independent practice on your goal: {goal}"}
         return {"topic": top, "step": small_step(top, top) if top else ""}
 
     def take(self) -> Optional[dict]:

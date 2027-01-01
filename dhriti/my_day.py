@@ -111,7 +111,16 @@ class MyDay:
         if not mine:                    # screen time is off: the seconds the pages themselves counted
             t = self.add([{"k": {HAND: READ}.get(e["kind"], (e["kind"] or "").rstrip("!") or READ), "secs": e["secs"] or 0} for e in es])
         covered = list(dict.fromkeys(name(e) for e in es if e["link"] != "again" and name(e) != OTHER))
-        return {TRY: t[TRY], READ: t[READ] + t[KNOW] + t["unclear"], "steps": len({e["id"] for e in es if e["link"] != "again"}), "covered": covered[:12]}
+        return {
+            TRY: t[TRY],
+            READ: t[READ],
+            KNOW: t[KNOW],
+            HAND: t[HAND],
+            JOIN: t[JOIN],
+            "unclear": t["unclear"],
+            "steps": len({e["id"] for e in es if e["link"] != "again"}),
+            "covered": covered[:12],
+        }
 
     # ------------------------------------------------------------ threads
     def threads(self, day: str, rows: Optional[List[dict]] = None, allow_llm: bool = True) -> List[dict]:

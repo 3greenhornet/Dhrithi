@@ -2160,7 +2160,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
                                 if cid in all_rec:
                                     merged_set.update(all_rec[cid]["set"])
                         elif isinstance(payload.get("set"), dict) and payload["set"]:
-                            merged_set = {str(k): str(v) for k, v in payload["set"].items()}
+                            known_f = T.by_id()
+                            merged_set = {
+                                str(k): str(v)
+                                for k, v in payload["set"].items()
+                                if str(k) in known_f and str(v) in ("on", "watch", "off")
+                            }
+                            if not merged_set:
+                                self._send(400, {"ok": False, "error": "no valid feature switches provided"})
+                                return
                         else:
                             merged_set = dict(store.load()["features"])
                         slug = _re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:32] or "custom"
@@ -4286,35 +4294,53 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return
 
         elif path == "/events" and self.on_event is not None:
+            import sqlite3 as _sq
             events = payload.get("events", [payload])
             if not isinstance(events, list):
                 events = [payload]
             max_batch = 200
-            seen = getattr(type(self), "_seen_event_ids", None)
-            if seen is None:
-                from collections import deque
-                type(self)._seen_event_ids = set()
-                type(self)._seen_event_order = deque(maxlen=5000)
-                seen = type(self)._seen_event_ids
-            order = type(self)._seen_event_order
+            seen_db = (self.home or Path.home() / ".dhriti") / "events_seen.sqlite3"
+            seen_conn = None
+            seen_mem = set()
+            try:
+                seen_db.parent.mkdir(parents=True, exist_ok=True)
+                seen_conn = _sq.connect(seen_db, timeout=5)
+                seen_conn.execute("CREATE TABLE IF NOT EXISTS seen_event (id TEXT PRIMARY KEY, at REAL)")
+                seen_conn.execute("DELETE FROM seen_event WHERE at < ?", (time.time() - 7 * 86400,))
+            except Exception:
+                seen_conn = None
+                seen_mem = getattr(type(self), "_seen_event_ids", set())
+                type(self)._seen_event_ids = seen_mem
             ingested, duplicates, acked, errors = 0, 0, [], []
-            for event in events[:max_batch]:
-                eid = str(event.get("event_id") or "") if isinstance(event, dict) else ""
-                if eid and eid in seen:
-                    duplicates += 1
-                    acked.append(eid)
-                    continue
-                try:
-                    self.on_event(self.ledger, event)
-                    ingested += 1
+            try:
+                for event in events[:max_batch]:
+                    eid = str(event.get("event_id") or "") if isinstance(event, dict) else ""
+                    already = False
                     if eid:
-                        if len(order) == order.maxlen:
-                            seen.discard(order[0])
-                        order.append(eid)
-                        seen.add(eid)
+                        if seen_conn is not None:
+                            already = seen_conn.execute("SELECT 1 FROM seen_event WHERE id=?", (eid,)).fetchone() is not None
+                        else:
+                            already = eid in seen_mem
+                    if already:
+                        duplicates += 1
                         acked.append(eid)
-                except Exception as exc:  # report, never silently fake
-                    errors.append(str(exc)[:200])
+                        continue
+                    try:
+                        self.on_event(self.ledger, event)
+                        ingested += 1
+                        if eid:
+                            if seen_conn is not None:
+                                seen_conn.execute("INSERT OR IGNORE INTO seen_event (id, at) VALUES (?, ?)", (eid, time.time()))
+                            else:
+                                seen_mem.add(eid)
+                            acked.append(eid)
+                    except Exception as exc:  # report, never silently fake
+                        errors.append(str(exc)[:200])
+                if seen_conn is not None:
+                    seen_conn.commit()
+            finally:
+                if seen_conn is not None:
+                    seen_conn.close()
             self._send(200, {"ingested": ingested, "duplicates": duplicates, "acked": acked, "errors": errors})
         elif path == "/proof" and self.on_event is not None:
             self.on_event(self.ledger, {"type": "browser_proof", **payload})

@@ -75,6 +75,22 @@ class ChaosAndPdfIntegrationTests(unittest.TestCase):
             (Path(tmp) / "nudges.json").write_text("{corrupt json", encoding="utf-8")
             self.assertEqual(n.load(), {"log": [], "until": 0})
 
+    def test_substitution_trigger_fires_on_join_hand_and_names_goal_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            now = 1_700_003_600.0
+            n = Nudges(Path(tmp), now=lambda: now)
+            n.day.focus.add_goal("Java interview practice")
+            # 50 min of JOIN (AI discussion), 0 min of MAKE -> must trigger substitution with concrete step
+            fake_rows = [
+                {"start": now - 3100, "end": now - 100, "secs": 3000.0, "r": "join", "k": "join", "topic": "System design", "app": "chatgpt.com", "entry": ""},
+            ]
+            n.day.rows = lambda a, b: fake_rows
+            n.day.threads = lambda d, r=None: []
+            got = n.due()
+            self.assertIsNotNone(got)
+            self.assertEqual(got["kind"], "substitution")
+            self.assertIn("Java interview practice", got["step"])
+
 
 if __name__ == "__main__":
     unittest.main()

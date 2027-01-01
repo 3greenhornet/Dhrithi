@@ -164,12 +164,13 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
     for s in out:                           # classify environmental vs. deliberate origin (L-14)
         from .event_model import classify_origin
         dwell = max(0.0, float(s.get("last", s["at"]) - s["at"]))
+        is_autoplay = bool(s.get("self"))
         origin, outcome, conf = classify_origin(
-            typed_query=s["kind"] in ("search", "ask") and not s.get("self"),
-            clicked_link=bool(s.get("led")) and not s.get("self"),
-            from_recommendation=bool(s.get("self")),
-            auto_redirect=bool(s.get("how") == "redirect") if "how" in s else False,
-            closed_quickly_and_returned=dwell < 10.0 and not s.get("again") and bool(s.get("self")),
+            typed_query=s["kind"] in ("search", "ask") and not is_autoplay,
+            clicked_link=bool(s.get("led")) and not is_autoplay,
+            from_recommendation=False,      # only set True when real recommendation-element click provenance exists
+            auto_redirect=is_autoplay,      # in-site autoplay / no-click transition is site_generated, not user choice
+            closed_quickly_and_returned=dwell < 10.0 and not s.get("again") and is_autoplay,
             dwell_secs=dwell,
         )
         s["origin"], s["outcome"], s["origin_confidence"] = origin, outcome, conf

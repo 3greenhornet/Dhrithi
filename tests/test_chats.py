@@ -142,7 +142,7 @@ class TestReading(ChatCase):
 class TestTrail(ChatCase):
     def test_entries_follow_the_reading_of_the_chat(self):
         tr = T.Trail(self.home, Words(), now=lambda: self.t)
-        tr._name = lambda vecs: [(T.OTHER, 0.1) for _ in vecs]
+        tr._name = lambda vecs, texts=None: [(T.OTHER, 0.1) for _ in vecs]
         ids = []
         for q in ("butler idea", "seven films a day", "sticky rice", "store the beliefs"):
             self.t += 60
