@@ -42,65 +42,67 @@ class ReviewHardeningTests(unittest.TestCase):
 
     def test_bridge_event_acks_dedup_and_foreign_origin_and_get_shutdown(self):
         received = []
-        srv = BridgeServer(
-            host="127.0.0.1",
-            port=0,
-            token="test-tok-123",
-            state=BridgeState(),
-            ledger=None,
-            on_event=lambda _l, e: received.append(e),
-        )
-        srv.start()
-        port = srv.port_bound
-        try:
-            # 1. All 180 events ingested & acknowledged (no silent drop at 100!)
-            batch = [{"event_id": f"ev-{i}", "url": f"https://example.com/{i}"} for i in range(180)]
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-            conn.request("POST", "/events", body=json.dumps({"events": batch}),
-                         headers={"Content-Type": "application/json", "X-Dhriti-Token": "test-tok-123"})
-            r = conn.getresponse()
-            body = json.loads(r.read())
-            conn.close()
-            self.assertEqual(r.status, 200)
-            self.assertEqual(body["ingested"], 180)
-            self.assertEqual(len(body["acked"]), 180)
-            self.assertEqual(body["duplicates"], 0)
-
-            # 2. Retry is idempotent: 0 re-ingested, 180 duplicates, all 180 acked
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-            conn.request("POST", "/events", body=json.dumps({"events": batch}),
-                         headers={"Content-Type": "application/json", "X-Dhriti-Token": "test-tok-123"})
-            r = conn.getresponse()
-            body2 = json.loads(r.read())
-            conn.close()
-            self.assertEqual(body2["ingested"], 0)
-            self.assertEqual(body2["duplicates"], 180)
-            self.assertEqual(len(received), 180)
-
-            # 3. GET shutdown is refused (405 Method Not Allowed)
-            for p in ("/api/daemon/stop", "/api/system/shutdown"):
-                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-                conn.request("GET", p, headers={"X-Dhriti-Token": "test-tok-123"})
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = BridgeServer(
+                host="127.0.0.1",
+                port=0,
+                token="test-tok-123",
+                state=BridgeState(),
+                ledger=None,
+                home=Path(tmp),
+                on_event=lambda _l, e: received.append(e),
+            )
+            srv.start()
+            port = srv.port_bound
+            try:
+                # 1. All 180 events ingested & acknowledged (no silent drop at 100!)
+                batch = [{"event_id": f"ev-{i}", "url": f"https://example.com/{i}"} for i in range(180)]
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                conn.request("POST", "/events", body=json.dumps({"events": batch}),
+                             headers={"Content-Type": "application/json", "X-Dhriti-Token": "test-tok-123"})
                 r = conn.getresponse()
-                r.read()
+                body = json.loads(r.read())
                 conn.close()
-                self.assertEqual(r.status, 405, f"GET {p} should return 405")
+                self.assertEqual(r.status, 200)
+                self.assertEqual(body["ingested"], 180)
+                self.assertEqual(len(body["acked"]), 180)
+                self.assertEqual(body["duplicates"], 0)
 
-            # 4. Foreign Origin is refused on state-changing & exempted routes
-            for p in ("/api/gallery/upload", "/api/gallery/delete", "/break-glass/emergency",
-                      "/pivot/declare", "/api/safe_anchor", "/api/daemon/stop", "/events"):
-                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-                conn.request("POST", p, body="{}", headers={
-                    "Content-Type": "application/json",
-                    "Origin": "https://evil.example",
-                    "X-Dhriti-Token": "test-tok-123",
-                })
+                # 2. Retry is idempotent: 0 re-ingested, 180 duplicates, all 180 acked
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                conn.request("POST", "/events", body=json.dumps({"events": batch}),
+                             headers={"Content-Type": "application/json", "X-Dhriti-Token": "test-tok-123"})
                 r = conn.getresponse()
-                r.read()
+                body2 = json.loads(r.read())
                 conn.close()
-                self.assertIn(r.status, (401, 403), f"Foreign Origin on {p} must be refused, got {r.status}")
-        finally:
-            srv.stop()
+                self.assertEqual(body2["ingested"], 0)
+                self.assertEqual(body2["duplicates"], 180)
+                self.assertEqual(len(received), 180)
+
+                # 3. GET shutdown is refused (405 Method Not Allowed)
+                for p in ("/api/daemon/stop", "/api/system/shutdown"):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    conn.request("GET", p, headers={"X-Dhriti-Token": "test-tok-123"})
+                    r = conn.getresponse()
+                    r.read()
+                    conn.close()
+                    self.assertEqual(r.status, 405, f"GET {p} should return 405")
+
+                # 4. Foreign Origin is refused on state-changing & exempted routes
+                for p in ("/api/gallery/upload", "/api/gallery/delete", "/break-glass/emergency",
+                          "/pivot/declare", "/api/safe_anchor", "/api/daemon/stop", "/events"):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    conn.request("POST", p, body="{}", headers={
+                        "Content-Type": "application/json",
+                        "Origin": "https://evil.example",
+                        "X-Dhriti-Token": "test-tok-123",
+                    })
+                    r = conn.getresponse()
+                    r.read()
+                    conn.close()
+                    self.assertIn(r.status, (401, 403), f"Foreign Origin on {p} must be refused, got {r.status}")
+            finally:
+                srv.stop()
 
 
 if __name__ == "__main__":

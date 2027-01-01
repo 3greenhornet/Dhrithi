@@ -179,7 +179,55 @@ def build_discovery_from_home(home, *, days: int = 14, max_edges: int = 40) -> d
                 out.append(h)
         return list(dict.fromkeys(out))[:12]
 
-    # 1. Read non-private, non-hidden trail nodes (have resolved domain/project/label)
+    # 1. Read non-private, non-hidden steps from record.sqlite3 via steps.py
+    #    (gives REAL `says` descriptions/tags, `led` links, and `origin` classification from L-14).
+    rp = home / "record.sqlite3"
+    seen_days = set()
+    if rp.exists():
+        try:
+            from .record import Record
+            from .steps import steps as build_steps
+            rec = Record(home)
+            day_rows = rec.run(
+                "SELECT DISTINCT date(at,'unixepoch','localtime') AS d FROM item "
+                "WHERE at>=? AND COALESCE(private,0)=0 AND COALESCE(hidden,0)=0 ORDER BY d",
+                (cutoff,),
+            )
+            for dr in day_rows:
+                day_k = str(dr["d"] or "")
+                if not day_k:
+                    continue
+                seen_days.add(day_k)
+                try:
+                    day_steps = build_steps(rec, day_k)
+                except Exception:
+                    continue
+                for s in day_steps:
+                    if s.get("private"):
+                        continue
+                    sid = str(s.get("id") or "")
+                    if not sid or sid in redacted:
+                        continue
+                    lbl = " ".join(str(s.get("text") or s.get("surface") or "").split())[:60]
+                    if not lbl:
+                        continue
+                    says = str(s.get("says") or "")
+                    host = (urlsplit(str(s.get("url") or "")).hostname or "")
+                    tags = _extract_tags(f"{lbl} {says}", host)
+                    origin = str(s.get("origin") or "unknown")
+                    led = str(s.get("led") or "")
+                    g.add_observation(
+                        sid, lbl,
+                        kind=str(s.get("kind") or "page"),
+                        tags=tags,
+                        origin=origin,
+                        session_id=day_k,
+                        from_node=led if led in g.nodes else "",
+                    )
+        except Exception:
+            pass
+
+    # 2. Add non-private, non-redacted trail nodes (resolved domain/project/label)
     tp = home / "trail.sqlite3"
     if tp.exists():
         c = sqlite3.connect(f"file:{tp}?mode=ro", uri=True, timeout=5)
@@ -188,31 +236,30 @@ def build_discovery_from_home(home, *, days: int = 14, max_edges: int = 40) -> d
             have = {r[1] for r in c.execute("PRAGMA table_info(trail)")}
             sel_dom = "COALESCE(domain,'')" if "domain" in have else "''"
             sel_prj = "COALESCE(project,'')" if "project" in have else "''"
-            prev_by_day: Dict[str, str] = {}
             for r in c.execute(
-                f"SELECT id, at, surface, place, topic, label, parent, {sel_dom} AS domain, {sel_prj} AS project "
+                f"SELECT id, at, surface, place, topic, label, parent, sure, {sel_dom} AS domain, {sel_prj} AS project "
                 "FROM trail WHERE at>=? ORDER BY at ASC",
                 (cutoff,),
             ):
                 eid = str(r["id"])
-                if eid in redacted:
+                if eid in redacted or eid in g.nodes:
                     continue
                 lbl = str(r["label"] or r["topic"] or "").strip()
                 if not lbl or lbl == "Other topic":
                     continue
                 day_k = time.strftime("%Y-%m-%d", time.localtime(r["at"] or 0))
                 tags = _extract_tags(f"{lbl} {r['topic']} {r['project']}", str(r["place"] or ""))
-                origin = "user_directed" if r["surface"] in ("search", "chat") else "user_followed"
-                parent = str(r["parent"] or "") if str(r["parent"] or "") in g.nodes else prev_by_day.get(day_k, "")
+                # Do NOT assume every trail row was user_directed — respect unknown when provenance is absent.
+                origin = "user_directed" if r["surface"] == "search" else ("user_followed" if r["sure"] in ("fact", "you") else "unknown")
+                parent = str(r["parent"] or "") if str(r["parent"] or "") in g.nodes else ""
                 g.add_observation(
                     eid, lbl,
                     kind="search" if r["surface"] == "search" else "page",
                     tags=tags,
                     origin=origin,
                     session_id=day_k,
-                    from_node=parent if r["parent"] else "",
+                    from_node=parent,
                 )
-                prev_by_day[day_k] = eid
         finally:
             c.close()
 
