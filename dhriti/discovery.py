@@ -188,6 +188,17 @@ def build_discovery_from_home(home, *, days: int = 14, max_edges: int = 40) -> d
             from .record import Record
             from .steps import steps as build_steps
             rec = Record(home)
+            # Row-level privacy boundary: collect hidden/private URLs & text fingerprints
+            # so a hidden item on the same day as a visible search can NEVER enter the graph.
+            hidden_urls = set()
+            hidden_texts = set()
+            for hr in rec.run("SELECT url, text FROM item WHERE COALESCE(private,0)=1 OR COALESCE(hidden,0)=1"):
+                hu = str(hr.get("url") or "").strip().lower()
+                ht = " ".join(str(hr.get("text") or "").lower().split())[:120]
+                if hu:
+                    hidden_urls.add(hu)
+                if ht and len(ht) >= 3:
+                    hidden_texts.add(ht)
             day_rows = rec.run(
                 "SELECT DISTINCT date(at,'unixepoch','localtime') AS d FROM item "
                 "WHERE at>=? AND COALESCE(private,0)=0 AND COALESCE(hidden,0)=0 ORDER BY d",
@@ -208,12 +219,19 @@ def build_discovery_from_home(home, *, days: int = 14, max_edges: int = 40) -> d
                     sid = str(s.get("id") or "")
                     if not sid or sid in redacted:
                         continue
+                    s_url = str(s.get("url") or "").strip().lower()
+                    s_txt = " ".join(str(s.get("text") or "").lower().split())[:120]
+                    if (s_url and s_url in hidden_urls) or (s_txt and s_txt in hidden_texts):
+                        continue
                     lbl = " ".join(str(s.get("text") or s.get("surface") or "").split())[:60]
                     if not lbl:
                         continue
-                    says = str(s.get("says") or "")
+                    # Preserve explicit page tags FIRST so a long description never crowds them out.
+                    explicit_tags = [str(t).strip().lower() for t in (s.get("tags") or []) if str(t).strip() and str(t).strip().lower() not in stop]
+                    desc = str(s.get("description") or s.get("says") or "")
                     host = (urlsplit(str(s.get("url") or "")).hostname or "")
-                    tags = _extract_tags(f"{lbl} {says}", host)
+                    text_tags = _extract_tags(f"{lbl} {desc}", host)
+                    tags = list(dict.fromkeys(explicit_tags[:16] + text_tags))[:24]
                     origin = str(s.get("origin") or "unknown")
                     led = str(s.get("led") or "")
                     g.add_observation(

@@ -159,6 +159,14 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
             s["how"] = s.get("how") or x["how"]
             s["by"] = s.get("by") or by
             d = x["detail"]
+            s["description"] = s.get("description") or str(d.get("description", ""))[:300]
+            raw_tags = [str(t).strip().lower() for t in (d.get("tags") or [])[:30] if str(t).strip()]
+            if raw_tags:
+                s["tags"] = list(dict.fromkeys((s.get("tags") or []) + raw_tags))[:30]
+            if d.get("auto_redirect"):
+                s["auto_redirect"] = True
+            if d.get("from_opener"):
+                s["from_opener"] = True
             s["says"] = s["says"] or " , ".join([str(d.get("description", ""))[:300], *[str(t) for t in (d.get("tags") or [])[:30]]]).strip(" ,")
             remember_url(x["private"], x["url"], s)
         elif x["how"] == "clicked" and x["id"] not in of_row:
@@ -167,13 +175,16 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
         from .event_model import classify_origin
         dwell = max(0.0, float(s.get("last", s["at"]) - s["at"]))
         by_s = str(s.get("by") or "").lower()
-        is_ad = "advertisement" in by_s
-        is_rec = by_s.startswith("recommended")
+        is_click = by_s.startswith("clicked")
+        click_kind = by_s.split(":", 1)[1].strip() if ":" in by_s else by_s
+        is_ad = "advertisement" in click_kind or "advertisement" in by_s
+        is_rec = "recommended" in click_kind or "recommended" in by_s
         is_autoplay = bool(s.get("self"))
-        is_redirect = str(s.get("how") or "") == "redirect"
+        is_redirect = bool(s.get("auto_redirect")) or str(s.get("how") or "") == "redirect"
         origin, outcome, conf = classify_origin(
             typed_query=s["kind"] in ("search", "ask") and not is_autoplay and not is_redirect and not is_ad,
             clicked_link=bool(s.get("led")) and not is_autoplay and not is_redirect and not is_ad and not is_rec,
+            user_clicked=is_click,
             from_recommendation=is_rec,
             from_ad_element=is_ad,
             auto_redirect=is_autoplay or is_redirect,

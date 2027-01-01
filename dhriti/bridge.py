@@ -2161,11 +2161,14 @@ class BridgeHandler(BaseHTTPRequestHandler):
                                     merged_set.update(all_rec[cid]["set"])
                         elif isinstance(payload.get("set"), dict) and payload["set"]:
                             known_f = T.by_id()
-                            merged_set = {
-                                str(k): str(v)
-                                for k, v in payload["set"].items()
-                                if str(k) in known_f and str(v) in ("on", "watch", "off")
-                            }
+                            merged_set = {}
+                            for k, v in payload["set"].items():
+                                sk, sv = str(k), str(v)
+                                if sk not in known_f:
+                                    continue
+                                allowed = tuple(known_f[sk].get("levels") or ("on", "watch", "off"))
+                                if sv in allowed:
+                                    merged_set[sk] = sv
                             if not merged_set:
                                 self._send(400, {"ok": False, "error": "no valid feature switches provided"})
                                 return
@@ -4331,6 +4334,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         if eid:
                             if seen_conn is not None:
                                 seen_conn.execute("INSERT OR IGNORE INTO seen_event (id, at) VALUES (?, ?)", (eid, time.time()))
+                                seen_conn.commit()
                             else:
                                 seen_mem.add(eid)
                             acked.append(eid)

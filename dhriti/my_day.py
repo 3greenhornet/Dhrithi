@@ -118,6 +118,7 @@ class MyDay:
             HAND: t[HAND],
             JOIN: t[JOIN],
             "unclear": t["unclear"],
+            "parts": self.parts(mine),
             "steps": len({e["id"] for e in es if e["link"] != "again"}),
             "covered": covered[:12],
         }

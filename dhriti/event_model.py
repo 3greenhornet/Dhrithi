@@ -69,6 +69,7 @@ def classify_origin(
     *,
     typed_query: bool = False,
     clicked_link: bool = False,
+    user_clicked: bool = False,
     from_recommendation: bool = False,
     from_ad_element: bool = False,
     opener_tab_id: Optional[int] = None,
@@ -78,13 +79,15 @@ def classify_origin(
 ) -> Tuple[str, str, float]:
     """Correlate browser signals into `(origin, outcome, confidence)`.
 
-    No single signal forces certainty: a new tab alone is never assumed to be an
-    ad; opening from an ad/auto-redirect AND closing quickly to return raises
-    confidence that the detour was `site_generated` (L-14).
+    Separates automatic popups/redirects (`site_generated`) from deliberate
+    clicks on site-supplied ads or recommendations (`site_offered`).
     """
     if typed_query:
         return ("user_directed", "explored" if dwell_secs >= 15 else "continued", 0.90)
     if from_ad_element:
+        if user_clicked:
+            outcome = "explored" if dwell_secs >= 20 else ("dismissed" if closed_quickly_and_returned else "continued")
+            return ("site_offered", outcome, 0.80)
         outcome = "dismissed" if closed_quickly_and_returned else ("explored" if dwell_secs >= 30 else "unknown")
         conf = 0.88 if closed_quickly_and_returned else 0.72
         return ("site_generated", outcome, conf)

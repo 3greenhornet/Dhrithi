@@ -307,11 +307,15 @@ class Record:
             self.run("INSERT OR IGNORE INTO moves (id,at,private,browser,tab,how,label,came,url,title) VALUES (?,?,?,?,?,?,?,?,?,?)", (iid, at, int(private), str(d.get("browser", ""))[:20], str(d.get("tab", ""))[:20], str(d["how"])[:40], label, came, url, title))
         elif title:
             self.run("UPDATE moves SET title=? WHERE id=?", (title, iid))
-        if isinstance(d.get("detail"), dict) and not own(url) and not (d.get("how") in ("clicked", "copied") and own(came)):
+        det = dict(d.get("detail")) if isinstance(d.get("detail"), dict) else {}
+        for flag in ("auto_redirect", "from_opener"):
+            if d.get(flag) is not None:
+                det[flag] = bool(d.get(flag))
+        if det and not own(url) and not (d.get("how") in ("clicked", "copied") and own(came)):
             with _lock:             # how long and how far is told apart from what the page says: one does not wipe the other
                 was = self.run("SELECT detail FROM moves WHERE id=?", (iid,))
                 if was:
-                    self.run("UPDATE moves SET detail=? WHERE id=?", (json.dumps({**json.loads(was[0]["detail"] or "{}"), **self._detail(d["detail"])}, ensure_ascii=False), iid))
+                    self.run("UPDATE moves SET detail=? WHERE id=?", (json.dumps({**json.loads(was[0]["detail"] or "{}"), **self._detail(det)}, ensure_ascii=False), iid))
         return True
 
     @staticmethod
