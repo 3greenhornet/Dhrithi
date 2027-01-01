@@ -83,9 +83,20 @@
       quiet("Postpone", turn(async () => { await post("/api/focus/postpone", { id: g.id }); await goals(); note("Moved to Postponed: " + g.text); })),
       quiet("Drop", turn(async () => { await again("remove", { id: g.id }); note("Dropped: " + g.text); })))));
     $("goals").replaceChildren(...(D.goals.length ? D.goals.map((g) => {
-      const tracked = effortByGoal.get(g.id), seconds = tracked ? Number(tracked.try || 0) + Number(tracked.read || 0) : 0;
-      const effort = !screen.ok ? "Tracked effort unavailable right now" : seconds > 0
-        ? `Tracked activity: ${mins(seconds)} (goal-linked browsing, practice or study; not a stopwatch)`
+      const tracked = effortByGoal.get(g.id);
+      const breakdown = tracked ? [
+        ["try", "practising"],
+        ["read", "studying"],
+        ["join", "asking/talking"],
+        ["hand", "delegated to AI"],
+        ["know", "audience"],
+        ["unclear", "unclear"],
+      ].filter(([k]) => Number(tracked[k] || 0) >= 30).map(([k, lbl]) => `${mins(Number(tracked[k]))} ${lbl}`) : [];
+      const seconds = tracked ? Number(tracked.try || 0) + Number(tracked.read || 0) : 0;
+      const effort = !screen.ok ? "Tracked effort unavailable right now" : breakdown.length
+        ? `Tracked: ${breakdown.join(" · ")}`
+        : seconds > 0
+        ? `Tracked activity: ${mins(seconds)} (goal-linked practice or study)`
         : "No goal-linked activity recorded yet";
       const timer = el("p", { className: "goal-work-time", textContent: "" });
       timer.dataset.workSeconds = String(g.work_seconds || 0);
