@@ -94,9 +94,9 @@
       ].filter(([k]) => Number(tracked[k] || 0) >= 30).map(([k, lbl]) => `${mins(Number(tracked[k]))} ${lbl}`) : [];
       const seconds = tracked ? Number(tracked.try || 0) + Number(tracked.read || 0) : 0;
       const effort = !screen.ok ? "Tracked effort unavailable right now" : breakdown.length
-        ? `Tracked: ${breakdown.join(" · ")}`
+        ? `Tracked activity: ${breakdown.join(" · ")} (not a stopwatch)`
         : seconds > 0
-        ? `Tracked activity: ${mins(seconds)} (goal-linked practice or study)`
+        ? `Tracked activity: ${mins(seconds)} (goal-linked practice or study; not a stopwatch)`
         : "No goal-linked activity recorded yet";
       const timer = el("p", { className: "goal-work-time", textContent: "" });
       timer.dataset.workSeconds = String(g.work_seconds || 0);
