@@ -199,8 +199,24 @@
           await recipes();
         }),
       });
+      const combineBtn = items.length >= 2 ? el("button", {
+        type: "button", className: "chip",
+        textContent: "Combine two recipes",
+        onclick: safe(async () => {
+          const names = items.map((x, idx) => `${idx + 1}. ${x.title} (${x.id})`).join("\n");
+          const a = parseInt(prompt(`First recipe number to combine:\n${names}`) || "", 10) - 1;
+          const b = parseInt(prompt(`Second recipe number to combine:\n${names}`) || "", 10) - 1;
+          if (!items[a] || !items[b] || a === b) return;
+          const title = (prompt("Name for combined recipe:", `${items[a].title} + ${items[b].title}`) || "").trim();
+          if (!title) return;
+          await post("/api/tester/recipe", { action: "save", title, combine_ids: [items[a].id, items[b].id] });
+          note(`Saved combined recipe “${title}”.`);
+          await recipes();
+        }),
+      }) : null;
       undoEl.replaceChildren(
         saveBtn,
+        combineBtn,
         undo
           ? el("button", {
               type: "button", className: "chip",

@@ -1521,8 +1521,9 @@ function opened(d, inPage) {
     const place = (u) => u.replace(/[?#].*$/, "");
     if (inPage && was.id && place(was.url || "") === place(url) && !/[?&](q|query|search|search_query|tags?|v|page)=/.test(url) && Date.now() - (was.t || 0) < 60000) { was.url = url; was.t = Date.now(); return null; }      // a picture viewer changes the address many times on one page
     where[d.tabId] = { url, id, t: Date.now(), before: was.id ? { url: was.url, id: was.id } : null };
-    const how = wall ? "stopped by Dhriti" : q.includes("forward_back") ? "back or forward" : was.opener ? "new tab from a link" : q.includes("client_redirect") || q.includes("server_redirect") && d.transitionType === "link" ? "redirect" : inPage ? "inside the site" : HOW_OPENED[d.transitionType] || d.transitionType || "";
-    return { id, how, url, came: was.url || was.opener || "" };
+    const isRedir = q.includes("client_redirect") || q.includes("server_redirect");
+    const how = wall ? "stopped by Dhriti" : q.includes("forward_back") ? "back or forward" : was.opener ? "new tab from a link" : isRedir && d.transitionType === "link" ? "redirect" : inPage ? "inside the site" : HOW_OPENED[d.transitionType] || d.transitionType || "";
+    return { id, how, url, came: was.url || was.opener || "", auto_redirect: isRedir, from_opener: !!was.opener };
   });
 }
 chrome.webNavigation.onCommitted.addListener((d) => opened(d, false));

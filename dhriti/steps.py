@@ -156,6 +156,7 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
         if got:
             by = x["by"]
             s = put(x, got, by, x["came"], self=x["how"] == "inside the site" and got[0] in ("video", "music") and by.startswith("no click"))
+            s["how"] = s.get("how") or x["how"]
             d = x["detail"]
             s["says"] = s["says"] or " , ".join([str(d.get("description", ""))[:300], *[str(t) for t in (d.get("tags") or [])[:30]]]).strip(" ,")
             remember_url(x["private"], x["url"], s)
@@ -165,12 +166,13 @@ def steps(rec: Record, day: str = "", prior_urls: Optional[Dict[tuple, str]] = N
         from .event_model import classify_origin
         dwell = max(0.0, float(s.get("last", s["at"]) - s["at"]))
         is_autoplay = bool(s.get("self"))
+        is_redirect = str(s.get("how") or "") == "redirect"
         origin, outcome, conf = classify_origin(
-            typed_query=s["kind"] in ("search", "ask") and not is_autoplay,
-            clicked_link=bool(s.get("led")) and not is_autoplay,
+            typed_query=s["kind"] in ("search", "ask") and not is_autoplay and not is_redirect,
+            clicked_link=bool(s.get("led")) and not is_autoplay and not is_redirect,
             from_recommendation=False,      # only set True when real recommendation-element click provenance exists
-            auto_redirect=is_autoplay,      # in-site autoplay / no-click transition is site_generated, not user choice
-            closed_quickly_and_returned=dwell < 10.0 and not s.get("again") and is_autoplay,
+            auto_redirect=is_autoplay or is_redirect,
+            closed_quickly_and_returned=dwell < 10.0 and not s.get("again") and (is_autoplay or is_redirect),
             dwell_secs=dwell,
         )
         s["origin"], s["outcome"], s["origin_confidence"] = origin, outcome, conf

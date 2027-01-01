@@ -91,6 +91,14 @@ ROLE_LABELS = {
     "watch": "Audience",
     "": "Not clear",
 }
+# Single canonical 5-value vocabulary; MAKE/WATCH/JOIN/HAND are derived roll-ups, not a second taxonomy.
+ACTIVITY_KINDS = ("try", "read", "join", "hand", "know")
+ROLE_GROUPS = {
+    "make": ("try", "read"),
+    "join": ("join",),
+    "hand": ("hand",),
+    "watch": ("know",),
+}
 FEEDS = re.compile(r"(^|\.)(instagram|facebook|x|twitter|reddit|netflix|primevideo|hotstar|cricbuzz|espncricinfo|pinterest)\.com$|(^|\.)pinterest\.[a-z.]{2,6}$", re.I)
 # An order to make something, at the start of the message or after "can you". "Make sense of", "write down for me what it means" are questions.
 ORDER = re.compile(r"^\W*(?:(?:ok(?:ay)?|yes|yeah|now|then|so|and|also|please|pls|hey|hi|first|next|just|can you|could you|will you|would you|i want you to|i need you to|help me(?: to)?|go ahead and|let'?s)\W+){0,5}"
