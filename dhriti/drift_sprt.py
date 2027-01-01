@@ -45,7 +45,7 @@ CLAMP_MAX = 4.5
 MIN_STEPS = 3
 MIN_ELAPSED_S = 180.0
 WARMUP_TAX_S = 25.0       # virtual context-reload cost on a domain/topic jump
-TRANSIT_MAX_S = 5.0       # sub-5s redirects/search hubs (real Brave median dwell=5.5s!)
+TRANSIT_MAX_S = 10.2      # calibrated to real 8-day median span dwell (4,215 spans, 2026-12-24..31)
 BREAK_PRIOR_L0 = -1.0     # extra headroom when user started an explicit timer break
 
 # Thresholds for tube-axis vs. transverse jump
@@ -111,15 +111,19 @@ def _step_increment(ev: StepEvent, prev_dwells: List[float]) -> float:
         delta += 0.55   # transverse escape with low goal alignment
 
     # 4. Dwell duration vs. warmup tax & running average (creep curvature)
+    #    Empirically calibrated against 4,215 real spans (66.6% < 30s, median 10.2s):
+    #    quick direct alt-tabs between IDE/browser/files are NORMAL work, not a spiral.
+    #    Only add shallow-hop / tertiary-creep drift when passive provenance or low goal alignment backs it.
+    passive_or_off = prov in ("autoplay", "offered", "recommendation") or ev.goal_sim < 0.35
     dwell = max(0.0, float(ev.dwell_s or 0.0))
     if dwell >= 240.0:
         delta -= 0.85   # settled deeply into a chosen video/thread
-    elif dwell < 45.0 and not ev.same_domain and ev.local_sim < LOCAL_SAME_MIN:
-        delta += 0.45   # rapid shallow hop
+    elif passive_or_off and dwell < 45.0 and not ev.same_domain and ev.local_sim < LOCAL_SAME_MIN:
+        delta += 0.45   # rapid shallow hop on passive/off-goal material
 
     if prev_dwells:
         avg = sum(prev_dwells[-4:]) / len(prev_dwells[-4:])
-        if dwell < avg * 0.65 and dwell < 90.0:
+        if passive_or_off and dwell < avg * 0.65 and dwell < 90.0:
             delta += 0.40   # Stage III tertiary creep: shrinking dwell times
         elif dwell > avg * 1.25 and dwell >= 120.0:
             delta -= 0.40   # Stage I -> II: settling in

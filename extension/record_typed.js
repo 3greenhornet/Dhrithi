@@ -90,6 +90,7 @@
   // What kind of thing it was, from where it stood on the page, with the heading above it and the words around it.
   const tagLink = (e) => { try { const q = new URL(e.href).searchParams; return !q.has("id") && !/^\d*$/.test((e.textContent || "").trim()) && (q.has("tag") || (q.has("tags") && !/[ +]/.test(q.get("tags").trim()))); } catch (_) { return false; } };
   const RELATED = /related|recommend|similar|suggest|also (like|watch|read|search|ask)|more (like|from|videos)|up next|you (may|might)|discover|trending|popular|for you/i;
+  const AD_HINT = /(^|[\s_-])(ad-slot|ad-box|ad-banner|ad-container|adunit|adsbygoogle|advertisement|sponsored|doubleclick|taboola|outbrain)([\s_-]|$)/i;
   function kindOf(hit, path) {
     const up = path.slice(path.indexOf(hit)).filter((n) => n.matches), inside = (sel) => up.find((n) => n.matches(sel)), u = new URL(location.href);
     const yt = /(^|\.)youtube\.com$/.test(u.hostname), one = (s, n) => clean(s).replace(/\s+/g, " ").slice(0, n);
@@ -101,7 +102,9 @@
     }
     const named = up.slice(0, 10).map((n) => [n.id, String(n.className && n.className.baseVal === undefined ? n.className : ""), n.getAttribute("aria-label")].join(" ")).join(" ");
     const search = /[?&](q|query|search|search_query|keyword|k)=/.test(u.search), link = !!hit.href;
-    const kind = inside('[role="option"],[role="listbox"]') ? "suggestion under a text box"
+    const isAd = link && ((hit.rel || "").split(" ").includes("sponsored") || !!inside('ins.adsbygoogle,[data-ad],[data-ad-slot],[data-ad-client],[aria-label*="advertisement" i],[aria-label*="sponsored" i]') || AD_HINT.test(named) || AD_HINT.test(under));
+    const kind = isAd ? "advertisement"
+      : inside('[role="option"],[role="listbox"]') ? "suggestion under a text box"
       : link && (hit.rel.split(" ").includes("tag") || /\/(tags?|categor(y|ies)|genres?|characters?|artists?|topics?|hashtag|series|actors?|people|studios?)\//i.test(hit.pathname || "") || /\btags?\b/i.test(String(hit.className)) || tagLink(hit)) ? "tag or category"
       : yt && inside("#related,ytd-watch-next-secondary-results-renderer") ? "recommended beside a video"
       : yt && inside(".ytp-ce-element,.ytp-endscreen-content,.ytp-next-button,.ytp-autonav-endscreen") ? "recommended in the player"
