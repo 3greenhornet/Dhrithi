@@ -75,7 +75,11 @@
     $("workday-close").disabled = ws === "closed";
     $("workday-reopen").hidden = ws !== "closed";
     const carried = D.carry_notice || [];
-    $("carry-forward").replaceChildren(...carried.map((g) => el("div", { className: "carry-card" },
+    const carriedById = new Map(carried.map((g) => [g.id, g]));
+    // Never render the same goal twice (giant carried-forward banner + active goal card):
+    // merge the carried-forward decision directly into that goal's single card below.
+    const orphanCarried = carried.filter((g) => !(D.goals || []).some((a) => a.id === g.id));
+    $("carry-forward").replaceChildren(...orphanCarried.map((g) => el("div", { className: "carry-card" },
       el("div", {}, el("strong", { textContent: "Carried forward from " + (g.carried_from || "an earlier day") }),
         el("p", { textContent: g.text }),
         el("p", { className: "w", textContent: "This goal remains active today unless you choose otherwise." })),
@@ -93,19 +97,22 @@
         ["unclear", "unclear"],
       ].filter(([k]) => Number(tracked[k] || 0) >= 30).map(([k, lbl]) => `${mins(Number(tracked[k]))} ${lbl}`) : [];
       const seconds = tracked ? Number(tracked.try || 0) + Number(tracked.read || 0) : 0;
+      const sinceLbl = (g.since && g.since !== D.date) ? `Since ${g.since}: ` : "";
       const effort = !screen.ok ? "Tracked effort unavailable right now" : breakdown.length
-        ? `Tracked activity: ${breakdown.join(" · ")} (not a stopwatch)`
+        ? `Tracked activity: ${sinceLbl}${breakdown.join(" · ")} (not a stopwatch)`
         : seconds > 0
-        ? `Tracked activity: ${mins(seconds)} (goal-linked practice or study; not a stopwatch)`
+        ? `Tracked activity: ${sinceLbl}${mins(seconds)} (goal-linked practice or study; not a stopwatch)`
         : "No goal-linked activity recorded yet";
+      const carry = carriedById.get(g.id);
       const timer = el("p", { className: "goal-work-time", textContent: "" });
       timer.dataset.workSeconds = String(g.work_seconds || 0);
       timer.dataset.sessionStartedAt = g.session_started_at ? String(g.session_started_at) : "";
       timer.dataset.pauseReason = g.session_pause_reason || "";
       const card = el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }),
-        el("p", { className: "w", textContent: (g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal") +
+        el("p", { className: "w", textContent: (carry ? `Carried forward from ${carry.carried_from || "an earlier day"}` : g.source === "carried" ? "Carried forward" : g.source === "resumed" ? "Resumed from postponed work" : "Active goal") +
           (Number.isFinite(g.elapsed_total_hours) ? ` · Open ${Math.floor(g.elapsed_total_hours / 24)}d ${g.elapsed_total_hours % 24}h elapsed` : "") + " · " + effort }),
         timer),
+        carry ? chip("Keep for today", turn(async () => { await post("/api/focus/acknowledge_carried", { id: g.id }); await goals(); note("Kept for today: " + g.text); })) : null,
         chip(g.session_running ? "Pause work timer" : "Start work timer", turn(async () => {
           await post(g.session_running ? "/api/focus/session/pause" : "/api/focus/session/start", { id: g.id });
           await goals(); note(g.session_running ? "Work timer paused." : "Work timer started for: " + g.text);

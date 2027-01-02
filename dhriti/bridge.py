@@ -4340,6 +4340,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
             try:
                 seen_db.parent.mkdir(parents=True, exist_ok=True)
                 seen_conn = _sq.connect(seen_db, timeout=5)
+                seen_conn.execute("PRAGMA journal_mode=WAL")
+                seen_conn.execute("PRAGMA synchronous=NORMAL")
                 seen_conn.execute("CREATE TABLE IF NOT EXISTS seen_event (id TEXT PRIMARY KEY, at REAL)")
                 seen_conn.execute("DELETE FROM seen_event WHERE at < ?", (time.time() - 7 * 86400,))
             except Exception:
