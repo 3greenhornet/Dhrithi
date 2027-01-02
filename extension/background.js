@@ -1986,6 +1986,25 @@ async function timedView(hereUrl) {
   const here = sites.find((s) => inSite(hereUrl || "", s.site));
   return { ok: true, sites, here: here ? here.site : "" };
 }
+async function recheckTimedTab(tabId, url) {
+  if (!tabId || !url || !/^https?:/.test(url)) return;
+  try {
+    const t = await timedGet();
+    const paused = await effectivePaused() || (await getTester()).mark;
+    if (paused) return;
+    const hit = t.sites.find((s) => !s.waiting && !t.off.includes(s.site) && !timedOpenNow(t, s.site) && inSite(url, s.site));
+    if (!hit) return;
+    const gate = TIMED_GATE + "?u=" + encodeURIComponent(url);
+    try { await chrome.scripting.executeScript({ target: { tabId }, func: (u) => location.replace(u), args: [gate] }); }
+    catch (_) { chrome.tabs.update(tabId, { url: gate }).catch(() => {}); }
+  } catch (_) {}
+}
+chrome.tabs.onActivated.addListener(({ tabId }) => {
+  chrome.tabs.get(tabId, (tab) => { void chrome.runtime.lastError; if (tab && tab.url) recheckTimedTab(tabId, tab.url); });
+});
+chrome.webNavigation.onCommitted.addListener((d) => {
+  if (d.frameId === 0 && d.url && (d.transitionQualifiers || []).includes("forward_back")) recheckTimedTab(d.tabId, d.url);
+});
 chrome.alarms.onAlarm.addListener(async (a) => {
   const [kind, site] = a.name.split("|");
   if (kind === "dhriti-timed-end") applyTimedRules();
@@ -1994,10 +2013,11 @@ chrome.alarms.onAlarm.addListener(async (a) => {
     chrome.scripting.executeScript({ target: { tabId: t.id }, args: [site], func: (name) => {
       const d = document.createElement("div");
       d.setAttribute("role", "status");
-      d.style.cssText = "position:fixed;left:12px;bottom:64px;z-index:2147483646;background:#23242c;color:#e6e8f2;padding:10px 14px;border-radius:8px;font:13px system-ui;border:1px solid #8b78f6;display:flex;gap:10px;align-items:center";
-      const say = document.createElement("span"); say.textContent = `${name}: 2 minutes left.`;
+      // Unified Dhriti · Steward parchment aesthetic (matches timegate.html & Butler toast).
+      d.style.cssText = "all:initial;box-sizing:border-box;position:fixed;right:18px;bottom:18px;z-index:2147483646;display:flex;gap:12px;align-items:center;background:#f4f0e6;color:#21392f;border:1px solid #cbbd9f;border-left:4px solid #a47b3f;border-radius:5px;padding:12px 15px;box-shadow:0 14px 36px rgba(20,34,27,.24);font:14px/1.45 Georgia,serif;zoom:1;";
+      const say = document.createElement("span"); say.textContent = `A moment, Sir — ${name}: 2 minutes left.`;
       const more = document.createElement("button"); more.textContent = "+10 min";
-      more.style.cssText = "font:inherit;color:#fff;background:#5b4bc4;border:0;border-radius:6px;padding:5px 10px;cursor:pointer";
+      more.style.cssText = "font:600 11px/1.3 system-ui,sans-serif;color:#f8f4e9;background:#244b3d;border:1px solid #244b3d;border-radius:4px;padding:6px 10px;cursor:pointer;";
       more.onclick = () => chrome.runtime.sendMessage({ type: "TIMED_OPEN", site: name, minutes: 10 }, (r) => { void chrome.runtime.lastError; say.textContent = r && r.ok ? "10 minutes added." : "Not added. Reload the page."; more.remove(); setTimeout(() => d.remove(), 3000); });
       d.append(say, more); document.documentElement.append(d); setTimeout(() => d.remove(), 110000);
     } }).catch(() => {});

@@ -317,6 +317,15 @@
       const till = may.until ? " until " + new Date(may.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
       return toast(`Not played: today's sealed plan blocks YouTube${till}. Change it in today's plan, or pause Dhriti.`);
     }
+    // Emit one clean provenance event so Trail/Discovery/drift_sprt know this was deliberately
+    // chosen from Vidura (never tracks /settings, /goals, or browsing the feed itself).
+    const hKey = location.hash.slice(1).split("=")[0];
+    const fromView = hKey === "all" ? "all_feed" : hKey === "topic" ? "shelf" : hKey === "q" ? "search" : goal ? "goal" : "home";
+    api("/api/vidura/play", {
+      yt: v.yt, title: v.title || "", channel: v.channel || "",
+      shelf: topicOf(v), from_view: fromView, goal: goal || "",
+      url: `https://www.youtube.com/watch?v=${v.yt}`,
+    }).catch(() => {});
     const start = started(v) && (!v.s || v.pos < v.s - 20) ? v.pos : 0;
     const frame = mk("iframe", { allow: "autoplay; encrypted-media; fullscreen; picture-in-picture", allowFullscreen: true, title: v.title, referrerPolicy: "strict-origin-when-cross-origin",
       src: `https://www.youtube-nocookie.com/embed/${v.yt}?autoplay=1&rel=0&enablejsapi=1&start=${start}&origin=${encodeURIComponent(location.origin)}` });
