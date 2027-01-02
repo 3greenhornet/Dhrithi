@@ -2367,7 +2367,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
             from .butler import Butler
             home = self.home or Path.home() / ".dhriti"
-            _q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            _q = parse_qs(urlparse(self.path).query)
             day = str((_q.get("day") or [""])[0] or "")[:10]
             return self._send(200, {"ok": True, "entries": Butler(home).journal(day=day, limit=120)})
         if path == "/api/pill/desktop":
@@ -2619,8 +2619,19 @@ class BridgeHandler(BaseHTTPRequestHandler):
             try:
                 from .discovery import build_discovery_from_home
                 home = self.home or Path.home() / ".dhriti"
-                days = int((parse_qs(urlparse(self.path).query).get("days") or ["14"])[0] or 14)
-                self._send(200, build_discovery_from_home(home, days=max(1, min(90, days))))
+                days = max(1, min(90, int((parse_qs(urlparse(self.path).query).get("days") or ["14"])[0] or 14)))
+                ckey = (str(home), days)
+                cache = getattr(type(self), "_discovery_cache", None)
+                if cache is None:
+                    cache = {}
+                    type(self)._discovery_cache = cache
+                hit = cache.get(ckey)
+                if hit and (time.time() - hit[0]) < 300:
+                    self._send(200, hit[1])
+                else:
+                    data = build_discovery_from_home(home, days=days)
+                    cache[ckey] = (time.time(), data)
+                    self._send(200, data)
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
@@ -3602,8 +3613,19 @@ class BridgeHandler(BaseHTTPRequestHandler):
             try:
                 from .discovery import build_discovery_from_home
                 home = self.home or Path.home() / ".dhriti"
-                days = int((parse_qs(urlparse(self.path).query).get("days") or ["14"])[0] or 14)
-                self._send(200, build_discovery_from_home(home, days=max(1, min(90, days))))
+                days = max(1, min(90, int((parse_qs(urlparse(self.path).query).get("days") or ["14"])[0] or 14)))
+                ckey = (str(home), days)
+                cache = getattr(type(self), "_discovery_cache", None)
+                if cache is None:
+                    cache = {}
+                    type(self)._discovery_cache = cache
+                hit = cache.get(ckey)
+                if hit and (time.time() - hit[0]) < 300:
+                    self._send(200, hit[1])
+                else:
+                    data = build_discovery_from_home(home, days=days)
+                    cache[ckey] = (time.time(), data)
+                    self._send(200, data)
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return

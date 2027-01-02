@@ -128,7 +128,7 @@
     const goalAutoPrompt = configuredLevel === "watch" && await hasActiveGoal();
     const lv = goalAutoPrompt ? "on" : configuredLevel;
     const isPrivate = !!chrome.extension.inIncognitoContext;
-    const m = meta(), F = window.__dhritiFocus, place = "YouTube video";
+    const m = meta(), F = window.__dhritiFocus, place = isMusic() ? "YouTube Music" : "YouTube video";
     const watching = !!F && !!D && await D.level("checklist_overlay") !== "off" && await D.level("springboard") !== "off";
     if (lv === "off" && !watching) return;
     if (id !== trailed.vid && watching) {   // one trail entry per video

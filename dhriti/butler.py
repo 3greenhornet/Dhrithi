@@ -235,6 +235,18 @@ class Butler:
         if not online_ok(self.home) or not allow_llm or self.lang_of() != "en" or not env_file:
             return None
         try:
+            import datetime as _dt
+            _now_dt = _dt.datetime.fromtimestamp(self.now())
+            _clock = _now_dt.strftime("%H:%M")
+            _hr = _now_dt.hour
+            _part_of_day = "morning" if 5 <= _hr < 12 else "afternoon" if 12 <= _hr < 17 else "evening" if 17 <= _hr < 22 else "late night"
+            draft_hint = ""
+            try:
+                _drafts = self.next_line(kind, facts)
+                if _drafts and _drafts.get("text"):
+                    draft_hint = str(_drafts["text"])[:180]
+            except Exception:
+                pass
             addr = self.form_of()
             if addr == "you":
                 addr = "sir"

@@ -217,7 +217,7 @@
   document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); openGo(); } });
 
   // ------------------------------------------ hands and keys, the same on every page
-  const KEYS = [["Triple-click", "On the painting: another one, with another sentence. On an empty spot of any page: back to the painting"], ["Esc", "From the painting to Today, from any page back to the painting"], ["1 to 5", "Today, Thoughts, Library, Goals, Settings"], ["Left and right", "On the opening page: the picture before and after. Swiping sideways does the same"], ["Enter", "On the opening page: open Today"], ["Space", "On the timer: start and pause"], ["Ctrl K", "Go anywhere, find, do"], ["Ctrl P", "Park a thought"], ["?", "This list"]];
+  const KEYS = [["Triple-click", "On the painting: another one, with another sentence. On an empty spot of any page: back to the painting"], ["Esc", "From the painting to Today, from any page back to the painting"], ["1 to 5", "Today, Thoughts, Library, Goals, Settings"], ["Left and right", "On the opening page: the picture before and after. Swiping sideways does the same"], ["Enter", "On the opening page: open Today"], ["Space", "On the timer: start and pause"], ["Ctrl K", "Go anywhere, find, do"], ["Alt P", "Park a thought"], ["?", "This list"]];
   let sheet = null;
   function keys() { if (!sheet) { sheet = el("dialog", { className: "go keys", aria: { label: "Keys and gestures" } }, el("h2", { textContent: "Keys and gestures" }), el("dl", {}, ...KEYS.flatMap(([k, t]) => [el("dt", { textContent: k }), el("dd", { textContent: t })])), el("p", { className: "w", textContent: "Esc to close." })); sheet.onclick = (e) => { if (e.target === sheet) sheet.close(); }; document.body.append(sheet); } if (!sheet.open) sheet.showModal(); }
   ACTS.push(["Keys and gestures", keys]); window.Dhriti.keys = keys;
@@ -225,7 +225,7 @@
   const inField = (t) => /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable;
   document.addEventListener("keydown", (e) => {
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey; if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") { e.preventDefault(); return park(); }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === "p") { e.preventDefault(); return park(); }
     if (!plain || inField(e.target)) return;
     if (e.key === "Escape") location.href = here === "/dashboard" ? "/day" : "/dashboard"; else if (e.key === "?") keys(); else if (/^[1-5]$/.test(e.key) && PLACES[e.key - 1]) location.href = PLACES[e.key - 1][1][0][0];
   });

@@ -740,11 +740,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         } catch (_) {}
         applyImageRules().catch(() => {});   // the image block survives a pause
         applyListRules().catch(() => {});    // so does your block list (locked switch)
-        chrome.tabs.query({}, (tabs) => {
-          (tabs || []).forEach(t => {
-            if (t.id) chrome.tabs.sendMessage(t.id, { type: "guard_dormant" }, () => void chrome.runtime.lastError);
-          });
-        });
+        // Do NOT broadcast guard_dormant on Pause: THROUGH_PAUSE features (pill, springboard, watching) stay alive.
+        // guard_dormant is reserved for STOP_ALL / UNSEAL_ALL.
       } else {
         fetchPolicy().then(applyPolicy).catch(() => {});
         applyListRules().catch(() => {});

@@ -103,10 +103,10 @@
   // the same places and pages as the menu of dashboard/nav.js
   const PLACES = [
     ["Today", [["/day", "Today"], ["/time", "Where the time went"], ["/timer", "Timer"]]],
-    ["Thoughts", [["/thoughts", "What you were on"], ["/map", "Map of weeks"], ["/noticed", "Step by step"], ["/chats", "AI chats"], ["/trail", "Trail"]]],
+    ["Thoughts", [["/thoughts", "What you were on"], ["/map", "Map of weeks"], ["/noticed", "Step by step"], ["/chats", "AI chats"], ["/trail", "Trail"], ["/butler", "Butler"]]],
     ["Library", [["/vidura", "Videos"], ["/library", "Everything saved"], ["/parked", "Parked"]]],
     ["Goals", [["/goals", "Plan and goals"], ["/word", "Your word"]]],
-    ["Settings", [["/tester", "Settings"], ["/now", "At work now"], ["/record", "Record"], ["/guide", "Guide & FAQ"]]],
+    ["Settings", [["/tester", "Settings"], ["/now", "At work now"], ["/record", "Record"], ["/data", "Activity & deletion"], ["/guide", "Guide & FAQ"]]],
   ];
   const door = (path, name, cls) => mk("button", { type: "button", className: cls || "", textContent: name, onclick: () => show(BASE + path) });
   $("places").replaceChildren(...PLACES.map(([name, pages]) => door(pages[0][0], name)));
@@ -465,7 +465,7 @@
     if (sbSw) {
       try {
         const st = await api("/api/tester/state");
-        const f = (st && st.features) || {};
+        const f = ((st && st.settings && st.settings.features) || (st && st.features) || {});
         sbSw.checked = f.springboard === "on" && f.chat_guard !== "off" && f.checklist_overlay !== "off";
       } catch (_) {}
       sbSw.onchange = async () => {
