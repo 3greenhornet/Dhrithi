@@ -234,7 +234,7 @@ class DesktopPill:
 
         # Re-assert topmost periodically (some fullscreen/IDE windows try to steal Z-order)
         self.root.after(1000, self._tick_ui)
-        self.root.after(5000, self._keep_topmost)
+        self.root.after(1500, self._keep_topmost)
 
     def _on_press(self, event) -> None:
         self._drag_dx = event.x_root - self.root.winfo_x()
@@ -315,7 +315,7 @@ class DesktopPill:
             self.root.lift()
         except Exception:
             pass
-        self.root.after(5000, self._keep_topmost)
+        self.root.after(1500, self._keep_topmost)
 
     def close(self) -> None:
         self._alive = False
