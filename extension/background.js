@@ -2007,6 +2007,25 @@ chrome.webNavigation.onCommitted.addListener((d) => {
 });
 chrome.alarms.onAlarm.addListener(async (a) => {
   const [kind, site] = a.name.split("|");
+  if (kind === "dhriti-grant-end") {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (tab && tab.id && /^https?:/.test(tab.url || "")) {
+        chrome.tabs.sendMessage(tab.id, {
+          type: "FOCUS_PROMPT",
+          opts: {
+            mode: "banner",
+            surface: site || "search",
+            title: "Your allowed time is up",
+            reason: "The extra minutes you asked for have ended. Return to your goal, or take another bounded allowance.",
+            grantMinutes: 10,
+            backLabel: "Back",
+          },
+        }, () => void chrome.runtime.lastError);
+      }
+    } catch (_) {}
+    return;
+  }
   if (kind === "dhriti-timed-end") applyTimedRules();
   if (kind !== "dhriti-timed-soon") return;
   for (const t of await chrome.tabs.query({ url: `*://*.${site}/*` })) {
@@ -2024,6 +2043,13 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   }
 });
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "GRANT_ALARM") {
+    const surface = String(msg.surface || "search").slice(0, 20);
+    const mins = Math.max(1, Math.min(60, Number(msg.minutes) || 10));
+    chrome.alarms.create("dhriti-grant-end|" + surface, { delayInMinutes: mins });
+    sendResponse({ ok: true });
+    return;
+  }
   if (!msg || !/^TIMED_(STATE|OPEN|CLOSE|ASK|ADD|REMOVE)$/.test(msg.type)) return;
   (async () => {
     try {

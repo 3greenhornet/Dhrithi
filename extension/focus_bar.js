@@ -446,6 +446,11 @@
     const answer = (got) => async (e) => {
       const b = e.target, r = await call("/api/focus/put_off", { text: g.text, got });
       if (!r.ok) { b.textContent = "Not saved: " + r.error; return; }
+      if (got === "keep") {
+        // Sync acknowledgment with /goals so the user is never asked twice across surfaces.
+        const match = (r.goals || []).find((x) => x.text === g.text && x.source === "carried");
+        if (match && match.id) call("/api/focus/acknowledge_carried", { id: match.id }).catch(() => {});
+      }
       day = r; sticky = false; lower(0); if (open) render();
     };
     notice(`Day ${g.days} on your list`, g.text, `It has been carried on your list since ${since}. Keep it for today, or take it off?`,
@@ -659,8 +664,12 @@
       if (r.ok) { day = r; render(); done("added"); }
     };
     box.querySelector(".grant").onclick = async (ev) => {
-      const r = await call("/api/focus/grant", { surface: o.surface, minutes: o.grantMinutes || 10, source: "prompt" });
-      if (r && r.ok) return done("granted");
+      const mins = o.grantMinutes || 10;
+      const r = await call("/api/focus/grant", { surface: o.surface, minutes: mins, source: "prompt" });
+      if (r && r.ok) {
+        try { chrome.runtime.sendMessage({ type: "GRANT_ALARM", surface: o.surface || "search", minutes: mins }, () => void chrome.runtime.lastError); } catch (_) {}
+        return done("granted");
+      }
       ev.target.disabled = true; ev.target.textContent = (r && r.error) || "No more minutes today";
     };
     if (o.mode !== "banner") {          // the stopped thing is written down in the same moment, instead of followed
