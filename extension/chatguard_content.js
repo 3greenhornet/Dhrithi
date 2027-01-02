@@ -121,12 +121,30 @@
     const detail=document.createElement("details");detail.style.cssText="margin-top:10px;padding-top:8px;border-top:1px solid #d8c9aa;";
     const summary=document.createElement("summary");summary.textContent="Why I intervened";summary.style.cssText="cursor:pointer;color:#244b3d;font:600 10px/1.5 Montserrat,sans-serif;letter-spacing:.08em;";
     const list=document.createElement("dl");list.style.cssText="display:grid;grid-template-columns:120px minmax(0,1fr);gap:5px 9px;margin:9px 0 0;font:12px/1.5 Montserrat,sans-serif;";
-    const facts=[["Active goal",iv.goal||res.closest_goal||"No named goal supplied"],["Assessment",iv.reason||res.why||"No further reason was returned."],
-      ["Decision source",iv.decision_source||res.by||"Focus Judge"],["Consecutive replies",String((iv.streak||(res.tracker||{}).off_in_a_row)||"—")],["Setting",iv.setting||"On"]];
+    const scoreVal = iv.confidence != null ? iv.confidence : (res.score != null ? res.score : null);
+    const scoreTxt = scoreVal != null ? (typeof scoreVal === "number" ? scoreVal.toFixed(2) : String(scoreVal)) : "Not supplied";
+    const topicVal = res.topic || (res.trail_entry && res.trail_entry.topic) || "";
+    const facts=[
+      ["Active goal",iv.goal||res.closest_goal||"No named goal supplied"],
+      ...(topicVal ? [["Detected topic", topicVal]] : []),
+      ["Assessment",iv.reason||res.why||"No further explanation was returned."],
+      ["Similarity / score",scoreTxt],
+      ["Decision source",iv.decision_source||res.by||"Focus Judge"],
+      ["Consecutive replies",String((iv.streak||(res.tracker||{}).off_in_a_row)||"—")],
+      ["Setting",iv.setting||"On"],
+    ];
     facts.forEach(([label,value])=>{const dt=document.createElement("dt");dt.textContent=label;dt.style.cssText="margin:0;color:#7a776a;font-weight:600;";const dd=document.createElement("dd");dd.textContent=String(value);dd.style.cssText="margin:0;color:#34483b;overflow-wrap:anywhere;";list.append(dt,dd);});
-    detail.append(summary,list);const btn=document.createElement("button");btn.type="button";btn.textContent="Show this answer";btn.style.cssText="margin-top:12px;background:#244b3d;color:#f8f4e9;border:1px solid #244b3d;border-radius:4px;padding:7px 12px;font:600 11px/1.4 Montserrat,sans-serif;cursor:pointer;";
+    detail.append(summary,list);
+    const actRow=document.createElement("div");actRow.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;";
+    const btn=document.createElement("button");btn.type="button";btn.textContent="Show this answer";btn.style.cssText="background:#244b3d;color:#f8f4e9;border:1px solid #244b3d;border-radius:4px;padding:7px 12px;font:600 11px/1.4 Montserrat,sans-serif;cursor:pointer;";
     const previous=n.style.display;btn.onclick=()=>{n.style.display=previous;card.remove();if(!chrome.extension.inIncognitoContext)chrome.runtime.sendMessage({type:"DAEMON_CALL",path:"/api/focus/intervention",body:{stage:"revealed",surface:"chat",setting:iv.setting||"on",private:false}},()=>void chrome.runtime.lastError);};
-    card.append(title,reason,detail,btn);if(n.parentNode)n.parentNode.insertBefore(card,n);n.style.display="none";
+    actRow.append(btn);
+    if(res.text_sha256&&!chrome.extension.inIncognitoContext){
+      const fix=document.createElement("button");fix.type="button";fix.textContent="This belongs to my goal";fix.style.cssText="background:transparent;color:#244b3d;border:1px solid #244b3d;border-radius:4px;padding:7px 12px;font:600 11px/1.4 Montserrat,sans-serif;cursor:pointer;";
+      fix.onclick=()=>{fix.disabled=true;fix.textContent="Saved — showing…";chrome.runtime.sendMessage({type:"DAEMON_CALL",path:"/api/focus/correct",body:{text_sha256:res.text_sha256,on_focus:true,source:"chatguard_fold"}},()=>{void chrome.runtime.lastError;n.style.display=previous;card.remove();});};
+      actRow.append(fix);
+    }
+    card.append(title,reason,detail,actRow);if(n.parentNode)n.parentNode.insertBefore(card,n);n.style.display="none";
     if(!chrome.extension.inIncognitoContext)chrome.runtime.sendMessage({type:"DAEMON_CALL",path:"/api/focus/intervention",body:{stage:"folded",surface:"chat",prompt_sha256:res.text_sha256||"",streak:(res.tracker||{}).off_in_a_row||0,
       threshold:iv.threshold||3,setting:iv.setting||"on",decision_source:iv.decision_source||res.by||"focus judge",reason:iv.reason||res.why||"",
       confidence:iv.confidence==null?res.score:iv.confidence,private:false}},()=>void chrome.runtime.lastError);
