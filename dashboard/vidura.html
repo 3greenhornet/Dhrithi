@@ -20,8 +20,10 @@
   <form class="have" id="have"><label>I have <input id="mins" type="number" min="1" max="999" inputmode="numeric" aria-label="Minutes you have"> min</label></form>
   <label class="tick"><input type="checkbox" id="shorts"> Shorts</label>
   <a class="chip" id="mixfeed" href="#all" title="One pure YouTube-style mixed grid from all your Liked, Watch Later, and playlists">All feed</a>
-  <button type="button" class="chip" id="shuffle" aria-pressed="false" title="Mix the order of videos instead of the usual order">Shuffle</button>
-  <button type="button" class="chip" id="reload" title="Reload the feed (and reshuffle when Shuffle is on)">Reload</button>
+  <div class="feed-tools">
+    <button type="button" class="chip tool-btn" id="shuffle" aria-pressed="false" title="Mix the order of videos instead of the usual order">⇄ Shuffle</button>
+    <button type="button" class="chip tool-btn" id="reload" title="Reload the feed (and reshuffle when Shuffle is on)">↻ Reload</button>
+  </div>
 </div>
 <main>
   <section class="goals" aria-label="Today's goals">

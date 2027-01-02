@@ -223,7 +223,31 @@
   }
   function listView(title, all) {
     const shown = mix(all.filter(fits));
-    return [mk("section", { className: "sec" }, mk("a", { className: "plain", href: "#", textContent: "Back to the feed" }), head(title, `${shown.length} videos`),
+    const h = head(title, `${shown.length} videos`);
+    const shuf = mk("button", {
+      type: "button", className: "chip tool-btn", "aria-pressed": String(shuffleOn),
+      textContent: shuffleOn ? "⇄ Shuffled" : "⇄ Shuffle",
+      title: "Mix the order of videos inside this shelf",
+      onclick: () => {
+        shuffleOn = !shuffleOn;
+        if (shuffleOn) shuffleSeed = Math.floor(Math.random() * 0xffffffff) || 1;
+        render(true);
+        toast(shuffleOn ? "Shuffle on." : "Shuffle off.");
+      },
+    });
+    const reshuf = mk("button", {
+      type: "button", className: "chip tool-btn",
+      textContent: shuffleOn ? "↻ Reshuffle" : "↻ Random",
+      title: "Pick a fresh random order inside this shelf",
+      onclick: () => {
+        shuffleOn = true;
+        shuffleSeed = Math.floor(Math.random() * 0xffffffff) || 1;
+        render(true);
+        toast("Reshuffled.");
+      },
+    });
+    h.append(mk("div", { className: "feed-tools" }, shuf, reshuf));
+    return [mk("section", { className: "sec" }, mk("a", { className: "plain", href: "#", textContent: "Back to the feed" }), h,
       shown.length ? grid(shown, "", 24) : mk("div", { className: "empty" }, mk("p", { textContent: "Nothing of this length." })), mk("div", { className: "acts more" }, lengthNote(all, shown)))];
   }
   async function searchView(q) {
@@ -260,9 +284,10 @@
     $("lengths").replaceChildren(...LENGTHS.map(([t, a, b]) => mk("button", { type: "button", className: "chip", "aria-pressed": String(len[0] === a && len[1] === b), textContent: t, onclick: () => { $("mins").value = ""; setLen([a, b]); } })));
     $("shorts").checked = shorts;
     $("shuffle").setAttribute("aria-pressed", String(shuffleOn));
+    $("shuffle").textContent = shuffleOn ? "⇄ Shuffled" : "⇄ Shuffle";
     const [k, raw] = location.hash.slice(1).split(/=(.*)/s); let v = ""; try { v = decodeURIComponent(raw || ""); } catch (_) {}
     const onAll = k === "all";
-    $("reload").textContent = (shuffleOn || onAll) ? "Reshuffle" : "Reload";
+    $("reload").textContent = (shuffleOn || onAll) ? "↻ Reshuffle" : "↻ Reload";
     if ($("mixfeed")) {
       $("mixfeed").setAttribute("aria-pressed", String(onAll));
       $("mixfeed").href = onAll ? "#" : "#all";
