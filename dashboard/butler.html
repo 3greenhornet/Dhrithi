@@ -31,9 +31,13 @@
 <header class="top"><h1>Butler</h1></header>
 <main class="butler-main">
   <p class="butler-intro">A place to think aloud with Dhriti’s butler. It can connect your current goals with the work, Trail topics and eligible AI-chat questions Dhriti has actually retained. It does not browse, run code, send messages or do work in the background.</p>
+  <div id="cloud-banner" class="butler-context" hidden style="border-color:rgba(236,189,128,.65);background:rgba(236,189,128,.08);color:var(--ink)">
+    <strong>Cloud analysis is OFF.</strong> Butler can only show basic built-in reminders right now — live replies and smart study observations are paused.
+    <a class="link" href="/tester#feat-online_analysis" style="margin-left:8px;font-weight:600;color:#ecbd80">Turn on Cloud analysis →</a>
+  </div>
   <details class="butler-context">
     <summary>What context can Butler use?</summary>
-    <p>When Cloud analysis is enabled, the configured model may receive your active goals, today’s recorded time categories, recent non-private Trail topics, non-hidden saved AI-chat questions and recent app totals. It does not receive private-window activity or hidden/blocked text. Dhrithi’s records are incomplete whenever a source was not enabled; the absence of a record is not proof that something did not happen.</p>
+    <p>When Cloud analysis is enabled, the configured model may receive your active goals, today’s recorded time categories, recent non-private Trail topics, non-hidden saved AI-chat questions and recent app totals. It does not receive private-window activity or hidden/blocked text. Dhriti’s records are incomplete whenever a source was not enabled; the absence of a record is not proof that something did not happen.</p>
     <p>Conversation messages are stored locally in Butler history so the discussion can continue. Do not include passwords, private keys or other secrets.</p>
   </details>
   <section id="log" class="butler-log" role="log" aria-live="polite" aria-relevant="additions text">

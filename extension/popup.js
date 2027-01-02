@@ -436,9 +436,18 @@
     const bSw = $("sw-butler"), bSub = $("butler-now"), sbSw = $("sw-antispring");
     if (bSw) {
       try {
-        const d = await api("/api/now/butler", {});
+        const [d, ts] = await Promise.all([
+          api("/api/now/butler", {}),
+          api("/api/tester/state").catch(() => ({})),
+        ]);
+        const f = (ts && ts.settings && ts.settings.features) || (ts && ts.features) || {};
+        const cloudOn = f.online_analysis === "on";
         bSw.checked = d.enabled !== false;
-        if (bSub) bSub.textContent = d.enabled !== false ? `on duty (${d.form || "sir"})` : "paused — quiet mode";
+        if (bSub) {
+          bSub.textContent = d.enabled !== false
+            ? `on duty (${d.form || "sir"})${cloudOn ? "" : " · basic mode (Cloud OFF)"}`
+            : "paused — quiet mode";
+        }
       } catch (_) {}
       bSw.onchange = async () => {
         try {
