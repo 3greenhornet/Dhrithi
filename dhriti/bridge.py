@@ -2388,7 +2388,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if path == "/api/pill/desktop":
             if self._foreign():
                 return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
-            return self._send(200, self._desktop_pill_ctl("status"))
+            res = self._desktop_pill_ctl("status")
+            res["private"] = bool(getattr(type(self), "_pill_private", False))
+            return self._send(200, res)
         if path == "/healthz":
             self._send(200, {"ok": True})
             return
@@ -2732,8 +2734,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/api/pill/desktop":
             if self._foreign():
                 return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            if "private" in payload:
+                type(self)._pill_private = bool(payload.get("private"))
             action = str(payload.get("action") or "status").lower()
-            return self._send(200, self._desktop_pill_ctl(action))
+            res = self._desktop_pill_ctl(action)
+            res["private"] = bool(getattr(type(self), "_pill_private", False))
+            return self._send(200, res)
         elif path == "/api/butler/pulse":
             try:
                 import datetime as _dt
@@ -3726,8 +3732,12 @@ class BridgeHandler(BaseHTTPRequestHandler):
         elif path == "/api/pill/desktop":
             if self._foreign():
                 return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            if "private" in payload:
+                type(self)._pill_private = bool(payload.get("private"))
             action = str(payload.get("action") or "status").lower()
-            return self._send(200, self._desktop_pill_ctl(action))
+            res = self._desktop_pill_ctl(action)
+            res["private"] = bool(getattr(type(self), "_pill_private", False))
+            return self._send(200, res)
         elif path == "/api/butler/pulse":
             try:
                 import datetime as _dt

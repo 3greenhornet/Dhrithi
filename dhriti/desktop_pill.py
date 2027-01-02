@@ -123,6 +123,7 @@ class DesktopPill:
         self.timer_state: Optional[dict] = None
         self.trail: dict = {}
         self.linking = False
+        self.in_private = False
         self.status_msg = ""
         self._status_until = 0.0
         self._last_goals_sig = ""
@@ -426,7 +427,10 @@ class DesktopPill:
         while self._alive:
             fg = _post_json("/api/focus/get")
             tm = _post_json("/api/timer/state")
-            tr = _post_json("/api/focus/trail")
+            dp = _post_json("/api/pill/desktop", {"action": "status"})
+            if dp and dp.get("ok"):
+                self.in_private = bool(dp.get("private"))
+            tr = None if self.in_private else _post_json("/api/focus/trail")
             if fg and fg.get("ok"):
                 self.daemon_ok = True
                 self.goals = [g for g in (fg.get("goals") or []) if g.get("text")]
@@ -497,7 +501,10 @@ class DesktopPill:
 
         self.timer_lbl.config(text=t_txt)
 
-        if latest and (time.time() - float(latest.get("at") or 0) < 1800):
+        if self.in_private:
+            self.cur_lbl.config(text="│  Private window")
+            self.cur_mark.config(text="◉", fg=LAVENDER)
+        elif latest and (time.time() - float(latest.get("at") or 0) < 1800):
             cname = str(latest.get("name") or latest.get("topic") or "")
             if len(cname) > 20:
                 cname = cname[:19] + "…"
@@ -509,6 +516,14 @@ class DesktopPill:
             self.cur_mark.config(text="")
 
         if not self.expanded:
+            return
+
+        if self.in_private:
+            self.branch_lbl.config(text="Private window active")
+            self.branch_meta.config(text="Private topics stay off the desktop pill. Chat guard still runs inside the tab.")
+            self.fix_btn.pack_forget()
+            self._refresh_goals_ui()
+            self.msg_lbl.config(text=self.status_msg if time.time() < self._status_until else "")
             return
 
         here = self.trail.get("here") or {}

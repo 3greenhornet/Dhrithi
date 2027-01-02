@@ -2018,13 +2018,31 @@ async function ensurePillOnTab(tabId, url) {
     });
   } catch (_) {}
 }
+function reportPillPrivacy(isPrivate) {
+  try {
+    const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+    fetch(base + "/api/pill/desktop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "status", private: !!isPrivate }),
+    }).catch(() => {});
+  } catch (_) {}
+}
 chrome.tabs.onActivated.addListener(({ tabId }) => {
   chrome.tabs.get(tabId, (tab) => {
     void chrome.runtime.lastError;
+    if (tab) reportPillPrivacy(!!tab.incognito);
     if (tab && tab.url) {
       recheckTimedTab(tabId, tab.url);
       ensurePillOnTab(tabId, tab.url);
     }
+  });
+});
+chrome.windows.onFocusChanged.addListener((winId) => {
+  if (winId === chrome.windows.WINDOW_ID_NONE) return;
+  chrome.windows.get(winId, { populate: false }, (w) => {
+    void chrome.runtime.lastError;
+    if (w) reportPillPrivacy(!!w.incognito);
   });
 });
 chrome.webNavigation.onCommitted.addListener((d) => {
