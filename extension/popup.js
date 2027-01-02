@@ -384,9 +384,16 @@
       try {
         const st = await chrome.storage.local.get("dhriti_pill_hide_until");
         const until = Number((st && st.dhriti_pill_hide_until) || 0);
-        const hidden = Date.now() < until;
-        pSw.checked = !hidden;
-        if (pSub) pSub.textContent = hidden
+        const tempHidden = Date.now() < until;
+        let overlayOff = false;
+        try {
+          const ts = await api("/api/tester/state");
+          overlayOff = !!(ts && ts.features && ts.features.checklist_overlay === "off");
+        } catch (_) {}
+        pSw.checked = !tempHidden && !overlayOff;
+        if (pSub) pSub.textContent = overlayOff
+          ? "turned off in Settings (checklist_overlay)"
+          : tempHidden
           ? `hidden until ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`
           : "visible on every tab";
       } catch (_) {}
@@ -394,6 +401,7 @@
         try {
           if (pSw.checked) {
             await chrome.storage.local.set({ dhriti_pill_hide_until: 0 });
+            try { await api("/api/tester/feature", { id: "checklist_overlay", level: "on", source: "popup" }); } catch (_) {}
             if (pSub) pSub.textContent = "visible on every tab";
             say("sw-msg", "Floating pill shown.", true);
             const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

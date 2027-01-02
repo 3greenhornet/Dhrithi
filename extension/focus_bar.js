@@ -74,14 +74,14 @@
     host.id = "dhriti-focus-bar";
     root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      :host{all:initial}
+      :host{all:initial!important;display:block!important;position:static!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;zoom:1!important;font:13px/1.45 system-ui,-apple-system,sans-serif!important}
       *{box-sizing:border-box}
       button{font:inherit;color:inherit;cursor:pointer}
       :focus-visible{outline:2px solid #c5b8f8;outline-offset:2px}.head:focus-visible{outline-offset:-3px;border-radius:10px /* was: 18px */}
-      .pill{position:fixed;z-index:2147483000;display:flex;flex-direction:column;max-width:min(430px,calc(100vw - 16px));font:13px/1.45 system-ui,sans-serif;color:#fff;
-        background:#14151d;border:1px solid #56526f;border-radius:10px /* was: 18px (capsule pill) */;box-shadow:0 8px 26px rgba(0,0,0,.38);overflow:hidden}
+      .pill{position:fixed;z-index:2147483000;display:flex;flex-direction:column;max-width:min(430px,calc(100vw - 16px));max-height:min(70vh,520px);overflow-y:auto;zoom:1;font:13px/1.45 system-ui,-apple-system,sans-serif;color:#fff;
+        background:#14151d;border:1px solid #56526f;border-radius:10px /* was: 18px (capsule pill) */;box-shadow:0 8px 26px rgba(0,0,0,.38)}
       .pill.down{flex-direction:column-reverse}
-      .pill.up,.pill.open{width:430px}
+      .pill.up,.pill.open{width:min(430px,calc(100vw - 16px))}
       .head{display:flex;align-items:center;gap:9px;min-height:36px;padding:0 6px 0 13px;cursor:pointer;touch-action:none;user-select:none}
       .lead{width:15px;height:15px;flex:none;display:grid;place-items:center;color:#c5b8f8}
       .dot{width:8px;height:8px;border-radius:50%;background:#ecbd80}.ok .dot{background:#8fd8b6}
@@ -685,7 +685,7 @@
     if (isStopped || !text || !document.body) return;
     meta=meta||{};let host=document.getElementById("dhriti-butler-toast");if(host)host.remove();
     host=document.createElement("div");host.id="dhriti-butler-toast";host.setAttribute("role","status");
-    host.style.cssText="position:fixed;right:18px;bottom:18px;z-index:2147483647;max-width:min(430px,calc(100vw - 24px));background:#f4f0e6;color:#21392f;border:1px solid #cbbd9f;border-left:4px solid #a47b3f;border-radius:5px;padding:15px 17px;box-shadow:0 14px 36px rgba(20,34,27,.24);font:15px/1.55 'Lora',Georgia,serif;";
+    host.style.cssText="all:initial;box-sizing:border-box;position:fixed;right:18px;bottom:18px;z-index:2147483647;display:block;width:auto;max-width:min(430px,calc(100vw - 24px));max-height:min(70vh,520px);overflow-y:auto;zoom:1;transform:none;background:#f4f0e6;color:#21392f;border:1px solid #cbbd9f;border-left:4px solid #a47b3f;border-radius:5px;padding:15px 17px;box-shadow:0 14px 36px rgba(20,34,27,.24);font:15px/1.55 'Lora',Georgia,serif;";
     const style=document.createElement("style");style.textContent=`@font-face{font-family:'Lora';src:url('${chrome.runtime.getURL("fonts/lora.woff2")}') format('woff2');font-display:swap}
       @font-face{font-family:'Montserrat';src:url('${chrome.runtime.getURL("fonts/montserrat.woff2")}') format('woff2');font-display:swap}
       @font-face{font-family:'Poiret One';src:url('${chrome.runtime.getURL("fonts/poiret-one-400.woff2")}') format('woff2');font-display:swap}`;host.append(style);
@@ -731,7 +731,9 @@
       refresh();
     }
     if (msg && msg.type === "PILL_HIDE") {
-      if (root) { root.remove(); root = null; }
+      if (host) { host.remove(); host = null; }
+      root = null;
+      document.querySelectorAll("#dhriti-focus-bar").forEach((n) => n.remove());
     }
     if (msg && msg.type === "FOCUS_PROMPT") {
       const o = msg.opts || {};
