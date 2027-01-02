@@ -4521,6 +4521,50 @@ class BridgeServer:
             target=self._httpd.serve_forever, daemon=True,
             name="dhriti-bridge")
         self._thread.start()
+        # Polite daily Vidura auto-sync (only on the real daemon port, never on ephemeral test servers).
+        if self.port != 0:
+            threading.Thread(
+                target=self._auto_sync_loop, daemon=True,
+                name="vidura-auto-sync").start()
+
+    def _auto_sync_loop(self):
+        import datetime as _dt
+        from .constants import DB_VIDURA_PATH
+        repo_dir = Path(__file__).parent.parent
+        sync_script = repo_dir / "sync_playlist.py"
+        if not sync_script.exists():
+            return
+        # Short initial delay so startup stays snappy
+        time.sleep(90)
+        while self._httpd is not None:
+            try:
+                from . import tester as _T
+                from . import vidura_home as _vh
+                from .works import did, job
+                st = _T.TesterStore(self.home).load() if (self.home / "tester.json").exists() else {"master": "on"}
+                if st.get("master") != "paused":
+                    last = _vh.last_saved(DB_VIDURA_PATH) or ""
+                    stale = True
+                    if last:
+                        try:
+                            last_dt = _dt.datetime.fromisoformat(last.replace("Z", "+00:00"))
+                            if last_dt.tzinfo is not None:
+                                age_s = (_dt.datetime.now(_dt.timezone.utc) - last_dt.astimezone(_dt.timezone.utc)).total_seconds()
+                            else:
+                                age_s = (_dt.datetime.now() - last_dt).total_seconds()
+                            stale = age_s >= 86400
+                        except Exception:
+                            stale = True
+                    if stale:
+                        with job(self.home, "library") as j:
+                            r = subprocess.run([sys.executable, str(sync_script)], cwd=str(repo_dir), check=False)
+                            if r.returncode == 0:
+                                j.said = "auto-synced with YouTube"
+                        if r.returncode:
+                            did(self.home, "library", failed="YouTube auto-sync could not read your lists")
+            except Exception:
+                pass
+            time.sleep(6 * 3600)
 
     def stop(self):
         if self._httpd is not None:
