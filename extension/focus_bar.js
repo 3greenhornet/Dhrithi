@@ -90,7 +90,7 @@
     host.id = "dhriti-focus-bar";
     root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      :host{all:initial!important;display:block!important;visibility:visible!important;opacity:1!important;zoom:1!important;font:13px/1.45 system-ui,-apple-system,sans-serif!important}
+      :host{all:initial!important;position:fixed!important;right:14px;bottom:14px;z-index:2147483000!important;display:block!important;visibility:visible!important;opacity:1!important;zoom:1!important;font:13px/1.45 system-ui,-apple-system,sans-serif!important}
       *{box-sizing:border-box}
       button{font:inherit;color:inherit;cursor:pointer}
       :focus-visible{outline:2px solid #c5b8f8;outline-offset:2px}.head:focus-visible{outline-offset:-3px;border-radius:10px /* was: 18px */}
@@ -224,6 +224,11 @@
     p.style.right = right + "px";
     p.style.bottom = down ? "auto" : bottom + "px";
     p.style.top = down ? Math.max(8, innerHeight - bottom - 38) + "px" : "auto";
+    if (host) {
+      host.style.right = right + "px";
+      host.style.bottom = down ? "auto" : bottom + "px";
+      host.style.top = down ? Math.max(8, innerHeight - bottom - 38) + "px" : "auto";
+    }
   }
   addEventListener("resize", dock);
   // typing in the page (the next message, the next search): get out of the way
