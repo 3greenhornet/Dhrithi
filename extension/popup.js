@@ -403,9 +403,18 @@
             await chrome.storage.local.set({ dhriti_pill_hide_until: 0 });
             try { await api("/api/tester/feature", { id: "checklist_overlay", level: "on", source: "popup" }); } catch (_) {}
             if (pSub) pSub.textContent = "visible on every tab";
-            say("sw-msg", "Floating pill shown.", true);
             const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-            if (tab && tab.id) chrome.tabs.sendMessage(tab.id, { type: "PILL_SHOW" }, () => void chrome.runtime.lastError);
+            if (tab && tab.id) {
+              chrome.tabs.sendMessage(tab.id, { type: "PILL_SHOW" }, () => {
+                if (chrome.runtime.lastError) {
+                  say("sw-msg", "Saved ON — reload this tab once to show the pill.", true);
+                } else {
+                  say("sw-msg", "Floating pill shown.", true);
+                }
+              });
+            } else {
+              say("sw-msg", "Floating pill enabled.", true);
+            }
           } else {
             const until = Date.now() + 3600000;
             await chrome.storage.local.set({ dhriti_pill_hide_until: until });

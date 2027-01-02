@@ -74,7 +74,7 @@
     host.id = "dhriti-focus-bar";
     root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>
-      :host{all:initial!important;display:block!important;position:static!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;zoom:1!important;font:13px/1.45 system-ui,-apple-system,sans-serif!important}
+      :host{all:initial!important;zoom:1!important;font:13px/1.45 system-ui,-apple-system,sans-serif!important}
       *{box-sizing:border-box}
       button{font:inherit;color:inherit;cursor:pointer}
       :focus-visible{outline:2px solid #c5b8f8;outline-offset:2px}.head:focus-visible{outline-offset:-3px;border-radius:10px /* was: 18px */}
@@ -200,11 +200,14 @@
   function dock() {
     if (!root) return;
     const p = $(".pill"), wide = p.classList.contains("up") || p.classList.contains("open"), w = Math.min(430, innerWidth - 16);
-    const bottom = Math.min(pos.bottom, Math.max(0, innerHeight - 38)), down = innerHeight - bottom < 420 && bottom > innerHeight / 2;
+    const minW = wide ? w : Math.min(180, innerWidth - 16);
+    const right = Math.max(8, Math.min(pos.right, Math.max(8, innerWidth - minW - 8)));
+    const bottom = Math.max(8, Math.min(pos.bottom, Math.max(8, innerHeight - 44)));
+    const down = innerHeight - bottom < 420 && bottom > innerHeight / 2;
     p.classList.toggle("down", down);
-    p.style.right = (wide ? Math.max(0, Math.min(pos.right, innerWidth - w - 8)) : pos.right) + "px";
+    p.style.right = right + "px";
     p.style.bottom = down ? "auto" : bottom + "px";
-    p.style.top = down ? innerHeight - bottom - 38 + "px" : "auto";
+    p.style.top = down ? Math.max(8, innerHeight - bottom - 38) + "px" : "auto";
   }
   addEventListener("resize", dock);
   // typing in the page (the next message, the next search): get out of the way
