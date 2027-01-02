@@ -174,8 +174,28 @@
     const n = new Map(); for (const v of videos) if (live(v) && fits(v)) n.set(topicOf(v), (n.get(topicOf(v)) || 0) + 1);
     const chip = (t) => mk("button", { type: "button", className: "chip", onclick: () => goHash("topic", t) }, shelfName(t) + " ", mk("small", { textContent: n.get(t) }));
     const names = [...n.keys()].sort((a, b) => n.get(b) - n.get(a));
-    if (!videos.length) { out.push(mk("section", { className: "sec" }, head("No videos saved yet"), mk("div", { className: "empty" }, mk("p", { textContent: "What you put in Watch Later or like on YouTube comes here: open Dashboard, Saved videos, and press Sync YouTube." }), mk("a", { href: "/dashboard#vidura", textContent: "Go there" })))); return out; }
-    out.push(mk("section", { className: "sec" }, head("Browse by shelf", info),
+    if (!videos.length) { out.push(mk("section", { className: "sec" }, head("No videos saved yet"), mk("div", { className: "empty" }, mk("p", { textContent: "What you put in Watch Later or like on YouTube comes here: press Sync videos below." }), mk("button", { type: "button", className: "btn", textContent: "Sync videos", onclick: async (e) => { const b = e.target; b.disabled = true; b.textContent = "Syncing…"; try { await api("/api/vidura/sync", {}); toast("Looking for newly saved videos. Check At work now for progress."); } catch (err) { failed(err); } finally { b.disabled = false; b.textContent = "Sync videos"; } } })))); return out; }
+    const syncBtn = mk("button", {
+      type: "button", className: "chip", textContent: "Sync videos",
+      title: "Look for newly saved YouTube Watch Later & liked videos",
+      onclick: async (e) => {
+        const b = e.target;
+        b.disabled = true;
+        b.textContent = "Syncing…";
+        try {
+          await api("/api/vidura/sync", {});
+          toast("Sync started — newly saved videos will appear here when finished.");
+        } catch (err) {
+          failed(err);
+        } finally {
+          b.disabled = false;
+          b.textContent = "Sync videos";
+        }
+      },
+    });
+    const shelfHead = head("Browse by shelf", info);
+    shelfHead.append(syncBtn);
+    out.unshift(mk("section", { className: "sec" }, shelfHead,
       mk("div", { className: "chips subs" }, ...names.filter((t) => WORK.includes(t)).map(chip)), mk("div", { className: "chips" }, ...names.filter((t) => !WORK.includes(t) && t !== NONE).map(chip), ...names.filter((t) => t === NONE).map(chip))));
     // Combined home feed: every live unstarted video across all tags and collections in one stream.
     // Shuffle (off by default) mixes the entire combined feed; Reshuffle draws a fresh order.
