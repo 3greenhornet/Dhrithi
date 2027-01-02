@@ -2367,7 +2367,8 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
             from .butler import Butler
             home = self.home or Path.home() / ".dhriti"
-            day = str(qs.get("day", [""])[0] or "")[:10]
+            _q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            day = str((_q.get("day") or [""])[0] or "")[:10]
             return self._send(200, {"ok": True, "entries": Butler(home).journal(day=day, limit=120)})
         if path == "/api/pill/desktop":
             if self._foreign():

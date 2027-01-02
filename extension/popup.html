@@ -48,7 +48,7 @@
       <ol id="butler-delivery-log" aria-label="Recent Butler notification attempts"></ol>
     </details>
     <label class="sw"><input type="checkbox" id="sw-antispring"><span><b>Anti-springboarding</b><span class="sub">nudges on hard jumps (chat, sites &amp; YouTube)</span></span></label>
-    <label class="sw"><input type="checkbox" id="sw-pill" checked><span><b>Floating pill</b><span class="sub" id="pill-now">visible on every tab</span></span></label>
+    <label class="sw"><input type="checkbox" id="sw-pill" checked><span><b>Floating pill</b><span class="sub" id="pill-now">on top of every app &amp; tab</span></span></label>
     <p class="msg" id="sw-msg" role="status"></p>
   </section>
 
@@ -86,12 +86,18 @@
     <div id="health" role="status">Checking…</div>
     <div id="rec" hidden>Recording is on: what you type and open is kept on this laptop, for testing.</div>
     <p class="sub" id="pics"></p>
-    <button type="button" class="link" id="exam-btn">Before an exam</button>
-    <button type="button" class="link" id="stop-btn">Stop Dhriti</button>
-    <span id="win-guard-row" style="display:inline-flex;gap:10px;margin-left:8px">
-      <button type="button" class="link" id="guard-off-btn" title="Prompts Windows UAC to back up and lift Brave's HKLM URLBlocklist">Lift Windows guard</button>
-      <button type="button" class="link" id="guard-on-btn" title="Prompts Windows UAC to restore Brave's HKLM URLBlocklist from backup">Restore Windows guard</button>
-    </span>
+    <div class="power-row">
+      <button type="button" class="power-btn" id="restart-btn" title="Restart Dhriti background service">Restart Dhriti</button>
+      <button type="button" class="power-btn danger" id="stop-btn" title="Press twice to stop Dhriti completely">Stop Dhriti</button>
+    </div>
+    <p class="msg" id="power-msg" role="status"></p>
+    <div class="foot-links">
+      <button type="button" class="link" id="exam-btn">Before an exam</button>
+      <span id="win-guard-row" style="display:inline-flex;gap:10px">
+        <button type="button" class="link" id="guard-off-btn" title="Prompts Windows UAC to back up and lift Brave's HKLM URLBlocklist">Lift Windows guard</button>
+        <button type="button" class="link" id="guard-on-btn" title="Prompts Windows UAC to restore Brave's HKLM URLBlocklist from backup">Restore Windows guard</button>
+      </span>
+    </div>
   </footer>
   <script src="popup.js"></script>
 </body>

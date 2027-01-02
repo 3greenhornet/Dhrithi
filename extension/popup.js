@@ -346,17 +346,31 @@
       health(r.message || "Click Yes on the Windows prompt to restore Brave's URLBlocklist.");
     } catch (e) { health(why(e)); }
   });
+  const rBtn = $("restart-btn");
+  if (rBtn) rBtn.addEventListener("click", async () => {
+    rBtn.disabled = true;
+    say("power-msg", "Restarting Dhriti…");
+    try {
+      const r = await api("/api/tester/restart", { force: true });
+      say("power-msg", r && r.restarting ? "Restarting — takes about a minute." : "Not restarted right now.", !!(r && r.restarting));
+    } catch (e) {
+      say("power-msg", why(e));
+    } finally {
+      setTimeout(() => { rBtn.disabled = false; }, 4000);
+    }
+  });
   $("stop-btn").addEventListener("click", async () => {
     const b = $("stop-btn");
     if (stopArmed) {
-      clearTimeout(stopArmed); stopArmed = null; b.textContent = "Stop Dhriti"; b.disabled = true;
+      clearTimeout(stopArmed); stopArmed = null; b.textContent = "Stop Dhriti"; b.classList.remove("armed"); b.disabled = true;
       const res = await ask({ type: "STOP_ALL" });
       const n = (res && typeof res.cleared === "number") ? res.cleared : 0;
       showStoppedUI(`Stopped. Lifted ${n} browser blocking rule${n === 1 ? "" : "s"} and stopped the daemon.`);
       return;
     }
     b.textContent = "Press again to stop";
-    stopArmed = setTimeout(() => { stopArmed = null; b.textContent = "Stop Dhriti"; }, 4000);
+    b.classList.add("armed");
+    stopArmed = setTimeout(() => { stopArmed = null; b.textContent = "Stop Dhriti"; b.classList.remove("armed"); }, 4000);
   });
 
   // --------------------------------------------- before an exam (assessment mode)

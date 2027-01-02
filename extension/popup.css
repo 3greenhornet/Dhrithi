@@ -40,6 +40,12 @@ nav button { background: none; border: 0; padding: 14px 0; color: var(--soft); f
 summary { color: var(--mut); cursor: pointer; font-size: 13px; } details[open] summary { margin-bottom: 10px; }
 #last-search { margin-top: 12px; color: var(--soft); font-size: 13px; } #last-search .acts { display: flex; gap: 8px; margin-top: 7px; }
 footer { display: block; } #pics { margin-top: 6px; }
+.power-row { display: flex; gap: 8px; margin: 12px 0 6px; }
+.power-btn { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 500 13px/1.2 var(--sans); color: var(--ink); }
+.power-btn:hover { border-color: var(--acc); }
+.power-btn.danger { border-color: rgba(243, 167, 157, .45); color: #f3a79d; }
+.power-btn.danger:hover, .power-btn.danger.armed { background: rgba(243, 167, 157, .14); border-color: #f3a79d; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: 12.5px; }
 #health { flex: 1; font-size: 13px; color: var(--soft); } #health.bad { color: #ecbd80; } #health button { display: block; margin-top: 6px; color: var(--ink); }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 #testing-btn { margin-top:6px; }
