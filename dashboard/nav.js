@@ -243,6 +243,56 @@
   if (foot && !foot.dataset.open) { const ps = [...foot.children].filter((x) => !x.querySelector("button") && x.tagName !== "BUTTON"); if (ps.length) { const d = el("details", { className: "about" }, el("summary", { textContent: "About this page" })); foot.prepend(d); d.append(...ps); } }
   nav.querySelector(".places [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" }); nav.querySelector(".row2 [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
 
+  // ----------------------- centralized prerequisite check across every dashboard page
+  const NEEDS = {
+    "/butler": [["online_analysis", "Cloud analysis", "live Butler replies and smart study observations"]],
+    "/trail": [
+      ["springboard", "Follow my line of thought", "tracking where searches, chats and videos lead"],
+      ["trail_links", "Find what led to what", "automatic link guessing between steps"],
+    ],
+    "/chats": [["chat_record", "AI chat recording", "saving AI conversations to review here"]],
+    "/day": [["screen_time", "Screen time", "tracking which apps and sites you spent time in"]],
+    "/thoughts": [["observer", "Observer", "building your daily tree of thoughts"]],
+    "/map": [["observer", "Observer", "mapping recurring interests across weeks"]],
+    "/noticed": [["observer", "Observer", "step-by-step daily notebook"]],
+    "/vidura": [["library_sort", "Library sorting", "automatic topic shelves for saved videos"]],
+  };
+  async function checkPageNeeds() {
+    const reqs = NEEDS[here];
+    if (!reqs || !reqs.length) return;
+    try {
+      const r = await fetch("/api/tester/state", { cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json().catch(() => ({}));
+      const f = (d && d.settings && d.settings.features) || (d && d.features) || {};
+      const missing = reqs.filter(([id]) => (f[id] || "off") === "off");
+      if (!missing.length) return;
+      const old = document.getElementById("dhriti-needs-banner");
+      if (old) old.remove();
+      const box = el("div", {
+        id: "dhriti-needs-banner",
+        role: "status",
+        style: "max-width:960px;margin:12px auto 0;padding:10px 14px;border:1px solid rgba(236,189,128,.65);border-left:4px solid #ecbd80;border-radius:8px;background:rgba(236,189,128,.09);color:inherit;font:13.5px/1.5 system-ui,-apple-system,sans-serif;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;",
+      });
+      missing.forEach(([id, label, what]) => {
+        const line = el("span", {},
+          el("strong", { textContent: `${label} is OFF` }),
+          ` — ${what} paused. `,
+          el("a", {
+            className: "link",
+            href: `/tester#feat-${id}`,
+            textContent: `Turn on ${label} →`,
+            style: "color:#ecbd80;font-weight:600;text-decoration:underline;margin-left:4px",
+          }),
+        );
+        box.append(line);
+      });
+      const main = document.querySelector("main") || document.body;
+      main.prepend(box);
+    } catch (_) { /* quiet */ }
+  }
+  checkPageNeeds();
+
   // ------------------------------------------- what lies behind the page follows the hour
   if (here !== "/dashboard") { art(); window.addEventListener("dhriti-look", art); onChange(["fresh"], art); } setInterval(() => { if (!document.hidden) window.dispatchEvent(new Event("dhriti-look")); }, 600000);
 })();

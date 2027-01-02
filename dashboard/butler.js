@@ -97,19 +97,8 @@
       el.textContent = "Could not load Butler journal.";
     }
   }
-  async function checkCloud() {
-    const b = $("cloud-banner");
-    if (!b || privateWindow) return;
-    try {
-      const r = await fetch("/api/tester/state", { cache: "no-store" });
-      const d = await r.json().catch(() => ({}));
-      const f = (d && d.settings && d.settings.features) || (d && d.features) || {};
-      b.hidden = f.online_analysis === "on";
-    } catch (_) {}
-  }
   const jBox = $("journal-box");
   if (jBox) jBox.addEventListener("toggle", () => { if (jBox.open) loadJournal(); });
-  checkCloud();
   history();
   loadJournal();
 })();
