@@ -230,7 +230,8 @@ class Trail:
                     kind = same["kind"].rstrip("!")
             elif surface == "chat" and (topic in (OTHER, "Small talk") or (len(text.split()) <= 8 and FOLLOW_UP.search(text))):
                 weak = True        # the answer may still name it better: see mark()
-                topic = same["topic"] if same else topic
+                if same and same.get("mark") != "off" and (topic == "Small talk" or (len(text.split()) <= 8 and FOLLOW_UP.search(text))):
+                    topic = same["topic"]
             e = {"id": uuid.uuid4().hex[:12], "at": now, "surface": str(surface)[:20], "place": str(place)[:60], "topic": topic,
                  "step": "back" if again else self._step(topic, vec, prev, now), "mark": "pending", "goal": "", "points": [], "h": "",
                  "parent": "", "also": "", "link": "", "sure": "", "move": "", "label": "", "guess": "", "secs": 0, "flag": "", "said": "", "worth": "",
@@ -255,7 +256,16 @@ class Trail:
             elif talk and talk["rel"] == "away":
                 e.update(step="jump")          # the chat is older than the trail: nothing here to link it to
             elif same:
-                e.update(parent=same["id"], link="same chat", sure="clear", move="deeper", label=same["label"], guess=same["guess"])
+                shifted = topic != same["topic"] and topic not in (OTHER, "Small talk") and score >= SURE_FROM
+                e.update(
+                    parent=same["id"],
+                    link="same chat",
+                    sure="clear",
+                    move="away" if shifted else "deeper",
+                    step="jump" if shifted else e["step"],
+                    label="" if shifted else same["label"],
+                    guess="" if shifted else same["guess"],
+                )
             elif clicked:
                 e.update(parent=clicked["id"], link="clicked from there", sure="fact", move="deeper" if self._near(e, clicked) else "away")
             else:

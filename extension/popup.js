@@ -403,25 +403,44 @@
             await chrome.storage.local.set({ dhriti_pill_hide_until: 0 });
             try { await api("/api/tester/feature", { id: "checklist_overlay", level: "on", source: "popup" }); } catch (_) {}
             if (pSub) pSub.textContent = "visible on every tab";
-            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-            if (tab && tab.id) {
-              chrome.tabs.sendMessage(tab.id, { type: "PILL_SHOW" }, () => {
-                if (chrome.runtime.lastError) {
-                  say("sw-msg", "Saved ON — reload this tab once to show the pill.", true);
-                } else {
-                  say("sw-msg", "Floating pill shown.", true);
-                }
+            const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
+            const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+            let activeReinjected = false, activeFailed = false;
+            for (const t of tabs) {
+              if (!t.id || t.discarded) continue;
+              const isAct = active && t.id === active.id;
+              await new Promise((resolve) => {
+                chrome.tabs.sendMessage(t.id, { type: "PILL_SHOW" }, async () => {
+                  if (chrome.runtime.lastError && isAct) {
+                    try {
+                      await chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: false }, files: ["features.js", "focus_bar.js"] });
+                      chrome.tabs.sendMessage(t.id, { type: "PILL_SHOW" }, () => { void chrome.runtime.lastError; activeReinjected = true; resolve(); });
+                    } catch (_) {
+                      activeFailed = true;
+                      resolve();
+                    }
+                  } else {
+                    resolve();
+                  }
+                });
               });
+            }
+            if (activeFailed) {
+              say("sw-msg", "Saved ON — reload this tab once to show the pill.", true);
+            } else if (activeReinjected) {
+              say("sw-msg", "Floating pill restored on this tab.", true);
             } else {
-              say("sw-msg", "Floating pill enabled.", true);
+              say("sw-msg", "Floating pill shown across open tabs.", true);
             }
           } else {
             const until = Date.now() + 3600000;
             await chrome.storage.local.set({ dhriti_pill_hide_until: until });
             if (pSub) pSub.textContent = `hidden until ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
-            say("sw-msg", "Floating pill hidden for 1 hour.", true);
-            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-            if (tab && tab.id) chrome.tabs.sendMessage(tab.id, { type: "PILL_HIDE" }, () => void chrome.runtime.lastError);
+            say("sw-msg", "Floating pill hidden for 1 hour across all tabs.", true);
+            const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
+            for (const t of tabs) {
+              if (t.id && !t.discarded) chrome.tabs.sendMessage(t.id, { type: "PILL_HIDE" }, () => void chrome.runtime.lastError);
+            }
           }
         } catch (e) { say("sw-msg", why(e)); }
       };

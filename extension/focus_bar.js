@@ -56,11 +56,25 @@
       }
     });
     chrome.storage.onChanged.addListener((ch, area) => {
-      if (area !== "local" || !ch.dhriti_stopped) return;
-      isStopped = ch.dhriti_stopped.newValue === true;
-      if (isStopped) {
-        document.querySelectorAll("#dhriti-focus-bar, #dhriti-chatwatch, #dhriti-butler-toast, #dhriti-watch-tags, #dhriti-overlay-host").forEach((n) => n.remove());
-        host = null; root = null;
+      if (area !== "local") return;
+      if (ch.dhriti_stopped) {
+        isStopped = ch.dhriti_stopped.newValue === true;
+        if (isStopped) {
+          document.querySelectorAll("#dhriti-focus-bar, #dhriti-chatwatch, #dhriti-butler-toast, #dhriti-watch-tags, #dhriti-overlay-host").forEach((n) => n.remove());
+          host = null; root = null;
+        } else {
+          refresh();
+        }
+      }
+      if (ch.dhriti_pill_hide_until) {
+        const until = Number(ch.dhriti_pill_hide_until.newValue || 0);
+        if (Date.now() < until) {
+          if (host) { host.remove(); host = null; }
+          root = null;
+          document.querySelectorAll("#dhriti-focus-bar").forEach((n) => n.remove());
+        } else {
+          refresh();
+        }
       }
     });
   } catch (_) {}
@@ -212,13 +226,14 @@
   addEventListener("resize", dock);
   // typing in the page (the next message, the next search): get out of the way
   addEventListener("keydown", (e) => { if (root && e.target !== host && e.key.length === 1 && !sticky) lower(0); }, true);
-  const say = (t) => { $(".msg").textContent = t || ""; };
+  const say = (t) => { if (root && $(".msg")) $(".msg").textContent = t || ""; };
   async function park(text) {
     const r = await call("/api/focus/park", { text, source: "pill" });
     say(r.ok ? `Parked. ${r.open} waiting on the dashboard.` : "Not parked: " + r.error);
     return r.ok;
   }
   function toggle(to) {
+    if (!root) return;
     open = to === undefined ? !open : to;
     if (open) lower(0);
     $(".pill").classList.toggle("open", open); say(""); render(); dock();
@@ -294,6 +309,7 @@
 
   function render() {
     ensure();
+    if (!root) return;
     const goals = (day && day.goals) || [], all = goalList(), t = latest(), tTxt = fmtTimer(timerState);
     $(".watch").textContent = "Springboard watch: " + (watching ? "on" : "off"); $(".watch").setAttribute("aria-checked", String(watching));
     $(".swt").textContent = watching ? "" : "Searches, chats and videos are not followed.";
@@ -509,7 +525,7 @@
   }
 
   // ------------------------------------------------------------- live view
-  function raise() { $(".pill").classList.add("up"); dock(); }
+  function raise() { if (!root) return; $(".pill").classList.add("up"); dock(); }
   function lower(ms) {
     clearTimeout(timer);
     const go = () => { if (!root) return; $(".pill").classList.remove("up"); dock(); };
