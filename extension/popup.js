@@ -415,20 +415,34 @@
       } catch (_) {}
       pSw.onchange = async () => {
         try {
+          const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
           if (pSw.checked) {
             await chrome.storage.local.set({ dhriti_pill_hide_until: 0 });
-            const r = await api("/api/pill/desktop", { action: "on" });
-            if (pSub) pSub.textContent = r && r.running ? "on top of every app & tab" : "could not start desktop pill";
-            say("sw-msg", r && r.running ? "Floating pill is ON across every app & tab." : "Could not start desktop pill.", !!(r && r.running));
+            const r = await api("/api/pill/desktop", { action: "on" }).catch(() => ({ ok: false, running: false }));
+            if (r && r.running) {
+              // Desktop pill is running — hide the duplicate in-page browser pill on all tabs.
+              for (const t of tabs) {
+                if (t.id && !t.discarded) chrome.tabs.sendMessage(t.id, { type: "PILL_HIDE" }, () => void chrome.runtime.lastError);
+              }
+              if (pSub) pSub.textContent = "on top of every app & tab";
+              say("sw-msg", "Desktop floating pill is ON (single pill across every app & tab).", true);
+            } else {
+              // Fallback to browser-tab pill if desktop pill couldn't start
+              for (const t of tabs) {
+                if (t.id && !t.discarded) chrome.tabs.sendMessage(t.id, { type: "PILL_SHOW" }, () => void chrome.runtime.lastError);
+              }
+              if (pSub) pSub.textContent = "visible on web tabs";
+              say("sw-msg", "Floating pill shown in browser tabs.", true);
+            }
           } else {
-            await api("/api/pill/desktop", { action: "off" });
-            await chrome.storage.local.set({ dhriti_pill_hide_until: Date.now() + 3600000 });
-            if (pSub) pSub.textContent = "off — flip ON to show on top of every app";
-            say("sw-msg", "Floating pill hidden.", true);
-            const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
+            await api("/api/pill/desktop", { action: "off" }).catch(() => {});
+            await chrome.storage.local.set({ dhriti_pill_hide_until: Date.now() + 3600000 * 24 });
+            try { await api("/api/tester/feature", { id: "checklist_overlay", level: "off", source: "popup" }); } catch (_) {}
             for (const t of tabs) {
               if (t.id && !t.discarded) chrome.tabs.sendMessage(t.id, { type: "PILL_HIDE" }, () => void chrome.runtime.lastError);
             }
+            if (pSub) pSub.textContent = "off — both desktop & browser pills hidden";
+            say("sw-msg", "Floating pill turned OFF everywhere.", true);
           }
         } catch (e) { say("sw-msg", why(e)); }
       };

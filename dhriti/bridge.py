@@ -1300,11 +1300,21 @@ class BridgeHandler(BaseHTTPRequestHandler):
                         os.kill(pid, 15)
                 except Exception:
                     pass
+            # Also sweep any stray desktop_pill process whose PID file was overwritten.
+            if os.name == "nt":
                 try:
-                    pid_file.unlink()
-                except OSError:
+                    subprocess.run(
+                        ["powershell", "-NoProfile", "-Command",
+                         "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*dhriti.desktop_pill*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6,
+                    )
+                except Exception:
                     pass
-                return {"ok": True, "running": False, "pid": 0}
+            try:
+                pid_file.unlink()
+            except OSError:
+                pass
             return {"ok": True, "running": False, "pid": 0}
         if act == "on":
             if running:
