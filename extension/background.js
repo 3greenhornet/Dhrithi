@@ -1996,9 +1996,16 @@ async function recheckTimedTab(tabId, url) {
     catch (_) { chrome.tabs.update(tabId, { url: gate }).catch(() => {}); }
   } catch (_) {}
 }
-function ensurePillOnTab(tabId, url) {
+async function ensurePillOnTab(tabId, url) {
   if (!tabId || !/^https?:/.test(url || "")) return;
   try {
+    if (await isDhritiStopped()) return;
+    const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+    const dp = await fetch(base + "/api/pill/desktop", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"action":"status"}' }).then((r) => r.json()).catch(() => null);
+    if (dp && dp.running) {
+      chrome.tabs.sendMessage(tabId, { type: "PILL_HIDE" }, () => void chrome.runtime.lastError);
+      return;
+    }
     chrome.tabs.sendMessage(tabId, { type: "PILL_PING" }, async (r) => {
       if (chrome.runtime.lastError) {
         try {
@@ -2565,13 +2572,22 @@ async function stopAllExtensionBlocking() {
       });
     });
   } catch (_) {}
-  let daemonStopped = false;
+  let daemonStopped = false, desktopPillStopped = false;
+  try {
+    const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
+    await fetch(base + "/api/pill/desktop", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "off" }),
+    });
+    desktopPillStopped = true;
+  } catch (_) { /* daemon may already be stopped */ }
   try {
     const base = (self.DHRITI_CONFIG || {}).bridgeUrl || "http://127.0.0.1:7311";
     await fetch(base + "/api/daemon/stop", { method: "POST" });
     daemonStopped = true;
   } catch (_) { /* daemon may already be stopped */ }
-  return { ok: true, cleared, daemonStopped };
+  return { ok: true, cleared, desktopPillStopped, daemonStopped };
 }
 
 async function resumeDhritiBlocking() {

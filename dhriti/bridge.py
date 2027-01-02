@@ -372,7 +372,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
         threading.Thread(target=go, daemon=True).start()
 
     def _handle_shutdown(self):
-        """Cleanly terminates the daemon and sidecar processes upon operator request."""
+        """Cleanly terminates the daemon, desktop pill, and sidecar processes upon operator request."""
+        try:
+            self._desktop_pill_ctl("off")
+        except Exception:
+            pass
         accept = self.headers.get("Accept", "")
         if "text/html" in accept and self.command == "GET":
             html = (
