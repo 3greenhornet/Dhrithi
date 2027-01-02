@@ -36,6 +36,7 @@
   });
   const call = (path, body) => send({ type: "DAEMON_CALL", path, body: body || {} });
 
+  let isStopped = false, pillSuppressed = false, dead = false;
   let host, root, day = null, open = false, trail = null, now = null, timer = null, sticky = false, watching = true, packing = false, pos = { right: 14, bottom: 14 };
   const $ = (q) => root.querySelector(q);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -46,7 +47,6 @@
   const STEP = { same: "same topic", close: "close", jump: "a jump", unclear: "distance not clear", start: "after a break", back: "went back" };
   const busy = () => !!now && /^(reading|answer|checking|linking)$/.test(now.phase) && Date.now() - now.at < 200000;
 
-  let isStopped = false;
   try {
     chrome.storage.local.get("dhriti_stopped", (r) => {
       if (r && r.dhriti_stopped === true) {
@@ -69,10 +69,12 @@
       if (ch.dhriti_pill_hide_until) {
         const until = Number(ch.dhriti_pill_hide_until.newValue || 0);
         if (Date.now() < until) {
+          pillSuppressed = true;
           if (host) { host.remove(); host = null; }
           root = null;
           document.querySelectorAll("#dhriti-focus-bar").forEach((n) => n.remove());
         } else {
+          pillSuppressed = false;
           refresh();
         }
       }
@@ -201,8 +203,8 @@
     };
     $(".dayp").onclick = () => send({ type: "TRAIL_GO", page: "day" });
     $(".datap").onclick = () => send({ type: "TRAIL_GO", page: "data" });
-    $(".hidetab").onclick = () => { try { sessionStorage.setItem("dhriti_pill_hide_tab", "1"); } catch (_) {} if (host) host.remove(); host = null; root = null; };
-    $(".hidehr").onclick = () => { try { chrome.storage.local.set({ dhriti_pill_hide_until: Date.now() + 3600 * 1000 }); } catch (_) {} if (host) host.remove(); host = null; root = null; };
+    $(".hidetab").onclick = () => { pillSuppressed = true; try { sessionStorage.setItem("dhriti_pill_hide_tab", "1"); } catch (_) {} if (host) host.remove(); host = null; root = null; };
+    $(".hidehr").onclick = () => { pillSuppressed = true; try { chrome.storage.local.set({ dhriti_pill_hide_until: Date.now() + 3600 * 1000 }); } catch (_) {} if (host) host.remove(); host = null; root = null; };
     $(".watch").onclick = async () => {      // the one switch for all of it; blocking is not touched
       const to = watching ? "off" : "on", r = await send({ type: "TESTER_SET", id: "springboard", level: to });
       say(r.ok ? "" : "Not saved: Dhriti's background program is not running."); refresh();
@@ -635,24 +637,47 @@
   }
 
   async function refresh() {
-    let hideTab = false, hideUntil = 0;
-    try { hideTab = sessionStorage.getItem("dhriti_pill_hide_tab") === "1"; } catch (_) {}
-    try { const st = await chrome.storage.local.get("dhriti_pill_hide_until"); hideUntil = Number((st && st.dhriti_pill_hide_until) || 0); } catch (_) {}
-    const lv = self.__dhriti ? await self.__dhriti.level("checklist_overlay") : "on";
-    if (lv === "off" || hideTab || Date.now() < hideUntil || !(chrome.runtime && chrome.runtime.id)) { if (host) host.remove(); host = null; root = null; return; }   // switched off, hidden for presenting, or orphaned after an extension reload
-    day = await call("/api/focus/get", {});
-    if (!day || !day.ok) { await new Promise((r) => setTimeout(r, 2500)); day = await call("/api/focus/get", {}); }
-    packing = !!self.__dhriti && await self.__dhriti.level("pack_curious") !== "off";
-    watching = !self.__dhriti || await self.__dhriti.level("springboard") !== "off";
-    const s = watching ? await call("/api/focus/trail", {}) : {};
-    if (!watching) trail = now = null;
-    if (s.ok && !busy()) trail = { recent: s.recent, run: s.run, here: s.here, talk: s.talk, back: s.back, evening: s.evening };
-    render();
-    if (s.ok && s.linking && !busy() && !document.hidden) {     // Groq's limit was reached earlier: try again, quietly
-      const r = await call("/api/focus/trail_link", {});
-      if (r.ok && !busy()) { trail = { recent: r.recent, run: r.run, here: r.here, back: r.back, evening: r.evening }; render(); }
+    if (dead) return;
+    if (!(chrome.runtime && chrome.runtime.id)) {
+      dead = true;
+      return;
     }
-    if (day && day.ok) await once();
+    try {
+      let hideTab = false, hideUntil = 0;
+      try { hideTab = sessionStorage.getItem("dhriti_pill_hide_tab") === "1"; } catch (_) {}
+      try { const st = await chrome.storage.local.get("dhriti_pill_hide_until"); hideUntil = Number((st && st.dhriti_pill_hide_until) || 0); } catch (_) {}
+      const lv = self.__dhriti ? await self.__dhriti.level("checklist_overlay") : "on";
+      pillSuppressed = isStopped || lv === "off" || hideTab || Date.now() < hideUntil;
+      if (pillSuppressed) {
+        if (host) host.remove();
+        host = null; root = null;
+        return;
+      }
+      // Paint immediately before slow daemon calls so the sticky note never vanishes during loads.
+      ensure();
+      render();
+      const gotDay = await call("/api/focus/get", {});
+      if (gotDay && gotDay.ok) day = gotDay;
+      else if (!day) {
+        await new Promise((r) => setTimeout(r, 2500));
+        const retryDay = await call("/api/focus/get", {});
+        if (retryDay && retryDay.ok) day = retryDay;
+        else if (!day) day = gotDay;
+      }
+      packing = !!self.__dhriti && await self.__dhriti.level("pack_curious") !== "off";
+      watching = !self.__dhriti || await self.__dhriti.level("springboard") !== "off";
+      const s = watching ? await call("/api/focus/trail", {}) : {};
+      if (!watching) trail = now = null;
+      if (s && s.ok && !busy()) trail = { recent: s.recent, run: s.run, here: s.here, talk: s.talk, back: s.back, evening: s.evening };
+      render();
+      if (s && s.ok && s.linking && !busy() && !document.hidden) {     // Groq's limit was reached earlier: try again, quietly
+        const r = await call("/api/focus/trail_link", {});
+        if (r && r.ok && !busy()) { trail = { recent: r.recent, run: r.run, here: r.here, back: r.back, evening: r.evening }; render(); }
+      }
+      if (day && day.ok) await once();
+    } catch (_) {
+      if (!pillSuppressed && !isStopped) { try { ensure(); render(); } catch (__) {} }
+    }
   }
 
   // ------------------------------------------------------------- prompts
@@ -750,6 +775,10 @@
       return;
     }
     if (isStopped) return;
+    if (msg && msg.type === "PILL_PING") {
+      reply({ ok: true, visible: !!(host && document.documentElement.contains(host)), suppressed: pillSuppressed || isStopped });
+      return false;
+    }
     if (msg && msg.type === "NUDGE") { ensure(); reply({ ok: nudge(msg.nudge) }); } return false; });
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === "TRAIL") live(msg.st);
@@ -759,6 +788,7 @@
       refresh();
     }
     if (msg && msg.type === "PILL_HIDE") {
+      pillSuppressed = true;
       if (host) { host.remove(); host = null; }
       root = null;
       document.querySelectorAll("#dhriti-focus-bar").forEach((n) => n.remove());
@@ -813,10 +843,30 @@
 
   // the page just loaded: the worker may already be part-way through this search
   refresh().then(() => send({ type: "TRAIL_PULL" })).then((st) => { if (st && st.phase && Date.now() - st.at < 9000 && !(now && now.at >= st.at)) live(st); });
+  // Self-healing sticky-note watchdog: if an SPA/page script removes or detaches the pill, put it right back.
+  let healQueued = false;
+  const keepAlive = () => {
+    if (dead || isStopped || pillSuppressed || !(chrome.runtime && chrome.runtime.id)) return;
+    if (!host || !document.documentElement.contains(host)) {
+      if (healQueued) return;
+      healQueued = true;
+      setTimeout(() => {
+        healQueued = false;
+        if (!dead && !isStopped && !pillSuppressed && (!host || !document.documentElement.contains(host))) {
+          try { ensure(); render(); } catch (_) {}
+        }
+      }, 150);
+    }
+  };
+  try {
+    const mo = new MutationObserver(() => keepAlive());
+    mo.observe(document.documentElement, { childList: true });
+  } catch (_) {}
+  setInterval(keepAlive, 5000);
   // keep the pill honest: every 30 s while it shows an error, every minute otherwise,
   // and whenever the tab comes back into view (goals added elsewhere appear here too)
-  setInterval(() => { if (!document.hidden && (!day || !day.ok)) refresh(); }, 30000);
-  setInterval(() => { if (!document.hidden) { refresh(); checkButler(); } }, 60000);
+  setInterval(() => { if (!dead && !document.hidden && (!day || !day.ok)) refresh(); }, 30000);
+  setInterval(() => { if (!dead && !document.hidden) { refresh(); checkButler(); } }, 60000);
   setTimeout(checkButler, 8000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   if (self.__dhriti && self.__dhriti.onChange) self.__dhriti.onChange(refresh);

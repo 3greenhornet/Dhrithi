@@ -1999,8 +1999,29 @@ async function recheckTimedTab(tabId, url) {
     catch (_) { chrome.tabs.update(tabId, { url: gate }).catch(() => {}); }
   } catch (_) {}
 }
+function ensurePillOnTab(tabId, url) {
+  if (!tabId || !/^https?:/.test(url || "")) return;
+  try {
+    chrome.tabs.sendMessage(tabId, { type: "PILL_PING" }, async (r) => {
+      if (chrome.runtime.lastError) {
+        try {
+          await chrome.scripting.executeScript({ target: { tabId, allFrames: false }, files: ["features.js", "focus_bar.js"] });
+          chrome.tabs.sendMessage(tabId, { type: "PILL_SHOW" }, () => void chrome.runtime.lastError);
+        } catch (_) { /* chrome:// or restricted page */ }
+      } else if (r && !r.visible && !r.suppressed) {
+        chrome.tabs.sendMessage(tabId, { type: "PILL_SHOW" }, () => void chrome.runtime.lastError);
+      }
+    });
+  } catch (_) {}
+}
 chrome.tabs.onActivated.addListener(({ tabId }) => {
-  chrome.tabs.get(tabId, (tab) => { void chrome.runtime.lastError; if (tab && tab.url) recheckTimedTab(tabId, tab.url); });
+  chrome.tabs.get(tabId, (tab) => {
+    void chrome.runtime.lastError;
+    if (tab && tab.url) {
+      recheckTimedTab(tabId, tab.url);
+      ensurePillOnTab(tabId, tab.url);
+    }
+  });
 });
 chrome.webNavigation.onCommitted.addListener((d) => {
   if (d.frameId === 0 && d.url && (d.transitionQualifiers || []).includes("forward_back")) recheckTimedTab(d.tabId, d.url);
