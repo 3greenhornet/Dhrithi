@@ -66,7 +66,7 @@ def _run_my_day(scn: dict, record: bool = False) -> List[Check]:
             d.trail._save(row, False)
         for s in scn.get("spans", []):
             a = base + s.get("at", 0) * 60
-            d.screen.run("INSERT INTO span VALUES (?,?,?,?,?,?,?,?)",
+            d.screen.run("INSERT INTO span (id, start, end, app, site, topic, entry, kind) VALUES (?,?,?,?,?,?,?,?)",
                          (f"s{a}", a, a + s.get("secs", 0), "Brave", s.get("site", ""), "",
                           s["entry"], s.get("kind", "")))
         threads = {t["id"]: t for t in d.threads(scn["day"], allow_llm=False)}

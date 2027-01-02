@@ -82,10 +82,12 @@ class Nudges:
         if here and flags.get(here["id"]) == "purpose":
             return None
         kinds = {x["kind"] for x in mine}
+        sub_answered = any(x["kind"] == "substitution" and x.get("answer") for x in mine)
         # Competence-preserving substitution (strict): when a goal is declared, heavy JOIN+HAND
         # with near-zero independent MAKE is surfaced honestly — never credited as studying.
+        # Unanswered substitution nudges may re-surface after GAP (bounded by MOST[has]).
         sub_secs = two.get(JOIN, 0) + two.get(HAND, 0)
-        if has and "substitution" not in kinds and last_r in (JOIN, HAND) and sub_secs >= SUBSTITUTION and two[MAKE] < LITTLE:
+        if has and not sub_answered and last_r in (JOIN, HAND) and sub_secs >= SUBSTITUTION and two[MAKE] < LITTLE:
             kind, secs, made, since = "substitution", sub_secs, two[MAKE], max(rows[0]["start"], now - 7200)
         elif last_r != WATCH:
             return None

@@ -105,7 +105,7 @@ class NudgeCase(DhritiTestCase):
         self.n = Nudges(self.home, now=lambda: self.t)
 
     def span(self, minutes, site="youtube.com", app="Brave", topic="Politics", kind="know"):
-        self.n.day.screen.run("INSERT INTO span VALUES (?,?,?,?,?,?,?,?)", (f"s{self.t}", self.t, self.t + minutes * 60, app, site, topic, "", kind))
+        self.n.day.screen.run("INSERT INTO span (id, start, end, app, site, topic, entry, kind) VALUES (?,?,?,?,?,?,?,?)", (f"s{self.t}", self.t, self.t + minutes * 60, app, site, topic, "", kind))
         self.t += minutes * 60
 
 

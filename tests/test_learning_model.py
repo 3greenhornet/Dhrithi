@@ -38,7 +38,7 @@ class DayCase(DhritiTestCase):
         self.d = MyDay(self.home, now=lambda: self.t + 7200)
 
     def span(self, at, secs, topic="", site="", app="Brave", entry="", kind=""):
-        self.d.screen.run("INSERT INTO span VALUES (?,?,?,?,?,?,?,?)", (f"s{at}", self.t + at, self.t + at + secs, app, site, topic, entry, kind))
+        self.d.screen.run("INSERT INTO span (id, start, end, app, site, topic, entry, kind) VALUES (?,?,?,?,?,?,?,?)", (f"s{at}", self.t + at, self.t + at + secs, app, site, topic, entry, kind))
 
     def entry(self, eid, at, parent="", surface="search", topic="SQL databases", kind="know", mark="off", goal="", **kw):
         e = {"id": eid, "at": self.t + at, "surface": surface, "place": "", "topic": topic, "step": "close", "mark": mark, "goal": goal, "points": [], "h": "",

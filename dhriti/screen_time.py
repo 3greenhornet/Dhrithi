@@ -102,6 +102,28 @@ def _plain(title: str) -> str:
     return " ".join(re.sub(r"[^\w\s.,:&'+#-]|\d+", " ", str(title or "")).split())[:200]
 
 
+_IDE_RE = re.compile(r"^(antigravity|vs\s?code|visual studio|cursor|windsurf|pycharm|intellij|android studio|claude code)\b", re.I)
+
+
+def _ide_project(app: str, title: str) -> str:
+    """Extract only the workspace/repo basename from known IDE window titles (no file contents or full paths)."""
+    if not app or not title or not _IDE_RE.match(app.strip()):
+        return ""
+    parts = [p.strip() for p in re.split(r"\s+[—–-]\s+", str(title)) if p.strip()]
+    if len(parts) < 2:
+        return ""
+    # Typical IDE title formats:
+    #   "file.py - dhriti-repo - Visual Studio Code"
+    #   "dhriti-repo - Antigravity IDE"
+    # Drop the trailing app name; prefer the folder segment before it (not a filename with an extension).
+    core = parts[:-1]
+    for seg in reversed(core):
+        clean = seg.strip("[]() ")
+        if clean and len(clean) <= 60 and not re.search(r"[\\/]", clean) and not re.search(r"\.[a-z0-9]{1,6}$", clean, re.I):
+            return clean
+    return ""
+
+
 class Store:
     def __init__(self, home, now=time.time):
         self.home, self.now, self.path = Path(home), now, Path(home) / "screen.sqlite3"
@@ -111,10 +133,13 @@ class Store:
             c = sqlite3.connect(self.path, timeout=10)
             try:
                 c.row_factory = sqlite3.Row
-                c.execute("CREATE TABLE IF NOT EXISTS span (id TEXT PRIMARY KEY, start REAL, end REAL, app TEXT, site TEXT, topic TEXT, entry TEXT, kind TEXT DEFAULT '')")
+                c.execute("CREATE TABLE IF NOT EXISTS span (id TEXT PRIMARY KEY, start REAL, end REAL, app TEXT, site TEXT, topic TEXT, entry TEXT, kind TEXT DEFAULT '', project TEXT DEFAULT '')")
                 if str(self.path) not in _ready:
-                    if "kind" not in {r[1] for r in c.execute("PRAGMA table_info(span)")}:
+                    cols = {r[1] for r in c.execute("PRAGMA table_info(span)")}
+                    if "kind" not in cols:
                         c.execute("ALTER TABLE span ADD COLUMN kind TEXT DEFAULT ''")
+                    if "project" not in cols:
+                        c.execute("ALTER TABLE span ADD COLUMN project TEXT DEFAULT ''")
                     _ready.add(str(self.path))
                 c.execute("CREATE INDEX IF NOT EXISTS span_start ON span(start)")
                 rows = [dict(r) for r in c.execute(sql, args).fetchall()]
@@ -206,12 +231,15 @@ class Sampler:
         self.last = now
         key = hashlib.sha256(f"{seen['site']}|{_plain(seen['title'])}".encode()).hexdigest() if seen["title"] or seen["site"] else ""
         fixed_topic = seen.get("topic") or ""
+        project = _ide_project(seen["app"], seen.get("title", ""))
         same = self.cur and all(self.cur[k] == v for k, v in (("app", seen["app"]), ("site", seen["site"]), ("entry", seen["entry"]), ("key", key), ("topic", fixed_topic)))
         if self.cur:
             self.cur["end"] = now                             # the last look belongs to what was there before
         if not same:
             self._write()
-            self.cur = {"id": uuid.uuid4().hex[:12], "start": now, "end": now, "app": seen["app"], "site": seen["site"], "entry": seen["entry"], "key": key, "topic": fixed_topic}
+            self.cur = {"id": uuid.uuid4().hex[:12], "start": now, "end": now, "app": seen["app"], "site": seen["site"], "entry": seen["entry"], "key": key, "topic": fixed_topic, "project": project}
+        elif project and not self.cur.get("project"):
+            self.cur["project"] = project
         if self.cur["end"] - self.cur["start"] >= 2 * STEP and key and key not in self.names:       # flicked past: no need for a name
             self.names[key] = None
             self.todo.append((key, seen["title"], seen["site"]))
@@ -228,7 +256,13 @@ class Sampler:
             topic, shown, kind = c["topic"], True, ""
         # not judged yet: the site waits too, so an explicit one is never on disk
         site = c["site"] if shown or not c["key"] else ""
-        self.store.run("INSERT OR REPLACE INTO span VALUES (?,?,?,?,?,?,?,?)", (c["id"], c["start"], c["end"], c["app"], site, topic if shown else "", c["entry"] if shown else "", kind if shown else ""))
+        from .doing import HAND, by_place
+        if by_place(c["app"], site) == HAND:
+            kind = HAND
+        self.store.run(
+            "INSERT OR REPLACE INTO span (id, start, end, app, site, topic, entry, kind, project) VALUES (?,?,?,?,?,?,?,?,?)",
+            (c["id"], c["start"], c["end"], c["app"], site, topic if shown else "", c["entry"] if shown else "", kind if shown else "", c.get("project", "")),
+        )
         if c["key"] and self.names.get(c["key"]) is None:
             self.waiting = getattr(self, "waiting", [])[-60:] + [dict(c)]
 
