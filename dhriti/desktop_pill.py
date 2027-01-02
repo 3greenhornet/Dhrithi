@@ -1,18 +1,8 @@
 """OS-level always-on-top floating pill for Dhriti (Windows / cross-platform tkinter).
 
-Combines OS-level reliability (stays above Brave, brave://, /vidura, Gemini,
-YouTube, YT Music, Antigravity IDE, VS Code, Terminal) with the live intelligence
-from the browser pill:
-  - Live active goal + countdown timer (work/break)
-  - Live trail topic & focus mark (✓ on goal, ✕ off goal, ? unclear, ⟳ linking)
-  - Expanded branch chain ("A → B → C") with link reason
-  - Quick Done button on each goal
-  - Add a goal directly inside the pill
-  - Park a thought directly inside the pill
-  - One-click focus correction ("It fits my goal" / "Not on goal") on latest entry
-  - Quick buttons for Today, Goals, Trail, Vidura, Butler, and Close
-
-Zero extra dependencies — uses Python's standard-library tkinter.
+Styled to match Dhriti's signature aesthetic (obsidian night + warm ivory serif +
+subtle lavender accent + hairline dividers) while combining OS-level reliability
+with live trail, spinner, goal add/done, park thought, and one-click focus correction.
 """
 from __future__ import annotations
 
@@ -32,16 +22,25 @@ HOME = Path.home() / ".dhriti"
 STATE_FILE = HOME / "desktop_pill.json"
 PID_FILE = HOME / "desktop_pill.pid"
 
+# Dhriti exact palette (matches extension/popup.css & dashboard/base.css)
 BG = "#14151d"
-BG_PANEL = "#1a1c28"
+BG_HEADER = "#0f1017"
+BG_PANEL = "#14151d"
 BG_INPUT = "#1e202c"
-BORDER = "#56526f"
-TEXT = "#f3f1f8"
-MUTED = "#a8a5b8"
-LAVENDER = "#c5b8f8"
-GREEN = "#8fd8b6"
-AMBER = "#ecbd80"
-CORAL = "#f3a79d"
+BG_BTN = "#222433"
+BG_BTN_HOVER = "#2e3145"
+BORDER = "#4a4663"
+HAIRLINE = "#282a3b"
+INK = "#f3efe7"       # warm ivory
+SOFT = "#d3cedb"      # soft lavender-grey
+MUTED = "#9d98b0"     # muted caption
+LAVENDER = "#c5b8f8"  # signature accent
+GREEN = "#8fd8b6"     # sage on-goal
+AMBER = "#ecbd80"     # warm amber unclear/offline
+CORAL = "#f3a79d"     # muted coral off-goal
+
+SERIF = "Georgia"     # matches Lora fallback cleanly on every Windows install
+SANS = "Segoe UI"
 
 MARK_UI = {
     "on": ("✓", GREEN, "fits a goal"),
@@ -100,7 +99,7 @@ def _format_timer(timer: Optional[dict]) -> str:
         return ""
     mm, ss = divmod(left, 60)
     phase = str(timer.get("phase") or "work")
-    return f"Break {mm}:{ss:02d}" if phase == "break" else f"{mm}:{ss:02d}"
+    return f"Break · {mm}:{ss:02d}" if phase == "break" else f"{mm}:{ss:02d}"
 
 
 class DesktopPill:
@@ -133,122 +132,144 @@ class DesktopPill:
         self._drag_moved = False
         self._alive = True
 
-        # Outer 1px border frame
+        # Outer card with 1px lavender-slate border + top accent line
         self.card = tk.Frame(self.root, bg=BG, bd=0, highlightthickness=0)
         self.card.pack(fill="both", expand=True, padx=1, pady=1)
 
-        # Compact header bar
-        self.header = tk.Frame(self.card, bg=BG, cursor="fleur")
-        self.header.pack(fill="x", padx=10, pady=7)
+        tk.Frame(self.card, bg=LAVENDER, height=2).pack(fill="x")
 
-        self.dot = tk.Label(self.header, text="●", fg=AMBER, bg=BG, font=("Segoe UI", 9))
-        self.dot.pack(side="left", padx=(0, 6))
+        # Compact header bar
+        self.header = tk.Frame(self.card, bg=BG_HEADER, cursor="fleur")
+        self.header.pack(fill="x", padx=0, pady=0)
+
+        h_in = tk.Frame(self.header, bg=BG_HEADER)
+        h_in.pack(fill="x", padx=12, pady=9)
+
+        self.dot = tk.Label(h_in, text="●", fg=AMBER, bg=BG_HEADER, font=(SANS, 9))
+        self.dot.pack(side="left", padx=(0, 8))
 
         self.label = tk.Label(
-            self.header, text="Focus…", fg=TEXT, bg=BG,
-            font=("Segoe UI", 9, "bold"), anchor="w",
+            h_in, text="Focus…", fg=INK, bg=BG_HEADER,
+            font=(SERIF, 11), anchor="w",
         )
-        self.label.pack(side="left", padx=(0, 6))
+        self.label.pack(side="left", padx=(0, 8))
 
         self.timer_lbl = tk.Label(
-            self.header, text="", fg=LAVENDER, bg=BG,
-            font=("Consolas", 9, "bold"),
+            h_in, text="", fg=LAVENDER, bg=BG_HEADER,
+            font=("Consolas", 10, "bold"),
         )
-        self.timer_lbl.pack(side="left", padx=(0, 6))
+        self.timer_lbl.pack(side="left", padx=(0, 8))
 
         self.cur_lbl = tk.Label(
-            self.header, text="", fg=MUTED, bg=BG,
-            font=("Segoe UI", 8), anchor="w",
+            h_in, text="", fg=SOFT, bg=BG_HEADER,
+            font=(SERIF, 9, "italic"), anchor="w",
         )
-        self.cur_lbl.pack(side="left", padx=(0, 2))
+        self.cur_lbl.pack(side="left", padx=(0, 3))
 
         self.cur_mark = tk.Label(
-            self.header, text="", fg=LAVENDER, bg=BG,
-            font=("Segoe UI", 9, "bold"),
+            h_in, text="", fg=LAVENDER, bg=BG_HEADER,
+            font=(SANS, 9, "bold"),
         )
-        self.cur_mark.pack(side="left", padx=(0, 6))
+        self.cur_mark.pack(side="left", padx=(0, 8))
 
-        self.grip = tk.Label(self.header, text="⋮", fg=MUTED, bg=BG, font=("Segoe UI", 10))
+        self.grip = tk.Label(h_in, text="⋮", fg=MUTED, bg=BG_HEADER, font=(SANS, 10))
         self.grip.pack(side="right")
 
-        # Expandable panel (hidden by default)
+        # Expandable panel
         self.panel = tk.Frame(self.card, bg=BG_PANEL)
 
-        # Live branch chain
+        # Hairline under header
+        tk.Frame(self.panel, bg=HAIRLINE, height=1).pack(fill="x")
+
+        # Live Trail section
+        trail_sec = tk.Frame(self.panel, bg=BG_PANEL)
+        trail_sec.pack(fill="x", padx=14, pady=(12, 10))
+
         self.branch_hdr = tk.Label(
-            self.panel, text="LIVE TRAIL", fg=MUTED, bg=BG_PANEL,
-            font=("Segoe UI", 7, "bold"), anchor="w",
+            trail_sec, text="WHERE YOUR THOUGHTS WENT", fg=MUTED, bg=BG_PANEL,
+            font=(SANS, 7, "bold"), anchor="w",
         )
-        self.branch_hdr.pack(fill="x", padx=10, pady=(8, 1))
+        self.branch_hdr.pack(fill="x", pady=(0, 4))
 
         self.branch_lbl = tk.Label(
-            self.panel, text="Waiting for activity…", fg=TEXT, bg=BG_PANEL,
-            font=("Segoe UI", 8), justify="left", anchor="w", wraplength=330,
+            trail_sec, text="Waiting for activity…", fg=INK, bg=BG_PANEL,
+            font=(SERIF, 10), justify="left", anchor="w", wraplength=340,
         )
-        self.branch_lbl.pack(fill="x", padx=10, pady=(0, 2))
+        self.branch_lbl.pack(fill="x", pady=(0, 3))
 
         self.branch_meta = tk.Label(
-            self.panel, text="", fg=MUTED, bg=BG_PANEL,
-            font=("Segoe UI", 7), justify="left", anchor="w", wraplength=330,
+            trail_sec, text="", fg=MUTED, bg=BG_PANEL,
+            font=(SERIF, 8, "italic"), justify="left", anchor="w", wraplength=340,
         )
-        self.branch_meta.pack(fill="x", padx=10, pady=(0, 4))
+        self.branch_meta.pack(fill="x")
 
-        # One-click focus correction for latest entry
         self.fix_btn = tk.Button(
-            self.panel, text="", command=self._toggle_latest_mark,
-            bg="#2a2c3b", fg=TEXT, activebackground="#3a3d52", activeforeground=TEXT,
-            relief="flat", bd=0, padx=8, pady=3, font=("Segoe UI", 8), cursor="hand2",
+            trail_sec, text="", command=self._toggle_latest_mark,
+            bg=BG_BTN, fg=SOFT, activebackground=BG_BTN_HOVER, activeforeground=INK,
+            relief="flat", bd=0, padx=10, pady=4, font=(SANS, 8), cursor="hand2",
+            highlightthickness=1, highlightbackground=HAIRLINE,
         )
 
-        # Goals list with Done buttons
+        # Hairline
+        tk.Frame(self.panel, bg=HAIRLINE, height=1).pack(fill="x", padx=14)
+
+        # Goals section
+        goals_sec = tk.Frame(self.panel, bg=BG_PANEL)
+        goals_sec.pack(fill="x", padx=14, pady=(10, 8))
+
         tk.Label(
-            self.panel, text="GOALS TODAY", fg=MUTED, bg=BG_PANEL,
-            font=("Segoe UI", 7, "bold"), anchor="w",
-        ).pack(fill="x", padx=10, pady=(8, 2))
+            goals_sec, text="GOALS TODAY", fg=MUTED, bg=BG_PANEL,
+            font=(SANS, 7, "bold"), anchor="w",
+        ).pack(fill="x", pady=(0, 4))
 
-        self.goals_frame = tk.Frame(self.panel, bg=BG_PANEL)
-        self.goals_frame.pack(fill="x", padx=10, pady=(0, 4))
+        self.goals_frame = tk.Frame(goals_sec, bg=BG_PANEL)
+        self.goals_frame.pack(fill="x", pady=(0, 6))
 
-        # Add goal input
         self.goal_entry = tk.Entry(
-            self.panel, bg=BG_INPUT, fg=TEXT, insertbackground=LAVENDER,
-            relief="flat", bd=0, highlightthickness=1, highlightbackground=BORDER,
-            highlightcolor=LAVENDER, font=("Segoe UI", 8),
+            goals_sec, bg=BG_INPUT, fg=INK, insertbackground=LAVENDER,
+            relief="flat", bd=0, highlightthickness=1, highlightbackground=HAIRLINE,
+            highlightcolor=LAVENDER, font=(SERIF, 9),
         )
         self.goal_entry.insert(0, "Add a goal, then Enter")
         self.goal_entry.config(fg=MUTED)
-        self.goal_entry.pack(fill="x", padx=10, pady=(2, 6), ipady=4)
+        self.goal_entry.pack(fill="x", pady=(0, 2), ipady=5)
         self.goal_entry.bind("<FocusIn>", lambda _e: self._clear_placeholder(self.goal_entry, "Add a goal, then Enter"))
         self.goal_entry.bind("<FocusOut>", lambda _e: self._restore_placeholder(self.goal_entry, "Add a goal, then Enter"))
         self.goal_entry.bind("<Return>", self._submit_goal)
 
-        # Park thought input
+        # Park section
+        park_sec = tk.Frame(self.panel, bg=BG_PANEL)
+        park_sec.pack(fill="x", padx=14, pady=(2, 8))
+
         tk.Label(
-            self.panel, text="PARK A THOUGHT", fg=MUTED, bg=BG_PANEL,
-            font=("Segoe UI", 7, "bold"), anchor="w",
-        ).pack(fill="x", padx=10, pady=(2, 2))
+            park_sec, text="PARK A THOUGHT", fg=MUTED, bg=BG_PANEL,
+            font=(SANS, 7, "bold"), anchor="w",
+        ).pack(fill="x", pady=(0, 4))
 
         self.park_entry = tk.Entry(
-            self.panel, bg=BG_INPUT, fg=TEXT, insertbackground=LAVENDER,
-            relief="flat", bd=0, highlightthickness=1, highlightbackground=BORDER,
-            highlightcolor=LAVENDER, font=("Segoe UI", 8),
+            park_sec, bg=BG_INPUT, fg=INK, insertbackground=LAVENDER,
+            relief="flat", bd=0, highlightthickness=1, highlightbackground=HAIRLINE,
+            highlightcolor=LAVENDER, font=(SERIF, 9),
         )
         self.park_entry.insert(0, "Write it down for later, then Enter")
         self.park_entry.config(fg=MUTED)
-        self.park_entry.pack(fill="x", padx=10, pady=(0, 4), ipady=4)
+        self.park_entry.pack(fill="x", ipady=5)
         self.park_entry.bind("<FocusIn>", lambda _e: self._clear_placeholder(self.park_entry, "Write it down for later, then Enter"))
         self.park_entry.bind("<FocusOut>", lambda _e: self._restore_placeholder(self.park_entry, "Write it down for later, then Enter"))
         self.park_entry.bind("<Return>", self._submit_park)
 
         self.msg_lbl = tk.Label(
             self.panel, text="", fg=GREEN, bg=BG_PANEL,
-            font=("Segoe UI", 8), anchor="w", wraplength=330,
+            font=(SERIF, 8, "italic"), anchor="w", wraplength=340,
         )
-        self.msg_lbl.pack(fill="x", padx=10, pady=(0, 4))
+        self.msg_lbl.pack(fill="x", padx=14, pady=(0, 4))
 
-        # Quick links
-        btn_row = tk.Frame(self.panel, bg=BG_PANEL)
-        btn_row.pack(fill="x", padx=8, pady=(2, 6))
+        # Hairline above nav footer
+        tk.Frame(self.panel, bg=HAIRLINE, height=1).pack(fill="x")
+
+        # Footer quick links
+        btn_row = tk.Frame(self.panel, bg=BG_HEADER)
+        btn_row.pack(fill="x", padx=10, pady=(8, 4))
         for text, route in (
             ("Today", "/day"),
             ("Goals", "/goals"),
@@ -259,25 +280,25 @@ class DesktopPill:
             b = tk.Button(
                 btn_row, text=text,
                 command=lambda r=route: webbrowser.open(BASE_URL + r),
-                bg="#2a2c3b", fg=LAVENDER, activebackground="#3a3d52", activeforeground=TEXT,
-                relief="flat", bd=0, padx=8, pady=3, font=("Segoe UI", 8), cursor="hand2",
+                bg=BG_HEADER, fg=LAVENDER, activebackground=BG_BTN, activeforeground=INK,
+                relief="flat", bd=0, padx=8, pady=3, font=(SANS, 8), cursor="hand2",
             )
             b.pack(side="left", padx=2)
 
-        foot = tk.Frame(self.panel, bg=BG_PANEL)
-        foot.pack(fill="x", padx=10, pady=(0, 7))
+        foot = tk.Frame(self.panel, bg=BG_HEADER)
+        foot.pack(fill="x", padx=14, pady=(0, 8))
         tk.Label(
-            foot, text="Always on top · drag to move",
-            fg=MUTED, bg=BG_PANEL, font=("Segoe UI", 7),
+            foot, text="Dhriti · always on top",
+            fg=MUTED, bg=BG_HEADER, font=(SERIF, 8, "italic"),
         ).pack(side="left")
         tk.Button(
             foot, text="Close", command=self.close,
-            bg=BG_PANEL, fg=MUTED, activebackground=BG_PANEL, activeforeground=TEXT,
-            relief="flat", bd=0, font=("Segoe UI", 7), cursor="hand2",
+            bg=BG_HEADER, fg=MUTED, activebackground=BG_HEADER, activeforeground=INK,
+            relief="flat", bd=0, font=(SANS, 8), cursor="hand2",
         ).pack(side="right")
 
-        # Bind drag + click-to-expand on compact header widgets
-        for w in (self.header, self.dot, self.label, self.timer_lbl, self.cur_lbl, self.cur_mark, self.grip):
+        # Bind drag + click-to-expand on header widgets
+        for w in (self.header, h_in, self.dot, self.label, self.timer_lbl, self.cur_lbl, self.cur_mark, self.grip):
             w.bind("<ButtonPress-1>", self._on_press)
             w.bind("<B1-Motion>", self._on_drag)
             w.bind("<ButtonRelease-1>", self._on_release)
@@ -291,7 +312,7 @@ class DesktopPill:
             x = max(8, min(saved["x"], sw - 200))
             y = max(8, min(saved["y"], sh - 80))
         else:
-            x = max(8, sw - 340)
+            x = max(8, sw - 360)
             y = max(8, sh - 92)
         self.root.geometry(f"+{x}+{y}")
 
@@ -304,7 +325,7 @@ class DesktopPill:
     def _clear_placeholder(self, entry, ph: str) -> None:
         if entry.get() == ph:
             entry.delete(0, "end")
-            entry.config(fg=TEXT)
+            entry.config(fg=INK)
 
     def _restore_placeholder(self, entry, ph: str) -> None:
         if not entry.get().strip():
@@ -337,7 +358,7 @@ class DesktopPill:
         r = _post_json("/api/focus/park", {"text": val, "source": "desktop_pill"})
         if r and r.get("ok"):
             self.park_entry.delete(0, "end")
-            self._flash(f"Parked. {r.get('open', '')} waiting.")
+            self._flash(f"Parked — {r.get('open', '')} waiting.")
             self._refresh_text()
         else:
             self._flash("Could not park thought.")
@@ -369,7 +390,7 @@ class DesktopPill:
         })
         if r and r.get("ok"):
             t["mark"] = "on" if want_on else "off"
-            self._flash("Updated: fits your goal." if want_on else "Updated: not on your goals.")
+            self._flash("Updated — fits your goal." if want_on else "Updated — not on your goals.")
             self._refresh_text()
         else:
             self._flash("Could not update mark.")
@@ -429,23 +450,24 @@ class DesktopPill:
             self.tk.Label(
                 self.goals_frame,
                 text="No active goal today." if self.daemon_ok else "Cannot reach Dhriti on 127.0.0.1:7311.",
-                fg=MUTED, bg=BG_PANEL, font=("Segoe UI", 8), anchor="w",
+                fg=MUTED, bg=BG_PANEL, font=(SERIF, 9, "italic"), anchor="w",
             ).pack(fill="x")
             return
         for g in self.goals[:6]:
             row = self.tk.Frame(self.goals_frame, bg=BG_PANEL)
-            row.pack(fill="x", pady=1)
+            row.pack(fill="x", pady=2)
             self.tk.Label(
-                row, text=str(g.get("text") or ""), fg=TEXT, bg=BG_PANEL,
-                font=("Segoe UI", 8), anchor="w", wraplength=245, justify="left",
+                row, text=str(g.get("text") or ""), fg=INK, bg=BG_PANEL,
+                font=(SERIF, 10), anchor="w", wraplength=255, justify="left",
             ).pack(side="left", fill="x", expand=True)
             gid = str(g.get("id") or "")
             if gid:
                 self.tk.Button(
                     row, text="Done", command=lambda i=gid: self._finish_goal(i),
-                    bg="#2a2c3b", fg=GREEN, activebackground="#3a3d52", activeforeground=TEXT,
-                    relief="flat", bd=0, padx=7, pady=1, font=("Segoe UI", 7), cursor="hand2",
-                ).pack(side="right", padx=(6, 0))
+                    bg=BG_BTN, fg=GREEN, activebackground=BG_BTN_HOVER, activeforeground=INK,
+                    relief="flat", bd=0, padx=10, pady=2, font=(SANS, 8), cursor="hand2",
+                    highlightthickness=1, highlightbackground=HAIRLINE,
+                ).pack(side="right", padx=(8, 0))
 
     def _refresh_text(self) -> None:
         t_txt = _format_timer(self.timer_state)
@@ -467,7 +489,7 @@ class DesktopPill:
         if self.daemon_ok:
             if self.goals:
                 g0 = str(self.goals[0].get("text") or "")
-                extra = f" +{len(self.goals) - 1}" if len(self.goals) > 1 else ""
+                extra = f"  +{len(self.goals) - 1}" if len(self.goals) > 1 else ""
                 shown = g0[:24] + ("…" if len(g0) > 24 else "")
                 self.label.config(text=f"Focus: {shown}{extra}")
             else:
@@ -477,10 +499,10 @@ class DesktopPill:
 
         if latest and (time.time() - float(latest.get("at") or 0) < 1800):
             cname = str(latest.get("name") or latest.get("topic") or "")
-            if len(cname) > 22:
-                cname = cname[:21] + "…"
+            if len(cname) > 20:
+                cname = cname[:19] + "…"
             sym, color, _desc = MARK_UI.get(str(latest.get("mark") or ""), ("", MUTED, ""))
-            self.cur_lbl.config(text=f"│ {cname}" if cname else "")
+            self.cur_lbl.config(text=f"│  {cname}" if cname else "")
             self.cur_mark.config(text=sym, fg=color)
         else:
             self.cur_lbl.config(text="")
@@ -489,11 +511,10 @@ class DesktopPill:
         if not self.expanded:
             return
 
-        # Branch chain
         here = self.trail.get("here") or {}
         path = here.get("path") or []
         if path:
-            chain = " → ".join(str(p.get("name") or "") for p in path[-4:])
+            chain = "  →  ".join(str(p.get("name") or "") for p in path[-4:])
             self.branch_lbl.config(text=chain)
             meta_parts = []
             if here.get("link"):
@@ -509,7 +530,7 @@ class DesktopPill:
                 meta_parts.append(str(here["guess"])[:100])
             self.branch_meta.config(text=" · ".join(meta_parts))
         elif latest:
-            sym, _c, desc = MARK_UI.get(str(latest.get("mark") or ""), ("", MUTED, ""))
+            _sym, _c, desc = MARK_UI.get(str(latest.get("mark") or ""), ("", MUTED, ""))
             self.branch_lbl.config(text=str(latest.get("name") or latest.get("topic") or "—"))
             self.branch_meta.config(text=desc or "")
         else:
@@ -520,7 +541,7 @@ class DesktopPill:
             self.fix_btn.config(
                 text="Not about my goal" if latest.get("mark") == "on" else "It fits my goal"
             )
-            self.fix_btn.pack(anchor="w", padx=10, pady=(2, 2))
+            self.fix_btn.pack(anchor="w", pady=(8, 0))
         else:
             self.fix_btn.pack_forget()
 
