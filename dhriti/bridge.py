@@ -1249,6 +1249,87 @@ class BridgeHandler(BaseHTTPRequestHandler):
             "coverage_note": "Only sources Dhrithi actually retained are represented. Private-window time, private records, hidden/blocked text and unpromised suggestions are excluded; absence is not proof that an activity did not happen.",
         }
 
+    def _desktop_pill_ctl(self, action: str) -> dict:
+        """Start, stop, toggle, or inspect the OS-level always-on-top tkinter desktop pill."""
+        import subprocess
+        home = self.home or Path.home() / ".dhriti"
+        pid_file = home / "desktop_pill.pid"
+        def _alive(pid: int) -> bool:
+            if pid <= 0:
+                return False
+            if os.name == "nt":
+                try:
+                    out = subprocess.check_output(
+                        ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                        text=True, timeout=3,
+                    )
+                    return str(pid) in out and "No tasks" not in out
+                except Exception:
+                    return False
+            try:
+                os.kill(pid, 0)
+                return True
+            except OSError:
+                return False
+        pid = 0
+        try:
+            pid = int(pid_file.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            pid = 0
+        running = _alive(pid)
+        if not running and pid_file.exists():
+            try:
+                pid_file.unlink()
+            except OSError:
+                pass
+            pid = 0
+        act = action if action in ("status", "on", "off", "toggle") else "status"
+        if act == "toggle":
+            act = "off" if running else "on"
+        if act == "off":
+            if running and pid > 0:
+                try:
+                    if os.name == "nt":
+                        subprocess.run(
+                            ["taskkill", "/PID", str(pid), "/F"],
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+                        )
+                    else:
+                        os.kill(pid, 15)
+                except Exception:
+                    pass
+                try:
+                    pid_file.unlink()
+                except OSError:
+                    pass
+                return {"ok": True, "running": False, "pid": 0}
+            return {"ok": True, "running": False, "pid": 0}
+        if act == "on":
+            if running:
+                return {"ok": True, "running": True, "pid": pid}
+            exe = sys.executable
+            if os.name == "nt":
+                cand = Path(exe).with_name("pythonw.exe")
+                if cand.exists():
+                    exe = str(cand)
+            repo_root = str(Path(__file__).resolve().parent.parent)
+            try:
+                proc = subprocess.Popen(
+                    [exe, "-m", "dhriti.desktop_pill"],
+                    cwd=repo_root,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0),
+                )
+                home.mkdir(parents=True, exist_ok=True)
+                pid_file.write_text(str(proc.pid), encoding="utf-8")
+                return {"ok": True, "running": True, "pid": proc.pid}
+            except Exception as exc:
+                return {"ok": False, "running": False, "error": str(exc)}
+        return {"ok": True, "running": running, "pid": pid if running else 0}
+
     def _butler_history(self, home: Path) -> list:
         path = home / "butler_dialogue.json"
         try:
@@ -1981,7 +2062,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             return True   # beta tester kit: loopback-only, operator's own machine
         if (ok or self.path.startswith("/healthz") or path in dashboard_paths
                 or path.startswith("/gallery/") or path.startswith("/dashboard/gallery/")
-                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/butler/pulse", "/api/goals/rollover_action", "/api/entry/redact", "/api/guard/policy", "/api/timer/state", "/api/goals/balance", "/api/discovery/graph", "/api/vidura/play") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
+                or path.startswith("/api/vidura/") or path.startswith("/api/hypotheses") or path.startswith("/api/patterns") or path.startswith("/api/commitments") or path == "/api/now/butler" or path == "/api/guide" or path in ("/api/pipeline/shadow", "/api/pipeline/shadow/reject", "/api/evidence/recent", "/api/evidence/feedback", "/api/day/briefing", "/api/spine/day", "/api/projects/stories", "/api/butler/pulse", "/api/goals/rollover_action", "/api/entry/redact", "/api/guard/policy", "/api/timer/state", "/api/pill/desktop", "/api/goals/balance", "/api/discovery/graph", "/api/vidura/play") or path in ("/api/tester/recipes", "/api/tester/recipe") or path.startswith("/ledger/") or path.startswith("/stats/")
                 or path.startswith("/api/defense/") or path.startswith("/api/oa/") or path.startswith("/api/capability/")
                 or path in ("/targets", "/ritual/state", "/ritual/seal", "/ritual/target/add", "/ritual/target/drop", "/ritual/target/done", "/targets/claim", "/targets/verify_recall",
                             "/api/check_query", "/api/safe_anchor", "/api/vision/classify", "/pivot/declare", "/pivot/confirm", "/api/task/poison",
@@ -2288,6 +2369,10 @@ class BridgeHandler(BaseHTTPRequestHandler):
             home = self.home or Path.home() / ".dhriti"
             day = str(qs.get("day", [""])[0] or "")[:10]
             return self._send(200, {"ok": True, "entries": Butler(home).journal(day=day, limit=120)})
+        if path == "/api/pill/desktop":
+            if self._foreign():
+                return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            return self._send(200, self._desktop_pill_ctl("status"))
         if path == "/healthz":
             self._send(200, {"ok": True})
             return
@@ -2617,6 +2702,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
+        elif path == "/api/pill/desktop":
+            if self._foreign():
+                return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            action = str(payload.get("action") or "status").lower()
+            return self._send(200, self._desktop_pill_ctl(action))
         elif path == "/api/butler/pulse":
             try:
                 import datetime as _dt
@@ -3595,6 +3685,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             except Exception as e:
                 self._send(500, {"ok": False, "error": str(e)})
             return
+        elif path == "/api/pill/desktop":
+            if self._foreign():
+                return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            action = str(payload.get("action") or "status").lower()
+            return self._send(200, self._desktop_pill_ctl(action))
         elif path == "/api/butler/pulse":
             try:
                 import datetime as _dt

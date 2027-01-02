@@ -382,76 +382,35 @@
     const pSw = $("sw-pill"), pSub = $("pill-now");
     if (pSw) {
       try {
+        let running = false;
+        try {
+          const dp = await api("/api/pill/desktop", { action: "status" });
+          running = !!(dp && dp.running);
+        } catch (_) {}
         const st = await chrome.storage.local.get("dhriti_pill_hide_until");
         const until = Number((st && st.dhriti_pill_hide_until) || 0);
         const tempHidden = Date.now() < until;
-        let overlayOff = false;
-        try {
-          const ts = await api("/api/tester/state");
-          overlayOff = !!(ts && ts.features && ts.features.checklist_overlay === "off");
-        } catch (_) {}
-        pSw.checked = !tempHidden && !overlayOff;
-        if (pSub) pSub.textContent = overlayOff
-          ? "turned off in Settings (checklist_overlay)"
-          : tempHidden
-          ? `hidden until ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`
-          : "checking this tab…";
-        if (!overlayOff && !tempHidden && pSub) {
-          const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
-          if (active && active.id && /^https?:/.test(active.url || "")) {
-            chrome.tabs.sendMessage(active.id, { type: "PILL_PING" }, (r) => {
-              if (chrome.runtime.lastError) pSub.textContent = "not loaded on this tab — toggle off/on or reload extension";
-              else if (r && r.visible) pSub.textContent = "visible on this tab";
-              else if (r && r.reason === "hide_tab") pSub.textContent = "hidden on this tab (Hide tab) — toggle on to restore";
-              else if (r && r.reason === "stopped") pSub.textContent = "Dhriti is stopped";
-              else if (r && r.suppressed) pSub.textContent = "hidden on this tab (" + (r.reason || "suppressed") + ")";
-              else pSub.textContent = "loaded, waiting to mount";
-            });
-          } else {
-            pSub.textContent = "visible on web tabs";
-          }
+        pSw.checked = running || !tempHidden;
+        if (pSub) {
+          pSub.textContent = running
+            ? "on top of every app & tab"
+            : tempHidden
+            ? `hidden until ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`
+            : "off — flip ON to show on top of every app";
         }
       } catch (_) {}
       pSw.onchange = async () => {
         try {
           if (pSw.checked) {
             await chrome.storage.local.set({ dhriti_pill_hide_until: 0 });
-            try { await api("/api/tester/feature", { id: "checklist_overlay", level: "on", source: "popup" }); } catch (_) {}
-            if (pSub) pSub.textContent = "visible on every tab";
-            const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
-            const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
-            let activeReinjected = false, activeFailed = false;
-            for (const t of tabs) {
-              if (!t.id || t.discarded) continue;
-              const isAct = active && t.id === active.id;
-              await new Promise((resolve) => {
-                chrome.tabs.sendMessage(t.id, { type: "PILL_SHOW" }, async () => {
-                  if (chrome.runtime.lastError && isAct) {
-                    try {
-                      await chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: false }, files: ["features.js", "focus_bar.js"] });
-                      chrome.tabs.sendMessage(t.id, { type: "PILL_SHOW" }, () => { void chrome.runtime.lastError; activeReinjected = true; resolve(); });
-                    } catch (_) {
-                      activeFailed = true;
-                      resolve();
-                    }
-                  } else {
-                    resolve();
-                  }
-                });
-              });
-            }
-            if (activeFailed) {
-              say("sw-msg", "Saved ON — reload this tab once to show the pill.", true);
-            } else if (activeReinjected) {
-              say("sw-msg", "Floating pill restored on this tab.", true);
-            } else {
-              say("sw-msg", "Floating pill shown across open tabs.", true);
-            }
+            const r = await api("/api/pill/desktop", { action: "on" });
+            if (pSub) pSub.textContent = r && r.running ? "on top of every app & tab" : "could not start desktop pill";
+            say("sw-msg", r && r.running ? "Floating pill is ON across every app & tab." : "Could not start desktop pill.", !!(r && r.running));
           } else {
-            const until = Date.now() + 3600000;
-            await chrome.storage.local.set({ dhriti_pill_hide_until: until });
-            if (pSub) pSub.textContent = `hidden until ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
-            say("sw-msg", "Floating pill hidden for 1 hour across all tabs.", true);
+            await api("/api/pill/desktop", { action: "off" });
+            await chrome.storage.local.set({ dhriti_pill_hide_until: Date.now() + 3600000 });
+            if (pSub) pSub.textContent = "off — flip ON to show on top of every app";
+            say("sw-msg", "Floating pill hidden.", true);
             const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
             for (const t of tabs) {
               if (t.id && !t.discarded) chrome.tabs.sendMessage(t.id, { type: "PILL_HIDE" }, () => void chrome.runtime.lastError);
