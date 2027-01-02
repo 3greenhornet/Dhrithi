@@ -142,7 +142,8 @@
     {
       "matches": [
         "*://www.youtube.com/*",
-        "*://m.youtube.com/*"
+        "*://m.youtube.com/*",
+        "*://music.youtube.com/*"
       ],
       "js": [
         "features.js",

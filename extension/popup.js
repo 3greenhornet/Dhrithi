@@ -395,7 +395,22 @@
           ? "turned off in Settings (checklist_overlay)"
           : tempHidden
           ? `hidden until ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`
-          : "visible on every tab";
+          : "checking this tab…";
+        if (!overlayOff && !tempHidden && pSub) {
+          const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+          if (active && active.id && /^https?:/.test(active.url || "")) {
+            chrome.tabs.sendMessage(active.id, { type: "PILL_PING" }, (r) => {
+              if (chrome.runtime.lastError) pSub.textContent = "not loaded on this tab — toggle off/on or reload extension";
+              else if (r && r.visible) pSub.textContent = "visible on this tab";
+              else if (r && r.reason === "hide_tab") pSub.textContent = "hidden on this tab (Hide tab) — toggle on to restore";
+              else if (r && r.reason === "stopped") pSub.textContent = "Dhriti is stopped";
+              else if (r && r.suppressed) pSub.textContent = "hidden on this tab (" + (r.reason || "suppressed") + ")";
+              else pSub.textContent = "loaded, waiting to mount";
+            });
+          } else {
+            pSub.textContent = "visible on web tabs";
+          }
+        }
       } catch (_) {}
       pSw.onchange = async () => {
         try {

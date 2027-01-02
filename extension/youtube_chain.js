@@ -33,13 +33,29 @@
   });
 
   const params = () => new URL(location.href).searchParams;
+  const isMusic = () => /(^|\.)music\.youtube\.com$/i.test(location.hostname);
   const vid = () => {
     const u = new URL(location.href);
     if (u.pathname === "/watch") return u.searchParams.get("v");
     const m = /^\/shorts\/([\w-]{6,})/.exec(u.pathname);
-    return m ? m[1] : null;
+    if (m) return m[1];
+    if (isMusic()) {
+      const v = document.querySelector("video");
+      if (v && !v.paused && !v.ended) {
+        const mt = document.querySelector("ytmusic-player-bar .title");
+        const title = mt ? mt.textContent.trim() : "";
+        if (title) return "ytm:" + title.slice(0, 80);
+      }
+    }
+    return null;
   };
   const meta = () => {
+    if (isMusic()) {
+      const mt = document.querySelector("ytmusic-player-bar .title");
+      const mc = document.querySelector("ytmusic-player-bar .byline a, ytmusic-player-bar .byline");
+      const title = (mt && mt.textContent.trim()) || document.title.replace(/ - YouTube Music$/, "").replace(/^\(\d+\)\s*/, "").trim();
+      return { title, channel: mc ? mc.textContent.trim().split("•")[0].trim() : "" };
+    }
     const t = document.querySelector("h1.ytd-watch-metadata, ytd-reel-video-renderer[is-active] h2, h1.title");
     const c = document.querySelector("ytd-watch-metadata ytd-channel-name a, #owner #channel-name a, ytd-reel-video-renderer[is-active] ytd-channel-name a");
     const title = (t && t.textContent.trim()) || document.title.replace(/ - YouTube$/, "").replace(/^\(\d+\)\s*/, "").trim();
