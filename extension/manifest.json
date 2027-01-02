@@ -75,14 +75,17 @@
     {
       "matches": [
         "*://*.youtube.com/*",
+        "*://music.youtube.com/*",
         "*://*.reddit.com/*",
         "*://x.com/*",
         "*://twitter.com/*",
         "*://www.google.com/*",
+        "*://www.google.co.in/*",
         "*://chatgpt.com/*",
         "*://chat.openai.com/*",
         "*://claude.ai/*",
-        "*://gemini.google.com/*"
+        "*://gemini.google.com/*",
+        "*://chat.deepseek.com/*"
       ],
       "js": [
         "features.js",

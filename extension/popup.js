@@ -312,7 +312,7 @@
     $("stop-btn").hidden = true;
     const wRow = $("win-guard-row");
     if (wRow) wRow.hidden = false;
-    health(extraMsg || "Stopped. All blocking rules lifted. Click 'Turn on Dhriti' (or run Dhriti.bat) to resume.");
+    health(extraMsg || "Stopped. All blocking rules lifted. Click 'Turn on Dhriti' to resume.");
   }
   chrome.storage.local.get("dhriti_stopped", (res) => {
     if (res && res.dhriti_stopped === true) showStoppedUI();
@@ -327,7 +327,7 @@
       $("stop-btn").hidden = false;
       $("stop-btn").disabled = false;
       _origPowerBtn.disabled = false;
-      health("Dhriti is back on. If the daemon is stopped, run Dhriti.bat.");
+      health("Dhriti is back on. If the background app isn't responding yet, click Restart Dhriti.");
       window.location.reload();
     }
   }, true);
@@ -384,8 +384,8 @@
       await ask({ type: "STOP_ALL" });
       chrome.tabs.create({ url: "chrome://extensions/?id=" + chrome.runtime.id });
       showStoppedUI(lock
-        ? "All browser rules lifted and daemon stopped. Windows lock is installed: run Exam-Mode.bat too. After the exam: Exam-Over.bat."
-        : "Assessment mode: all browser rules lifted and daemon stopped. You can also flip the switch off on the tab that opened. After the exam: Exam-Over.bat or click 'Turn on Dhriti'.");
+        ? "All browser rules lifted and background app stopped. Windows-level guard is also installed — use 'Lift Windows guard' below if you need it off for the exam."
+        : "Assessment mode: all browser rules lifted and background app stopped. Click 'Turn on Dhriti' whenever you're done.");
       return;
     }
     b.textContent = "Press again for the exam";

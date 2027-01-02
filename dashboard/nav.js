@@ -217,7 +217,7 @@
   document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); openGo(); } });
 
   // ------------------------------------------ hands and keys, the same on every page
-  const KEYS = [["Triple-click", "On the painting: another one, with another sentence. On an empty spot of any page: back to the painting"], ["Esc", "From the painting to Today, from any page back to the painting"], ["1 to 5", "Today, Thoughts, Library, Goals, Settings"], ["Left and right", "On the opening page: the picture before and after. Swiping sideways does the same"], ["Enter", "On the opening page: open Today"], ["Space", "On the timer: start and pause"], ["Ctrl K", "Go anywhere, find, do"], ["Alt P", "Park a thought"], ["?", "This list"]];
+  const KEYS = [["Triple-click", "On the painting: another one, with another sentence"], ["Esc", "From the painting to Today"], ["1 to 5", "Today, Thoughts, Library, Goals, Settings"], ["Left and right", "On the opening page: the picture before and after. Swiping sideways does the same"], ["Enter", "On the opening page: open Today"], ["Space", "On the timer: start and pause"], ["Ctrl K", "Go anywhere, find, do"], ["Alt P", "Park a thought"], ["?", "This list"]];
   let sheet = null;
   function keys() { if (!sheet) { sheet = el("dialog", { className: "go keys", aria: { label: "Keys and gestures" } }, el("h2", { textContent: "Keys and gestures" }), el("dl", {}, ...KEYS.flatMap(([k, t]) => [el("dt", { textContent: k }), el("dd", { textContent: t })])), el("p", { className: "w", textContent: "Esc to close." })); sheet.onclick = (e) => { if (e.target === sheet) sheet.close(); }; document.body.append(sheet); } if (!sheet.open) sheet.showModal(); }
   ACTS.push(["Keys and gestures", keys]); window.Dhriti.keys = keys;
@@ -227,14 +227,15 @@
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey; if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === "p") { e.preventDefault(); return park(); }
     if (!plain || inField(e.target)) return;
-    if (e.key === "Escape") location.href = here === "/dashboard" ? "/day" : "/dashboard"; else if (e.key === "?") keys(); else if (/^[1-5]$/.test(e.key) && PLACES[e.key - 1]) location.href = PLACES[e.key - 1][1][0][0];
+    if (e.key === "Escape" && here === "/dashboard") location.href = "/day"; else if (e.key === "?") keys(); else if (/^[1-5]$/.test(e.key) && PLACES[e.key - 1]) location.href = PLACES[e.key - 1][1][0][0];
   });
   let taps = [];
   document.addEventListener("click", (e) => {
-    const t = e.target, words = [...t.childNodes].some((n) => n.nodeType === 3 && n.data.trim());       // text stays text: three clicks there select it, as everywhere
-    if (e.button || t.closest("a, button, input, textarea, select, label, summary, canvas, dialog, svg, [contenteditable]") || (here !== "/dashboard" && words)) { taps = []; return; }
+    if (here !== "/dashboard") return;
+    const t = e.target;
+    if (e.button || t.closest("a, button, input, textarea, select, label, summary, canvas, dialog, svg, [contenteditable]")) { taps = []; return; }
     taps = [...taps, e.timeStamp].filter((x) => e.timeStamp - x <= 600); if (taps.length < 3) return; taps = []; getSelection()?.removeAllRanges();
-    if (here === "/dashboard") window.dispatchEvent(new Event("dhriti-others")); else location.href = "/dashboard";
+    window.dispatchEvent(new Event("dhriti-others"));
   });
 
   // ----------------------------- the small print of a page: there, but folded

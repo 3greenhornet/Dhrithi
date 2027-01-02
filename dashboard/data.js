@@ -1,4 +1,4 @@
-/* data.js: one local search and deletion surface for Dhrithi's retained activity. */
+/* data.js: one local search and deletion surface for Dhriti's retained activity. */
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -38,7 +38,7 @@
       if (r.private) meta.classList.add("data-private");
       const remove = mk("button", { type: "button", className: "link", textContent: "Delete this item", "aria-label": "Delete " + (r.label || r.kind), onclick: async () => {
         const what = r.private ? "private-window " : "";
-        if (!confirm("Delete this " + what + "item from Dhrithi and its linked local records and derived copies? This cannot be undone.")) return;
+        if (!confirm("Delete this " + what + "item from Dhriti and its linked local records and derived copies? This cannot be undone.")) return;
         remove.disabled = true; message("Removing the item and linked local copies…");
         try { const out = await api({ kind: r.kind, id: r.id, private: !!r.private }, "delete"); const receipt = "Deleted " + (out.deleted ?? 1) + " item(s) from " + (out.removed_from || []).join(", ") + "."; await load(); message(receipt); }
         catch (e) { remove.disabled = false; message(e.message, true); }
@@ -61,7 +61,7 @@
     catch (e) { message(e.message, true); }
   });
   $("delete-private").addEventListener("click", async () => {
-    if (!confirm("Delete all private-window data from Dhrithi, including raw records, chat copies, Trail and Observer entries, cached readings and backup archives? Ordinary-window data will remain. This cannot be undone.")) return;
+    if (!confirm("Delete all private-window data from Dhriti, including raw records, chat copies, Trail and Observer entries, cached readings and backup archives? Ordinary-window data will remain. This cannot be undone.")) return;
     message("Removing private-window data and derived copies…");
     try {
       const d = await api({ kind: "private", id: "private", confirm: true }, "delete");
@@ -75,7 +75,7 @@
     catch (e) { message(e.message, true); }
   });
   $("delete-all").addEventListener("click", async () => {
-    if (!confirm("Delete all retained activity managed by Dhrithi, including ordinary and private raw records, imported browser-history copies, screen time, parked thoughts, saved AI chats, Trail, Observer, Butler dialogue, hidden guard-cache content and daily activity copies, and turn off the related recording switches? Your goals, promised commitments, saved Vidura library items, the browser's own history, external accounts, system settings and the integrity/event ledger remain. Backups stored outside Dhrithi are not touched. This cannot be undone.")) return;
+    if (!confirm("Delete all retained activity managed by Dhriti, including ordinary and private raw records, imported browser-history copies, screen time, parked thoughts, saved AI chats, Trail, Observer, Butler dialogue, hidden guard-cache content and daily activity copies, and turn off the related recording switches? Your goals, promised commitments, saved Vidura library items, the browser's own history, external accounts, system settings and the integrity/event ledger remain. Backups stored outside Dhriti are not touched. This cannot be undone.")) return;
     message("Deleting retained activity and disabling the related recording switches…");
     try {
       const d = await api({ kind: "all", id: "all", confirm: true }, "delete");

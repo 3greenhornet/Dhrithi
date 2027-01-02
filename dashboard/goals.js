@@ -5,7 +5,7 @@
   const chip = (t, f, c = "chip") => el("button", { type: "button", className: c, textContent: t, onclick: f }), quiet = (t, f) => chip(t, f, "link");
   const mins = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }, many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const clock = (seconds) => { seconds = Math.max(0, Math.floor(seconds)); const h = String(Math.floor(seconds / 3600)).padStart(2, "0"), m = String(Math.floor(seconds % 3600 / 60)).padStart(2, "0"), s = String(seconds % 60).padStart(2, "0"); return h + ":" + m + ":" + s; };
-  const pauseLabels = { owner_paused: "paused by you", device_locked: "paused while the device was locked", device_idle: "paused after five minutes of device idle", activity_heartbeat_lost: "paused because the activity check stopped", activity_heartbeat_invalid: "paused because the activity check was invalid", workday_end: "paused at workday end", workday_closed: "paused when you ended the workday", day_rollover: "paused at day rollover", switched_goal: "paused when another goal timer started", postponed: "paused when postponed", goal_completed: "completed", goal_removed: "paused when removed", dhriti_stopped: "paused because Dhrithi was stopped", activity_check_unavailable: "paused because idle status could not be checked" };
+  const pauseLabels = { owner_paused: "paused by you", device_locked: "paused while the device was locked", device_idle: "paused after five minutes of device idle", activity_heartbeat_lost: "paused because the activity check stopped", activity_heartbeat_invalid: "paused because the activity check was invalid", workday_end: "paused at workday end", workday_closed: "paused when you ended the workday", day_rollover: "paused at day rollover", switched_goal: "paused when another goal timer started", postponed: "paused when postponed", goal_completed: "completed", goal_removed: "paused when removed", dhriti_stopped: "paused because Dhriti was stopped", activity_check_unavailable: "paused because idle status could not be checked" };
   function updateGoalClocks() {
     document.querySelectorAll(".goal-work-time[data-work-seconds]").forEach((node) => {
       const base = Number(node.dataset.workSeconds) || 0, started = Number(node.dataset.sessionStartedAt) || 0;
@@ -70,7 +70,7 @@
       : ws === "non_working_day" ? "Today is not selected as a working day."
       : ws === "past" ? "This is a past day."
       : ws === "future" ? "This is a future day."
-      : "No work window is configured. Dhrithi will not guess your workday end.";
+      : "No work window is configured. Dhriti will not guess your workday end.";
     $("workday-status").textContent = workdayMessage;
     $("workday-close").disabled = ws === "closed";
     $("workday-reopen").hidden = ws !== "closed";
@@ -148,9 +148,9 @@
         el("p", { className: "w", textContent: "Completed " + new Date((g.at || 0) * 1000).toLocaleDateString() +
           " · Archived after 30 days · History retained" })),
       quiet("Delete history now", turn(async () => {
-        if (!confirm("Permanently delete this completed goal's history from the current Dhrithi store? This does not promise removal from older backups or exported copies.")) return;
+        if (!confirm("Permanently delete this completed goal's history from the current Dhriti store? This does not promise removal from older backups or exported copies.")) return;
         await post("/api/focus/delete_history", { id: g.id }); await goals();
-        note("Completed goal history deleted from the current Dhrithi store.");
+        note("Completed goal history deleted from the current Dhriti store.");
       })))));
     const s = screen, f = s.finished || []; $("finsec").hidden = !f.length;
     $("fin").replaceChildren(...f.map((g) => el("div", { className: "g" }, el("div", {}, el("h4", { textContent: g.text }), el("p", { textContent: [g.covered && g.covered.length ? "Covered: " + g.covered.join(", ") : "", g.note].filter(Boolean).join(". ") }), el("p", { className: "w", textContent: [g.try + g.read >= 60 ? mins(g.try + g.read) : "", g.work_seconds ? "Session " + mins(g.work_seconds) : "", g.days ? many(g.days, "day") : ""].filter(Boolean).join(", ") })), quiet("Open it again", turn(() => again("undone", { id: g.id }))))));
