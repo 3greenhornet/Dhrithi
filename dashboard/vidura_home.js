@@ -226,18 +226,18 @@
     const h = head(title, `${shown.length} videos`);
     const shuf = mk("button", {
       type: "button", className: "chip tool-btn", "aria-pressed": String(shuffleOn),
-      textContent: shuffleOn ? "⇄ Shuffled" : "⇄ Shuffle",
-      title: "Mix the order of videos inside this shelf",
+      textContent: shuffleOn ? "⇄ Shuffle mode: on" : "⇄ Shuffle mode: off",
+      title: "Turn random order mode on or off inside this shelf",
       onclick: () => {
         shuffleOn = !shuffleOn;
         if (shuffleOn) shuffleSeed = Math.floor(Math.random() * 0xffffffff) || 1;
         render(true);
-        toast(shuffleOn ? "Shuffle on." : "Shuffle off.");
+        toast(shuffleOn ? "Shuffle mode on — press Reshuffle for a new order." : "Shuffle mode off — back to usual order.");
       },
     });
     const reshuf = mk("button", {
       type: "button", className: "chip tool-btn",
-      textContent: shuffleOn ? "↻ Reshuffle" : "↻ Random",
+      textContent: shuffleOn ? "↻ Reshuffle" : "↻ Shuffle now",
       title: "Pick a fresh random order inside this shelf",
       onclick: () => {
         shuffleOn = true;
@@ -284,7 +284,7 @@
     $("lengths").replaceChildren(...LENGTHS.map(([t, a, b]) => mk("button", { type: "button", className: "chip", "aria-pressed": String(len[0] === a && len[1] === b), textContent: t, onclick: () => { $("mins").value = ""; setLen([a, b]); } })));
     $("shorts").checked = shorts;
     $("shuffle").setAttribute("aria-pressed", String(shuffleOn));
-    $("shuffle").textContent = shuffleOn ? "⇄ Shuffled" : "⇄ Shuffle";
+    $("shuffle").textContent = shuffleOn ? "⇄ Shuffle mode: on" : "⇄ Shuffle mode: off";
     const [k, raw] = location.hash.slice(1).split(/=(.*)/s); let v = ""; try { v = decodeURIComponent(raw || ""); } catch (_) {}
     const onAll = k === "all";
     $("reload").textContent = (shuffleOn || onAll) ? "↻ Reshuffle" : "↻ Reload";
