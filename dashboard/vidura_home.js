@@ -368,7 +368,20 @@
   addEventListener("message", (e) => {
     if (!now || e.source !== now.frame.contentWindow || !/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
     let d; try { d = JSON.parse(e.data); } catch (_) { return; }
-    if (d.event === "onError") { $("p-msg").textContent = "YouTube does not let this video play here. Use Open on YouTube."; return; }
+    if (d.event === "onError") {
+      const code = d.info;
+      const why = (code === 101 || code === 150)
+        ? `Embedding is disabled by the uploader/label (YouTube error ${code}).`
+        : code === 153
+        ? "YouTube rejected the embed configuration (error 153 — often referrer/Shields blocking localhost)."
+        : code === 100
+        ? "This video was removed or made private (YouTube error 100)."
+        : code != null
+        ? `YouTube returned error ${code}.`
+        : "YouTube does not let this video play here.";
+      $("p-msg").textContent = `${why} Use Open on YouTube.`;
+      return;
+    }
     if (d.info && typeof d.info.currentTime === "number") { const step = d.info.currentTime - now.t; if (step > 0 && step < 5) now.played += step; now.t = d.info.currentTime; count(); if (now.t - now.saved >= 15) save(); }
     if (d.info && d.info.playerState === 0) $("p-msg").textContent = "The video has ended.";
   });
