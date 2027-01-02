@@ -2355,8 +2355,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             if self._foreign():
                 return self._send(403, {"error": "only from Dhriti's own pages"})
             return self._now_route(path)
-        if path == "/api/butler/pulse":
+        if path in ("/api/butler/pulse", "/api/evidence/feedback", "/api/entry/redact", "/api/guard/policy", "/api/goals/rollover_action", "/api/pipeline/shadow/reject"):
             return self._send(405, {"ok": False, "error": "use POST"})
+        payload = {}
         if path == "/api/butler/messages":
             if self._foreign():
                 return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
