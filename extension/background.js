@@ -2343,28 +2343,11 @@ chrome.tabs.onActivated.addListener(async (active) => {
         chrome.storage.local.get("dhriti_butler_topic_notice")
       ]);
     await chrome.storage.session.set({ dhriti_butler_foreground_topic: { ...current, at: Date.now() } });
+    // Intentionally silent on raw tab switches: a tab-title change alone has no goal/time/drift evidence.
+    // Real drift and substitution reminders come from nudge.py and springboard where Dhriti actually has context.
     if (!previous || !previous.label || previous.label === current.label) return;
     if (Date.now() - Number(previous.at || 0) < 1500) return;
-    if (lastNotice && lastNotice.key === previous.label + "=>" + current.label &&
-        Date.now() - Number(lastNotice.at || 0) < 30 * 60 * 1000) return;
-    const tester = await getTester();
-    if (levelOf(tester, "springboard") !== "on") return;
-    const duty = await butlerApi("/api/now/butler", { status: true });
-    if (!duty.enabled) return;
-    const focus = await butlerApi("/api/focus", null);
-    if (!(focus.goals || []).length) return;
-    const from = String(previous.label).slice(0, 55), to = String(current.label).slice(0, 65);
-    const id = "butler-topic|" + Date.now();
-    const result = await createButlerNotification(id, {
-      type: "basic", iconUrl: chrome.runtime.getURL("notice.png"),
-      title: "A change of topic",
-      message: `Your active tab changed from “${from}” to “${to}”. I cannot tell from a tab switch alone whether this is unrelated. Was the change intentional?`,
-      buttons: [{ title: "Yes, intentional" }, { title: "Review my goal" }]
-    });
-    await recordButlerDelivery("topic_change_question", result, "Asked about a visible tab-title change; no relevance decision was made.");
-    if (result.ok) await chrome.storage.local.set({
-      dhriti_butler_topic_notice: { key: previous.label + "=>" + current.label, at: Date.now(), id }
-    });
+    return;
   } catch (error) {
     await recordButlerDelivery("topic_change_check", { ok: false, error: error && error.message || "Topic change check failed" });
   } finally {

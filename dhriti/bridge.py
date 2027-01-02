@@ -2281,6 +2281,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
             home = self.home or Path.home() / ".dhriti"
             return self._send(200, {"ok": True, "messages": self._butler_history(home)})
+        if path == "/api/butler/journal":
+            if self._foreign():
+                return self._send(403, {"ok": False, "error": "only from Dhriti's own pages"})
+            from .butler import Butler
+            home = self.home or Path.home() / ".dhriti"
+            day = str(qs.get("day", [""])[0] or "")[:10]
+            return self._send(200, {"ok": True, "entries": Butler(home).journal(day=day, limit=120)})
         if path == "/healthz":
             self._send(200, {"ok": True})
             return
@@ -2731,6 +2738,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 st_b["last_at"] = now
                 st_b["last_remark"] = txt
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                b.record_event("pulse", text=txt, surface="pill_toast", delivered=True, why="scheduled pulse remark")
                 self._send(200, {
                     "ok": True,
                     "show": True,
@@ -3708,6 +3716,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 st_b["last_at"] = now
                 st_b["last_remark"] = txt
                 state_f.write_text(json.dumps(st_b), encoding="utf-8")
+                b.record_event("pulse", text=txt, surface="pill_toast", delivered=True, why="scheduled pulse remark")
                 self._send(200, {
                     "ok": True,
                     "show": True,

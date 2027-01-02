@@ -382,3 +382,52 @@ class Butler:
         if sure < 0.67:
             return "I am not sure; it may be chance"
         return "I am fairly sure"
+
+    def record_event(self, kind: str, text: str = "", surface: str = "", delivered: bool = True, why: str = "", meta: Optional[dict] = None) -> None:
+        """Append one Butler speech or silence decision to <home>/butler_journal.jsonl for honest review."""
+        import datetime as _dt
+        now = self.now()
+        row = {
+            "at": round(now, 3),
+            "day": _dt.datetime.fromtimestamp(now).strftime("%Y-%m-%d"),
+            "time": _dt.datetime.fromtimestamp(now).strftime("%H:%M:%S"),
+            "kind": str(kind or "")[:60],
+            "surface": str(surface or "")[:40],
+            "delivered": bool(delivered),
+            "text": str(text or "")[:600],
+            "why": str(why or "")[:200],
+        }
+        if meta:
+            row["meta"] = meta
+        self.home.mkdir(parents=True, exist_ok=True)
+        jpath = self.home / "butler_journal.jsonl"
+        try:
+            with jpath.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            lines = jpath.read_text(encoding="utf-8").splitlines()
+            if len(lines) > 500:
+                jpath.write_text("\n".join(lines[-500:]) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+
+    def journal(self, day: str = "", limit: int = 100) -> List[dict]:
+        """Return newest-first Butler journal entries (optionally filtered to one YYYY-MM-DD day)."""
+        jpath = self.home / "butler_journal.jsonl"
+        if not jpath.exists():
+            return []
+        rows: List[dict] = []
+        try:
+            for line in jpath.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                if day and d.get("day") != day:
+                    continue
+                rows.append(d)
+        except OSError:
+            return []
+        rows.reverse()
+        return rows[: max(1, min(limit, 500))]

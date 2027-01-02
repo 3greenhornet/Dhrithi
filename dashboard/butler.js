@@ -75,5 +75,30 @@
       busy = false; send.disabled = false; input.disabled = false; input.focus();
     }
   });
+  async function loadJournal() {
+    const el = $("journal");
+    if (!el || privateWindow) return;
+    try {
+      const r = await fetch("/api/butler/journal", { cache: "no-store" });
+      const d = await r.json().catch(() => ({}));
+      const items = (d && d.entries) || [];
+      if (!items.length) {
+        el.textContent = "No Butler activity logged yet. Pulse remarks and quiet decisions will appear here automatically.";
+        return;
+      }
+      el.textContent = items.map((x) => {
+        const tag = x.delivered ? "SPOKE" : "QUIET";
+        const head = `${x.day || ""} ${x.time || ""} · ${tag} · ${x.kind || ""}${x.surface ? " (" + x.surface + ")" : ""}`;
+        const body = x.text ? `\n  ${x.text}` : "";
+        const why = x.why ? `\n  reason: ${x.why}` : "";
+        return head + body + why;
+      }).join("\n\n");
+    } catch (e) {
+      el.textContent = "Could not load Butler journal.";
+    }
+  }
+  const jBox = $("journal-box");
+  if (jBox) jBox.addEventListener("toggle", () => { if (jBox.open) loadJournal(); });
   history();
+  loadJournal();
 })();
